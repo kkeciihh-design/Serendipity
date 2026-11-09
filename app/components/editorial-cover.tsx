@@ -59,7 +59,7 @@ export function EditorialCover({
 }: EditorialCoverProps) {
   const TitleTag = titleIsNotHeading ? "p" : "h1";
   return (
-    <header className="editorial-cover relative w-full overflow-hidden bg-[#14231C] text-[#FAF7F2]">
+    <header data-surface="stage" className="editorial-cover relative w-full overflow-hidden bg-[#14231C] text-[#FAF7F2]">
       {photo ? (
         <div className="absolute inset-0" aria-hidden="true">
           <Image fill preload sizes="100vw" src={photo.src} alt="" className="h-full w-full object-cover" style={{ objectPosition: photo.position }} />
