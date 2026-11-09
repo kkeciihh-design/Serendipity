@@ -1,6 +1,6 @@
 @import "tailwindcss";
-@import "./gallery-workspace.css";
-@import "./cover-header.css";
+@import "./gallery-workspace.css" layer(components);
+@import "./cover-header.css" layer(components);
 
 :root {
   color-scheme: light;
@@ -415,6 +415,7 @@
     background: var(--bg-canvas);
     line-break: strict;
     overflow-wrap: break-word;
+    -webkit-font-smoothing: antialiased;
   }
   * {
     scrollbar-width: thin;
@@ -445,19 +446,7 @@
   backdrop-filter: var(--glass-light-filter);
 }
 
-/* ── Craftsmanship polish: dialog chrome and primary actions ────────────────
-   Windows paints a wide grey scrollbar with arrow buttons inside every scroll
-   container, which breaks the editorial surface. These rules live in the
-   app-wide sheet so dialogs rendered through portals are covered too. */
-::-webkit-scrollbar { width: 5px; height: 5px; }
-::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
-::-webkit-scrollbar-thumb { border-radius: 999px; background: var(--scrollbar-thumb); }
-::-webkit-scrollbar-thumb:hover { background: var(--scrollbar-thumb-hover); }
-/* Hide the legacy arrow buttons Windows still draws. */
-::-webkit-scrollbar-button,
-::-webkit-scrollbar-button:single-button,
-::-webkit-scrollbar-button:double-button { display: none; width: 0; height: 0; }
-
+@layer components {
 .map-frame-root { position: fixed; inset: 0; background: #F2ECE1; }
 .map-frame-canvas { width: 100%; height: 100%; }
 .map-frame-message { position: absolute; left: 52px; right: 12px; top: 12px; z-index: 1000; padding: 10px 12px; border-radius: 6px; background: rgba(255,255,255,.96); color: #37463c; font-size: 14px; box-shadow: 0 1px 5px #0002; }
@@ -487,7 +476,6 @@
   min-height: 100dvh;
   background-color: var(--home-parchment);
   color: var(--home-ink);
-  -webkit-font-smoothing: antialiased;
 }
 .home-container { width: min(calc(100% - 96px), 1200px); margin-inline: auto; }
 .home-cover { position: relative; display: flex; min-height: max(790px, 90svh); color: var(--stage-fg); background: var(--stage-bg); }
@@ -729,24 +717,28 @@
 .transport-chain-copy > p:first-child { color: #8C5A20; font-family: var(--font-serif); letter-spacing: .05em; }
 .transport-chain-timing { border-left: 2px solid #C89B62; border-radius: 0 8px 8px 0; background: #F8F3E9; }
 
-/* A primary action keeps the brand colour in every state: a disabled button
-   should read as quiet, never as flat grey-green cement. Declared last so it
-   wins over utility classes on the same element. */
 .app-primary-cta {
-  border: 1px solid rgb(255 255 255 / 12%);
-  background-color: #1B4332;
-  color: #fff;
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 14%);
-  transition: background-color .22s ease, box-shadow .22s ease;
+  border: 0;
+  border-radius: var(--radius-lg);
+  background-color: var(--accent);
+  color: var(--accent-fg);
+  transition: background-color var(--dur-fast) var(--ease-standard);
 }
-.app-primary-cta:hover:not(:disabled) {
-  background-color: #12261d;
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 18%), 0 5px 18px rgb(16 34 26 / 26%);
+.app-primary-cta:hover:not(:disabled, [aria-disabled="true"]) {
+  background-color: var(--accent-hover);
 }
-/* Disabled keeps the solid pine green with soft white text; the button must
-   never read as pale cement grey. */
-.app-primary-cta:disabled, .app-primary-cta[aria-disabled="true"] {
-  background-color: #1B4332;
-  color: rgb(255 255 255 / 75%);
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 10%);
+.app-primary-cta:active:not(:disabled, [aria-disabled="true"]) {
+  background-color: var(--accent-active);
+}
+.app-primary-cta:is(:disabled, [aria-disabled="true"]) {
+  background-color: var(--bg-sunken);
+  color: var(--fg-disabled);
+  box-shadow: var(--elev-0);
+  cursor: not-allowed;
+}
+.app-primary-cta[aria-busy="true"] {
+  background-color: var(--accent);
+  color: var(--accent-fg);
+  cursor: progress;
+}
 }

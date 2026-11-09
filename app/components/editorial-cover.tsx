@@ -59,7 +59,7 @@ export function EditorialCover({
 }: EditorialCoverProps) {
   const TitleTag = titleIsNotHeading ? "p" : "h1";
   return (
-    <header data-surface="stage" className="editorial-cover relative w-full overflow-hidden bg-[#14231C] text-[#FAF7F2]">
+    <header data-surface="stage" className="editorial-cover relative w-full overflow-hidden">
       {photo ? (
         <div className="absolute inset-0" aria-hidden="true">
           <Image fill preload sizes="100vw" src={photo.src} alt="" className="h-full w-full object-cover" style={{ objectPosition: photo.position }} />
@@ -67,7 +67,7 @@ export function EditorialCover({
       ) : null}
       <div className="editorial-cover-scrim absolute inset-0" style={{ zIndex: 0 }} aria-hidden="true" />
 
-      <div className="editorial-cover-inner">
+      <div className="editorial-cover-inner page-container">
         <div className="mb-6 flex items-center justify-between gap-4 border-b border-white/15 pb-4">
           <div className="flex min-w-0 items-center gap-4">{nav}</div>
           <div className="flex shrink-0 items-center gap-2.5">{actions}</div>
@@ -76,12 +76,12 @@ export function EditorialCover({
         <div className="flex flex-col justify-between gap-4 md:flex-row md:items-end">
           <div className="min-w-0">
             {kicker ? <p className="editorial-cover-kicker">{kicker}</p> : null}
-            <TitleTag className="editorial-cover-title font-serif text-3xl font-semibold tracking-tight text-[#FAF7F2] md:text-4xl">
+            <TitleTag className="editorial-cover-title font-serif font-semibold">
               {title}
             </TitleTag>
-            {note ? <p className="editorial-cover-note mt-2 text-[15px] leading-7 text-white/85">{note}</p> : null}
+            {note ? <p className="editorial-cover-note">{note}</p> : null}
             {quote ? (
-              <p className="editorial-cover-quote mt-2 font-serif text-[15px] leading-7 text-white/85">
+              <p className="editorial-cover-quote font-serif">
                 {quote}
                 {quoteLabel ? <span className="ml-2 text-[13px] text-white/70">{quoteLabel}</span> : null}
               </p>
