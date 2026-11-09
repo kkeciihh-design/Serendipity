@@ -42,8 +42,9 @@ test("saving from the explicit current-version URL follows the new version and p
   const timeline = page.getByRole("tabpanel", { name: "每日时间轴", exact: true });
   await timeline.getByRole("button", { name: /第 \d+ 项：审查景点/ }).click();
   await timeline.getByRole("textbox", { name: "备注" }).fill("新版本中的备注");
+  await timeline.locator('input[type="time"]').fill("10:15");
   await timeline.getByRole("button", { name: "保存修改", exact: true }).click();
-  await expect(page.getByTestId("plan-version-select")).toHaveText("版本 V2");
+  await expect(page.getByTestId("plan-version-select")).toHaveText("版本 V2 · 编辑 0");
   await expect(page).toHaveURL(url => url.pathname === `/trips/${trip.id}`
     && !url.searchParams.has("planVersion")
     && url.searchParams.get("view") === "timeline"
@@ -51,7 +52,7 @@ test("saving from the explicit current-version URL follows the new version and p
     && url.searchParams.get("event") === "d1-activity");
   await expect(timeline.getByRole("textbox", { name: "备注" })).toHaveValue("新版本中的备注");
   await page.reload();
-  await expect(page.getByTestId("plan-version-select")).toHaveText("版本 V2");
+  await expect(page.getByTestId("plan-version-select")).toHaveText("版本 V2 · 编辑 0");
   await page.getByTestId("plan-version-select").click();
   await page.getByRole("link", { name: /^V1\s*历史版本$/, exact: true }).click();
   await timeline.getByRole("button", { name: /第 \d+ 项：审查景点/ }).click();
@@ -120,7 +121,7 @@ test("edits typed while saving or confirming a request stay as a new unsaved dra
   await expect(page.getByRole("button", { name: "生成新计划版本 V2", exact: true })).toBeDisabled();
 });
 
-test("saving the other tab carries unchanged local drafts into the new plan version", async ({ page }) => {
+test("saving the other tab carries unchanged local drafts across content versions and edit revisions", async ({ page }) => {
   const { trip } = await seed();
   await page.goto(`/trips/${trip.id}`);
   const timeline = page.getByRole("tabpanel", { name: "每日时间轴", exact: true });
@@ -131,27 +132,28 @@ test("saving the other tab carries unchanged local drafts into the new plan vers
   await budget.getByRole("button", { name: /审查景点/ }).click();
   await budget.getByLabel("单价（元，留空表示未知）").fill("26");
   await budget.getByRole("button", { name: "确认金额", exact: true }).click();
-  await expect(page.getByTestId("plan-version-select")).toHaveText("版本 V2");
+  await expect(page.getByTestId("plan-version-select")).toHaveText("版本 V2 · 编辑 0");
   await page.getByRole("tab", { name: "每日时间轴", exact: true }).click();
   await expect(timeline.getByRole("textbox", { name: "备注" })).toHaveValue("预算保存后仍需保留");
   await timeline.getByRole("button", { name: "保存修改", exact: true }).click();
-  await expect(page.getByTestId("plan-version-select")).toHaveText("版本 V3");
+  await expect(page.getByTestId("plan-version-select")).toHaveText("版本 V2 · 编辑 1");
   await page.getByRole("tab", { name: "预算", exact: true }).click();
   await budget.getByLabel("单价（元，留空表示未知）").fill("27");
   await page.getByRole("tab", { name: "每日时间轴", exact: true }).click();
   await timeline.getByRole("textbox", { name: "备注" }).fill("新的已保存备注");
   await timeline.getByRole("button", { name: "保存修改", exact: true }).click();
-  await expect(page.getByTestId("plan-version-select")).toHaveText("版本 V4");
+  await expect(page.getByTestId("plan-version-select")).toHaveText("版本 V2 · 编辑 2");
   await page.getByRole("tab", { name: "预算", exact: true }).click();
   await expect(budget.getByLabel("单价（元，留空表示未知）")).toHaveValue("27");
   await budget.getByRole("button", { name: "确认金额", exact: true }).click();
-  await expect(page.getByTestId("plan-version-select")).toHaveText("版本 V5");
+  await expect(page.getByTestId("plan-version-select")).toHaveText("版本 V3 · 编辑 0");
   await page.getByTestId("plan-version-select").click();
   await expect(page.getByTestId("plan-version-select").locator("..").getByRole("link")).toHaveText([
-    /^V5\s*当前版本$/, /^V4\s*历史版本$/, /^V3\s*历史版本$/, /^V2\s*历史版本$/, /^V1\s*历史版本$/,
+    /^V3\s*当前版本$/, /^V2\s*历史版本$/, /^V1\s*历史版本$/,
   ]);
   await openAdjustments(page);
-  await expect(page.getByRole("button", { name: "生成新计划版本 V6", exact: true })).toBeEnabled();
+  await expect(page.getByRole("button", { name: "生成新计划版本 V4", exact: true })).toBeEnabled();
+  expect(await prisma.planEditRevision.count({ where: { planVersion: { tripId: trip.id } } })).toBe(2);
   const stored = await prisma.planVersion.findFirstOrThrow({ where: { tripId: trip.id }, orderBy: { versionNumber: "desc" } });
   expect(JSON.parse(stored.costs).find((cost: { linkedEventId: string }) => cost.linkedEventId === "d1-activity").unitAmountCents).toBe(2700);
   expect(JSON.parse(stored.events).find((event: { id: string }) => event.id === "d1-activity").note).toBe("新的已保存备注");
@@ -164,11 +166,11 @@ test("confirmed costs and per-stay nights agree across budget and timeline witho
   const budget = page.getByRole("tabpanel", { name: "预算", exact: true });
   await budget.getByRole("button", { name: /审查景点/ }).click();
   await budget.getByRole("button", { name: "确认金额", exact: true }).click();
-  await expect(page.getByTestId("plan-version-select")).toHaveText("版本 V2");
+  await expect(page.getByTestId("plan-version-select")).toHaveText("版本 V2 · 编辑 0");
   await expect(budget.getByRole("button", { name: /审查景点/ })).toContainText("已确认");
   await budget.getByLabel("单价（元，留空表示未知）").fill("10");
   await budget.getByRole("button", { name: "确认金额", exact: true }).click();
-  await expect(page.getByTestId("plan-version-select")).toHaveText("版本 V3");
+  await expect(page.getByTestId("plan-version-select")).toHaveText("版本 V3 · 编辑 0");
   await page.getByRole("tab", { name: "每日时间轴", exact: true }).click();
   const activity = page.getByRole("tabpanel", { name: "每日时间轴", exact: true }).getByRole("button", { name: /第 \d+ 项：审查景点/ });
   await expect(activity.locator("..").getByTestId("timeline-event-cost")).toHaveText("¥10");
@@ -182,7 +184,7 @@ test("confirmed costs and per-stay nights agree across budget and timeline witho
     await expect(budget.getByLabel("这笔住宿的计费晚数", { exact: false })).toHaveValue("1");
     await budget.getByLabel("已支付", { exact: true }).check();
     await budget.getByRole("button", { name: "确认金额", exact: true }).click();
-    await expect(page.getByTestId("plan-version-select")).toHaveText(`版本 V${night + 4}`);
+    await expect(page.getByTestId("plan-version-select")).toHaveText(`版本 V${night + 4} · 编辑 0`);
   }
   await expect(budget.getByText("已支付金额 900 元", { exact: true })).toBeVisible();
   const latest = await prisma.planVersion.findFirstOrThrow({ where: { tripId: trip.id }, orderBy: { versionNumber: "desc" } });

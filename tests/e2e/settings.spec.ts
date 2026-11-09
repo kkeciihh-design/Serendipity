@@ -123,8 +123,8 @@ test("configures a personal password and a working AI connection", async ({
   await expect(page.locator("#ai-model")).toHaveValue("e2e-model");
 
   await page.getByRole("button", { name: "保存配置" }).click();
-  await expect(page.getByText("AI 已配置就绪。", { exact: true })).toBeVisible();
-  await expect(page.getByText(/已配置就绪/, { exact: false }).first()).toBeVisible();
+  await expect(page.getByText("配置已保存。连接检测仅代表检测时的结果。", { exact: true })).toBeVisible();
+  await expect(page.getByText("配置已保存", { exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: "来源搜索" })).toHaveCount(0);
   await page.getByRole("tab", { name: "02 地图、天气与联网源" }).click();
   await expect(page.getByRole("heading", { name: "来源搜索" })).toBeVisible();

@@ -10,6 +10,10 @@ export { GALLERY_EVENT } from "@/lib/gallery-events";
 type StudioView = "photo" | "sketch";
 type GalleryPayload = { places?: GalleryDestination[]; overrides?: Record<string, GalleryOverride> };
 
+function availableMode(place: GalleryDestination, mode: StudioView): StudioView {
+  return place.photoKind === "atmosphere" && mode === "photo" ? "sketch" : mode;
+}
+
 function isStale(place: GalleryDestination) {
   return !!place.custom && (!place.visual?.scene || /把天光轻轻托起|华山路|华山医院|1914|creative.?park/i.test(`${place.note} ${decodeURI(place.photo.source)}`));
 }
@@ -66,7 +70,7 @@ export function GalleryStudio({ places, onApply, embedded = false, dialogOnly = 
     try {
       const response = await fetch("/api/gallery", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name, preference, photo }), signal: abort.signal });
       const data = await response.json(); if (!response.ok) throw new Error(data.error ?? "画境未能保存，请重试。");
-      setResult(data.place); onApply?.(data.place, view === "sketch" ? "sketch" : "photo"); window.dispatchEvent(new Event(GALLERY_EVENT));
+      setResult(data.place); onApply?.(data.place, availableMode(data.place, view)); window.dispatchEvent(new Event(GALLERY_EVENT));
     } catch (error) { if (!abort.signal.aborted) setError(error instanceof Error ? error.message : "生成失败，请重试。"); }
     finally { if (!abort.signal.aborted) setBusy(false); }
   }
@@ -75,10 +79,11 @@ export function GalleryStudio({ places, onApply, embedded = false, dialogOnly = 
     try { const response = await fetch(`/api/gallery/${place.id}`, { method: "DELETE", headers: { "Content-Type": "application/json" } }); if (!response.ok) throw new Error("移除失败，请稍后重试。"); if (result?.id === place.id) setResult(null); if (editing?.id === place.id) setEditing(null); window.dispatchEvent(new Event(GALLERY_EVENT)); }
     catch (error) { setError(error instanceof Error ? error.message : "移除失败"); } finally { setRemoving(""); }
   }
-  function apply(place: GalleryDestination, mode = view === "sketch" ? "sketch" : "photo") {
+  function apply(place: GalleryDestination, mode: StudioView = view) {
     if (mode !== "photo" && mode !== "sketch") return;
-    if (onApply) onApply(place, mode);
-    if (embedded) window.location.assign(`/?gallery=${encodeURIComponent(place.id)}&mode=${mode}`);
+    const nextMode = availableMode(place, mode);
+    if (onApply) onApply(place, nextMode);
+    if (embedded) window.location.assign(`/?gallery=${encodeURIComponent(place.id)}&mode=${nextMode}`);
     else show(false);
   }
   async function loadCandidates(place: GalleryDestination, refresh = false) {
@@ -189,7 +194,7 @@ export function GalleryStudio({ places, onApply, embedded = false, dialogOnly = 
         <button className="studio-generate bg-[#1B362A] text-white hover:bg-[#12261D] disabled:bg-[#1B362A] disabled:text-white/75" type="submit" disabled={busy || !name.trim()}><Sparkles size={16}/>{busy ? "正在生成介绍并准备图片…" : "生成我的画境"}</button>
         <p className="studio-footnote">写一段风物志，选一张实景，再绘一幅自己的山水。</p>
       </form>}
-      <div aria-live="polite">{error && <p role="alert" className="studio-error">{error}</p>}{notice && <p className="gallery-notice" role="status">{notice}</p>}{result && <section className="studio-result"><p className="studio-eyebrow">已收藏 · {result.generation === "ai" ? "AI 风物志" : "本地风物志"} · {result.photoKind === "atmosphere" ? "光影意象（非实拍）" : result.photoKind === "upload" ? "本地照片" : "多源开源摄影"}</p>{result.generationNotice && <p className="studio-footnote">{result.generationNotice}</p>}<h3>{result.name}<span>{result.region} · {result.season}</span></h3><p>{result.note}</p><div className="studio-preview-pair"><figure><div><Image src={result.photo.src} alt={result.photo.alt} fill unoptimized sizes="340px" /></div><figcaption>{result.photoKind === "atmosphere" ? "光影意象" : "实景画卷"}</figcaption></figure><figure><div><LandscapeSketch scene={result.id} parameters={result.visual} name={result.name}/></div><figcaption>东方素描</figcaption></figure></div><button className="studio-text-button" type="button" onClick={()=>{ onApply?.(result, "photo"); if (embedded) window.location.assign(`/?gallery=${result.id}&mode=photo`); else close(); }}>前往首页欣赏 →</button></section>}</div>
+      <div aria-live="polite">{error && <p role="alert" className="studio-error">{error}</p>}{notice && <p className="gallery-notice" role="status">{notice}</p>}{result && <section className="studio-result"><p className="studio-eyebrow">已收藏 · {result.generation === "ai" ? "AI 风物志" : "本地风物志"} · {result.photoKind === "atmosphere" ? "光影意象（非实拍）" : result.photoKind === "upload" ? "本地照片" : "多源开源摄影"}</p>{result.generationNotice && <p className="studio-footnote">{result.generationNotice}</p>}<h3>{result.name}<span>{result.region} · {result.season}</span></h3><p>{result.note}</p><div className="studio-preview-pair"><figure><div><Image src={result.photo.src} alt={result.photo.alt} fill unoptimized sizes="340px" /></div><figcaption>{result.photoKind === "atmosphere" ? "光影意象" : "实景画卷"}</figcaption></figure><figure><div><LandscapeSketch scene={result.id} parameters={result.visual} name={result.name}/></div><figcaption>东方素描</figcaption></figure></div><button className="studio-text-button" type="button" onClick={() => apply(result, "photo")}>前往首页欣赏 →</button></section>}</div>
       {result && !editing && <button className="studio-text-button" type="button" onClick={()=>openEditor(result)}><SlidersHorizontal size={14}/>编辑画面</button>}
       {editing && editVisual && <section ref={editorRef} tabIndex={-1} className="studio-editor" aria-label={`编辑画面：${editing.name}`}>
         <div className="studio-editor-head"><div><p className="studio-eyebrow">FINE-TUNE THE LANDSCAPE</p><h3 id="gallery-editor-title">调校「{editing.name}」</h3><p>把山势、光色与风物调成心中的样子。</p></div><button type="button" aria-label="关闭调校" disabled={editorBusy || !!repairing} onClick={()=>{ candidateRead.current++; editorPhotoRead.current++; setEditing(null); }}><X size={17}/></button></div>

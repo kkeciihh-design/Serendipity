@@ -5,6 +5,7 @@ import { expect, test } from "./fixtures";
 import { planFixture, requestFixture } from "../helpers/plan-fixtures";
 import { calculateBudgetSummary, derivePlanCosts, type PlanCostItem } from "../../lib/budget";
 import type { RouteLeg } from "../../lib/routes";
+import { chinaDateTimeInput } from "../../lib/transit-reference";
 import { selectPlanView } from "./workspace-helpers";
 
 process.env.SERENDIPITY_DATA_DIR = path.resolve("test-data/e2e");
@@ -12,7 +13,7 @@ process.env.SERENDIPITY_DATA_DIR = path.resolve("test-data/e2e");
 const routeSteps = "步行至深圳站\n乘坐地铁 1 号线至会展中心\n换乘地铁 4 号线至深圳北站\n步行到达博物馆";
 const routeHeading = "③早餐 → ④Example Museum";
 
-async function seed(request: APIRequestContext, transportEvent = false, withThirdPlace = false, days = 1) {
+async function seed(request: APIRequestContext, transportEvent = false, withThirdPlace = false, days = 2) {
   const response = await request.post("/api/trips", { data: { originalRequest: "人工公交浏览器测试：公共地标路线" } });
   expect(response.status()).toBe(201);
   const { trip } = await response.json();
@@ -69,8 +70,10 @@ async function openTransit(page: Page, tripId: string) {
 async function fillReference(card: Locator, options: { duration?: string; fare?: string } = {}) {
   await card.getByRole("textbox", { name: /^线路、换乘与步骤/ }).fill(routeSteps);
   await card.getByLabel("总耗时（分钟，可留空）", { exact: true }).fill(options.duration ?? "45");
-  await card.getByLabel("每人票价（元，可留空）", { exact: true }).fill(options.fare ?? "6");
+  await card.getByLabel("票价（元，可留空）", { exact: true }).fill(options.fare ?? "6");
+  await card.getByRole("combobox", { name: /^票价口径/ }).selectOption("per_person");
   await card.getByLabel("来源名称", { exact: true }).fill("高德地图人工查阅（测试）");
+  await card.getByLabel("查阅时间（北京时间）", { exact: true }).fill(chinaDateTimeInput(new Date(Date.now() - 60_000).toISOString()));
   await card.getByLabel("来源链接（可选）", { exact: true }).fill("https://uri.amap.com/navigation?from=test&to=example");
   await card.getByRole("checkbox", { name: /我已在外部地图按/ }).check();
 }
@@ -79,7 +82,7 @@ async function saveReference(page: Page, card: Locator, version: number) {
   const saved = page.waitForResponse((response) => response.request().method() === "PATCH" && response.url().endsWith("/routes"));
   await card.getByRole("button", { name: /^(保存人工参考|重新确认并保存)$/ }).click();
   expect((await saved).status()).toBe(200);
-  await expect(page.getByTestId("plan-version-select")).toHaveText(`版本 V${version}`);
+  await expect(page.getByTestId("plan-version-select")).toHaveText(`版本 V${version} · 编辑 0`);
 }
 
 async function savedVersion(tripId: string, versionNumber: number) {
@@ -91,7 +94,7 @@ function manualBody(overrides: Record<string, unknown> = {}) {
   return {
     fromEventId: "d1-breakfast", toEventId: "d1-activity", departureTime: "08:30",
     manualReference: {
-      availability: "available", instructions: routeSteps, durationMinutes: 45, fareCents: 600,
+      availability: "available", instructions: routeSteps, durationMinutes: 45, fareCents: 600, fareBasis: "per_person",
       sourceName: "高德地图人工查阅（测试）", sourceUrl: "https://uri.amap.com/navigation?from=test&to=example",
       checkedAt: new Date(Date.now() - 60_000).toISOString(), acknowledged: true,
       ...overrides,
@@ -159,7 +162,8 @@ test("persists transfers and per-person fare, replaces its budget item once, and
   await page.reload();
   await page.getByRole("tab", { name: "地图", exact: true }).click();
   await expect(card.getByRole("textbox", { name: /^线路、换乘与步骤/ })).toHaveValue(routeSteps);
-  await expect(card.getByLabel("每人票价（元，可留空）", { exact: true })).toHaveValue("6.00");
+  await expect(card.getByLabel("票价（元，可留空）", { exact: true })).toHaveValue("6.00");
+  await expect(card.getByRole("combobox", { name: /^票价口径/ })).toHaveValue("per_person");
   await fillReference(card, { duration: "50", fare: "7" });
   await saveReference(page, card, 3);
   const latest = await savedVersion(trip.id, 3);
@@ -195,13 +199,18 @@ test("leaves blank fare and duration unknown on a 390px screen", async ({ page, 
   expect(calculateBudgetSummary(saved.costs, trip.snapshot)).toMatchObject({ totalMinCents: trip.initialBudget, unknownItemCount: 1 });
   await expect(card.getByText(/每人票价：费用待确认/).first()).toBeVisible();
   await expect(card.getByText(/(?:^|｜)1 分钟(?:｜|$)/)).toHaveCount(0);
+  const mapRegion = page.getByRole("region", { name: "地图定位", exact: true });
+  await mapRegion.getByRole("heading", { name: "行程地点", exact: true }).scrollIntoViewIfNeeded();
+  await expect(page.locator('iframe[title="行程地点地图"]')).toBeVisible();
   const mapFrame = page.frameLocator('iframe[title="行程地点地图"]');
-  await expect.poll(() => mapFrame.locator("path.leaflet-interactive[stroke-dasharray]").count()).toBeGreaterThan(0);
+  await expect(mapFrame.locator(".serendipity-map-pin")).toHaveCount(2);
+  await expect(mapFrame.locator("path.leaflet-interactive[stroke-dasharray]")).toHaveCount(1);
+  await expect(mapFrame.locator(".serendipity-map-route-arrow")).toHaveCount(1);
   await expect(mapFrame.locator("path.leaflet-interactive:not([stroke-dasharray])")).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await page.reload();
   await selectPlanView(page, "map");
-  await expect(card.getByLabel("每人票价（元，可留空）", { exact: true })).toHaveValue("");
+  await expect(card.getByLabel("票价（元，可留空）", { exact: true })).toHaveValue("");
   await expect(card.getByLabel("总耗时（分钟，可留空）", { exact: true })).toHaveValue("");
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });
@@ -213,13 +222,13 @@ test("requires a fresh acknowledgement after departure changes and invalidates e
   await saveReference(page, card, 2);
   const acknowledgement = card.getByRole("checkbox", { name: /我已在外部地图按/ });
   await card.getByLabel("总耗时（分钟，可留空）", { exact: true }).fill("50");
-  await card.getByLabel("每人票价（元，可留空）", { exact: true }).fill("6.50");
+  await card.getByLabel("票价（元，可留空）", { exact: true }).fill("6.50");
   await acknowledgement.check();
   await card.getByLabel("出发时刻", { exact: true }).fill("09:00");
   await expect(acknowledgement).not.toBeChecked();
   await expect(card.getByRole("textbox", { name: /^线路、换乘与步骤/ })).toHaveValue(routeSteps);
   await expect(card.getByLabel("总耗时（分钟，可留空）", { exact: true })).toHaveValue("50");
-  await expect(card.getByLabel("每人票价（元，可留空）", { exact: true })).toHaveValue("6.50");
+  await expect(card.getByLabel("票价（元，可留空）", { exact: true })).toHaveValue("6.50");
   await expect(card.getByRole("button", { name: "重新确认并保存", exact: true })).toBeDisabled();
   expect(await prisma.planVersion.count({ where: { tripId: trip.id } })).toBe(2);
   await expect(card.getByText("当前选择已变化，下面保留的是原记录，不适用于当前选择。请按新时刻重新核实并保存。", { exact: true })).toBeVisible();
@@ -238,8 +247,11 @@ test("requires a fresh acknowledgement after departure changes and invalidates e
     status: "pending_confirmation", durationSeconds: null, arrivalDate: null, arrivalTime: null,
     manualReference: { instructions: routeSteps, durationMinutes: 50, requiresReconfirmation: true },
   });
-  expect(changed.costs.filter((cost) => cost.id.startsWith("route-"))).toMatchObject([
-    { unitAmountCents: null, certainty: "pending_confirmation" },
+  const routeCosts = changed.costs.filter((cost) => cost.id.startsWith("route-")).sort((a, b) => a.linkedEventId.localeCompare(b.linkedEventId));
+  expect(routeCosts).toHaveLength(2);
+  expect(routeCosts).toMatchObject([
+    { linkedEventId: "d1-activity", category: "local_transport", unit: "per_person", unitAmountCents: null, unitAmountMaxCents: null, certainty: "pending_confirmation" },
+    { linkedEventId: "d2-activity", category: "local_transport", unit: "one_time", unitAmountCents: null, unitAmountMaxCents: null, certainty: "pending_confirmation" },
   ]);
   await page.reload();
   await page.getByRole("tab", { name: "地图", exact: true }).click();
@@ -286,6 +298,8 @@ test("records no service at night while drawing only illustrative daily links", 
   await card.getByLabel("出发时刻", { exact: true }).fill("23:30");
   await card.getByRole("combobox", { name: /^查询结果/ }).selectOption("no_service");
   await card.getByRole("textbox", { name: /^无路线或停运说明/ }).fill("按本次日期 23:30 查阅，地铁已停运，没有公共交通方案。");
+  await card.getByLabel("来源名称", { exact: true }).fill("高德地图人工查阅（测试）");
+  await card.getByLabel("查阅时间（北京时间）", { exact: true }).fill(chinaDateTimeInput(new Date(Date.now() - 60_000).toISOString()));
   await card.getByRole("checkbox", { name: /我已在外部地图按/ }).check();
   await saveReference(page, card, 2);
   const saved = await savedVersion(trip.id, 2);
@@ -294,13 +308,24 @@ test("records no service at night while drawing only illustrative daily links", 
     arrivalDate: null, arrivalTime: null, polyline: [], conflict: null, futureQueryCapability: false,
     cost: { minCents: null, maxCents: null }, manualReference: { availability: "no_service", durationMinutes: null, fareCents: null },
   });
-  expect(saved.costs.some((cost) => cost.id.startsWith("route-"))).toBe(false);
+  const routeCosts = saved.costs.filter((cost) => cost.id.startsWith("route-"));
+  expect(routeCosts).toHaveLength(1);
+  expect(routeCosts).toMatchObject([
+    { linkedEventId: "d1-activity", category: "local_transport", unit: "per_person", unitAmountCents: null,
+      unitAmountMaxCents: null, certainty: "pending_confirmation", paymentStatus: "not_paid" },
+  ]);
+  expect(calculateBudgetSummary(saved.costs, trip.snapshot)).toMatchObject({ totalMinCents: trip.initialBudget, unknownItemCount: 1 });
   await expect(card.getByText(/人工记录：无路线／停运/).first()).toBeVisible();
   await expect(card.getByText(/(?:^|｜)1 分钟(?:｜|$)/)).toHaveCount(0);
+  const mapRegion = page.getByRole("region", { name: "地图定位", exact: true });
+  await mapRegion.getByRole("heading", { name: "行程地点", exact: true }).scrollIntoViewIfNeeded();
+  await expect(page.locator('iframe[title="行程地点地图"]')).toBeVisible();
   const mapFrame = page.frameLocator('iframe[title="行程地点地图"]');
-  await expect.poll(() => mapFrame.locator(".serendipity-map-route-arrow").count()).toBeGreaterThan(0);
+  await expect(mapFrame.locator(".serendipity-map-pin")).toHaveCount(2);
+  await expect(mapFrame.locator("path.leaflet-interactive[stroke-dasharray]")).toHaveCount(1);
+  await expect(mapFrame.locator(".serendipity-map-route-arrow")).toHaveCount(1);
   await expect(mapFrame.locator("path.leaflet-interactive:not([stroke-dasharray])")).toHaveCount(0);
-  await expect(page.getByText("虚线为动线示意", { exact: false })).toBeVisible();
+  await expect(mapRegion.getByText("虚线为动线示意", { exact: false })).toBeVisible();
   await page.reload();
   await page.getByRole("tab", { name: "地图", exact: true }).click();
   await expect(card.getByRole("combobox", { name: /^查询结果/ })).toHaveValue("no_service");
@@ -349,7 +374,7 @@ test("can save the new adjacent route after event reordering without an obsolete
   const trip = await seed(request, false, true);
   expect((await request.patch(`/api/trips/${trip.id}/plans/1/routes`, { data: manualBody() })).status()).toBe(200);
   const edited = await request.patch(`/api/trips/${trip.id}/plans/2`, { data: {
-    type: "event", eventId: "d1-activity", startTime: "15:00", durationMinutes: 60, timeEdit: "start_duration",
+    type: "event", eventId: "d1-activity", startTime: "13:30", durationMinutes: 30, timeEdit: "start_duration",
     note: null, locked: false, status: "suggested", remove: false,
   } });
   expect(edited.status()).toBe(200);
@@ -358,8 +383,12 @@ test("can save the new adjacent route after event reordering without an obsolete
   } });
   expect(newPair.status()).toBe(200);
   const saved = await savedVersion(trip.id, 4);
-  expect(saved.costs.filter((cost) => cost.id.startsWith("route-"))).toMatchObject([
-    { linkedEventId: "d1-activity", unitAmountCents: 700, unit: "per_person" },
+  const routeCosts = saved.costs.filter((cost) => cost.id.startsWith("route-")).sort((a, b) => a.linkedEventId.localeCompare(b.linkedEventId));
+  expect(routeCosts).toHaveLength(3);
+  expect(routeCosts).toMatchObject([
+    { linkedEventId: "d1-activity", category: "local_transport", unit: "per_person", unitAmountCents: 700, unitAmountMaxCents: 700, certainty: "pending_confirmation" },
+    { linkedEventId: "d1-lunch", category: "local_transport", unit: "one_time", unitAmountCents: null, unitAmountMaxCents: null, certainty: "pending_confirmation" },
+    { linkedEventId: "d2-activity", category: "local_transport", unit: "one_time", unitAmountCents: null, unitAmountMaxCents: null, certainty: "pending_confirmation" },
   ]);
   expect(calculateBudgetSummary(saved.costs, trip.snapshot).totalMinCents).toBe(trip.initialBudget + 1400);
 });

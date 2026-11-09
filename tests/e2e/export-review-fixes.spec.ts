@@ -13,6 +13,7 @@ import { mobileExportOptionsSchema, type ExportFileSummary, type ExportSnapshot 
 import { renderGeographicMap, renderLongImageHtml } from "../../lib/long-image-html";
 import { renderPdfHtml } from "../../lib/pdf-html";
 import type { AdvisoryView } from "../../lib/advisories";
+import { CURRENT_EVIDENCE_EVALUATION_VERSION } from "../../lib/evidence";
 
 
 for (const publicName of [restaurantCatalog.find((entry) => entry.id === "xinyuloudong-wanjiali")!.name, "我家酸菜鱼（五一广场店）"]) {
@@ -56,7 +57,7 @@ test(`R30-01/05/06 + M1: actual five-format exports preserve ${publicName} and s
   const retrievedAt = new Date(), sourceTitle = "合成测试场馆闭馆公告";
   await db.evidenceFact.create({ data: {
     tripId: trip.id, planVersionId: savedPlan.id, targetType: "event", targetId: "d1-activity", field: "opening_hours",
-    evaluationVersion: 1, status: "verified", sourceDateStatus: "applicable", sourceTitle, sourceUrl: "https://example.invalid/synthetic-closure",
+    evaluationVersion: CURRENT_EVIDENCE_EVALUATION_VERSION, status: "verified", sourceDateStatus: "applicable", sourceTitle, sourceUrl: "https://example.invalid/synthetic-closure",
     sourcePublisher: "合成场馆", extractedValue: "闭馆", contentQuote: "合成回归：本次到访日期闭馆，不能作为实际出行依据。",
     retrievedAt, applicableFrom: new Date(`${date}T00:00:00+08:00`), applicableUntil: new Date(`${date}T23:59:59+08:00`),
     searchProvider: "synthetic", searchQuery: "synthetic",
@@ -81,6 +82,7 @@ test(`R30-01/05/06 + M1: actual five-format exports preserve ${publicName} and s
     // the saved snapshot and evidence remains alongside the event.
     for (const text of [restaurant.name, advisory.title, sourceTitle, "行前核对与准备清单", "勾选仅代表导出时的人工确认记录", "私人地址细节已隐藏"]) expect(document).toContain(text);
     expect(document.replace(/；+/g, "；")).toContain("建议按场馆实际开放情况调整行程（标记“已知”仅作备忘）。");
+    expect(document).toContain("来源指出本次到访时段关闭：闭馆");
     for (const text of forbidden) expect(document).not.toContain(text);
     expect(document.split(advisory.title)).toHaveLength(2);
     expect(document).toContain("00:00"); expect(document).toContain("23:59");
@@ -110,10 +112,17 @@ test(`R30-01/05/06 + M1: actual five-format exports preserve ${publicName} and s
       const source = format === "long-image" ? await renderLongImageHtml(snapshot, choices, { includeMap: true, includePhotos: false }) :
         await renderPdfHtml(snapshot, choices, { mode: "complete", includePhotos: false });
       inspect(source);
-      // The offline route diagram includes suggested stops and a compass.
-      // Only green route markers represent the two confirmed public places.
+      // Only the two public places with coordinates receive geographic markers.
+      // Unlocated public visits remain in the ordered list; private visits stay out.
       expect(source.match(/<circle class="route-stop"[^>]*fill="#355b42"/g)).toHaveLength(2);
-      expect(source.match(/<circle class="route-stop"/g)).toHaveLength(5);
+      expect(source.match(/<circle class="route-stop"/g)).toHaveLength(2);
+      const map = renderGeographicMap(snapshot, choices, date);
+      expect(map.match(/<li data-visit=/g)).toHaveLength(5);
+      expect(map.match(/ · 尚无自身地理依据<\/li>/g)).toHaveLength(3);
+      for (const [label, name] of [["1.1", "去程交通"], ["1.3", "早餐"], ["1.7", "住宿区域"]]) {
+        expect(map).toContain(`<li data-visit="${label}"><strong>${label}</strong> ${name} · 尚无自身地理依据</li>`);
+      }
+      expect(map.match(/<path class="route-line"/g)).toHaveLength(1);
       const publicSnapshot = structuredClone(snapshot);
       publicSnapshot.plan.events.find((event) => event.id === "d1-rest")!.placeId = null;
       expect(renderGeographicMap(snapshot, choices, date)).toBe(renderGeographicMap(publicSnapshot, choices, date));

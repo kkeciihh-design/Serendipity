@@ -1,7 +1,7 @@
 import type { Page, APIRequestContext } from "@playwright/test";
 import { test, expect } from "./fixtures";
 import { database as db } from "./database";
-import { controlledBasemap, expectCompanionBasemap } from "./basemap-helpers";
+import { controlledBasemap } from "./basemap-helpers";
 import { mockTimelineIntegrityAdvisories, seedTimelineIntegrityTrip } from "./timeline-integrity-helpers";
 import { destinationGallery } from "../../lib/destination-gallery";
 
@@ -190,13 +190,16 @@ test("提醒读取失败不会同时显示空状态成功文案", async ({ page,
   await expect(panel.getByRole("button", { name: "重试", exact: true })).toBeVisible();
 });
 
-test("城市参考坐标保留 Leaflet 真地图，预算左栏展示分类汇总与比例条", async ({ page, request }) => {
+test("未定位活动保留非地理顺序图，预算左栏展示分类汇总与比例条", async ({ page, request }) => {
   const trip = await seed(page, request);
   const referenceEvents = trip.events.map(event => ({ ...event, placeId: null, latitude: null, longitude: null }));
   await db.planVersion.update({ where: { id: trip.planId }, data: { events: JSON.stringify(referenceEvents), places: "[]" } });
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto(`/trips/${trip.tripId}?day=2&view=timeline`);
-  await expectCompanionBasemap(page.getByRole("complementary", { name: "当日伴随看板" }));
+  const companion = page.getByRole("complementary", { name: "当日伴随看板" });
+  await expect(companion.getByTestId("daily-route-diagram")).toBeVisible();
+  await expect(companion.locator('iframe[title="当日路线地图预览"]')).toHaveCount(0);
+  await expect(companion.getByTestId("daily-route-line").first()).toBeAttached();
   await page.getByRole("tab", { name: "预算", exact: true }).click();
   const summary = page.locator('[aria-labelledby="plan-budget-summary-title"]');
   const categories = page.locator('[aria-labelledby="plan-budget-categories-title"]');

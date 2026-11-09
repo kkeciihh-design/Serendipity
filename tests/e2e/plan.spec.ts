@@ -583,7 +583,7 @@ test("timeline edits, locks, cancellation, and cross-midnight times persist", as
 
     await page.locator('input[type="time"]').fill("08:00");
     await page
-      .getByLabel("时长（分钟）")
+      .getByLabel("时长（分钟）", { exact: true })
       .fill("180");
     await page.getByRole("button", { name: "保存修改" }).click();
     await expect(
@@ -591,13 +591,13 @@ test("timeline edits, locks, cancellation, and cross-midnight times persist", as
     ).toBeVisible();
 
     await page.locator('input[type="time"]').fill("23:00");
-    await page.getByLabel("时长（分钟）").fill("120");
+    await page.getByLabel("时长（分钟）", { exact: true }).fill("120");
     await page.getByLabel("备注").fill("夜间抵达后活动");
     await page.getByLabel("已确认").check();
     await page.getByLabel("锁定这项安排").check();
     await page.getByRole("button", { name: "保存修改" }).click();
 
-    await expect(page.getByText("计划版本 2 已保存。")).toBeVisible();
+    await expect(page.getByText("已保存至计划 V2 · 编辑 0。")).toBeVisible();
     await expect(page.getByText("23:00–次日 01:00")).toBeVisible();
     await expect(page.getByText("已锁定").first()).toBeVisible();
     await expect(page.locator("[data-timeline-level=briefing]").first()).toBeVisible();
@@ -610,13 +610,13 @@ test("timeline edits, locks, cancellation, and cross-midnight times persist", as
     await expect(page.locator('input[type="time"]')).toBeDisabled();
     await expect(page.getByRole("button", { name: "移除安排" })).toBeDisabled();
 
-    await page.getByLabel("锁定这项安排").uncheck();
+    await page.getByLabel("保持锁定（取消后可与此次修改一并保存）", { exact: true }).uncheck();
     await page.getByRole("button", { name: "保存修改" }).click();
-    await expect(page.getByTestId("plan-version-select")).toHaveText("版本 V3");
+    await expect(page.getByTestId("plan-version-select")).toHaveText("版本 V2 · 编辑 1");
     await expect(page.getByLabel("锁定这项安排")).not.toBeChecked();
     await expect(page.locator('input[type="time"]')).toBeEnabled();
     await expect(page.locator('input[type="time"]')).toHaveValue("23:00");
-    await expect(page.getByLabel("时长（分钟）")).toHaveValue("120");
+    await expect(page.getByLabel("时长（分钟）", { exact: true })).toHaveValue("120");
     await expect(page.getByLabel("备注")).toHaveValue("夜间抵达后活动");
 
     await page.getByRole("button", { name: /^第 \d+ 项：可选城市展览$/ }).click();
@@ -626,7 +626,7 @@ test("timeline edits, locks, cancellation, and cross-midnight times persist", as
 
     await page.getByRole("button", { name: "移除安排" }).click();
     await page.getByRole("button", { name: "确认移除安排" }).click();
-    await expect(page.getByTestId("plan-version-select")).toHaveText("版本 V4");
+    await expect(page.getByTestId("plan-version-select")).toHaveText("版本 V3 · 编辑 0");
     await expect(page.getByRole("button", { name: /可选城市展览/ })).toHaveCount(0);
 
     const layout = await page.evaluate(() => ({
@@ -646,20 +646,21 @@ test("legacy duration cannot move times on note or lock edits, and protected reg
     const historyBefore = await prisma.planVersion.findFirstOrThrow({ where: { tripId, versionNumber: 1 } });
     await page.goto(`/trips/${tripId}`);
     await page.getByRole("button", { name: /^第 \d+ 项：住宿区域$/ }).click();
-    await expect(page.getByLabel("时长（分钟）")).toHaveValue("120");
+    await expect(page.getByLabel("时长（分钟）", { exact: true })).toHaveValue("120");
     await page.getByLabel("备注").fill("只改备注，入住时间不变");
     await page.getByRole("button", { name: "保存修改" }).click();
-    await expect(page.getByText("计划版本 2 已保存。")).toBeVisible();
+    await expect(page.getByText("已保存至计划 V1 · 编辑 1。")).toBeVisible();
     await expect(page.getByText("20:00–22:00")).toBeVisible();
     await page.getByLabel("已确认", { exact: true }).check();
     await page.getByLabel("锁定这项安排").check();
     await page.getByRole("button", { name: "保存修改" }).click();
-    await expect(page.getByText("计划版本 3 已保存。")).toBeVisible();
+    await expect(page.getByText("已保存至计划 V2 · 编辑 0。")).toBeVisible();
     await openAdjustments(page);
-    await page.getByRole("button", { name: "生成新计划版本 V4" }).click();
+    await page.getByRole("button", { name: "生成新计划版本 V3" }).click();
     await expect(page.getByText(/重新生成可能覆盖这些事实，已保留当前计划/)).toBeVisible();
-    expect(await prisma.planVersion.count({ where: { tripId } })).toBe(3);
-    const current = await prisma.planVersion.findFirstOrThrow({ where: { tripId, versionNumber: 3 } });
+    expect(await prisma.planVersion.count({ where: { tripId } })).toBe(2);
+    expect(await prisma.planEditRevision.count({ where: { planVersionId: historyBefore.id } })).toBe(1);
+    const current = await prisma.planVersion.findFirstOrThrow({ where: { tripId, versionNumber: 2 } });
     expect(JSON.parse(current.events).find((event: { id: string }) => event.id === "d1-hotel")).toMatchObject({
       startTime: "20:00", endTime: "22:00", suggestedDurationSeconds: 7200, status: "confirmed", locked: true,
     });
@@ -859,12 +860,12 @@ test("budget tab shows totals from the plan snapshot and persists confirmed amou
     ).toBeVisible();
 
     await page.getByRole("tab", { name: "预算" }).click();
-    await expect(page.getByText("预计费用")).toBeVisible();
+    await expect(page.getByRole("heading", { name: "已知费用预计", exact: true })).toBeVisible();
     await expect(page.getByText("1286 元").first()).toBeVisible();
     await expect(
       page.getByText(/人均 643 元｜2 人｜1 间房（默认）｜1 晚/),
     ).toBeVisible();
-    await expect(page.getByText("待确认项 9").first()).toBeVisible();
+    await expect(page.getByText("已标记待核实 9 项", { exact: true })).toBeVisible();
 
     await page.getByRole("button", { name: /可选城市展览/ }).click();
     await page

@@ -34,7 +34,7 @@ function detailedPlan(snapshot: RequestSnapshot) {
       type: type === "activity" ? "景区" : type === "meal" ? "用餐" : type,
       title, locationName: type === "accommodation" ? scenic ? "沟口彭丰村" : `${snapshot.destination}老城住宿片区` : place,
       note, costDraftCents: `${cost}元`, costStatus: null,
-      // One missing coordinate exercises the destination fallback, too.
+      // Missing coordinates remain unlocated sequence nodes beside the basemap.
       ...(index % 3 ? { latitude: String(latitude + index * .001), longitude: String(longitude + index * .001) } : {}),
     });
   };
@@ -101,15 +101,20 @@ for (const [provider, city] of [
     await page.setViewportSize({ width: 1600, height: 1100 });
     await controlledBasemap(page);
     await page.goto("/");
-    await page.getByTestId("trip-request-input").fill(`我和朋友去${city}玩两天，从成都出发，我们预算3000元。请给出具体交通换乘、景区步道、预约渠道、特色美食和住宿片区。`);
+    await page.getByTestId("trip-request-input").fill(`我和朋友两个人去${city}玩两天，从成都出发，我们预算3000元。请给出具体交通换乘、景区步道、预约渠道、特色美食和住宿片区。`);
     await page.getByTestId("create-trip-submit").click();
-    await expect(page.getByTestId("plan-version-select")).toHaveText("版本 V1", { timeout: 30000 });
+    await expect(page.getByTestId("plan-version-select")).toHaveText("版本 V1 · 编辑 0", { timeout: 30000 });
     const id = new URL(page.url()).pathname.split("/").at(-1)!;
     const response = await request.get(`/api/trips/${id}/plans`);
     expect(response.ok()).toBe(true);
     const data = await response.json();
+    expect(data.plans[0].events).toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: "day1-0", latitude: null, longitude: null }),
+      expect.objectContaining({ id: "day1-1", latitude: expect.any(Number), longitude: expect.any(Number) }),
+    ]));
     await fs.writeFile(path.join(evidence, `${city}-saved-plan.json`), JSON.stringify(data, null, 2));
     const timeline = page.getByRole("list", { name: "当日行程时间轴" });
+    for (const summary of await timeline.locator('summary[aria-label^="完整备注："]').all()) await summary.click();
     await expect(timeline).toContainText("铁路12306");
     await expect(timeline).toContainText("官方公众号");
     await expect(timeline).toContainText("每晚参考260至400元");
@@ -119,18 +124,18 @@ for (const [provider, city] of [
       await expect(timeline).toContainText("手机挂绳随身系好");
     }
     const companion = page.getByRole("complementary", { name: "当日伴随看板" });
-    await expectCompanionBasemap(companion);
+    await expectCompanionBasemap(companion, 1);
     await expect(companion.getByLabel("当日动线站点")).toContainText("①");
     await expect(companion).toContainText("人均");
     await expect(companion).toContainText("2 人");
     for (const category of ["交通", "门票", "餐饮", "住宿"]) await expect(companion).toContainText(category);
     await expect(companion).not.toContainText("待估算");
     await expect(companion).not.toContainText("确认地点后");
-    const cards = timeline.locator('[data-timeline-level="experience"] > div > button').filter({ hasText: "铁路12306" });
+    const cards = timeline.locator('[data-event-type="departure_transport"]').filter({ hasText: "铁路12306" });
     await expect(cards).toBeVisible();
     expect(await cards.evaluate((element) => {
-      const instructions = element.querySelector('[data-testid="timeline-event-note"]');
-      return Boolean(instructions && instructions.clientHeight >= instructions.scrollHeight);
+      const instructions = [...element.querySelectorAll('[data-testid="timeline-event-note"], [data-testid="timeline-note-full-text"]')];
+      return instructions.length > 0 && instructions.every((note) => note.clientHeight >= note.scrollHeight);
     })).toBe(true);
     expect(capturedRequests.slice(requestStart)).toHaveLength(2);
     for (const body of capturedRequests.slice(requestStart)) {
@@ -141,7 +146,7 @@ for (const [provider, city] of [
     await page.screenshot({ path: path.join(evidence, `${city}-desktop@2x.png`), fullPage: true });
     if (city === "九寨沟") {
       await page.setViewportSize({ width: 390, height: 844 });
-      await expectCompanionBasemap(companion);
+      await expectCompanionBasemap(companion, 1);
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
       await page.screenshot({ path: path.join(evidence, "九寨沟-mobile@2x.png"), fullPage: true });
     }

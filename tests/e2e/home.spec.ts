@@ -30,7 +30,7 @@ test("首页以首屏输入舱开始，保留导航、可访问说明与图片�
   await expect(page.getByRole("heading", { level: 1, name: headline, exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { level: 2, name: "一趟好旅行，当有清晰的脉络", exact: true })).toBeVisible();
   await expect(page.getByText("个人旅行规划工作室", { exact: true })).toBeVisible();
-  await expect(page.getByText("偶然刷到一帧心动的山海、古镇或街巷？只管用一句话写下你想去的地方、同行的人与偏爱的节奏——路线推演、预算精算与时刻接驳，为每一程妥帖排布。", { exact: true })).toBeVisible();
+  await expect(page.getByText("写下心动的山海、同行的人与偏爱的节奏，让散落的灵感自然生长为妥帖的旅途。", { exact: true })).toBeVisible();
 
   for (const [name, href] of [
     ["我的旅行", "/trips"],
@@ -50,7 +50,7 @@ test("首页以首屏输入舱开始，保留导航、可访问说明与图片�
   await expect(input).toHaveAttribute("id", "trip-request");
   await expect(input).toHaveAttribute("name", "trip-request");
   await expect(page.getByPlaceholder(placeholder, { exact: true })).toHaveCount(1);
-  await expect(input).toHaveAccessibleDescription(/Enter 开启规划.*Shift \+ Enter 换行.*100% 本机私密存储/);
+  await expect(input).toHaveAccessibleDescription("Enter 开启规划 · Shift + Enter 换行 行程保存在本机；AI 规划会使用已配置的服务。");
   await expect(page.getByTestId("trip-character-count")).toHaveText("0 / 3000");
   await expect(page.getByTestId("trip-request-feedback")).toHaveCount(0);
   await expect(composer.getByRole("alert")).toHaveCount(0);

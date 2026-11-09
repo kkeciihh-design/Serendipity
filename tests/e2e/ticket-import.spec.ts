@@ -15,6 +15,7 @@ process.env.SERENDIPITY_DATA_DIR = path.resolve("test-data/e2e");
 const ids: string[] = [];
 const evidence = verificationEvidenceDirectory("phase16");
 const samples = path.resolve("test-data/phase16-samples");
+const travelRequest = requestFixture(2);
 test.use({ actionTimeout: 10_000 });
 test.beforeAll(async () => {
   await fs.mkdir(evidence, { recursive: true });
@@ -27,7 +28,7 @@ async function seed(request: APIRequestContext) {
   const response = await request.post("/api/trips", { data: { originalRequest: "阶段16匿名合成票图演练：深圳到长沙，两人同行，不是实际购票。" } });
   expect(response.status()).toBe(201);
   const { trip } = await response.json(); ids.push(trip.id);
-  const snapshot = requestFixture(2, { startDate: "2026-10-29", endDate: "2026-10-30" });
+  const snapshot = travelRequest;
   expect((await request.patch(`/api/trips/${trip.id}/request`, { data: { expectedRequestRevision: 1, request: snapshot } })).status()).toBe(200);
   expect((await request.post(`/api/trips/${trip.id}/request/confirm`, { data: { expectedRequestRevision: 2 } })).status()).toBe(200);
   const content = preparePlanForStorage(planFixture(snapshot));
@@ -63,6 +64,9 @@ async function review(page: Page, mode = "new", id?: string) {
 }
 async function confirm(page: Page, replacement = false) {
   const editor = page.getByRole("region", { name: "手工票面", exact: true });
+  // Keep the archived OCR sample unchanged, then review its dates for this trip.
+  await editor.getByLabel("出发日期", { exact: true }).fill(travelRequest.startDate!);
+  await editor.getByLabel("到达日期", { exact: true }).fill(travelRequest.startDate!);
   await editor.getByRole("checkbox", { name: replacement ? "我已办妥改签 / 换票，并核对指定原票和新票" : "我已核对票面，确认这是已购有效票", exact: true }).check();
   const pending = page.waitForResponse((r) => r.url().endsWith("/tickets") && r.request().method() === "POST");
   await editor.getByRole("button", { name: replacement ? "确认替换指定票" : "确认票面并保存", exact: true }).click();
@@ -146,7 +150,7 @@ test("same image skipped, companion kept and selected replacement/refund reuse s
   await importer.getByRole("button", { name: "前往退票事实确认" }).click();
   await refund.getByRole("checkbox", { name: "我已在官方平台办妥这张票的退票" }).check();
   await refund.getByRole("button", { name: "确认记录退票" }).click();
-  await expect(page.getByTestId("plan-version-select")).toHaveText("版本 V5");
+  await expect(page.getByTestId("plan-version-select")).toHaveText("版本 V5 · 编辑 0");
   row = await current(id); tickets = JSON.parse(row.tickets);
   expect(tickets.find((t) => t.id === replacement.id)?.status).toBe("cancelled"); expect(tickets.find((t) => t.id === companion.id)).toEqual(companion);
   const redlines = await (await request.get(`/api/trips/${id}/plans/5/redlines`)).json(); expect(redlines.redlines).toHaveLength(1);
@@ -199,5 +203,5 @@ test("temporary images expire with their review, and return imports use the retu
   await returnPanel.getByLabel("这张截图用于").selectOption("new");
   await returnPanel.getByRole("button", { name: "修正并核对票面" }).click();
   expect((await confirm(page)).status()).toBe(200);
-  expect((JSON.parse((await current(id)).tickets) as Ticket[])[0]).toMatchObject({ eventId: "return", direction: "return", date: "2026-10-29" });
+  expect((JSON.parse((await current(id)).tickets) as Ticket[])[0]).toMatchObject({ eventId: "return", direction: "return", date: travelRequest.startDate });
 });

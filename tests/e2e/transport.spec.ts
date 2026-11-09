@@ -133,7 +133,7 @@ async function saveTicketPanel(page: Page, panel: Locator, version: number, draf
   await panel.getByRole("button", { name: draft ? "保存草稿" : "确认票面并保存", exact: true }).click();
   const response = await responsePromise;
   expect(response.status(), await response.text()).toBe(200);
-  await expect(page.getByTestId("plan-version-select")).toHaveText(`版本 V${version}`);
+  await expect(page.getByTestId("plan-version-select")).toHaveText(`版本 V${version} · 编辑 0`);
 }
 
 async function saveAction(page: Page, button: Locator, version: number) {
@@ -141,7 +141,7 @@ async function saveAction(page: Page, button: Locator, version: number) {
   await button.click();
   const response = await responsePromise;
   expect(response.status(), await response.text()).toBe(200);
-  await expect(page.getByTestId("plan-version-select")).toHaveText(`版本 V${version}`);
+  await expect(page.getByTestId("plan-version-select")).toHaveText(`版本 V${version} · 编辑 0`);
 }
 
 async function exportDemo(tripId: string, name: "train" | "flight") {
@@ -349,7 +349,7 @@ test("specified replacement and cancellation preserve a companion ticket and sep
   await page.getByRole("button", { name: /去程：G6012/ }).first().click();
   await page.getByLabel("已支付", { exact: true }).check();
   await page.getByRole("button", { name: "确认金额", exact: true }).click();
-  await expect(page.getByTestId("plan-version-select")).toHaveText("版本 V4");
+  await expect(page.getByTestId("plan-version-select")).toHaveText("版本 V4 · 编辑 0");
   const paid = await savedVersion(trip.id);
   const paidCost = paid.costs.find((cost) => cost.id === `ticket-${originalTicket.id}`)!;
   expect(paidCost).toMatchObject({ unitAmountCents: 24300, paymentStatus: "paid" });
@@ -410,7 +410,7 @@ test("specified replacement and cancellation preserve a companion ticket and sep
   await page.getByRole("button", { name: /去程：G6012/ }).first().click();
   await page.getByLabel("单价（元，留空表示未知）", { exact: true }).fill("23");
   await page.getByRole("button", { name: "确认金额", exact: true }).click();
-  await expect(page.getByTestId("plan-version-select")).toHaveText("版本 V7");
+  await expect(page.getByTestId("plan-version-select")).toHaveText("版本 V7 · 编辑 0");
   const refundConfirmed = await savedVersion(trip.id);
   expect(refundConfirmed.costs.find((cost) => cost.id === paidCost.id)).toMatchObject({ unitAmountCents: 2300, paymentStatus: "paid" });
   await page.getByRole("tab", { name: "门到门交通", exact: true }).click();

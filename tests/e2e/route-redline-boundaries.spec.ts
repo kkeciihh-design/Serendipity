@@ -77,13 +77,28 @@ test("wrong-station outgoing routes are unavailable in the UI and API, and old g
   await page.getByRole("tab", { name: "地图", exact: true }).click();
   const cityRoutes = page.getByRole("region", { name: "城市路线", exact: true });
   await expect(cityRoutes.getByText(/主交通的地图地点是出发站/)).toBeVisible();
-  await expect(cityRoutes.getByRole("button", { name: "查询并保存" })).toHaveCount(0);
-  await expect(cityRoutes.getByRole("link", { name: "在高德查看公交路线" })).toHaveCount(0);
-  await page.getByRole("region", { name: "地图定位", exact: true }).getByRole("heading", { name: "行程地点", exact: true }).scrollIntoViewIfNeeded();
+  const invalidOrigin = cityRoutes.getByRole("article").filter({ hasText: "主交通的地图地点是出发站" });
+  await expect(invalidOrigin.getByRole("button", { name: "查询并保存" })).toHaveCount(0);
+  await expect(invalidOrigin.getByRole("link", { name: "在高德查看公交路线" })).toHaveCount(0);
+  const mapRegion = page.getByRole("region", { name: "地图定位", exact: true });
+  await mapRegion.getByRole("heading", { name: "行程地点", exact: true }).scrollIntoViewIfNeeded();
   const frame = page.frameLocator('iframe[title="行程地点地图"]');
-  await expect.poll(() => frame.locator(".serendipity-map-pin").count()).toBeGreaterThan(2);
-  await expect.poll(() => frame.locator("path.leaflet-interactive[stroke-dasharray]").count()).toBeGreaterThan(0);
+  await expect(frame.locator(".serendipity-map-pin")).toHaveCount(2);
+  await expect(frame.locator('.serendipity-map-pin[title="深圳北站 · 用户已确认"]')).toHaveCount(1);
+  await expect(frame.locator('.serendipity-map-pin[title="长沙博物馆 · 用户已确认"]')).toHaveCount(1);
+  // Breakfast separates the two located stops, so neither a fabricated direct
+  // link nor the rejected wrong-station geometry belongs on the basemap.
+  await expect(frame.locator("path.leaflet-interactive[stroke-dasharray]")).toHaveCount(0);
   await expect(frame.locator("path.leaflet-interactive:not([stroke-dasharray])")).toHaveCount(0);
+  await expect(mapRegion.getByText("未定位安排保留在以下顺序图中，未画在底图上。", { exact: true })).toBeVisible();
+  const diagram = mapRegion.getByTestId("daily-route-diagram");
+  await expect(diagram).toBeVisible();
+  const diagramMarkers = diagram.getByTestId("daily-route-marker");
+  const orderedLabels = ["① 出行准备", "② 深圳北站", "③ 早餐", "④ 长沙博物馆", "⑤ 午餐", "⑥ 休息", "⑦ 住宿区域"];
+  await expect(diagramMarkers).toHaveCount(orderedLabels.length);
+  for (const [index, label] of orderedLabels.entries()) {
+    await expect(diagramMarkers.nth(index)).toHaveAttribute("aria-label", label);
+  }
   for (const method of ["post", "patch"] as const) {
     const response = await request[method](`/api/trips/${trip.id}/plans/2/routes`, { data: method === "post" ? { ...manual, mode: "walking" } : manual });
     expect(response.status()).toBe(400);

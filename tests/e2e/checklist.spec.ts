@@ -92,7 +92,8 @@ test("links navigate to the correct event and ticket; history and cross-origin m
   const before = await request.get(`/api/trips/${id}/checklist?planVersion=1`); const view = (await before.json()).checklist;
   expect((await request.post(`/api/trips/${id}/checklist`, { headers: { Origin: "https://outside.example" }, data: {} })).status()).toBe(403);
   expect((await request.post(`/api/trips/${id}/checklist`, { data: { expectedPlanVersion: 1, expectedRevision: view.revision, expectedBasis: view.basis, change: { action: "complete", id: "essential:phone", completed: true, ticketStatus: "active" } } })).status()).toBe(400);
-  const edited = await request.patch(`/api/trips/${id}/plans/1`, { data: { type: "event", eventId: "d1-rest", timeEdit: "preserve", note: "准备资料已变化", locked: false, status: "suggested", remove: false } }); expect(edited.status()).toBe(200);
+  const edited = await request.patch(`/api/trips/${id}/plans/1`, { data: { type: "event", eventId: "d1-rest", timeEdit: "start_duration", startTime: "14:15", durationMinutes: 30, note: "准备资料已变化", locked: false, status: "suggested", remove: false } }); expect(edited.status()).toBe(200);
+  expect((await edited.json()).plan.versionNumber).toBe(2);
   expect((await request.post(`/api/trips/${id}/checklist`, { data: { expectedPlanVersion: 1, expectedRevision: view.revision, expectedBasis: view.basis, change: { action: "sync" } } })).status()).toBe(409);
   await page.goto(`/trips/${id}?planVersion=1&view=checklist`); await expect(panel(page)).toContainText("当前准备进度不作为历史勾选展示"); await expect(panel(page).getByRole("checkbox")).toHaveCount(0);
 });

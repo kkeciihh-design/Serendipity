@@ -10,6 +10,7 @@ import { planFixture, requestFixture } from "../helpers/plan-fixtures";
 import { verificationEvidenceDirectory } from "../helpers/evidence-directory";
 import { attractionCatalog } from "../../lib/attraction-catalog";
 import { unknownWeatherRecord } from "../../lib/weather";
+import { CURRENT_EVIDENCE_EVALUATION_VERSION } from "../../lib/evidence";
 process.env.SERENDIPITY_DATA_DIR = assertTestDataPath(path.resolve("test-data/e2e"));
 const evidence = verificationEvidenceDirectory("phase21-browser");
 async function seed(request: APIRequestContext, daysAhead = 2) {
@@ -22,12 +23,13 @@ async function seed(request: APIRequestContext, daysAhead = 2) {
   const content = preparePlanForStorage(planFixture(snapshot));
   content.events.find((e) => e.id === "d1-activity")!.title = content.events.find((e) => e.id === "d1-activity")!.locationName = "湖南博物院";
   content.events.find((e) => e.id === "d2-activity")!.title = content.events.find((e) => e.id === "d2-activity")!.locationName = "橘子洲";
+  Object.assign(content.events.find((e) => e.id === "d2-activity")!, { exposure: "outdoor", exposureSource: { kind: "user_confirmed", quote: "合成测试：户外步行" } });
   const row = await db.planVersion.create({ data: { tripId: trip.id, versionNumber: 1, requestRevision: 2, requestSnapshot: JSON.stringify(snapshot), events: JSON.stringify(content.events), costs: JSON.stringify(derivePlanCosts(content.events)), pendingItems: JSON.stringify(content.pendingItems), validationResults: JSON.stringify(validatePlan(content, snapshot)) } });
   await db.trip.update({ where: { id: trip.id }, data: { currentPlanVersionId: row.id, status: "planned" } });
   const place = attractionCatalog.find((c) => c.name === "橘子洲")!.location!;
   const weather = { ...unknownWeatherRecord({ locationName: place.name, latitude: Number(place.latitude.toFixed(2)), longitude: Number(place.longitude.toFixed(2)), date: endDate, status: "fresh" }), retrievedAt: new Date().toISOString(), temperatureMaxC: 28, temperatureMinC: 18, precipitationSumMm: 12, precipitationProbabilityMax: 80, weatherCode: 61, applicableFrom: new Date(`${endDate}T00:00:00+08:00`).toISOString(), applicableUntil: new Date(`${endDate}T23:59:59+08:00`).toISOString() };
   await db.advisoryState.create({ data: { tripId: trip.id, revision: 1, planVersion: 1, items: "[]", weather: JSON.stringify({ aiStatus: "not_configured", records: [weather] }) } });
-  await db.evidenceFact.create({ data: { tripId: trip.id, planVersionId: row.id, targetType: "event", targetId: "d1-activity", field: "opening_hours", evaluationVersion: 1, status: "verified", sourceDateStatus: "applicable", sourceTitle: "合成测试闭馆来源", sourceUrl: "https://example.com/test-closure", sourcePublisher: "测试", extractedValue: "闭馆", contentQuote: "合成场景：本日闭馆", retrievedAt: new Date(), applicableFrom: new Date(`${startDate}T00:00:00+08:00`), applicableUntil: new Date(`${startDate}T23:59:59+08:00`), searchProvider: "test", searchQuery: "test" } });
+  await db.evidenceFact.create({ data: { tripId: trip.id, planVersionId: row.id, targetType: "event", targetId: "d1-activity", field: "opening_hours", evaluationVersion: CURRENT_EVIDENCE_EVALUATION_VERSION, status: "verified", sourceDateStatus: "applicable", sourceTitle: "合成测试闭馆来源", sourceUrl: "https://example.com/test-closure", sourcePublisher: "测试", extractedValue: "闭馆", contentQuote: "合成场景：本日闭馆", retrievedAt: new Date(), applicableFrom: new Date(`${startDate}T00:00:00+08:00`), applicableUntil: new Date(`${startDate}T23:59:59+08:00`), searchProvider: "test", searchQuery: "test" } });
   return trip.id as string;
 }
 const panel = (p: Page) => p.getByRole("tabpanel", { name: "行程提醒", exact: true });
@@ -74,7 +76,7 @@ test("double click, offline failure and two pages preserve acknowledged state an
 test("expired/future/missing weather is honest and a failed refresh leaves the itinerary intact", async ({ page, request }) => {
   const id = await seed(request); const state = await db.advisoryState.findUniqueOrThrow({ where: { tripId: id } }), weather = JSON.parse(state.weather); weather.records[0].retrievedAt = new Date(Date.now() - 3_600_001).toISOString();
   await db.advisoryState.update({ where: { tripId: id }, data: { weather: JSON.stringify(weather) } });
-  await open(page, id); await expect(panel(page)).toContainText("天气资料已过期"); await expect(item(page, "rain:d2-activity")).toHaveCount(0); await expect(panel(page)).toContainText("缺少位置，天气未知");
+  await open(page, id); await expect(panel(page)).toContainText("天气资料已过期"); await expect(item(page, "rain:d2-activity")).toHaveCount(0); await expect(panel(page)).toContainText("3 个地点待定位，天气未知");
   const before = await db.planVersion.findMany({ where: { tripId: id } });
   await page.route(`**/api/trips/${id}/advisories`, (r) => r.fulfill({ status: 503, json: { error: "模拟刷新失败" } }));
   await panel(page).getByRole("button", { name: "获取最新天气与提醒", exact: true }).click(); await expect(panel(page).getByRole("alert")).toContainText("模拟刷新失败");
@@ -90,7 +92,8 @@ test("closed recommendations, history and write permissions stay protected", asy
   expect((await request.post(`/api/trips/${id}/advisories`, { data: { action: "refresh", expectedPlanVersion: 1, expectedRevision: 1, confirmedBooking: true } })).status()).toBe(400);
   expect((await request.get("/api/settings/weather")).status()).toBe(401);
   expect((await request.post("/api/settings/weather/test", { data: {} })).status()).toBe(401);
-  const edit = await request.patch(`/api/trips/${id}/plans/1`, { data: { type: "event", eventId: "d1-rest", timeEdit: "preserve", note: "新版本", locked: false, status: "suggested", remove: false } }); expect(edit.status()).toBe(200);
+  const edit = await request.patch(`/api/trips/${id}/plans/1`, { data: { type: "event", eventId: "d1-rest", timeEdit: "start_duration", startTime: "14:15", durationMinutes: 30, note: "新版本", locked: false, status: "suggested", remove: false } }); expect(edit.status()).toBe(200);
+  expect((await edit.json()).plan.versionNumber).toBe(2);
   expect((await request.post(`/api/trips/${id}/advisories`, { data: { action: "refresh", expectedPlanVersion: 1, expectedRevision: 1 } })).status()).toBe(409);
   await page.goto(`/trips/${id}?planVersion=1&view=advisories`); await expect(panel(page)).toContainText("当前提醒不作为历史快照展示"); await expect(panel(page).locator("article")).toHaveCount(0);
 });

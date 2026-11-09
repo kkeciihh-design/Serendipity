@@ -139,7 +139,7 @@ test("旅行可保存、打开、修改并跨刷新保留", async ({ page }) => 
     .locator("#trip-request-original")
     .fill(`${originalText}\n第二天下午要返程。`);
   await page.getByRole("button", { name: "保存标题" }).click();
-  await expect(page.getByText("标题已保存；这不会改变需求修订或确认状态。")).toBeVisible();
+  await expect(page.getByText("标题已保存。", { exact: true })).toBeVisible();
 
   await page.getByRole("button", { name: "保存需求" }).click();
   await expect(

@@ -1,6 +1,9 @@
 import fs from "node:fs/promises";
 import path from "node:path";
+import type { GalleryDestination } from "../../lib/destination-gallery";
+import { atmosphericSvg, inferLandscape } from "../../lib/landscape-template";
 import { assertTestDataTree } from "../../scripts/test-data-safety.mjs";
+import { database } from "./database";
 import { test, expect } from "./fixtures";
 
 async function clearTestGallery() {
@@ -67,22 +70,82 @@ test("normal browser restores its cover, rotates at either interval, and pauses"
   await page.reload(); await openWallpaper(page); await expect(page.getByTestId("home-gallery")).toHaveAttribute("data-destination","li-river");
 });
 
-test("one-name creation persists both modes, preserves trip input, and deletes cleanly",async({page,request})=>{
+test("creation with an uploaded photograph persists both modes, preserves trip input, and deletes cleanly",async({page,request})=>{
   test.setTimeout(90000);
   await page.goto("/"); await openWallpaper(page); await page.getByTestId("trip-request-input").fill("保留我正在写的旅行想法");
   await page.getByRole("button",{name:/灵感造景/}).click();
   const dialog=page.getByRole("dialog",{name:"一句向往，自成画境"});
   await expect(page.getByLabel("向往的景点")).toBeFocused();
   await page.getByLabel("向往的景点").fill("长白山天池");
-  await page.getByRole("button",{name:"生成我的画境"}).click();
+  await page.getByLabel("上传画境照片",{exact:true}).setInputFiles(path.resolve("public/images/gallery/changbai-lake.webp"));
+  await expect(page.getByRole("button",{name:"移除所选照片",exact:true})).toBeVisible();
+  // Exercise real upload/storage with local fieldnotes, independent of external services.
+  const { getSettingsRecord } = await import("../../lib/settings");
+  const settings=await getSettingsRecord();
+  let place: GalleryDestination;
+  await database.appSettings.update({where:{id:"singleton"},data:{provider:null}});
+  try {
+    const generated=page.waitForResponse(response=>response.request().method()==="POST"&&response.url().endsWith("/api/gallery"));
+    await page.getByRole("button",{name:"生成我的画境"}).click();
+    const response=await generated;
+    expect(response.status()).toBe(201);
+    place=(await response.json()).place;
+    expect(place).toMatchObject({name:"长白山天池",photoKind:"upload",generation:"local",custom:true});
+    expect(place.id).toMatch(/^custom-/);
+    expect(place.photo.src).toBe(`/api/gallery/${place.id}/photo`);
+  } finally {
+    await database.appSettings.update({where:{id:"singleton"},data:{provider:settings.provider}});
+  }
   await expect(dialog.locator(".studio-result")).toBeVisible({timeout:45000});
-  const id=await page.getByTestId("home-gallery").getAttribute("data-destination"); expect(id).toMatch(/^custom-/);
   await expect(dialog.locator(".studio-preview-pair img")).toBeVisible(); await expect(dialog.locator(".studio-preview-pair svg")).toBeVisible();
   await page.getByRole("button",{name:"前往首页欣赏 →"}).click(); await expect(page.getByTestId("trip-request-input")).toHaveValue("保留我正在写的旅行想法");
+  await expect(page.getByTestId("home-gallery")).toHaveAttribute("data-destination",place.id);
+  await expect(page.getByTestId("home-gallery")).toHaveAttribute("data-aesthetic","photo");
+  const photo=await request.get(place.photo.src); expect(photo.status()).toBe(200); expect(photo.headers()["content-type"]).toContain("image/webp");
+  const id=place.id;
   await page.getByRole("button",{name:"素描手账模式"}).click(); await expect(page.getByTestId("hero-landscape").locator("svg")).toHaveAttribute("data-landscape-scene",id!);
   await page.reload(); await openWallpaper(page); await expect(page.getByTestId("home-gallery")).toHaveAttribute("data-destination",id!);
   await page.getByRole("button",{name:/灵感造景/}).click(); await page.getByRole("button",{name:"移除画境：长白山天池"}).click(); await expect(page.getByRole("button",{name:"移除画境：长白山天池"})).toHaveCount(0);
   expect((await request.get(`/api/gallery/${id}/photo`)).status()).toBe(404);
+});
+
+test("synthetic atmosphere API result applies its sketch and survives a reload",async({page})=>{
+  const visual=inferLandscape("长白山天池");
+  const place: GalleryDestination={
+    id:"custom-00000000-0000-4000-8000-000000000001",name:"合成意象画境",latin:"SYNTHETIC TEST",
+    region:"合成测试区域",coordinates:"",season:"合成测试季节",note:"此画境仅用于前端回归验证。意象图不代表实景照片。",
+    prompt:"合成测试旅行想法",custom:true,generation:"local",photoKind:"atmosphere",photoCandidates:[],visual,
+    photo:{src:"/api/gallery/custom-00000000-0000-4000-8000-000000000001/photo",alt:"合成光影意象（非实拍）",author:"合成测试",
+      source:"#gallery",license:"合成测试素材",licenseUrl:"#gallery",modification:"仅供前端交互验证"},
+  };
+  let saved=false;
+  await page.route("**/api/gallery",async route=>{
+    if(route.request().method()==="POST"){
+      expect(route.request().postDataJSON()).toMatchObject({name:place.name});
+      saved=true;
+      await route.fulfill({status:201,json:{place}});
+    }else if(route.request().method()==="GET")await route.fulfill({json:{places:saved?[place]:[],overrides:{}}});
+    else await route.continue();
+  });
+  await page.route(`**${place.photo.src}`,route=>route.fulfill({contentType:"image/svg+xml",body:atmosphericSvg(visual)}));
+  await page.goto("/"); await openWallpaper(page);
+  await page.getByRole("button",{name:/灵感造景/}).click();
+  const dialog=page.getByRole("dialog",{name:"一句向往，自成画境"});
+  await page.getByLabel("向往的景点").fill(place.name);
+  await page.getByRole("button",{name:"生成我的画境"}).click();
+  await expect(dialog.locator(".studio-result")).toContainText("光影意象（非实拍）");
+  const gallery=page.getByTestId("home-gallery");
+  await expect(gallery).toHaveAttribute("data-destination",place.id);
+  await expect(gallery).toHaveAttribute("data-aesthetic","sketch");
+  await dialog.getByRole("button",{name:"前往首页欣赏 →"}).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(gallery).toHaveAttribute("data-destination",place.id);
+  await expect(gallery).toHaveAttribute("data-aesthetic","sketch");
+  await expect(page.getByTestId("hero-landscape").locator("svg")).toHaveAttribute("data-landscape-scene",place.id);
+  await page.reload();
+  await expect(gallery).toHaveAttribute("data-destination",place.id);
+  await expect(gallery).toHaveAttribute("data-aesthetic","sketch");
+  await expect(page.getByTestId("hero-landscape").locator("svg")).toHaveAttribute("data-landscape-scene",place.id);
 });
 
 test("mobile studio is keyboard dismissible, input failures are recoverable",async({page})=>{

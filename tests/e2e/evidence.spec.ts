@@ -91,7 +91,8 @@ test("shows traceable field values, unknown dates and conflicts without claiming
 });
 
 for (const outcome of ["success", "failure"] as const) {
-  test(`ignores a late browser ${outcome} after a real note edit creates a new plan`, async ({ page, request }) => {
+  for (const edit of ["note", "time"] as const) {
+  test(`ignores a late browser ${outcome} after a real ${edit} edit changes the plan revision`, async ({ page, request }) => {
     const { trip, row } = await seed(request);
     const oldFact = await prisma.evidenceFact.findFirstOrThrow({ where: { planVersionId: row.id, field: "opening_hours" } });
     // Deliver a response even after the client cancels: exercise the scope guard,
@@ -124,13 +125,14 @@ for (const outcome of ["success", "failure"] as const) {
       await beginning;
       await expect(drawer.getByText("需复核", { exact: true })).toBeVisible();
       await drawer.getByRole("button", { name: "关闭", exact: true }).click();
-      await page.getByLabel("备注", { exact: true }).fill("只改备注，来源需要重新复核。");
+      await page.getByLabel("备注", { exact: true }).fill("来源需要重新复核。");
+      if (edit === "time") await page.locator('input[type="time"]').fill("10:15");
       const saveResponse = page.waitForResponse((response) => response.url().endsWith(`/api/trips/${trip.id}/plans/1`) && response.request().method() === "PATCH");
       await page.getByRole("button", { name: "保存修改", exact: true }).click();
       const payload = await (await saveResponse).json();
       expect(payload.plan.evidenceFacts.find((fact: EvidenceFactClient) => fact.field === "opening_hours"))
         .toMatchObject({ lastRefreshStatus: "needs_review", effectiveStatus: "stale" });
-      await expect(page.getByTestId("plan-version-select")).toHaveText("版本 V2");
+      await expect(page.getByTestId("plan-version-select")).toHaveText(edit === "note" ? "版本 V1 · 编辑 1" : "版本 V2 · 编辑 0");
       await expect(museumEvidenceBadge(page)).toHaveAttribute("data-status", "stale");
       await expect(museumEvidenceBadge(page)).toHaveText("需复核");
       const historyBefore = await prisma.evidenceFact.findUniqueOrThrow({ where: { id: oldFact.id } });
@@ -143,17 +145,23 @@ for (const outcome of ["success", "failure"] as const) {
       const currentDrawer = page.getByRole("dialog");
       await expect(currentDrawer.getByText("需复核", { exact: true })).toBeVisible();
       await expect(currentDrawer).not.toContainText("LATE OLD");
-      await expect(currentDrawer).toContainText("旧请求的结果不适用于本版本");
+      await expect(currentDrawer).toContainText("当前安排的核验目标已变化；原来源事实保留，需重新核对适用性。");
       expect(await prisma.evidenceFact.findUnique({ where: { id: oldFact.id } })).toEqual(historyBefore);
       expect((await prisma.trip.findUniqueOrThrow({ where: { id: trip.id } })).currentPlanVersionId).toBe(pointerBefore.currentPlanVersionId);
 
       await currentDrawer.getByRole("button", { name: "关闭", exact: true }).click();
+      if (edit === "note") {
+        await page.locator('input[type="time"]').fill("10:15");
+        await page.getByRole("button", { name: "保存修改", exact: true }).click();
+        await expect(page.getByTestId("plan-version-select")).toHaveText("版本 V2 · 编辑 0");
+      }
       await page.goto(`/trips/${trip.id}?planVersion=1`);
       const historical = await openHours(page);
       await expect(historical).toContainText("这个历史版本保存时来源仍在复核");
       await expect(historical.getByRole("button", { name: "读取并核验" })).toBeDisabled();
     } finally { release(); }
   });
+  }
 }
 
 test("rejects a response for a different plan or field even in the active drawer", async ({ page, request }) => {

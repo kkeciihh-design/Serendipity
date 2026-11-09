@@ -6,6 +6,8 @@ import type { APIRequestContext } from "@playwright/test";
 import { test, expect } from "./fixtures";
 import { longImageFixture } from "../helpers/long-image-fixtures";
 import { verificationEvidenceDirectory } from "../helpers/evidence-directory";
+import { renderLongImageHtml } from "../../lib/long-image-html";
+import type { ExportFileSummary, ExportSnapshot } from "../../lib/export-snapshot";
 const output = verificationEvidenceDirectory("phase26-browser");
 test.beforeAll(async () => { await fs.mkdir(output, { recursive: true }); });
 async function seed(request: APIRequestContext, days = 2) {
@@ -53,16 +55,34 @@ for (const days of [2, 4]) test(`${days} day images: full previews, exact PNG do
   const source = await db.trip.findUniqueOrThrow({ where: { id: trip.id }, include: { request: true, currentPlanVersion: true } });
   await fs.writeFile(path.join(output, `synthetic-${days}days.json`), JSON.stringify(source));
 });
-test("map authorization failure retries explicitly; stale dates, cross-trip and failed image previews stay clear", async ({ page, request }) => {
+test("unconfirmed map authorization preserves the document with an explicit downgrade; stale dates, cross-trip and failed previews stay clear", async ({ page, request }) => {
+  test.setTimeout(120_000);
   const trip = await seed(request), endpoint = `/api/trips/${trip.id}/exports`;
   trip.p.places[0].provider = "amap";
   await db.planVersion.update({ where: { id: trip.planId }, data: { places: JSON.stringify(trip.p.places) } });
   await page.goto(`/trips/${trip.id}/image`); await page.getByRole("button", { name: "生成长图预览" }).click();
-  await expect(page.getByLabel("长图导出选项").getByRole("alert")).toContainText("许可");
-  expect((await (await request.get(`${endpoint}?kind=long-image`)).json()).files).toHaveLength(0);
+  await expect(page.getByLabel("长图导出选项").getByRole("status")).toContainText("已生成", { timeout: 50_000 });
+  const downgradedFiles: ExportFileSummary[] = (await (await request.get(`${endpoint}?kind=long-image`)).json()).files;
+  expect(downgradedFiles).toHaveLength(1);
+  const downgraded = downgradedFiles[0];
+  expect(downgraded.mapCapability).toMatchObject({ requested: true, days: [
+    { date: trip.p.requestSnapshot.startDate, available: false, reason: "unconfirmed_provider" },
+    { date: trip.p.requestSnapshot.endDate, available: true, reason: "available" },
+  ] });
+  const row = await db.exportFile.findUniqueOrThrow({ where: { id: downgraded.id } });
+  const snapshot: ExportSnapshot = JSON.parse(row.snapshot);
+  const document = await renderLongImageHtml(snapshot, downgraded.options, { includeMap: true, includePhotos: false });
+  expect(document).toContain("地图来源离线许可尚未确认");
+  expect(document).toContain("当日访问顺序（无地图）");
+  expect([...new Set(downgraded.parts!.flatMap(part => part.eventIds))].sort()).toEqual(trip.p.events.map(event => event.id).sort());
   await page.getByLabel("包含位置示意图").uncheck(); await page.getByRole("button", { name: "生成长图预览" }).click();
   await expect(page.getByRole("status")).toContainText("已生成", { timeout: 50_000 });
   const { files } = await (await request.get(`${endpoint}?kind=long-image`)).json();
+  expect(files).toHaveLength(2);
+  expect(files[0].mapCapability).toMatchObject({ requested: false, days: [
+    { reason: "disabled" }, { reason: "disabled" },
+  ] });
+  expect((await db.exportFile.findUniqueOrThrow({ where: { id: downgraded.id } })).snapshot).toBe(row.snapshot);
   await page.route(`**/exports/${files[0].id}?part=*`, (route) => route.abort()); await page.reload();
   await expect(page.getByLabel("完整长图预览").getByRole("alert")).toContainText("预览加载失败"); await page.unroute(`**/exports/${files[0].id}?part=*`);
   await page.getByRole("button", { name: "重试图片加载" }).click(); await expect(page.getByRole("img").first()).toHaveJSProperty("naturalWidth", 1080);

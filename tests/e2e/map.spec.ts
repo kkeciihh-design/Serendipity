@@ -72,7 +72,7 @@ test("chooses a specific station, persists a new version and keeps history read 
   const saved = page.waitForResponse((response) => response.request().method() === "PATCH" && response.url().endsWith("/places"));
   await page.getByRole("button", { name: "确认地点并保存新版本" }).click();
   expect((await saved).status()).toBe(200);
-  await expect(page.getByTestId("plan-version-select")).toHaveText("版本 V2");
+  await expect(page.getByTestId("plan-version-select")).toHaveText("版本 V2 · 编辑 0");
   await expect(page.getByText("用户已确认地点", { exact: true })).toBeVisible();
   await page.reload(); await page.getByRole("tab", { name: "地图", exact: true }).click();
   await expect(page.getByText("深圳市龙华区深圳北站", { exact: false })).toBeVisible();
@@ -111,10 +111,13 @@ test("untrusted writes and unauthenticated settings cannot change maps", async (
 });
 
 test("map network failure leaves the itinerary and retry controls usable", async ({ page, request }) => {
-  const trip = await seed(request);
+  const trip = await seed(request, true);
   await page.route("https://tile.openstreetmap.org/**", (route) => route.abort("internetdisconnected"));
   await page.goto(`/trips/${trip.id}`); await page.getByRole("tab", { name: "地图", exact: true }).click();
-  await expect(page.getByRole("button", { name: "重试地图" })).toBeVisible();
+  const mapPanel = page.getByRole("region", { name: "地图定位", exact: true });
+  await mapPanel.getByRole("heading", { name: "行程地点", exact: true }).scrollIntoViewIfNeeded();
+  await mapPanel.locator('iframe[title="行程地点地图"]').scrollIntoViewIfNeeded();
+  await expect(mapPanel.getByRole("button", { name: "重试地图" })).toBeVisible();
   await expect(page.getByRole("button", { name: "定位：Example Museum", exact: true })).toBeVisible();
   await page.getByRole("tab", { name: "每日时间轴", exact: true }).click();
   await expect(page.getByRole("button", { name: /Example Museum/ }).first()).toBeVisible();
@@ -122,7 +125,7 @@ test("map network failure leaves the itinerary and retry controls usable", async
 });
 
 test("map loading timeout keeps the itinerary readable", async ({ page, request }) => {
-  const trip = await seed(request);
+  const trip = await seed(request, true);
   await page.route("https://tile.openstreetmap.org/**", (route) => new Promise<void>(() => {
     void route;
   }));
@@ -131,6 +134,8 @@ test("map loading timeout keeps the itinerary readable", async ({ page, request 
   // The timeline's companion also times out while its tab is hidden. Check the
   // active full-map panel, so its message cannot match the hidden companion.
   const mapPanel = page.getByRole("region", { name: "地图定位", exact: true });
+  await mapPanel.getByRole("heading", { name: "行程地点", exact: true }).scrollIntoViewIfNeeded();
+  await mapPanel.locator('iframe[title="行程地点地图"]').scrollIntoViewIfNeeded();
   await expect(mapPanel.getByText("地图加载超时，文字地点仍可查看。请重试。", { exact: true })).toBeVisible({ timeout: 25_000 });
   await expect(mapPanel.getByRole("button", { name: "重试地图", exact: true })).toBeVisible();
   await expect(mapPanel.getByRole("button", { name: "定位：Example Museum", exact: true })).toBeVisible();
@@ -159,12 +164,12 @@ test("map numbers and timeline selections stay linked across edits and days", as
   await page.getByRole("button", { name: "定位地图：④Example Museum" }).click();
   // Leaflet briefly retains the previous popup while its fade-out completes.
   await expect(mapFrame.locator(".serendipity-map-popup strong")).toHaveCount(1);
-  await expect(mapFrame.locator(".serendipity-map-popup strong")).toHaveText("Example Museum");
+  await expect(mapFrame.locator(".serendipity-map-popup strong")).toHaveText("Example Museum · 用户已确认");
   await page.getByRole("tab", { name: "每日时间轴", exact: true }).click();
   await page.getByLabel("开始时间").fill("14:30");
-  await page.getByLabel("时长（分钟）").fill("120");
+  await page.getByLabel("时长（分钟）", { exact: true }).fill("120");
   await page.getByRole("button", { name: "保存修改" }).click();
-  await expect(page.getByTestId("plan-version-select")).toHaveText("版本 V2");
+  await expect(page.getByTestId("plan-version-select")).toHaveText("版本 V2 · 编辑 0");
   await page.getByRole("tab", { name: "地图", exact: true }).click();
   await expect(page.getByRole("button", { name: "查看日程：⑥Example Museum" })).toBeVisible();
 
@@ -181,7 +186,7 @@ test("map numbers and timeline selections stay linked across edits and days", as
   await expect(page.getByRole("heading", { name: /编辑：可选加项/ })).toBeVisible();
   await page.getByRole("button", { name: "移除安排" }).click();
   await page.getByRole("button", { name: "确认移除安排" }).click();
-  await expect(page.getByTestId("plan-version-select")).toHaveText("版本 V3");
+  await expect(page.getByTestId("plan-version-select")).toHaveText("版本 V3 · 编辑 0");
   await expect(page.getByRole("heading", { name: /编辑：可选加项/ })).toHaveCount(0);
   await expect(page.locator("#plan-event-edit-title")).toHaveCount(0);
 
@@ -220,7 +225,7 @@ test("unavailable public transit retains ordered illustrative links without clai
   const routeCard = page.locator("article").filter({ hasText: "③早餐 → ④Example Museum" });
   await expect(routeCard.getByText("暂无可用路线", { exact: false })).toBeVisible();
   await expect(routeCard.getByText("当前免费地图方案没有公共交通路线服务", { exact: false })).toBeVisible();
-  await expect(page.getByTestId("plan-version-select")).toHaveText("版本 V2");
+  await expect(page.getByTestId("plan-version-select")).toHaveText("版本 V2 · 编辑 0");
   const mapFrame = page.frameLocator('iframe[title="行程地点地图"]');
   await expect.poll(() => mapFrame.locator(".serendipity-map-route-arrow").count()).toBeGreaterThan(0);
   expect(await mapFrame.locator("path.leaflet-interactive[stroke-dasharray]").count()).toBeGreaterThan(0);

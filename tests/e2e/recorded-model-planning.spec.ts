@@ -39,7 +39,7 @@ test("recorded configured-model output preserves its detailed itinerary and map 
     await page.goto("/");
     await page.getByTestId("trip-request-input").fill("我和朋友从成都出发去九寨沟玩三天，两人预算6000元，请详细写交通换乘、景区入园和栈道游览路线、购票预约、特色美食和住宿片区。");
     await page.getByTestId("create-trip-submit").click();
-    await expect(page.getByTestId("plan-version-select")).toHaveText("版本 V1", { timeout: 30000 });
+    await expect(page.getByTestId("plan-version-select")).toHaveText("版本 V1 · 编辑 0", { timeout: 30000 });
     const timeline = page.getByRole("list", { name: "当日行程时间轴" });
     const companion = page.getByRole("complementary", { name: "当日伴随看板" });
     await expect(timeline).toContainText("黄龙九寨站");
@@ -64,7 +64,7 @@ test("recorded configured-model output preserves its detailed itinerary and map 
     expect(result.ok()).toBe(true);
     await fs.writeFile(path.join(evidence, "live-saved-plan.json"), JSON.stringify(await result.json(), null, 2));
     await page.reload();
-    await expect(page.getByTestId("plan-version-select")).toHaveText("版本 V1");
+    await expect(page.getByTestId("plan-version-select")).toHaveText("版本 V1 · 编辑 0");
     await expect(page.getByRole("button", { name: /^第 2 天｜/ })).toHaveAttribute("aria-pressed", "true");
     await expect(timeline).toContainText("五花海");
     await expectCompanionBasemap(companion);

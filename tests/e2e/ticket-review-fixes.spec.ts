@@ -22,7 +22,7 @@ async function seed(request: APIRequestContext, paidGroup = false) {
   const response = await request.post("/api/trips", { data: { originalRequest: "审查修复合成票据：两人同行费用核对，无实际票务操作。" } });
   expect(response.status()).toBe(201);
   const { trip } = await response.json(); ids.push(trip.id);
-  const snapshot = requestFixture(2, { startDate: "2026-10-29", endDate: "2026-10-30" });
+  const snapshot = requestFixture(2);
   expect((await request.patch(`/api/trips/${trip.id}/request`, { data: { expectedRequestRevision: 1, request: snapshot } })).status()).toBe(200);
   expect((await request.post(`/api/trips/${trip.id}/request/confirm`, { data: { expectedRequestRevision: 2 } })).status()).toBe(200);
   const content = preparePlanForStorage(planFixture(snapshot));
@@ -55,9 +55,9 @@ async function submit(page: Page, panel: Locator, label: string) {
 
 // OCR responses below deliberately simulate a category mistake. Real OCR
 // accuracy is covered by the existing opt-in suite, not claimed by these tests.
-async function importPreview(page: Page, seat: string, kind: "ticket" | "refund") {
+async function importPreview(page: Page, date: string, seat: string, kind: "ticket" | "refund") {
   await page.route("**/api/ticket-import", (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ draft: {
-    ...source, documentKind: kind, segments: [{ fields: { serviceNumber: "G6012", date: "2026-10-29", departureTime: "06:30", arrivalDate: "2026-10-29", arrivalTime: "07:30", fromName: "深圳北", toName: "长沙南", seat, fareCents: 24300 }, notices: ["合成识别草稿，请核对。"] }],
+    ...source, documentKind: kind, segments: [{ fields: { serviceNumber: "G6012", date, departureTime: "06:30", arrivalDate: date, arrivalTime: "07:30", fromName: "深圳北", toName: "长沙南", seat, fareCents: 24300 }, notices: ["合成识别草稿，请核对。"] }],
   } }) }));
   const importer = page.getByRole("region", { name: "去程交通", exact: true }).getByRole("region", { name: "截图导入", exact: true });
   await importer.getByRole("button", { name: "导入高铁票截图", exact: true }).click();
@@ -71,7 +71,7 @@ async function importPreview(page: Page, seat: string, kind: "ticket" | "refund"
 
 test("corrects a mistaken refund category and binds two imported tickets to the existing paid 486 yuan group cost", async ({ page, request }) => {
   const trip = await seed(request, true); await open(page, trip.id);
-  let importer = await importPreview(page, "05车08A", "refund");
+  let importer = await importPreview(page, trip.snapshot.startDate!, "05车08A", "refund");
   await expect(importer.getByLabel("这张截图用于").locator('option[value="new"]')).toHaveCount(0);
   await importer.getByLabel("核对资料种类").selectOption("ticket");
   await importer.getByLabel("这张截图用于").selectOption("new");
@@ -89,7 +89,7 @@ test("corrects a mistaken refund category and binds two imported tickets to the 
   await binding.getByRole("checkbox", { name: "我已核对这张票与所选费用的归属", exact: true }).check();
   await submit(page, binding, "确认费用归属");
   await page.unroute("**/api/ticket-import");
-  importer = await importPreview(page, "05车08B", "ticket");
+  importer = await importPreview(page, trip.snapshot.startDate!, "05车08B", "ticket");
   await importer.getByLabel("这张截图用于").selectOption("companion");
   await importer.getByRole("button", { name: "修正并核对票面" }).click();
   editor = page.getByRole("region", { name: "手工票面", exact: true });

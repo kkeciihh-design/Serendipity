@@ -63,7 +63,7 @@ test("real meal photograph, sources and one-person/multi-person budgets render a
   await expect(dialog.getByRole("button", { name: "应用用餐调整", exact: true })).toBeEnabled();
   await page.screenshot({ path: path.join(evidence, "meal-pricing-preview.png") });
   expect(await db.planVersion.count({ where: { tripId: trip.id } })).toBe(1);
-  await dialog.getByRole("button", { name: "应用用餐调整", exact: true }).click(); await expect(page.getByTestId("plan-version-select")).toHaveText("版本 V2");
+  await dialog.getByRole("button", { name: "应用用餐调整", exact: true }).click(); await expect(page.getByTestId("plan-version-select")).toHaveText("版本 V2 · 编辑 0");
   const saved = await db.planVersion.findUniqueOrThrow({ where: { tripId_versionNumber: { tripId: trip.id, versionNumber: 2 } } });
   const cost = JSON.parse(saved.costs).find((item: { id: string }) => item.id === "cost-d1-lunch"); expect(cost).toMatchObject({ dinerCount: 3, unitAmountCents: 1850, unitAmountMaxCents: 2500 });
   await page.reload(); await page.getByRole("tab", { name: "每日时间轴", exact: true }).click();
@@ -85,7 +85,7 @@ test("replacement changes the map point and time in one version, with unavailabl
   await dialog.getByLabel("本餐人数", { exact: true }).fill("2"); await dialog.getByLabel("人均下限（元）", { exact: true }).fill("40");
   await dialog.getByRole("button", { name: "预览替换餐厅", exact: true }).click(); await expect(dialog.getByRole("button", { name: "应用用餐调整", exact: true })).toBeEnabled();
   await page.screenshot({ path: path.join(evidence, "restaurant-replacement.png") });
-  await dialog.getByRole("button", { name: "应用用餐调整", exact: true }).click(); await expect(page.getByTestId("plan-version-select")).toHaveText("版本 V2");
+  await dialog.getByRole("button", { name: "应用用餐调整", exact: true }).click(); await expect(page.getByTestId("plan-version-select")).toHaveText("版本 V2 · 编辑 0");
   const row = await db.planVersion.findUniqueOrThrow({ where: { tripId_versionNumber: { tripId: trip.id, versionNumber: 2 } } });
   const meal = JSON.parse(row.events).find((event: { id: string }) => event.id === "d1-lunch"); expect(meal.placeId).toBe("osm:way:273730025:poi"); expect(JSON.parse(row.places)[0].name).toBe("新玉楼东");
   await page.getByRole("tab", { name: "地图", exact: true }).click(); await expect(page.getByRole("tabpanel", { name: "地图", exact: true }).getByText(/新玉楼东/).first()).toBeVisible();
@@ -131,7 +131,7 @@ test("read and save failures allow retry without losing draft pricing; untrusted
   expect(await db.planVersion.count({ where: { tripId: trip.id } })).toBe(1);
   const bad = await request.post(endpoint(trip.id), { headers: { Origin: "https://foreign.example" }, data: { action: "preview", eventId: "d1-lunch", candidateId: null, pricing } }); expect(bad.status()).toBe(403);
   const forged = await request.post(endpoint(trip.id), { data: { action: "apply", eventId: "d1-lunch", previewToken: "forged" } }); expect(forged.status()).toBe(409);
-  await dialog.getByRole("button", { name: "应用用餐调整", exact: true }).click(); await expect(page.getByTestId("plan-version-select")).toHaveText("版本 V2");
+  await dialog.getByRole("button", { name: "应用用餐调整", exact: true }).click(); await expect(page.getByTestId("plan-version-select")).toHaveText("版本 V2 · 编辑 0");
 });
 
 test("closing a pending preview and an explicit preview timeout leave the current meal untouched", async ({ page, request }) => {

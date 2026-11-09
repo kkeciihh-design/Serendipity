@@ -180,7 +180,7 @@ test("retrying an unconfirmed saved idea synchronizes the new confirmed revision
 
   await page.unroute("**/api/trips/*/request/extract");
   await page.getByRole("button", { name: "一键重试生成行程", exact: true }).click();
-  await expect(page.getByTestId("plan-version-select")).toHaveText("版本 V1");
+  await expect(page.getByTestId("plan-version-select")).toHaveText("版本 V1 · 编辑 0");
   await expect(page.locator("#request-destination")).not.toBeVisible();
   await openRequirements(page);
   await expect(page.getByRole("heading", { name: "修订 3｜已确认", exact: true })).toBeVisible();
@@ -214,7 +214,7 @@ test("a retry refresh advances the saved revision while retaining edits typed du
     await page.locator("#request-interests").fill("茶园、古街");
     await page.locator("#request-budget").fill("3456");
   } finally { release(); }
-  await expect(page.getByTestId("plan-version-select")).toHaveText("版本 V1");
+  await expect(page.getByTestId("plan-version-select")).toHaveText("版本 V1 · 编辑 0");
   await openRequirements(page);
   await expect(page.getByRole("heading", { name: "修订 3｜已确认", exact: true })).toBeVisible();
   await expect(page.locator("#request-destination")).toHaveValue("杭州与周边，尚未保存");
@@ -285,7 +285,7 @@ test("a lost generation response reuses the committed plan instead of writing an
     await route.abort("connectionreset");
   });
   await page.goto("/");
-  await page.getByTestId("trip-request-input").fill("我想和伴侣去杭州玩三天，沿着西湖轻松散步");
+  await page.getByTestId("trip-request-input").fill("我和伴侣两个人去杭州玩三天，沿着西湖轻松散步");
   await page.getByTestId("create-trip-submit").click();
   await expect(page.getByTestId("plan-version-select")).toHaveText(/版本 V1/, { timeout: 30000 });
   await expect(page).not.toHaveURL(/planningNotice|editRequirements/);
