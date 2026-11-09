@@ -59,7 +59,7 @@ export function EditorialCover({
 }: EditorialCoverProps) {
   const TitleTag = titleIsNotHeading ? "p" : "h1";
   return (
-    <header data-surface="stage" className="editorial-cover relative w-full overflow-hidden">
+    <header data-surface="stage" className="editorial-cover">
       {photo ? (
         <div className="absolute inset-0" aria-hidden="true">
           <Image fill preload sizes="100vw" src={photo.src} alt="" className="h-full w-full object-cover" style={{ objectPosition: photo.position }} />
@@ -76,12 +76,12 @@ export function EditorialCover({
         <div className="flex flex-col justify-between gap-4 md:flex-row md:items-end">
           <div className="min-w-0">
             {kicker ? <p className="editorial-cover-kicker">{kicker}</p> : null}
-            <TitleTag className="editorial-cover-title font-serif font-semibold">
+            <TitleTag className="editorial-cover-title">
               {title}
             </TitleTag>
             {note ? <p className="editorial-cover-note">{note}</p> : null}
             {quote ? (
-              <p className="editorial-cover-quote font-serif">
+              <p className="editorial-cover-quote">
                 {quote}
                 {quoteLabel ? <span className="ml-2 text-[13px] text-white/70">{quoteLabel}</span> : null}
               </p>

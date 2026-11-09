@@ -579,12 +579,6 @@
 .home-place-title button:hover { background: var(--stage-fill-hover); transform: translateY(-1px); }
 .home-browse-link { display: inline-flex; align-items: center; justify-self: center; gap: 7px; min-height: 36px; font-size: 12px; letter-spacing: .04em; color: var(--stage-fg); text-shadow: 0 1px 8px rgb(6 16 12 / 65%); white-space: nowrap; }
 .home-browse-link:hover { color: var(--stage-fg); }
-.home-aesthetic-switch { display: grid; grid-template-columns: 1fr 1fr; gap: 3px; padding: 4px; border: 1px solid var(--stage-line); border-radius: 999px; background: var(--stage-glass); backdrop-filter: blur(16px); }
-.home-aesthetic-switch button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 36px; padding: 6px 19px; border-radius: 999px; color: var(--stage-fg-secondary); font-size: 11px; cursor: pointer; transition: background .2s, color .2s; }
-.home-aesthetic-switch button[aria-pressed="true"] { color: var(--stage-bg); background: var(--stage-fg); box-shadow: 0 2px 9px rgb(0 0 0 / 8%); }
-.home-aesthetic-switch button[aria-pressed="false"]:hover { background: var(--stage-fill-hover); }
-.home-next-landscape { display: flex; justify-content: center; align-items: center; gap: 10px; min-height: 40px; border: 1px solid var(--stage-line); border-radius: 999px; background: var(--stage-glass); backdrop-filter: blur(16px); font-size: 10px; color: var(--stage-fg-secondary); cursor: pointer; transition: background .2s; }
-.home-next-landscape:hover { background: var(--stage-fill-hover); }
 .home-gallery-credits { max-width: 850px; margin-top: 2px; color: #667060; font-size: 12px; line-height: 1.9; }
 .home-gallery-credits summary { width: fit-content; padding-block: 8px; cursor: pointer; }
 .home-gallery-credits > p { margin: 8px 0; }
@@ -653,8 +647,6 @@
   .home-place-heading h2 { font-size: 20px; }
   .home-place-region { font-size: 12px; }
   .home-place-note { margin-top: 6px; font-size: 13px; line-height: 1.6; }
-  .home-aesthetic-switch { padding: 3px; }
-  .home-aesthetic-switch button { min-height: 36px; padding-inline: 9px; font-size: 10px; gap: 6px; }
   .home-cover-image { object-position: 57% center; }
   .home-navigation { gap: 12px; padding-block: 16px; }
   .home-wordmark { font-size: 24px; letter-spacing: -.7px; }
