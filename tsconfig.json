@@ -10,6 +10,7 @@
   "exclude": [
     "node_modules",
     "tmp",
-    "output"
+    "output",
+    "audit"
   ]
 }
