@@ -60,7 +60,8 @@
 .gallery-album > div button { display: flex; align-items: center; gap: 4px; min-height: 44px; font-size: var(--fs-label); padding: 4px; color: var(--danger-fg); cursor: pointer; }
 .gallery-album > div > span:first-child { display: inline-flex; align-items: center; gap: 5px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .gallery-album-actions { display: inline-flex; align-items: center; flex-shrink: 0; }
-.gallery-album-actions .gallery-tune { color: var(--fg-secondary); }
+.gallery-album-actions .gallery-tune { color: var(--fg-link); }
+.gallery-album-actions .gallery-tune:hover { text-decoration: underline; }
 .gallery-stale { padding: 1px 5px; border-radius: var(--radius-full); background: var(--warning-bg); color: var(--warning-fg); font-size: var(--fs-caption); font-style: normal; }
 .gallery-thumbnail-sketch { background: var(--bg-canvas); }
 .gallery-thumbnail-sketch > svg { display: block; width: 100%; height: 100%; }

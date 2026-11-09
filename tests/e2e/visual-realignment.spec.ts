@@ -110,6 +110,11 @@ test("顶部横向导航释放整行宽度，预算不拆金额、清单有阅�
   try {
     await controlledBasemap(page);
     await page.setViewportSize({ width: 1440, height: 1000 });
+    await page.goto("/?rotation=off");
+    const homeContainer = page.getByTestId("home-gallery").locator(".home-navigation");
+    await expect(homeContainer).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
+    const home = await bounds(homeContainer);
     await page.goto(`/trips/${tripId}`);
     await page.evaluate(() => document.fonts.ready);
     const workspace = page.locator("#plan-views");
@@ -118,7 +123,10 @@ test("顶部横向导航释放整行宽度，预算不拆金额、清单有阅�
     const tabBoxes = await Promise.all((await tabs.getByRole("tab").all()).map(bounds));
     expect(Math.max(...tabBoxes.map((box) => box.top)) - Math.min(...tabBoxes.map((box) => box.top))).toBeLessThanOrEqual(1);
     expect((await bounds(page.locator("#plan-tools"))).bottom).toBeLessThanOrEqual((await bounds(tabs)).top);
-    expect((await bounds(workspace)).width).toBe(1180);
+    const workspaceBounds = await bounds(workspace);
+    expect(workspaceBounds.width).toBe(home.width);
+    expect(workspaceBounds.left).toBe(home.left);
+    expect(workspaceBounds.right).toBe(home.right);
 
     await selectPlanView(page, "budget");
     sameWidth(await bounds(workspace), await bounds(page.locator("#plan-panel-budget")));

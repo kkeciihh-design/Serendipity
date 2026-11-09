@@ -118,6 +118,11 @@ test("all four inner pages share the same desktop and mobile content edges", asy
   try {
     for (const width of [1440, 1920, 700, 390]) {
       await page.setViewportSize({ width, height: 1000 });
+      await page.goto("/?rotation=off");
+      const homeContainer = page.getByTestId("home-gallery").locator(".home-navigation");
+      await expect(homeContainer).toBeVisible();
+      await page.evaluate(() => document.fonts.ready);
+      const home = await edges(homeContainer);
       let reference: { left: number; right: number } | undefined;
       for (const [url, content] of [["/settings", ".settings-container"], ["/runtime", ".runtime-container"], ["/trips", 'section[aria-labelledby="trips-title"]'], [`/trips/${trip.id}`, '[class*="editorShell"]']] as const) {
         await page.goto(url);
@@ -127,8 +132,8 @@ test("all four inner pages share the same desktop and mobile content edges", asy
         await page.evaluate(() => document.fonts.ready);
         const head = await edges(cover), body = await edges(page.locator(content));
         aligned(head, body);
-        expect(body.width).toBe(Math.min(width, 1260));
-        expect(head.left).toBe(width > 1260 ? (width - 1260) / 2 + 40 : width <= 760 ? 20 : 40);
+        expect(body.left).toBe(home.left);
+        expect(body.right).toBe(home.right);
         if (reference) aligned(reference, head);
         reference = head;
         expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
