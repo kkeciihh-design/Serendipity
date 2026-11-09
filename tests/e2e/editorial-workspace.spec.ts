@@ -1,17 +1,12 @@
-import path from "node:path";
-import { PrismaClient } from "@prisma/client";
+import { database as db } from "./database";
 import type { APIRequestContext } from "@playwright/test";
 import { test, expect } from "./fixtures";
 import { controlledBasemap, expectCompanionBasemap } from "./basemap-helpers";
-import { assertTestDataPath } from "../../scripts/test-data-safety.mjs";
 import { derivePlanCosts, planCostItemSchema } from "../../lib/budget";
 import { preparePlanForStorage, validatePlan } from "../../lib/plan";
 import { placeSchema } from "../../lib/places";
 import { planFixture, requestFixture } from "../helpers/plan-fixtures";
 
-const directory = assertTestDataPath(path.resolve("test-data/e2e"));
-const db = new PrismaClient({ datasources: { db: { url: `file:${path.join(directory, "data/serendipity.db").replaceAll("\\", "/")}` } } });
-test.afterAll(async () => db.$disconnect());
 
 async function seedEditorialTrip(request: APIRequestContext) {
   const created = await request.post("/api/trips", { data: { originalRequest: "我想在 11 月中旬去杭州玩两天，从上海出发，沿着西湖慢慢走，逛老街、尝杭帮菜。" } });

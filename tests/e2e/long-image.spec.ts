@@ -1,15 +1,13 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { createHash } from "node:crypto";
-import { PrismaClient } from "@prisma/client";
+import { database as db } from "./database";
 import type { APIRequestContext } from "@playwright/test";
 import { test, expect } from "./fixtures";
 import { longImageFixture } from "../helpers/long-image-fixtures";
 import { verificationEvidenceDirectory } from "../helpers/evidence-directory";
-const db = new PrismaClient({ datasources: { db: { url: `file:${path.resolve("test-data/e2e/data/serendipity.db").replaceAll("\\", "/")}` } } });
 const output = verificationEvidenceDirectory("phase26-browser");
 test.beforeAll(async () => { await fs.mkdir(output, { recursive: true }); });
-test.afterAll(async () => { await db.$disconnect(); });
 async function seed(request: APIRequestContext, days = 2) {
   const s = await longImageFixture(days), p = s.plan;
   const r = await request.post("/api/trips", { data: { originalRequest: `阶段26长图${days}日合成样例，无真实订单。` } }); expect(r.status()).toBe(201);

@@ -137,7 +137,8 @@ describe("desktop build retention", () => {
   it("cleans explicitly reviewed verification builds while rejecting traversal and unknown directories", async () => {
     const config = fixture();
     artifact(config.projectRoot, 1, 100);
-    write(config.projectRoot, ".next-task-old/required-server-files.json", JSON.stringify({ config: { distDir: ".next-task-old" } }));
+    write(config.projectRoot, ".next-task-old/required-server-files.json", JSON.stringify({ config: { distDir: ".next-task-old" }, appDir: config.projectRoot }));
+    fs.utimesSync(path.join(config.projectRoot, ".next-task-old"), new Date(now - 60 * 60_000), new Date(now - 60 * 60_000));
     write(config.projectRoot, ".next-custom/notes.txt", "custom work");
     const result = await pruneDesktopBuilds(config, { ...options, extraDirectories: [".next-task-old", ".next-custom", "../travel-data", config.dataDirectory, ".next"] });
     expect(result.removed.map((item) => item.directory)).toEqual([".next-task-old"]);
@@ -154,6 +155,50 @@ describe("desktop build retention", () => {
     expect(result.removed).toEqual([]);
     expect(fs.existsSync(path.join(config.projectRoot, name(2)))).toBe(true);
     expect(release).toHaveBeenCalledTimes(1);
+  });
+
+  it("automatically removes owned legacy verification builds but preserves foreign manifests and unknown folders", async () => {
+    const config = fixture();
+    artifact(config.projectRoot, 1, 100);
+    for (const directory of [".next-studio-old", ".next-verify-old"]) {
+      write(config.projectRoot, `${directory}/required-server-files.json`, JSON.stringify({ config: { distDir: directory }, appDir: config.projectRoot }));
+      fs.utimesSync(path.join(config.projectRoot, directory), new Date(now - 60 * 60_000), new Date(now - 60 * 60_000));
+    }
+    write(config.projectRoot, ".next-foreign/required-server-files.json", JSON.stringify({ config: { distDir: ".next-foreign" }, appDir: config.dataDirectory }));
+    write(config.projectRoot, ".next-notes/notes.txt", "personal work");
+    const result = await pruneDesktopBuilds(config, options);
+    expect(result.removed.map((item) => item.directory).sort()).toEqual([".next-studio-old", ".next-verify-old"]);
+    expect(fs.existsSync(path.join(config.projectRoot, ".next-foreign/required-server-files.json"))).toBe(true);
+    expect(fs.readFileSync(path.join(config.projectRoot, ".next-notes/notes.txt"), "utf8")).toBe("personal work");
+  });
+
+  it("recognizes failed builds after Next clears the root marker and pre-marker legacy compiler caches", async () => {
+    const config = fixture();
+    artifact(config.projectRoot, 1, 100);
+    for (const index of [2, 3]) {
+      write(config.projectRoot, `${name(index)}/cache/desktop-build-pending.json`, JSON.stringify({ version: 1, projectRoot: fs.realpathSync(config.projectRoot), createdAt: new Date(now - index * 60_000 - 30 * 60_000).toISOString() }));
+    }
+    write(config.projectRoot, `${name(4)}/cache/tsconfig.json`, JSON.stringify({ extends: "../../tsconfig.json", include: ["../types/**/*.ts"] }));
+    write(config.projectRoot, `${name(4)}/package.json`, '{"type":"commonjs"}');
+    write(config.projectRoot, `${name(4)}/trace`, "Next build trace");
+    fs.utimesSync(path.join(config.projectRoot, name(4)), new Date(now - 60 * 60_000), new Date(now - 60 * 60_000));
+    const result = await pruneDesktopBuilds(config, options);
+    expect(result.retained).toContain(name(2));
+    expect(result.removed.map((item) => item.directory)).toEqual([name(3), name(4)]);
+  });
+
+  it("prunes recognizable stopped development builds while protecting their active locks", async () => {
+    const config = fixture();
+    artifact(config.projectRoot, 1, 100);
+    for (const directory of [".next-preview-old", ".next-preview-active"]) {
+      write(config.projectRoot, `${directory}/dev/package.json`, '{"type":"commonjs"}');
+      for (const file of ["build-manifest.json", "routes-manifest.json", "server/app-paths-manifest.json", "types/routes.d.ts"]) write(config.projectRoot, `${directory}/dev/${file}`, "{}");
+      fs.utimesSync(path.join(config.projectRoot, directory), new Date(now - 60 * 60_000), new Date(now - 60 * 60_000));
+    }
+    write(config.projectRoot, ".next-preview-active/dev/lock", "active dev");
+    const result = await pruneDesktopBuilds(config, options);
+    expect(result.removed.map((item) => item.directory)).toEqual([".next-preview-old"]);
+    expect(result.retained).toContain(".next-preview-active");
   });
 
   it("retries a partially removed build on the next launch after a file lock failure", async () => {

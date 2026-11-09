@@ -1,6 +1,4 @@
-import { execFileSync } from "node:child_process";
-import fs from "node:fs";
-import path from "node:path";
+import { isolatedDatabase } from "./helpers/test-database";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { Prisma, PrismaClient } from "@prisma/client";
 import {
@@ -9,7 +7,7 @@ import {
   type RequestSnapshot,
 } from "../lib/trip-request";
 
-const testDataDirectory = path.resolve("test-data", "unit-trip-request");
+let database: ReturnType<typeof isolatedDatabase>;
 let trips: typeof import("../lib/trips");
 let service: typeof import("../lib/trip-request-service");
 
@@ -42,29 +40,7 @@ function futureSnapshot(): RequestSnapshot {
 }
 
 beforeAll(async () => {
-  fs.rmSync(testDataDirectory, { recursive: true, force: true });
-  fs.mkdirSync(path.join(testDataDirectory, "data"), { recursive: true });
-  process.env.SERENDIPITY_DATA_DIR = testDataDirectory;
-
-  execFileSync(
-    process.execPath,
-    [
-      path.resolve("node_modules", "prisma", "build", "index.js"),
-      "migrate",
-      "deploy",
-    ],
-    {
-      cwd: process.cwd(),
-      env: {
-        ...process.env,
-        RUST_LOG: "info",
-        DATABASE_URL: `file:${path
-          .join(testDataDirectory, "data", "serendipity.db")
-          .replaceAll("\\", "/")}`,
-      },
-      stdio: "pipe",
-    },
-  );
+  database = isolatedDatabase("unit-trip-request");
 
   trips = await import("../lib/trips");
   service = await import("../lib/trip-request-service");
@@ -75,7 +51,7 @@ afterAll(async () => {
     trips.closeTripStore(),
     service.closeTripRequestStore(),
   ]);
-  fs.rmSync(testDataDirectory, { recursive: true, force: true });
+  database?.cleanup();
 });
 
 describe("trip request revisions", () => {

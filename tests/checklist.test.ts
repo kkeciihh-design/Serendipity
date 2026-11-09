@@ -9,7 +9,7 @@ import { planFixture, requestFixture } from "./helpers/plan-fixtures";
 function fixture(): PlanVersionRecord {
   const snapshot = requestFixture(), content = preparePlanForStorage(planFixture(snapshot));
   const museum = content.events.find((e) => e.id === "d1-activity")!; museum.title = museum.locationName = "湖南博物院";
-  return { id: "p", tripId: "t", versionNumber: 1, requestRevision: 1, requestSnapshot: snapshot, ...content,
+  return { id: "p", tripId: "t", versionNumber: 1, editRevision: 0, requestRevision: 1, requestSnapshot: snapshot, ...content,
     costs: derivePlanCosts(content.events), tickets: [], places: [], routeLegs: [], validationResults: validatePlan(content, snapshot), isCurrent: true, requirementUpToDate: true, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() };
 }
 describe("按行程整理出发前清单", () => {

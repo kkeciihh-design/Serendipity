@@ -3,7 +3,7 @@
 import { AlertCircle, ArrowRight, LoaderCircle, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useImperativeHandle, useRef, useState, type Ref } from "react";
+import { useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
 import { createPortal } from "react-dom";
 import { businessFetch } from "@/lib/business-fetch";
 import { AUTO_PLANNING_STAGES, AutoPlanningError, autoPlanningRecoveryUrl, createTripWithPlan, type AutoPlanningStage } from "@/lib/trip-auto-planning";
@@ -24,6 +24,7 @@ export type TripDraftFormHandle = { fillInspiration: (text: string) => void };
 export function TripDraftForm({ ref }: { ref?: Ref<TripDraftFormHandle> }) {
   const router = useRouter();
   const [requestText, setRequestText] = useState("");
+  const [previousDraft, setPreviousDraft] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [planningStage, setPlanningStage] = useState<AutoPlanningStage>("saving");
@@ -36,6 +37,13 @@ export function TripDraftForm({ ref }: { ref?: Ref<TripDraftFormHandle> }) {
   const characterCount = Array.from(requestText).length;
   const isOverLength = characterCount > MAX_DRAFT_LENGTH;
   const stageIndex = AUTO_PLANNING_STAGES.findIndex((stage) => stage.id === planningStage);
+
+  useEffect(() => {
+    const input = textareaRef.current;
+    if (!input) return;
+    input.style.height = "auto";
+    input.style.height = Math.min(280, Math.max(64, input.scrollHeight)) + "px";
+  }, [requestText]);
 
   const submitDraft = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -95,6 +103,7 @@ export function TripDraftForm({ ref }: { ref?: Ref<TripDraftFormHandle> }) {
 
   const fillInspiration = (text: string) => {
     if (isSavingRef.current) return;
+    if (requestText !== text) setPreviousDraft(requestText);
     setRequestText(text);
     setErrorMessage(null);
     textareaRef.current?.focus();
@@ -133,17 +142,18 @@ export function TripDraftForm({ ref }: { ref?: Ref<TripDraftFormHandle> }) {
             className={styles.textarea}
             placeholder="想去哪里走走？比如：和伴侣去成都三天，预算 3000 元，吃地道小馆，慢慢逛。"
           />
+          {previousDraft !== null && <p role="status" className="flex flex-wrap items-center gap-3 text-sm">
+            已填入灵感
+            <button type="button" disabled={isSaving} className="min-h-11 underline" onClick={() => { setRequestText(previousDraft); setPreviousDraft(null); textareaRef.current?.focus(); }}>撤销填入</button>
+          </p>}
           <div className={styles.actions}>
-            <p id="trip-request-hint" className={`${styles.keyboardHint} sr-only`}>
-              <span>Enter 开启规划 · Shift + Enter 换行</span><span> · 100% 本机私密存储</span>
+            <p id="trip-request-hint" className={styles.keyboardHint}>
+              <span>Enter 开启规划 · Shift + Enter 换行</span><span>行程保存在本机；AI 规划会使用已配置的服务。</span>
             </p>
-            <span className={`${styles.counter} sr-only ${isOverLength ? styles.overLength : ""}`} data-testid="trip-character-count" aria-label={`已输入 ${characterCount} 字，最多 ${MAX_DRAFT_LENGTH} 字`}>
+            <span className={`${styles.counter} ${isOverLength ? styles.overLength : ""}`} data-testid="trip-character-count" aria-label={`已输入 ${characterCount} 字，最多 ${MAX_DRAFT_LENGTH} 字`}>
               {characterCount} / {MAX_DRAFT_LENGTH}
             </span>
-            <p className={`${styles.composerHint} min-w-0 flex-1 text-[13px] leading-6`}>
-              ✦ 输入一句旅行想法，即刻生成每日路线、交通与预算
-            </p>
-            <button type="submit" disabled={isSaving} className={styles.saveButton} data-testid="create-trip-submit">
+            <button type="submit" disabled={isSaving} className={`${styles.saveButton} app-primary-cta`} data-testid="create-trip-submit">
               {isSaving ? <><LoaderCircle aria-hidden="true" size={16} className={styles.spinner} />正在规划…</> : <>{savedTripId && savedOriginalRef.current === requestText ? "继续生成行程" : "开启旅程规划"}<ArrowRight aria-hidden="true" size={16} /></>}
             </button>
           </div>
@@ -160,7 +170,7 @@ export function TripDraftForm({ ref }: { ref?: Ref<TripDraftFormHandle> }) {
       <div className={styles.quickPrompts} role="group" aria-label="一键灵感">
         {quickPrompts.map((prompt) => (
           <button key={prompt} type="button" disabled={isSaving} onClick={() => fillInspiration(prompt)} className={styles.prompt} data-testid="quick-prompt">
-            <span aria-hidden="true">✦</span>{prompt}
+            {prompt}
           </button>
         ))}
       </div>

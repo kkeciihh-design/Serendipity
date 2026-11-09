@@ -14,6 +14,8 @@ import {
   type EvidenceField,
 } from "./evidence";
 import { evaluateEvidenceField, sourceApplicability, type EvidenceTarget } from "./evidence-evaluation";
+import { MAX_EVIDENCE_TEXT_CHARACTERS, parseEvidenceTrace, type EvidencePageTrace, type EvidenceTrace } from "./evidence-trace";
+import { normalizeEvidenceText } from "./evidence-text-normalization";
 
 const REQUEST_TIMEOUT_MS = 10_000;
 const MAX_REDIRECTS = 3;
@@ -34,6 +36,7 @@ export type EvidenceCandidate = {
   contentQuote: string;
   extractedValue: string;
   conflictReason: string | null;
+  sourceTrace?: EvidenceTrace | null;
 };
 
 async function readBodyWithLimit(response: Response) {
@@ -160,6 +163,10 @@ export async function collectEvidence(input: {
   fetchImpl?: FetchLike;
   lookupImpl?: LookupLike;
 }): Promise<EvidenceCandidate> {
+  const traces: EvidencePageTrace[] = [];
+  const finish = (candidate: EvidenceCandidate): EvidenceCandidate => ({ ...candidate,
+    sourceTrace: parseEvidenceTrace(JSON.stringify({ version: 1, selectedDomain: null,
+      candidates: traces.sort((left, right) => left.url.localeCompare(right.url)) })) });
   const officialHost = normalizeOfficialHost(input.officialHost);
   const results = await searchDuckDuckGo(input.query, {
     fetchImpl: input.fetchImpl,
@@ -172,9 +179,11 @@ export async function collectEvidence(input: {
     } catch {
       return false;
     }
-  });
+  }).sort((left, right) => left.url.localeCompare(right.url));
   if (officialResults.length === 0) {
-    return {
+    for (const result of results) traces.push({ url: result.url, title: result.title, readStatus: "not_read", status: "unverified", applicability: "unknown", sourceDateStatus: "no_official_result", applicableFrom: null, applicableUntil: null,
+      originalText: "", normalizedText: "", mapping: [], quoteSpans: [], value: "", reason: "搜索候选未经用户选定为官方域名，未读取。" });
+    return finish({
       status: "unverified" as const,
       sourceTitle: results[0]?.title ?? "",
       sourceUrl: results[0]?.url ?? "",
@@ -187,7 +196,7 @@ export async function collectEvidence(input: {
       contentQuote: "",
       extractedValue: "",
       conflictReason: "搜索结果中没有匹配官方域名的页面；搜索摘要不能作为核验依据。",
-    };
+    });
   }
 
   const errors: string[] = [];
@@ -199,14 +208,16 @@ export async function collectEvidence(input: {
         lookupImpl: input.lookupImpl,
         officialHost,
       });
+      if (page.text.length > MAX_EVIDENCE_TEXT_CHARACTERS) throw new Error("来源正文过长，已停止解析并保留待复核状态。");
+      if (/(?:javascript:|data:image\/|<\s*(?:script|iframe|object|embed)\b)/i.test(page.text)) throw new Error("来源正文包含不支持持久保存的嵌入内容，未用于核验。");
       const publishedAt = extractSourcePublishedAt(page.html);
-      const evidence = extractEvidence(input.field, page.text);
+      const evidence = extractEvidence(input.field, page.text, input.eventDate);
       const applicability = sourceApplicability(input.field, page.text, input.target);
       const heading = page.html.match(/<h1\b[^>]*>([\s\S]*?)<\/h1>/i)?.[1];
       const evaluation = evaluateEvidenceField({ field: input.field, target: input.target,
         text: page.text, subject: page.title || (heading ? htmlToPlainText(heading) : ""), extracted: evidence });
       const publishedAfterTrip = publishedAt && publishedAt.getTime() > new Date(`${input.eventDate}T23:59:59+08:00`).getTime();
-      candidates.push({
+      const candidate: EvidenceCandidate = {
         status: publishedAfterTrip || applicability.status !== "applicable" ? "unverified" : evaluation.status,
         sourceTitle: page.title || result.title,
         sourceUrl: page.url,
@@ -220,15 +231,36 @@ export async function collectEvidence(input: {
         extractedValue: evidence.value,
         conflictReason: publishedAfterTrip ? "来源发布日期晚于出行日期，不能确认本次安排。" :
           applicability.reason ?? evaluation.reason,
-      });
+      };
+      candidates.push(candidate);
+      const normalized = normalizeEvidenceText(page.text);
+      const visitStart = new Date(`${input.eventDate}T00:00:00+08:00`).getTime();
+      const visitEnd = new Date(`${input.target?.event.endDate ?? input.eventDate}T23:59:59.999+08:00`).getTime();
+      traces.push({ url: page.url, title: candidate.sourceTitle, readStatus: "read", status: candidate.status,
+        applicability: applicability.status === "applicable" ? "current" : applicability.status === "outside_window" && applicability.until && applicability.from
+          ? applicability.until.getTime() < visitStart ? "historical" : applicability.from.getTime() > visitEnd ? "future" : "partial" : "unknown",
+        sourceDateStatus: candidate.sourceDateStatus, applicableFrom: candidate.applicableFrom?.toISOString() ?? null, applicableUntil: candidate.applicableUntil?.toISOString() ?? null,
+        originalText: page.text, normalizedText: normalized.text, mapping: normalized.mapping,
+        quoteSpans: evidence.quoteSpans ?? [], value: evidence.value, reason: candidate.conflictReason });
     } catch (error) {
-      errors.push(error instanceof Error ? error.message : "来源页面读取失败。");
+      const reason = error instanceof Error ? error.message.slice(0, 1000) : "来源页面读取失败。";
+      errors.push(reason);
+      traces.push({ url: result.url, title: result.title, readStatus: "failed", status: "unverified", applicability: "unreadable", sourceDateStatus: "unreadable", applicableFrom: null, applicableUntil: null,
+        originalText: "", normalizedText: "", mapping: [], quoteSpans: [], value: "", reason });
     }
   }
 
-  const conflictCandidate = candidates.find((candidate) => candidate.status === "conflict");
-  if (conflictCandidate) return conflictCandidate;
-  const verifiedCandidates = candidates.filter((candidate) => candidate.status === "verified");
+  // Deterministic tie-breaking is only presentation ordering, never evidence
+  // priority. Only a proven, wholly disjoint validity window can be excluded.
+  candidates.sort((left, right) => left.sourceUrl.localeCompare(right.sourceUrl));
+  const visitStart = new Date(`${input.eventDate}T00:00:00+08:00`).getTime();
+  const visitEnd = new Date(`${input.target?.event.endDate ?? input.eventDate}T23:59:59.999+08:00`).getTime();
+  const currentCandidates = candidates.filter((candidate) => !(candidate.sourceDateStatus === "outside_window" &&
+    candidate.applicableFrom && candidate.applicableUntil &&
+    (candidate.applicableUntil.getTime() < visitStart || candidate.applicableFrom.getTime() > visitEnd)));
+  const conflictCandidate = currentCandidates.find((candidate) => candidate.status === "conflict");
+  if (conflictCandidate) return finish(conflictCandidate);
+  const verifiedCandidates = currentCandidates.filter((candidate) => candidate.status === "verified");
   if (verifiedCandidates.length > 0) {
     const values = [
       ...new Set(
@@ -238,22 +270,27 @@ export async function collectEvidence(input: {
       ),
     ];
     if (values.length > 1) {
-      return {
+      const reason = `同一官方域名下多个页面内容不一致：${values.join("；")}。`;
+      for (const trace of traces) if (trace.applicability === "current" && trace.status === "verified") {
+        trace.status = "conflict"; trace.reason = reason;
+      }
+      return finish({
         ...verifiedCandidates[0],
         status: "conflict" as const,
-        conflictReason: `同一官方域名下多个页面内容不一致：${values.join("；")}。`,
-      };
+        conflictReason: reason,
+      });
     }
   }
   // A successful field/page must not conceal another unresolved applicable
   // candidate. Keep the unresolved record and its trace for explicit review.
-  const unresolved = candidates.find((candidate) => candidate.status === "unverified");
-  if (unresolved) return unresolved;
+  const unresolved = currentCandidates.find((candidate) => candidate.status === "unverified");
+  if (unresolved) return finish(unresolved);
   if (verifiedCandidates.length > 0) {
-    return errors.length ? { ...verifiedCandidates[0], status: "unverified", conflictReason: `其他候选页面读取失败，仍需复核：${errors[0]}` } : verifiedCandidates[0];
+    return finish(errors.length ? { ...verifiedCandidates[0], status: "unverified", conflictReason: `其他候选页面读取失败，仍需复核：${errors[0]}` } : verifiedCandidates[0]);
   }
+  if (candidates.length) return finish(candidates[0]);
 
-  return {
+  return finish({
     status: "unverified" as const,
     sourceTitle: officialResults[0]?.title ?? "",
     sourceUrl: officialResults[0]?.url ?? "",
@@ -269,7 +306,7 @@ export async function collectEvidence(input: {
     extractedValue: "",
     conflictReason:
       errors[0] ?? "没有实际读取到适用于本字段的官方页面正文。",
-  };
+  });
 }
 
 export type CollectedEvidence = EvidenceCandidate;

@@ -18,6 +18,7 @@ type RouteContext = {
 };
 
 const bodySchema = z.object({
+  expectedEditRevision: z.number().int().nonnegative().optional(),
   eventId: z.string().trim().min(1).max(80),
   field: z.enum(["opening_hours", "reservation", "price", "location"]),
   query: z.string().trim().min(3).max(180),

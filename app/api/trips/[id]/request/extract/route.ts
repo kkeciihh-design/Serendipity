@@ -18,6 +18,9 @@ type RouteContext = {
 };
 
 function extractionErrorResponse(error: unknown) {
+  if (error instanceof Error && error.name === "AbortError") {
+    return NextResponse.json({ error: "已取消需求理解。", category: "aborted" }, { status: 499 });
+  }
   if (error instanceof TripRequestExtractionError) {
     const status =
       error.category === "configuration"
@@ -64,7 +67,7 @@ export const POST = businessRoute(async function POST(request: Request, context:
       );
     }
 
-    const tripRequest = await extractTripRequest(id, expectedRequestRevision);
+    const tripRequest = await extractTripRequest(id, expectedRequestRevision, { signal: request.signal });
     return NextResponse.json({ request: tripRequest });
   } catch (error) {
     if (error instanceof RestoreGuardError) throw error;

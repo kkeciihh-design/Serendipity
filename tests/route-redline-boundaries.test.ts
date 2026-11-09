@@ -22,7 +22,7 @@ function redlinePlan(): PlanVersionRecord {
     : event.id === "d1-activity" ? { ...event, startTime: "14:30", endTime: "16:30" }
       : event.id === "d1-preparation" ? { ...event, startTime: "08:00", endTime: "08:30", locationName: "家门口" } : event);
   const normalized = preparePlanForStorage({ ...content, events: applyTicketsToEvents(content.events, [ticket]) });
-  return { ...normalized, id: "redline-input-test", tripId: "redline-input-test", versionNumber: 1, requestRevision: 1,
+  return { ...normalized, id: "redline-input-test", tripId: "redline-input-test", versionNumber: 1, editRevision: 0, requestRevision: 1,
     requestSnapshot: snapshot, tickets: [ticket], places: [], routeLegs: [], costs: derivePlanCosts(normalized.events),
     isCurrent: true, requirementUpToDate: true, validationResults: validatePlan(normalized, snapshot),
     createdAt: "2026-10-15T00:00:00.000Z", updatedAt: "2026-10-15T00:00:00.000Z" };
@@ -211,7 +211,10 @@ describe("city route origin service and legacy snapshots", () => {
     const input = manual(current);
     const route = { ...manualReferenceRoute({ tripId: current.tripId, date: input.date, edit: input }),
       polyline: [{ longitude: 113, latitude: 23 }, { longitude: 114, latitude: 24 }] };
-    const costs = plans.applyRouteCost(route, current.events, current.costs).map((cost) => cost.id.startsWith("route-") ? { ...cost, ...protect } : cost);
+    // Model a previously stored invalid association. New saves now correctly
+    // refuse to create a cost for this skipped/wrong-station route.
+    const costs = plans.applyRouteCost(route, current.events.filter(event => [route.fromEventId, route.toEventId].includes(event.id)), current.costs)
+      .map((cost) => cost.id.startsWith("route-") ? { ...cost, ...protect } : cost);
     await db.planVersion.update({ where: { id: current.id }, data: { routeLegs: JSON.stringify([route]), costs: JSON.stringify(costs) } });
     return { route, costs, raw: await db.planVersion.findUniqueOrThrow({ where: { id: current.id } }) };
   }

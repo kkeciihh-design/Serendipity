@@ -87,7 +87,6 @@ test.beforeAll(async () => {
 });
 
 test.afterAll(async () => {
-  await settings?.closeSettingsStore();
   await new Promise<void>((resolve) => server?.close(() => resolve()));
 });
 
@@ -130,7 +129,7 @@ for (const [provider, city] of [
     const cards = timeline.locator('[data-timeline-level="experience"] > div > button').filter({ hasText: "铁路12306" });
     await expect(cards).toBeVisible();
     expect(await cards.evaluate((element) => {
-      const instructions = [...element.querySelectorAll("span")].find((span) => span.className.includes("eventNote"));
+      const instructions = element.querySelector('[data-testid="timeline-event-note"]');
       return Boolean(instructions && instructions.clientHeight >= instructions.scrollHeight);
     })).toBe(true);
     expect(capturedRequests.slice(requestStart)).toHaveLength(2);

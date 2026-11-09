@@ -28,6 +28,29 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers());
 
 describe("audit requirement extraction dates", () => {
+  it.each([null, 1, 3])("M1 preserves three explicitly stated travelers when the model gives %s", async (travelerCount) => {
+    vi.setSystemTime(new Date("2026-11-05T04:00:00Z"));
+    mocked.getRecord.mockResolvedValue({ requestRevision: 1, originalRequest: "我带父母共三人，周六到大同、周一走，三天两晚" });
+    mocked.completeText.mockResolvedValue({ ok: true, content: JSON.stringify({ request: { destination: "大同", travelerCount } }) });
+    await extractTripRequest("trip", 1);
+    expect(mocked.save.mock.calls[0][0].snapshot.travelerCount).toBe(3);
+  });
+
+  it("M1 aborts a delayed valid extraction before persistence and forwards the signal", async () => {
+    mocked.getRecord.mockResolvedValue({ requestRevision: 1, originalRequest: "明天去大同三天" });
+    const controller = new AbortController();
+    let release!: (value: unknown) => void;
+    let started!: () => void;
+    const reached = new Promise<void>((resolve) => { started = resolve; });
+    mocked.completeText.mockImplementation(() => { started(); return new Promise((resolve) => { release = resolve; }); });
+    const pending = extractTripRequest("trip", 1, { signal: controller.signal });
+    await reached;
+    controller.abort();
+    release({ ok: true, content: JSON.stringify({ request: { destination: "大同" } }) });
+    await expect(pending).rejects.toBeDefined();
+    expect(mocked.completeText.mock.calls[0][0].signal).toBe(controller.signal);
+    expect(mocked.save).not.toHaveBeenCalled();
+  });
   it.each(["我和朋友明天去长沙三天", "和伴侣明天去长沙三天", "带家人明天去长沙三天", "我们明天去长沙三天"])("corrects plural travel language even when a model says one person: %s", async (originalRequest) => {
     mocked.getRecord.mockResolvedValue({ requestRevision: 1, originalRequest });
     mocked.completeText.mockResolvedValue({ ok: true, content: JSON.stringify({
@@ -37,10 +60,10 @@ describe("audit requirement extraction dates", () => {
     }) });
     await extractTripRequest("trip", 1);
     expect(mocked.save).toHaveBeenCalledWith(expect.objectContaining({
-      snapshot: expect.objectContaining({ travelerCount: 2, fieldSources: expect.objectContaining({ travelerCount: "program_derived" }) }),
-      questions: [],
+      snapshot: expect.objectContaining({ travelerCount: 2, fieldSources: expect.objectContaining({ travelerCount: "default_assumption" }) }),
+      questions: [expect.objectContaining({ field: "travelerCount" })],
     }));
-    expect(mocked.save.mock.calls[0][0].assumptions).not.toEqual(expect.arrayContaining([expect.objectContaining({ field: "travelerCount" })]));
+    expect(mocked.save.mock.calls[0][0].assumptions).toEqual(expect.arrayContaining([expect.objectContaining({ field: "travelerCount", value: "2 人" })]));
     expect(mocked.completeText).toHaveBeenCalledTimes(1);
   });
 

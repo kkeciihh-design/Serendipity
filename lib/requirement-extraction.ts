@@ -1,9 +1,11 @@
 import { businessOperation } from "./business-guard";
+import { deriveRequestContingencies } from "./activity-conditions";
 import { completeText } from "./ai-adapter";
 import { storedAIConfiguration } from "./settings";
 import { PLANNING_COMPLETION_TIMEOUT_MS } from "./planning-timeouts";
 import { preserveExplicitTransportTimes } from "./trip-hard-constraints";
 import { preserveExplicitBudgetCap } from "./budget-limit";
+import { explicitTravelerCount, type RequestFactDiagnostic } from "./request-time-facts";
 import {
   getTripRequestRecord,
   saveExtractionResult,
@@ -118,30 +120,36 @@ function normalizeAndValidate(
   today: Date,
 ) {
   const groupTravel = /(?:和|跟|与|带(?:着)?).{0,6}(?:朋友|伴侣|家人|父母|孩子|爸妈|妻子|丈夫|老公|老婆|同事|同学)|我们|咱们|一家人|全家|情侣|夫妻|两人|两个人/.test(originalRequest);
-  const groupCountCorrected = groupTravel && (output.request.travelerCount ?? 0) < 2;
+  const statedCount = explicitTravelerCount(originalRequest);
+  const groupCountAssumed = statedCount === null && groupTravel;
+  const correctedCount = statedCount ?? (groupTravel ? Math.max(2, output.request.travelerCount ?? 2) : output.request.travelerCount);
+  const countDiagnostics: RequestFactDiagnostic[] = [];
+  if (statedCount !== null && output.request.travelerCount !== null && statedCount !== output.request.travelerCount) countDiagnostics.push({ field: "travelerCount", code: "model_conflict_resolved", message: `模型人数 ${output.request.travelerCount} 与原话明确的 ${statedCount} 人不同，按原话修正。`, quote: originalRequest.slice(0, 500) });
+  if (groupCountAssumed) countDiagnostics.push({ field: "travelerCount", code: "group_count_assumption", message: `原话仅明确多人同行，暂按 ${correctedCount} 人估算，请确认准确人数。`, quote: originalRequest.slice(0, 500) });
   const normalized = normalizeRequestSnapshot({
     ...output.request,
-    travelerCount: groupCountCorrected ? 2 : output.request.travelerCount,
+    travelerCount: correctedCount,
+    factDiagnostics: countDiagnostics,
     fieldSources: Object.fromEntries(
       Object.entries(output.request.fieldSources).map(([field, source]) => [
         field,
-        field === "travelerCount" && groupCountCorrected ? "program_derived" : source === "user_confirmed" ? "ai_extracted" : source,
+        field === "travelerCount" && statedCount !== null ? "program_derived" : field === "travelerCount" && groupCountAssumed ? "default_assumption" : source === "user_confirmed" ? "ai_extracted" : source,
       ]),
     ) as RequestSnapshot["fieldSources"],
   });
-  const snapshot = preserveExplicitBudgetCap(preserveExplicitTransportTimes(resolveRelativeDates(originalRequest, normalized, today), originalRequest), originalRequest);
+  const snapshot = deriveRequestContingencies(preserveExplicitBudgetCap(preserveExplicitTransportTimes(resolveRelativeDates(originalRequest, normalized, today), originalRequest), originalRequest), originalRequest);
   const assumptions: DefaultAssumption[] = output.defaultAssumptions.filter(
     (assumption) =>
       assumption.field in snapshot &&
-      !(groupCountCorrected && assumption.field === "travelerCount") &&
+      !(assumption.field === "travelerCount" && (statedCount !== null || groupCountAssumed)) &&
       snapshot.fieldSources[assumption.field] !== "user_confirmed",
   );
 
   if (snapshot.fieldSources.travelerCount === "default_assumption") {
     assumptions.push({
       field: "travelerCount",
-      value: "1 人",
-      reason: "原话没有说明人数，先按 1 人整理，可修改后保存。",
+      value: `${snapshot.travelerCount} 人`,
+      reason: groupCountAssumed ? `原话只确定多人同行，暂按 ${snapshot.travelerCount} 人估算，请核对总人数。` : "原话没有说明人数，先按 1 人整理，可修改后保存。",
     });
   }
   if (snapshot.fieldSources.budgetScope === "default_assumption") {
@@ -161,14 +169,17 @@ function normalizeAndValidate(
 
   const errors = validateRequestSnapshot(snapshot, today, "draft");
   const dateQuestions = requestDateQuestions(snapshot);
-  const questions = [...dateQuestions, ...output.openQuestions.filter((question) => !(groupCountCorrected && question.field === "travelerCount") && !dateQuestions.some((dateQuestion) => dateQuestion.field === question.field))].slice(0, 3);
+  const countQuestions = groupCountAssumed ? [{ id: "confirm-traveler-count", field: "travelerCount" as const, question: "这次一共几个人同行？", reason: "多人同行只提供人数下界，尚未确定总人数。", suggestedAnswer: `${snapshot.travelerCount} 人` }] : [];
+  const questions = [...dateQuestions, ...countQuestions, ...output.openQuestions.filter((question) => !(question.field === "travelerCount" && (statedCount !== null || groupCountAssumed)) && !dateQuestions.some((dateQuestion) => dateQuestion.field === question.field))].slice(0, 3);
   return { snapshot, questions, assumptions, errors };
 }
 
 export const extractTripRequest = businessOperation(async function extractTripRequest(
   tripId: string,
   expectedRequestRevision: number,
+  options: { signal?: AbortSignal } = {},
 ) {
+  options.signal?.throwIfAborted();
   const record = await getTripRequestRecord(tripId);
   if (record.requestRevision !== expectedRequestRevision) {
     throw new TripRequestExtractionError(
@@ -192,6 +203,7 @@ export const extractTripRequest = businessOperation(async function extractTripRe
   let assumptions: DefaultAssumption[] = [];
 
   for (let attempt = 1; attempt <= 2; attempt += 1) {
+    options.signal?.throwIfAborted();
     const completion = await completeText({
       provider: configuration.provider,
       baseUrl: configuration.baseUrl,
@@ -204,7 +216,9 @@ export const extractTripRequest = businessOperation(async function extractTripRe
         repair,
       }),
       timeoutMs: PLANNING_COMPLETION_TIMEOUT_MS,
+      signal: options.signal,
     });
+    options.signal?.throwIfAborted();
 
     if (!completion.ok) {
       throw new TripRequestExtractionError(
@@ -245,6 +259,7 @@ export const extractTripRequest = businessOperation(async function extractTripRe
   }
 
   try {
+    options.signal?.throwIfAborted();
     return await saveExtractionResult({
       tripId,
       expectedRequestRevision,
@@ -252,6 +267,7 @@ export const extractTripRequest = businessOperation(async function extractTripRe
       snapshot,
       questions,
       assumptions,
+      signal: options.signal,
     });
   } catch (error) {
     if (error instanceof TripRequestValidationError) {

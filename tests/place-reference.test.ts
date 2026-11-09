@@ -4,6 +4,7 @@ import { osmSearchQuery, parseOsmPlaces, rankOsmPlaces } from "../lib/osm";
 import type { Place } from "../lib/places";
 import { planFixture, requestFixture } from "./helpers/plan-fixtures";
 import { isRoutePair, routeWaypointEvents } from "../lib/route-day";
+import { nextPlanDate } from "../lib/plan";
 
 const activity = { ...planFixture(requestFixture()).events.find((event) => event.id === "d2-activity")!, title: "洛伽寺拍照", locationName: "洛伽寺", latitude: 24.8519, longitude: 118.6466 };
 const place: Place = { provider: "osm", poiId: "node:7548511028", id: "osm:node:7548511028:poi", name: "洛伽寺", city: "石狮市", district: "永宁镇", address: "福建省泉州市石狮市", adcode: "", category: "amenity:place_of_worship", ...LUOJIA_REFERENCE,
@@ -37,7 +38,7 @@ describe("Quanzhou landmark coordinates", () => {
   it("shares the confirmed endpoint with incoming transfers but not outgoing, locked or next-day visits", () => {
     const incoming = { ...activity, id: "incoming", type: "local_transport" as const, title: "打车前往洛伽寺", locationName: "蟳埔村→洛伽寺" };
     const outgoing = { ...incoming, id: "outgoing", title: "回西街", locationName: "洛伽寺→西街" };
-    const nextDay = { ...activity, id: "next", dayNumber: 3, date: "2026-11-09" };
+    const nextDay = { ...activity, id: "next", dayNumber: 3, date: nextPlanDate(activity.date) };
     const locked = { ...incoming, id: "locked", locked: true };
     const result = synchronizeConfirmedPlace([activity, incoming, outgoing, nextDay, locked], activity, place);
     expect(result[0].placeId).toBe(place.id); expect(result[1].placeId).toBe(place.id);

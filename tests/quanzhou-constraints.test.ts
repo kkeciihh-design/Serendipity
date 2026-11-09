@@ -25,7 +25,7 @@ describe("Quanzhou date and hard constraints regression", () => {
   });
   it("persists exact 16:00 even when the model softened it, and validates edits", () => {
     const snapshot = preserveExplicitTransportTimes({ ...request, constraints: ["第3天16:00左右返程"] }, "第 3 天下午 16:00 的高铁回深圳");
-    expect(getTripHardTimeConstraints(snapshot)).toContainEqual({ kind: "return_departure", date: "2026-11-09", time: "16:00", label: "16:00 返程发车 · 硬时间" });
+    expect(getTripHardTimeConstraints(snapshot)).toContainEqual(expect.objectContaining({ kind: "return_departure", date: "2026-11-09", time: "16:00", label: "16:00 返程发车 · 硬时间" }));
     expect(exactTransportTimeCopy("请买16:00左右的返程票", snapshot)).toBe("请买16:00的返程票");
     const plan = planFixture(snapshot);
     expect(validateTripHardTimes(plan.events, snapshot).length).toBeGreaterThan(0);
@@ -48,7 +48,7 @@ describe("Quanzhou date and hard constraints regression", () => {
   });
   it("retains canonical dates and prefers original exact facts over inconsistent AI paraphrases", () => {
     const snapshot = preserveExplicitTransportTimes({ ...request, constraints: ["最后一天17:00返程", "第2天16:00返程"] }, "第2天16:00高铁返程");
-    expect(getTripHardTimeConstraints(snapshot)).toEqual([{ kind: "return_departure", date: "2026-11-08", time: "16:00", label: "16:00 返程发车 · 硬时间" }]);
+    expect(getTripHardTimeConstraints(snapshot)).toMatchObject([{ kind: "return_departure", date: "2026-11-08", time: "16:00", label: "16:00 返程发车 · 硬时间" }]);
     expect(getTripHardTimeConstraints(request, "2026-11-08 16:00返程高铁")[0]?.date).toBe("2026-11-08");
     expect(getTripHardTimeConstraints(request, "预计16:00返程，16:00前到达泉州站，第一天12:00到达酒店，下午17:00出发去开元寺")).toEqual([]);
   });

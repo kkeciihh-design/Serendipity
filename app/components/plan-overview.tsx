@@ -5,13 +5,13 @@ import { createTripWithPlan, generatePlanWithRetry } from "@/lib/trip-auto-plann
 import {
   ChevronDown,
   Download,
-  ListChecks,
   PencilLine,
   SlidersHorizontal,
   Sparkles,
   XCircle,
 } from "lucide-react";
 import Link from "next/link";
+import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -29,14 +29,9 @@ import {
   planRequiresUpdate,
   planStatusLabel,
 } from "@/lib/plan-overview";
-import { PlanBudget } from "./plan-budget";
 import { PlanTimeline } from "./plan-timeline";
-import { PlanMap, type MapLinkTarget } from "./plan-map";
-import { TransportOverview } from "./transport-overview";
+import type { MapLinkTarget } from "./plan-map";
 import { RedlinePanel } from "./redline-panel";
-import { AccommodationPanel } from "./accommodation-panel";
-import { ChecklistPanel } from "./checklist-panel";
-import { ReplanPanel } from "./replan-panel";
 import { TripBottomNav } from "./trip-bottom-nav";
 import { AdvisoryPanel, useAdvisories } from "./advisory-panel";
 import { PlanCompanion } from "./plan-companion";
@@ -50,12 +45,31 @@ import type {
 } from "@/lib/plan";
 import type { EvidenceFactClient } from "@/lib/evidence";
 import type { RequestSnapshot } from "@/lib/trip-request";
+import type { PlanVersionSummaryClient } from "@/lib/plan-history";
+import type { PlanView } from "@/lib/plan-view-state";
+import type { ReplanGoal } from "@/lib/replan-goal";
+import { usePlanLocation } from "./use-plan-location";
 import styles from "./plan-workspace.module.css";
+
+const panelLoading = () => <p role="status" data-review-loading className="py-6 text-sm text-graphite">正在载入面板…</p>;
+const PlanBudget = dynamic(() => import("./plan-budget").then(module => module.PlanBudget), { loading: panelLoading });
+const PlanMap = dynamic(() => import("./plan-map").then(module => module.PlanMap), { loading: panelLoading });
+const TransportOverview = dynamic(() => import("./transport-overview").then(module => module.TransportOverview), { loading: panelLoading });
+const AccommodationPanel = dynamic(() => import("./accommodation-panel").then(module => module.AccommodationPanel), { loading: panelLoading });
+const ChecklistPanel = dynamic(() => import("./checklist-panel").then(module => module.ChecklistPanel), { loading: panelLoading });
+const ReplanPanel = dynamic(() => import("./replan-panel").then(module => module.ReplanPanel), { loading: panelLoading });
+const viewTabs = [
+  ["timeline", "每日时间轴"], ["budget", "预算"], ["transport", "门到门交通"], ["accommodation", "住宿推荐"],
+  ["map", "地图"], ["checklist", "出发前清单"], ["advisories", "行程提醒"], ["replan", "AI 重新规划"],
+] as const;
+const noEvents: PlanEvent[] = [];
 
 export type PlanVersionClient = {
   id: string;
   tripId: string;
   versionNumber: number;
+  editRevision?: number;
+  mutationStatus?: "changed" | "unchanged";
   requestRevision: number;
   requestSnapshot: RequestSnapshot;
   events: PlanEvent[];
@@ -87,6 +101,7 @@ export function PlanOverview({
   tripId,
   tripTitle,
   plans,
+  planHistory,
   selectedVersionNumber,
   requestState,
   onOpenRequirements,
@@ -97,6 +112,7 @@ export function PlanOverview({
   tripId: string;
   tripTitle: string;
   plans: PlanVersionClient[];
+  planHistory?: PlanVersionSummaryClient[];
   selectedVersionNumber: number | null;
   requestState: PlanRequestState;
   onOpenRequirements?: () => void;
@@ -115,19 +131,30 @@ export function PlanOverview({
   const [previewPlan, setPreviewPlan] = useState<PlanVersionClient | null>(
     selectedPlan,
   );
+  const [savedVersionHistory, setSavedVersionHistory] = useState<PlanVersionSummaryClient[]>([]);
+  const displayPlan = previewPlan ?? selectedPlan;
+  const days = useMemo(() => displayPlan ? buildPlanOverviewDays(displayPlan.events, displayPlan.requestSnapshot) : [], [displayPlan]);
+  const { view: activeTab, dayNumber: selectedDayNumber, eventId: selectedEventId, setView: setActiveTab, setDay: setSelectedDayNumber, selectEvent, clearEvent } = usePlanLocation(days, displayPlan?.events ?? noEvents);
+  const history = planHistory ?? plans;
+  const currentVersionNumber = Math.max(currentPlan?.versionNumber ?? 0, ...savedVersionHistory.map(plan => plan.versionNumber)) || null;
+  const versionHistory = [...new Map(
+    [...history, ...savedVersionHistory, ...(displayPlan ? [displayPlan] : [])]
+      .map(plan => [plan.versionNumber, plan]),
+  ).values()].sort((left, right) => right.versionNumber - left.versionNumber)
+    .map(plan => ({ ...plan, isCurrent: plan.versionNumber === currentVersionNumber }));
   const [snapshotOpen, setSnapshotOpen] = useState(false);
-  const [selectedDayNumber, setSelectedDayNumber] = useState(1);
-  const [selectedEventId, setSelectedEventId] = useState<string | null>(null);
   const [hoveredEventId, setHoveredEventId] = useState<string | null>(null);
-  const [pendingTimelineScrollEventId, setPendingTimelineScrollEventId] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<
-    "timeline" | "transport" | "budget" | "map" | "accommodation" | "checklist" | "advisories" | "replan" | "more"
-  >("timeline");
   const [hasOpenedMap, setHasOpenedMap] = useState(false);
   const [hasOpenedBudget, setHasOpenedBudget] = useState(false);
   const [hasOpenedChecklist, setHasOpenedChecklist] = useState(false);
+  const [hasOpenedTransport, setHasOpenedTransport] = useState(false);
+  const [hasOpenedAccommodation, setHasOpenedAccommodation] = useState(false);
+  const [hasOpenedReplan, setHasOpenedReplan] = useState(false);
+  const [reminderGoal, setReminderGoal] = useState<{ planId: string; editRevision: number; goal: ReplanGoal } | null>(null);
   const [checklistFocusId, setChecklistFocusId] = useState<string | null>(null);
-  const [transportDirection, setTransportDirection] = useState<"departure" | "return">("departure");
+  const [fallbackTransportDirection, setFallbackTransportDirection] = useState<"departure" | "return">("departure");
+  const selectedTransportEvent = displayPlan?.events.find(event => event.id === selectedEventId);
+  const transportDirection = selectedTransportEvent?.type === "return_transport" ? "return" : selectedTransportEvent?.type === "departure_transport" ? "departure" : fallbackTransportDirection;
   const [isGenerating, setIsGenerating] = useState(false);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [feedback, setFeedback] = useState<Feedback | null>(null);
@@ -173,34 +200,24 @@ export function PlanOverview({
   }, [onPlanGenerated]);
 
   useEffect(() => {
-    setPreviewPlan(selectedPlan);
-  }, [selectedPlan]);
+    setPreviewPlan((localPlan) => {
+      // Ignore an older RSC snapshot whose request started before the save.
+      if (selectedVersionNumber === null && localPlan?.tripId === tripId &&
+        selectedPlan?.tripId === tripId && (localPlan.versionNumber > selectedPlan.versionNumber || (localPlan.versionNumber === selectedPlan.versionNumber && (localPlan.editRevision ?? 0) > (selectedPlan.editRevision ?? 0)))) {
+        return localPlan;
+      }
+      return selectedPlan;
+    });
+  }, [selectedPlan, selectedVersionNumber, tripId]);
 
   useEffect(() => {
     if (activeTab === "map") setHasOpenedMap(true);
     if (activeTab === "budget") setHasOpenedBudget(true);
     if (activeTab === "checklist") setHasOpenedChecklist(true);
+    if (activeTab === "transport") setHasOpenedTransport(true);
+    if (activeTab === "accommodation") setHasOpenedAccommodation(true);
+    if (activeTab === "replan") setHasOpenedReplan(true);
   }, [activeTab]);
-
-  useEffect(() => {
-    const view = new URL(window.location.href).searchParams.get("view");
-    if (view === "timeline" || view === "map" || view === "budget" || view === "more" || view === "transport") {
-      setActiveTab(view);
-      document.getElementById("plan-views")?.scrollIntoView({ block: "start" });
-    }
-    if (new URL(window.location.href).searchParams.get("view") === "replan") {
-      setActiveTab("replan");
-      document.getElementById("plan-views")?.scrollIntoView({ block: "start" });
-    }
-    if (new URL(window.location.href).searchParams.get("view") === "advisories") {
-      setActiveTab("advisories");
-      document.getElementById("plan-views")?.scrollIntoView({ block: "start" });
-    }
-    if (new URL(window.location.href).searchParams.get("view") === "checklist") {
-      setActiveTab("checklist");
-      document.getElementById("plan-views")?.scrollIntoView({ block: "start" });
-    }
-  }, []);
 
   useEffect(() => {
     if (!isGenerating) {
@@ -220,21 +237,10 @@ export function PlanOverview({
     };
   }, []);
 
-  const displayPlan = previewPlan ?? selectedPlan;
   const advisoryData = useAdvisories(tripId, displayPlan);
   const openAdvisories = () => { setActiveTab("advisories"); document.getElementById("plan-views")?.scrollIntoView({ block: "start" }); };
   const canGenerate =
     !isGenerating && (requestState.confirmed || !displayPlan) && !requestState.hasUnsavedEdits;
-  const days = useMemo(
-    () =>
-      displayPlan
-        ? buildPlanOverviewDays(
-            displayPlan.events,
-            displayPlan.requestSnapshot,
-          )
-        : [],
-    [displayPlan],
-  );
   const budgetSummary = useMemo(
     () =>
       displayPlan
@@ -289,12 +295,12 @@ export function PlanOverview({
       }
       const payload = await generatePlanWithRetry({ tripId,
         expectedRequestRevision: requestState.requestRevision,
-        expectedPlanVersion: currentPlan?.versionNumber ?? null,
+        expectedPlanVersion: currentVersionNumber,
+        expectedEditRevision: displayPlan?.isCurrent ? displayPlan.editRevision ?? 0 : currentPlan?.editRevision ?? 0,
         fetcher: businessFetch, signal: controller.signal });
       handlePlanSaved(payload.plan, true);
       // Read the latest callback so edits typed during generation remain open.
       generatedCallbackRef.current?.();
-      setSelectedDayNumber(1);
       setFeedback({
         tone: payload.plan.validationResults.warnings.length > 0
           ? "info"
@@ -337,25 +343,32 @@ export function PlanOverview({
   };
 
   const handlePlanSaved = (savedPlan: PlanVersionClient, generated = false) => {
-    setPreviewPlan(savedPlan);
+    setPreviewPlan(previous => previous?.tripId === savedPlan.tripId && (previous.versionNumber > savedPlan.versionNumber ||
+      previous.versionNumber === savedPlan.versionNumber && (previous.editRevision ?? 0) > (savedPlan.editRevision ?? 0)) ? previous : savedPlan);
+    setSavedVersionHistory(previous => previous.some(plan => plan.versionNumber === savedPlan.versionNumber && (plan.editRevision ?? 0) > (savedPlan.editRevision ?? 0)) ? previous : [{
+      id: savedPlan.id, versionNumber: savedPlan.versionNumber, editRevision: savedPlan.editRevision ?? 0,
+      isCurrent: true, createdAt: savedPlan.createdAt,
+    }, ...previous.filter(plan => plan.versionNumber !== savedPlan.versionNumber)
+      .map(plan => ({ ...plan, isCurrent: false }))]);
+    // The save response already contains the complete current plan. Refreshing
+    // this route can race a native-history tab change and reload client drafts.
+    // Keep saved version summaries until later server props include them.
     // A URL pinned to the old current version must not select that now-historic
-    // version again after a successful save. Navigation fetches the new current
-    // version; the unpinned route only needs its server data refreshed.
+    // version again after a successful save; generation also resets its view.
     if (selectedVersionNumber !== null || generated) {
       const url = new URL(window.location.href);
       url.searchParams.delete("planVersion");
       if (generated) {
         url.searchParams.delete("editRequirements");
         url.searchParams.delete("planningNotice");
+        url.searchParams.set("view", "timeline");
+        url.searchParams.set("day", "1");
+        url.searchParams.delete("event");
       }
       const destination = `${url.pathname}${url.search}${url.hash}`;
       if (destination !== `${window.location.pathname}${window.location.search}${window.location.hash}`) {
         router.replace(destination, { scroll: false });
-      } else {
-        router.refresh();
       }
-    } else {
-      router.refresh();
     }
   };
 
@@ -364,15 +377,14 @@ export function PlanOverview({
     target: MapLinkTarget,
     dayNumber: number,
   ) => {
-    setSelectedEventId(eventId);
-    setSelectedDayNumber(dayNumber);
-    setActiveTab(target);
-    if (target === "transport") {
-      const event = displayPlan?.events.find((item) => item.id === eventId);
-      setTransportDirection(event?.type === "return_transport" ? "return" : "departure");
-    }
-    setPendingTimelineScrollEventId(target === "timeline" ? eventId : null);
-  }, [displayPlan]);
+    selectEvent(eventId, target, dayNumber);
+  }, [selectEvent]);
+
+  const handleTransportDirection = (direction: "departure" | "return") => {
+    setFallbackTransportDirection(direction);
+    const event = displayPlan?.events.find(item => item.type === `${direction}_transport`);
+    if (event) selectEvent(event.id, "transport", event.dayNumber);
+  };
 
   const handleCompanionSelect = useCallback((id: string) => {
     const event = displayPlan?.events.find((item) => item.id === id);
@@ -382,32 +394,12 @@ export function PlanOverview({
   const handleDayChange = useCallback((dayNumber: number) => {
     setHoveredEventId(null);
     setSelectedDayNumber(dayNumber);
-    setSelectedEventId((current) => {
-      const event = displayPlan?.events.find((item) => item.id === current);
-      return event?.dayNumber === dayNumber ? current : null;
-    });
-  }, [displayPlan]);
+  }, [setSelectedDayNumber]);
 
-  useEffect(() => {
-    if (
-      selectedEventId &&
-      (!displayPlan || !displayPlan.events.some((event) => event.id === selectedEventId))
-    ) {
-      setSelectedEventId(null);
-      setPendingTimelineScrollEventId(null);
-    }
-  }, [displayPlan, selectedEventId]);
-
-  useEffect(() => {
-    if (!pendingTimelineScrollEventId || activeTab !== "timeline") return;
-    const frame = window.requestAnimationFrame(() => {
-      document
-        .getElementById(`timeline-event-${pendingTimelineScrollEventId}`)
-        ?.scrollIntoView({ behavior: "smooth", block: "center" });
-      setPendingTimelineScrollEventId(null);
-    });
-    return () => window.cancelAnimationFrame(frame);
-  }, [activeTab, pendingTimelineScrollEventId]);
+  const selectView = (view: PlanView) => {
+    setActiveTab(view);
+    window.requestAnimationFrame(() => document.getElementById(view === "more" ? "plan-tools" : "plan-views")?.scrollIntoView({ block: "start" }));
+  };
 
   return (
     <section
@@ -416,7 +408,7 @@ export function PlanOverview({
       className={styles.workspace}
     >
       {displayPlan && requiresUpdate ? (
-        <p className="mt-4 rounded-md bg-clay-soft px-4 py-3 text-base leading-7 text-clay">
+        <p className="mt-4 rounded-md bg-clay-soft px-4 py-3 text-base leading-7 text-clay-ink">
           最新需求已经变化；本页仍完整展示这个计划自己的确认快照。请回到需求确认区核对、确认新修订，再生成新计划版本。
         </p>
       ) : null}
@@ -426,7 +418,7 @@ export function PlanOverview({
         aria-live="polite"
         className={`${styles.feedback} ${
           feedback?.tone === "error"
-            ? "bg-clay-soft text-clay"
+            ? "bg-clay-soft text-clay-ink"
             : feedback?.tone === "success"
               ? "bg-sage-soft text-sage"
               : "bg-shell text-graphite"
@@ -437,10 +429,10 @@ export function PlanOverview({
 
       {displayPlan ? (
         <>
-          <RedlinePanel key={displayPlan.id} tripId={tripId} plan={displayPlan} onSaved={handlePlanSaved} onlyRisks={activeTab !== "transport"} />
+          <RedlinePanel key={`${displayPlan.id}/${displayPlan.editRevision ?? 0}`} tripId={tripId} plan={displayPlan} onSaved={handlePlanSaved} onlyRisks={activeTab !== "transport"} />
           {displayPlan.validationResults.errors.length > 0 ? (
             <div className="mt-4 rounded-md border border-clay bg-clay-soft p-4">
-              <h3 className="text-base font-semibold text-clay">
+              <h3 className="text-base font-semibold text-clay-ink">
                 当前存在硬冲突或待补数据
               </h3>
               <ul className="mt-2 space-y-1 text-sm leading-6 text-charcoal">
@@ -451,171 +443,138 @@ export function PlanOverview({
             </div>
           ) : null}
 
-          <div className={styles.overviewToolbar}>
-            <div className={styles.versionTools}>
-              <details name="trip-plan-actions" data-toolbar-menu className={styles.versionMenu}>
-                <summary data-testid="plan-version-select" aria-label={`版本 V${displayPlan.versionNumber}`}>版本 V{displayPlan.versionNumber}<ChevronDown size={14} aria-hidden="true" /></summary>
-                <div className={styles.versionOptions}>{(plans.some((plan) => plan.versionNumber === displayPlan.versionNumber) ? plans : [displayPlan, ...plans]).map((plan) => <a key={plan.id} href={`/trips/${tripId}?planVersion=${plan.versionNumber}`} aria-current={plan.versionNumber === displayPlan.versionNumber ? "true" : undefined}>V{plan.versionNumber}<span>{plan.isCurrent ? "当前版本" : "历史版本"}</span></a>)}</div>
-              </details>
-              {(!displayPlan.isCurrent || requiresUpdate) ? <span className={styles.statusNote}>{statusLabel}</span> : null}
-              {requestState.hasUnsavedEdits ? <span className={styles.statusNote}>需求修改未保存</span> : null}
+          <div id="plan-views" className={styles.planViews}>
+            {activeTab !== "timeline" && activeTab !== "more" ? <div className={styles.mobileViewHeading}><h3>{viewTabs.find(([view]) => view === activeTab)?.[1]}</h3><button type="button" onClick={() => selectView("more")}>更多工具</button></div> : null}
+            <div id="plan-tools" className={styles.planTools} data-mobile-open={activeTab === "more"} role={activeTab === "more" ? "tabpanel" : undefined} aria-label={activeTab === "more" ? "更多" : undefined}>
+            <h3 className={styles.mobileToolsTitle}>旅行工具</h3>
+            <div className={styles.overviewToolbar}>
+              <div className={styles.versionTools}>
+                <details name="trip-plan-actions" data-toolbar-menu className={styles.versionMenu}>
+                  <summary data-testid="plan-version-select" aria-label={`版本 V${displayPlan.versionNumber}`}>版本 V{displayPlan.versionNumber} · 编辑 {displayPlan.editRevision ?? 0}<ChevronDown size={14} aria-hidden="true" /></summary>
+                  <div className={styles.versionOptions}>{versionHistory.map((plan) => <a key={plan.id} href={`/trips/${tripId}?planVersion=${plan.versionNumber}&view=${activeTab}&day=${selectedDayNumber}`} aria-current={plan.versionNumber === displayPlan.versionNumber ? "true" : undefined}>V{plan.versionNumber}<span>{plan.isCurrent ? "当前版本" : "历史版本"}</span></a>)}</div>
+                </details>
+                {(!displayPlan.isCurrent || requiresUpdate) ? <span className={styles.statusNote}>{statusLabel}</span> : null}
+                {requestState.hasUnsavedEdits ? <span className={styles.statusNote}>需求修改未保存</span> : null}
+              </div>
+              <button type="button" className={styles.snapshotToggle} aria-expanded={snapshotOpen} aria-controls="plan-request-snapshot" onClick={() => setSnapshotOpen(!snapshotOpen)}>
+                查看生成此计划时的需求<ChevronDown aria-hidden="true" className="size-4" />
+              </button>
+              <div className={styles.toolbar}>
+                {displayPlan.isCurrent && <Link href={`/trips/${tripId}/execute`} className={styles.primaryAction}>进入旅行执行模式</Link>}
+                <details name="trip-plan-actions" data-toolbar-menu className={styles.actionMenu}>
+                  <summary><SlidersHorizontal aria-hidden="true" className="size-4" />调整 / 重排行程<ChevronDown aria-hidden="true" className="size-4" /></summary>
+                  <div className={styles.actionMenuPanel}>
+                    <button type="button" onClick={() => { setActiveTab("replan"); document.getElementById("plan-views")?.scrollIntoView({ behavior: "smooth", block: "start" }); }} className={styles.menuItem}>AI 重新规划</button>
+                    <button type="button" onClick={generatePlan} disabled={!canGenerate} className={styles.menuItem}><Sparkles aria-hidden="true" className="size-5" />{isGenerating ? `正在生成... ${elapsedSeconds} 秒` : `生成新计划版本 V${(currentVersionNumber ?? 0) + 1}`}</button>
+                    <a href="#request-workspace" onClick={(event) => { event.preventDefault(); openRequirements(); }} className={styles.menuItem}><PencilLine aria-hidden="true" className="size-5" />修改需求</a>
+                  </div>
+                </details>
+                {displayPlan.isCurrent ? <details name="trip-plan-actions" data-toolbar-menu className={styles.actionMenu}>
+                  <summary><Download aria-hidden="true" className="size-4" />导出随身资料<ChevronDown aria-hidden="true" className="size-4" /></summary>
+                  <div className={styles.actionMenuPanel}>
+                    <Link href={`/trips/${tripId}/mobile`} className={styles.menuItem}>手机一页版 · 离线保存</Link>
+                    <Link href={`/trips/${tripId}/text`} className={styles.menuItem}>文字导出 · 复制与下载</Link>
+                    <Link href={`/trips/${tripId}/pdf`} className={styles.menuItem}>PDF旅行手册 · 保存与打印</Link>
+                    <Link href={`/trips/${tripId}/image`} className={styles.menuItem}>旅行长图 · 保存图片</Link>
+                  </div>
+                </details> : null}
+                {isGenerating ? (
+                  <button type="button" onClick={cancelGeneration} className="inline-flex min-h-12 items-center justify-center gap-2 rounded-md border border-clay px-5 py-3 text-base font-semibold text-clay-ink transition-colors hover:bg-clay-soft"><XCircle aria-hidden="true" className="size-5" />取消生成</button>
+                ) : null}
+              </div>
+
             </div>
-            <button type="button" className={styles.snapshotToggle} aria-expanded={snapshotOpen} aria-controls="plan-request-snapshot" onClick={() => setSnapshotOpen(!snapshotOpen)}>
-              查看本版需求快照<ChevronDown aria-hidden="true" className="size-4" />
-            </button>
-            <div className={styles.toolbar}>
-              {displayPlan.isCurrent && <Link href={`/trips/${tripId}/execute`} className={styles.primaryAction}>进入旅行执行模式</Link>}
-              <details name="trip-plan-actions" data-toolbar-menu className={styles.actionMenu}>
-                <summary><SlidersHorizontal aria-hidden="true" className="size-4" />调整 / 重排行程<ChevronDown aria-hidden="true" className="size-4" /></summary>
-                <div className={styles.actionMenuPanel}>
-                  <button type="button" onClick={() => { setActiveTab("replan"); document.getElementById("plan-views")?.scrollIntoView({ behavior: "smooth", block: "start" }); }} className={styles.menuItem}>AI 重新规划</button>
-                  <button type="button" onClick={generatePlan} disabled={!canGenerate} className={styles.menuItem}><Sparkles aria-hidden="true" className="size-5" />{isGenerating ? `正在生成... ${elapsedSeconds} 秒` : `生成新计划版本 V${(currentPlan?.versionNumber ?? 0) + 1}`}</button>
-                  <a href="#request-workspace" onClick={(event) => { event.preventDefault(); openRequirements(); }} className={styles.menuItem}><PencilLine aria-hidden="true" className="size-5" />修改需求</a>
-                </div>
-              </details>
-              {displayPlan.isCurrent ? <details name="trip-plan-actions" data-toolbar-menu className={styles.actionMenu}>
-                <summary><Download aria-hidden="true" className="size-4" />导出随身资料<ChevronDown aria-hidden="true" className="size-4" /></summary>
-                <div className={styles.actionMenuPanel}>
-                  <Link href={`/trips/${tripId}/mobile`} className={styles.menuItem}>手机一页版 · 离线保存</Link>
-                  <Link href={`/trips/${tripId}/text`} className={styles.menuItem}>文字导出 · 复制与下载</Link>
-                  <Link href={`/trips/${tripId}/pdf`} className={styles.menuItem}>PDF旅行手册 · 保存与打印</Link>
-                  <Link href={`/trips/${tripId}/image`} className={styles.menuItem}>旅行长图 · 保存图片</Link>
-                </div>
-              </details> : null}
-              {isGenerating ? (
-                <button type="button" onClick={cancelGeneration} className="inline-flex min-h-12 items-center justify-center gap-2 rounded-md border border-clay px-5 py-3 text-base font-semibold text-clay transition-colors hover:bg-clay-soft"><XCircle aria-hidden="true" className="size-5" />取消生成</button>
-              ) : null}
+
+            <div id="plan-request-snapshot" className={styles.snapshotPanel} hidden={!snapshotOpen}>
+                <dl className="grid gap-x-5 gap-y-4 rounded-2xl border border-[#18221D]/10 bg-white p-5 shadow-sm sm:grid-cols-2 lg:grid-cols-3">
+                  <div>
+                    <dt className="text-sm text-graphite">旅行标题</dt>
+                    <dd className="mt-1 break-words text-base font-semibold text-charcoal">{tripTitle}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-sm text-graphite">目的地</dt>
+                    <dd className="mt-1 break-words text-base font-semibold text-charcoal">{displayPlan.requestSnapshot.destination ?? "未确认"}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-sm text-graphite">日期</dt>
+                    <dd className="mt-1 text-base font-semibold text-charcoal">{formatRequestDateRange(displayPlan.requestSnapshot)}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-sm text-graphite">人数</dt>
+                    <dd className="mt-1 text-base font-semibold text-charcoal">{formatTravelerCount(displayPlan.requestSnapshot)}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-sm text-graphite">节奏</dt>
+                    <dd className="mt-1 text-base font-semibold text-charcoal">{formatPlanPace(displayPlan.requestSnapshot)}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-sm text-graphite">费用</dt>
+                    <dd className="mt-1 text-base font-semibold text-charcoal">{budgetSummary ? `${formatBudgetTarget(displayPlan.requestSnapshot)}｜预计 ${formatMoneyRange(budgetSummary.totalMinCents, budgetSummary.totalMaxCents)}｜${overspendStatusLabels[budgetSummary.overspendStatus]}` : "费用待核算"}</dd>
+                  </div>
+                </dl>
+
             </div>
 
-          </div>
+            {activeTab === "more" && <div className="grid gap-3 py-4">{([["transport", "门到门交通"], ["advisories", "行程提醒"], ["accommodation", "住宿推荐"], ["replan", "AI 重新规划"]] as const).map(([view, title]) => <button key={view} type="button" className="min-h-12 rounded-lg border border-sand bg-white px-4 py-3 text-left font-semibold" onClick={() => selectView(view)}>{title}</button>)}</div>}
+            </div>
 
-          <div id="plan-request-snapshot" className={styles.snapshotPanel} hidden={!snapshotOpen}>
-              <dl className="grid gap-x-5 gap-y-4 rounded-2xl border border-[#18221D]/10 bg-white p-5 shadow-sm sm:grid-cols-2 lg:grid-cols-3">
-                <div>
-                  <dt className="text-sm text-graphite">旅行标题</dt>
-                  <dd className="mt-1 break-words text-base font-semibold text-charcoal">{tripTitle}</dd>
-                </div>
-                <div>
-                  <dt className="text-sm text-graphite">目的地</dt>
-                  <dd className="mt-1 break-words text-base font-semibold text-charcoal">{displayPlan.requestSnapshot.destination ?? "未确认"}</dd>
-                </div>
-                <div>
-                  <dt className="text-sm text-graphite">日期</dt>
-                  <dd className="mt-1 text-base font-semibold text-charcoal">{formatRequestDateRange(displayPlan.requestSnapshot)}</dd>
-                </div>
-                <div>
-                  <dt className="text-sm text-graphite">人数</dt>
-                  <dd className="mt-1 text-base font-semibold text-charcoal">{formatTravelerCount(displayPlan.requestSnapshot)}</dd>
-                </div>
-                <div>
-                  <dt className="text-sm text-graphite">节奏</dt>
-                  <dd className="mt-1 text-base font-semibold text-charcoal">{formatPlanPace(displayPlan.requestSnapshot)}</dd>
-                </div>
-                <div>
-                  <dt className="text-sm text-graphite">费用</dt>
-                  <dd className="mt-1 text-base font-semibold text-charcoal">{budgetSummary ? `${formatBudgetTarget(displayPlan.requestSnapshot)}｜预计 ${formatMoneyRange(budgetSummary.totalMinCents, budgetSummary.totalMaxCents)}｜${overspendStatusLabels[budgetSummary.overspendStatus]}` : "费用待核算"}</dd>
-                </div>
-              </dl>
-
-          </div>
-
-          <div id="plan-views" className="mt-5 scroll-mt-4">
-            <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className={styles.workspaceSidebar}>
               <div
                 role="tablist"
                 aria-label="计划视图"
+                aria-orientation="horizontal"
                 className={styles.viewTabs}
               >
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={activeTab === "timeline"}
-                  onClick={() => setActiveTab("timeline")}
-                  className={`min-h-11 rounded-lg px-4 py-2 text-[14px] font-medium transition-all ${
-                    activeTab === "timeline"
-                      ? "bg-[#1B362A] text-white shadow-sm"
-                      : "text-[#4A5850] hover:bg-white/70 hover:text-[#141E19]"
-                  }`}
-                >
-                  每日时间轴
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={activeTab === "budget"}
-                  onClick={() => setActiveTab("budget")}
-                  className={`min-h-11 rounded-lg px-4 py-2 text-[14px] font-medium transition-all ${
-                    activeTab === "budget"
-                      ? "bg-[#1B362A] text-white shadow-sm"
-                      : "text-[#4A5850] hover:bg-white/70 hover:text-[#141E19]"
-                  }`}
-                >
-                  预算
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={activeTab === "transport"}
-                  onClick={() => setActiveTab("transport")}
-                  className={`min-h-11 rounded-lg px-4 py-2 text-[14px] font-medium transition-all ${
-                    activeTab === "transport"
-                      ? "bg-[#1B362A] text-white shadow-sm"
-                      : "text-[#4A5850] hover:bg-white/70 hover:text-[#141E19]"
-                  }`}
-                >
-                  门到门交通
-                </button>
-                <button type="button" role="tab" aria-selected={activeTab === "accommodation"} onClick={() => setActiveTab("accommodation")}
-                  className={`min-h-11 rounded-lg px-4 py-2 text-[14px] font-medium transition-all ${activeTab === "accommodation" ? "bg-[#1B362A] text-white shadow-sm" : "text-[#4A5850] hover:bg-white/70 hover:text-[#141E19]"}`}>住宿推荐</button>
-                <button type="button" role="tab" aria-selected={activeTab === "map"} onClick={() => setActiveTab("map")}
-                  className={`min-h-11 rounded-lg px-4 py-2 text-[14px] font-medium transition-all ${activeTab === "map" ? "bg-[#1B362A] text-white shadow-sm" : "text-[#4A5850] hover:bg-white/70 hover:text-[#141E19]"}`}>地图</button>
-                <button type="button" role="tab" aria-selected={activeTab === "checklist"} onClick={() => setActiveTab("checklist")}
-                  className={`min-h-11 rounded-lg px-4 py-2 text-[14px] font-medium transition-all ${activeTab === "checklist" ? "bg-[#1B362A] text-white shadow-sm" : "text-[#4A5850] hover:bg-white/70 hover:text-[#141E19]"}`}>出发前清单</button>
-                <button type="button" role="tab" aria-selected={activeTab === "advisories"} onClick={() => setActiveTab("advisories")} className={`min-h-11 rounded-lg px-4 py-2 text-[14px] font-medium transition-all ${activeTab === "advisories" ? "bg-[#1B362A] text-white shadow-sm" : "text-[#4A5850] hover:bg-white/70 hover:text-[#141E19]"}`}>行程提醒</button>
-                <button type="button" role="tab" aria-selected={activeTab === "replan"} onClick={() => setActiveTab("replan")} className={`min-h-11 rounded-lg px-4 py-2 text-[14px] font-medium transition-all ${activeTab === "replan" ? "bg-[#1B362A] text-white shadow-sm" : "text-[#4A5850] hover:bg-white/70 hover:text-[#141E19]"}`}>AI 重新规划</button>
+                {viewTabs.map(([view, label], index) => <button key={view} type="button" role="tab"
+                  id={`plan-tab-${view}`} aria-controls={`plan-panel-${view}`} aria-selected={activeTab === view}
+                  tabIndex={activeTab === view || activeTab === "more" && index === 0 ? 0 : -1}
+                  onClick={() => setActiveTab(view)} onKeyDown={event => {
+                    if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+                    event.preventDefault();
+                    const next = event.key === "Home" ? 0 : event.key === "End" ? viewTabs.length - 1 : (index + (event.key === "ArrowRight" ? 1 : -1) + viewTabs.length) % viewTabs.length;
+                    setActiveTab(viewTabs[next][0]); document.getElementById(`plan-tab-${viewTabs[next][0]}`)?.focus();
+                  }} className={`rounded-lg font-medium transition-all ${activeTab === view ? "bg-sage text-white shadow-sm" : "text-graphite hover:bg-white/70 hover:text-charcoal"}`}>{label}</button>)}
               </div>
-              <p className="text-sm text-graphite">
+              <p className={styles.workspaceStats}>
                 共 {days.length} 天｜{displayPlan.events.length} 个日程｜
                 {displayPlan.pendingItems.length} 项待确认
               </p>
             </div>
 
-            <div hidden={activeTab !== "timeline"} role="tabpanel" aria-label="每日时间轴">
-              <div className={styles.chapters} aria-label="选择行程日期">{days.map((day) => <button key={day.dayNumber} type="button" onClick={() => handleDayChange(day.dayNumber)} aria-pressed={day.dayNumber === selectedDay?.dayNumber} aria-label={`第 ${day.dayNumber} 天｜${day.date}｜${day.theme}`} className={styles.chapter}>
+            <div id="plan-panel-timeline" hidden={activeTab !== "timeline"} role="tabpanel" aria-label="每日时间轴" aria-labelledby="plan-tab-timeline" tabIndex={0}>
+              <div data-review="plan-days" className={styles.chapters} aria-label="选择行程日期">{days.map((day) => <button key={day.dayNumber} type="button" onClick={() => handleDayChange(day.dayNumber)} aria-pressed={day.dayNumber === selectedDay?.dayNumber} aria-label={`第 ${day.dayNumber} 天｜${day.date}｜${day.theme}`} className={styles.chapter}>
                 <span className={styles.chapterNumber}>Day {String(day.dayNumber).padStart(2, "0")}</span><span className={styles.chapterInfo}><strong>{day.theme}</strong><span>{day.date.slice(5).replace("-", ".")} · {day.events.length} 项安排</span></span>
               </button>)}</div>
               {selectedDay ? <div className={styles.companionLayout}>
-                <div className={styles.timelineColumn}>
+                <div data-review="plan-day-content" className={styles.timelineColumn}>
                   <div className={styles.dayHeading}><h4>{selectedDay.theme}</h4><span>{selectedDay.date}</span></div>
-                  <PlanTimeline tripId={tripId} plan={displayPlan} day={selectedDay} onSaved={handlePlanSaved} selectedEventId={selectedEventId} highlightedEventId={hoveredEventId} onEventHover={setHoveredEventId} onEventSelect={handleEventSelect} advisories={advisoryData.view?.items ?? []} onAdvisories={openAdvisories} />
+                  <PlanTimeline tripId={tripId} plan={displayPlan} day={selectedDay} onSaved={handlePlanSaved} selectedEventId={selectedEventId} highlightedEventId={hoveredEventId} onEventHover={setHoveredEventId} onEventSelect={handleEventSelect} onEventClose={clearEvent} isActive={activeTab === "timeline"} advisories={advisoryData.view?.items ?? []} onAdvisories={openAdvisories} />
                 </div>
-                <PlanCompanion plan={displayPlan} day={selectedDay} selectedEventId={selectedEventId} highlightedEventId={hoveredEventId} onEventHover={setHoveredEventId} advisories={advisoryData} onEventSelect={handleCompanionSelect} onMap={() => setActiveTab("map")} onBudget={() => setActiveTab("budget")} onAdvisories={openAdvisories} />
+                {activeTab === "timeline" && <PlanCompanion plan={displayPlan} day={selectedDay} selectedEventId={selectedEventId} highlightedEventId={hoveredEventId} onEventHover={setHoveredEventId} advisories={advisoryData} onEventSelect={handleCompanionSelect} onMap={() => setActiveTab("map")} onBudget={() => setActiveTab("budget")} onAdvisories={openAdvisories} />}
               </div> : null}
             </div>
-            <div hidden={activeTab !== "map"} role="tabpanel" aria-label="地图">
+            <div id="plan-panel-map" hidden={activeTab !== "map"} role="tabpanel" aria-label="地图" aria-labelledby="plan-tab-map" tabIndex={0}>
               {hasOpenedMap || activeTab === "map" ? (
-              <PlanMap tripId={tripId} plan={displayPlan} onSaved={handlePlanSaved} selectedDayNumber={selectedDayNumber} onDayChange={handleDayChange} selectedEventId={selectedEventId} onEventSelect={handleEventSelect} />
+              <PlanMap key={`${displayPlan.id}/${displayPlan.editRevision ?? 0}`} tripId={tripId} plan={displayPlan} onSaved={handlePlanSaved} selectedDayNumber={selectedDayNumber} onDayChange={handleDayChange} selectedEventId={selectedEventId} onEventSelect={handleEventSelect} />
               ) : null}
             </div>
-            {activeTab === "accommodation" && <div role="tabpanel" aria-label="住宿推荐"><AccommodationPanel key={displayPlan.id} tripId={tripId} plan={displayPlan} onSaved={handlePlanSaved} /></div>}
-            <div hidden={activeTab !== "checklist"} role="tabpanel" aria-label="出发前清单">
-              {(hasOpenedChecklist || activeTab === "checklist") && <ChecklistPanel key={displayPlan.id} tripId={tripId} plan={displayPlan} onEvent={handleEventSelect} advisories={advisoryData.view?.items ?? []} onAdvisories={openAdvisories} focusId={checklistFocusId} />}
+            <div id="plan-panel-accommodation" className="plan-accommodation-panel" hidden={activeTab !== "accommodation"} role="tabpanel" aria-label="住宿推荐" aria-labelledby="plan-tab-accommodation" tabIndex={0}>{(hasOpenedAccommodation || activeTab === "accommodation") && <AccommodationPanel key={`${displayPlan.id}/${displayPlan.editRevision ?? 0}`} tripId={tripId} plan={displayPlan} onSaved={handlePlanSaved} selectedEventId={selectedEventId} selectedDayNumber={selectedDayNumber} onEventChange={(id, day) => selectEvent(id, "accommodation", day)} />}</div>
+            <div id="plan-panel-checklist" className="plan-checklist-panel" hidden={activeTab !== "checklist"} role="tabpanel" aria-label="出发前清单" aria-labelledby="plan-tab-checklist" tabIndex={0}>
+              {(hasOpenedChecklist || activeTab === "checklist") && <ChecklistPanel key={`${displayPlan.id}/${displayPlan.editRevision ?? 0}`} tripId={tripId} plan={displayPlan} onEvent={handleEventSelect} advisories={advisoryData.view?.items ?? []} onAdvisories={openAdvisories} focusId={checklistFocusId} />}
             </div>
-            {activeTab === "advisories" && <div role="tabpanel" aria-label="行程提醒"><AdvisoryPanel data={advisoryData} plan={displayPlan} onEvent={handleEventSelect} onChecklist={(id) => { setChecklistFocusId(id); setActiveTab("checklist"); }} /></div>}
-            {activeTab === "replan" && <div role="tabpanel" aria-label="AI 重新规划"><ReplanPanel key={displayPlan.id} tripId={tripId} plan={displayPlan} requestState={requestState} onSaved={handlePlanSaved} onOpenRequirements={openRequirements} /></div>}
-            {activeTab === "more" && <div role="tabpanel" aria-label="更多" className="grid gap-3 py-4"><Link href={`/trips/${tripId}/execute`} className="min-h-12 rounded-lg bg-sage px-4 py-3 font-semibold text-white">进入旅行执行模式</Link>{([["replan", "AI 重新规划"], ["transport", "门到门交通"], ["advisories", "行程提醒"], ["accommodation", "住宿推荐"]] as const).map(([view, title]) => <button key={view} className="min-h-12 rounded-lg border border-sand px-4 py-3 text-left font-semibold" onClick={() => setActiveTab(view)}>{title}</button>)}</div>}
-            {activeTab !== "checklist" && <button type="button" className="mt-4 inline-flex min-h-12 items-center gap-2 rounded-lg border border-sage px-4 py-3 font-semibold text-sage sm:hidden" onClick={() => { setActiveTab("checklist"); document.getElementById("plan-views")?.scrollIntoView({ block: "start" }); }}><ListChecks className="size-5" aria-hidden="true" />打开出发前清单</button>}
-            <TripBottomNav tripId={tripId} active={activeTab} onSelect={(view) => { setActiveTab(view); document.getElementById("plan-views")?.scrollIntoView({ block: "start" }); }} />
-            <div hidden={activeTab !== "transport"} role="tabpanel" aria-label="门到门交通">
-              <TransportOverview
+            <div id="plan-panel-advisories" hidden={activeTab !== "advisories"} role="tabpanel" aria-label="行程提醒" aria-labelledby="plan-tab-advisories" tabIndex={0}>{activeTab === "advisories" && <AdvisoryPanel data={advisoryData} plan={displayPlan} onEvent={handleEventSelect} onChecklist={(id) => { setChecklistFocusId(id); setActiveTab("checklist"); }} onReplan={goal => { setReminderGoal({ planId: displayPlan.id, editRevision: displayPlan.editRevision ?? 0, goal }); setActiveTab("replan"); }} />}</div>
+            <div id="plan-panel-replan" className="plan-replan-panel" hidden={activeTab !== "replan"} role="tabpanel" aria-label="AI 重新规划" aria-labelledby="plan-tab-replan" tabIndex={0}>{(hasOpenedReplan || activeTab === "replan") && <ReplanPanel key={`${displayPlan.id}/${displayPlan.editRevision ?? 0}`} tripId={tripId} plan={displayPlan} requestState={requestState} onSaved={handlePlanSaved} onOpenRequirements={openRequirements} initialGoal={reminderGoal?.planId === displayPlan.id && reminderGoal.editRevision === (displayPlan.editRevision ?? 0) ? reminderGoal.goal : null} />}</div>
+            <TripBottomNav tripId={tripId} active={activeTab} onSelect={selectView} />
+            <div id="plan-panel-transport" hidden={activeTab !== "transport"} role="tabpanel" aria-label="门到门交通" aria-labelledby="plan-tab-transport" tabIndex={0}>
+              {(hasOpenedTransport || activeTab === "transport") && <TransportOverview
                 tripId={tripId}
                 plan={displayPlan}
                 onSaved={handlePlanSaved}
                 direction={transportDirection}
-                onDirectionChange={setTransportDirection}
-              />
+                onDirectionChange={handleTransportDirection}
+              />}
             </div>
-            <div hidden={activeTab !== "budget"} role="tabpanel" aria-label="预算">
+            <div id="plan-panel-budget" className="plan-budget-panel" hidden={activeTab !== "budget"} role="tabpanel" aria-label="预算" aria-labelledby="plan-tab-budget" tabIndex={0}>
               {hasOpenedBudget || activeTab === "budget" ? (
               <PlanBudget
                 tripId={tripId}

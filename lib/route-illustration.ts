@@ -1,7 +1,9 @@
+import { splitDailyFocus } from "./daily-focus";
 import { buildMapMarkers, buildMapRoutes, numberPlanEvents, type MapMarker, type MapRoute } from "./map-link";
 import type { PlanEvent } from "./plan";
 import { toWgs84, type Coordinate, type Place } from "./places";
 import type { RouteLeg } from "./routes";
+import { routeWaypointEvents } from "./route-day";
 
 type ReferencePoint = Coordinate & { name: string; city: string; radius: number };
 
@@ -39,6 +41,14 @@ const referencePoints: ReferencePoint[] = [
   { name: "武汉", city: "武汉", latitude: 30.593, longitude: 114.305, radius: .030 },
   { name: "厦门", city: "厦门", latitude: 24.479, longitude: 118.089, radius: .022 },
   { name: "福州", city: "福州", latitude: 26.074, longitude: 119.296, radius: .024 },
+  { name: "泉州站", city: "泉州", latitude: 24.975, longitude: 118.540, radius: .004 },
+  { name: "清源山", city: "泉州", latitude: 24.950, longitude: 118.605, radius: .006 },
+  { name: "开元寺|西街|钟楼|中山路", city: "泉州", latitude: 24.918, longitude: 118.584, radius: .005 },
+  { name: "海外交通史博物馆|海交馆|非遗馆", city: "泉州", latitude: 24.909, longitude: 118.618, radius: .004 },
+  { name: "蟳埔|蚵壳厝", city: "泉州", latitude: 24.865, longitude: 118.672, radius: .005 },
+  { name: "洛阳桥", city: "泉州", latitude: 24.955, longitude: 118.682, radius: .005 },
+  { name: "洛伽寺|黄金海岸|石狮", city: "泉州", latitude: 24.716, longitude: 118.765, radius: .006 },
+  { name: "梧林|五店市|晋江", city: "泉州", latitude: 24.782, longitude: 118.575, radius: .006 },
   { name: "泉州", city: "泉州", latitude: 24.908, longitude: 118.587, radius: .020 },
   { name: "桂林", city: "桂林", latitude: 25.274, longitude: 110.299, radius: .023 },
   { name: "阳朔", city: "阳朔", latitude: 24.779, longitude: 110.496, radius: .023 },
@@ -81,50 +91,26 @@ export function buildDailyRouteMarkers(events: (PlanEvent & { routeCarryOver?: b
   const confirmed = buildMapMarkers(events, places);
   const confirmedIds = new Set(confirmed.flatMap((marker) => marker.events.map((event) => event.id)));
   const numbered = numberPlanEvents(events);
-  const supplied = events.map(eventCoordinate).find((point) => point !== null);
-  const destinationPoint = destinationReferenceCoordinate(destination);
-  const firstPlace = confirmed[0] ? toWgs84(confirmed[0], confirmed[0].coordinateSystem) : null;
-  const base = destinationPoint ?? supplied ?? firstPlace;
   const markers: MapMarker[] = [...confirmed];
-  for (const [index, item] of numbered.entries()) {
+  for (const item of numbered) {
     if (confirmedIds.has(item.event.id)) continue;
     const eventPoint = eventCoordinate(item.event);
     const reference = destinationReferenceCoordinate(item.event.locationName) ?? destinationReferenceCoordinate(item.event.title);
-    // Truly unknown destinations still get an explicitly non-geographic diagram;
-    // its synthetic coordinates are only layout space, never persisted as POIs.
-    const anchor = reference ?? base;
-    const radius = reference?.radius ?? destinationPoint?.radius ?? .015;
-    const angle = -Math.PI / 2 + index * 2.3999632297;
-    const spread = radius * Math.sqrt((index + 1) / Math.max(1, numbered.length));
-    const coordinate = eventPoint ?? {
-      latitude: Math.max(-89.9, Math.min(89.9, (anchor?.latitude ?? 0) + Math.sin(angle) * spread)),
-      longitude: Math.max(-179.9, Math.min(179.9, (anchor?.longitude ?? 0) + Math.cos(angle) * spread)),
-    };
     markers.push({
       placeId: `illustration-${item.event.id}`,
       name: item.event.locationName || item.event.title,
-      city: reference?.city ?? destinationPoint?.city ?? destination ?? "行程示意",
-      address: eventPoint ? "AI 建议位置 · 每日动线参考" : anchor ? "目的地区域参考位置 · 每日动线示意" : "顺序示意位置 · 无地理定位",
+      city: reference?.city ?? destination ?? "行程示意",
+      address: eventPoint ? "AI 建议位置 · 每日动线参考" : "尚无自身地理依据 · 仅按行程顺序显示",
       precision: "area_reference",
       coordinateSystem: "WGS84",
       illustrative: true,
-      geographic: Boolean(eventPoint || anchor),
-      ...coordinate,
+      geographic: Boolean(eventPoint),
+      latitude: eventPoint?.latitude ?? null,
+      longitude: eventPoint?.longitude ?? null,
       events: [{ id: item.event.id, visitNumber: item.visitNumber, ...(item.visitLabel === "宿" ? { visitLabel: "宿" as const } : {}), title: item.event.title, timeRange: `${item.event.startTime}–${item.event.endTime}` }],
     });
   }
-  // Returning to the same suggested hotel is another visit to one location.
-  // Show both numbers on one pin rather than letting identical pins hide each other.
-  const sharedLocations = new Map<string, MapMarker>();
-  const visibleMarkers = markers.filter((marker) => {
-    if (!marker.illustrative || !marker.geographic) return true;
-    const key = `${marker.name}|${marker.latitude},${marker.longitude}`;
-    const existing = sharedLocations.get(key);
-    if (!existing) { sharedLocations.set(key, marker); return true; }
-    existing.events.push(...marker.events);
-    return false;
-  });
-  return visibleMarkers.sort((a, b) => {
+  return markers.sort((a, b) => {
     const position = (marker: MapMarker) => Math.min(...marker.events.map((event) => numbered.findIndex((item) => item.event.id === event.id)));
     return position(a) - position(b);
   });
@@ -134,18 +120,40 @@ export function buildDailyRouteMarkers(events: (PlanEvent & { routeCarryOver?: b
 export function buildDailyRouteLinks(events: (PlanEvent & { routeCarryOver?: boolean })[], markers: MapMarker[], routes: RouteLeg[] = []): MapRoute[] {
   const numbered = numberPlanEvents(events);
   const actual = buildMapRoutes(routes, markers);
+  // M3 routes join real waypoints and may span a transfer event that shares an
+  // endpoint (or has no separate place). Preserve that whole queried geometry
+  // instead of replacing it with straight links to the intermediate event.
+  const waypoints = routeWaypointEvents(events);
+  const navigationRanges = waypoints.slice(1).flatMap((to, index) => {
+    const from = waypoints[index];
+    const route = actual.find((item) => item.fromEventId === from.id && item.toEventId === to.id);
+    const start = numbered.findIndex((item) => item.event.id === from.id);
+    const end = numbered.findIndex((item) => item.event.id === to.id);
+    return route && start >= 0 && end > start ? [{ route, start, end }] : [];
+  });
+  const { remote } = splitDailyFocus(markers.filter((marker) => marker.latitude != null && marker.longitude != null));
+  const remotePlaceIds = new Set(remote.map((marker) => marker.placeId));
   const markerByEvent = new Map(markers.flatMap((marker) => marker.events.map((event) => [event.id, marker] as const)));
   const links: MapRoute[] = [];
   for (let index = 1; index < numbered.length; index++) {
+    const navigation = navigationRanges.find(({ start, end }) => start < index && index <= end);
+    if (navigation) {
+      if (index === navigation.start + 1) links.push(navigation.route);
+      continue;
+    }
     const fromId = numbered[index - 1].event.id;
     const toId = numbered[index].event.id;
     const from = markerByEvent.get(fromId); const to = markerByEvent.get(toId);
     if (!from || !to) continue;
-    const existing = actual.find((route) => route.fromEventId === fromId && route.toEventId === toId);
-    links.push(existing ?? {
+    if (remotePlaceIds.has(from.placeId) || remotePlaceIds.has(to.placeId)) continue;
+    links.push({
       id: `illustration-${fromId}-${toId}`.slice(0, 180), fromEventId: fromId, toEventId: toId,
       mode: "walking", status: "estimated", coordinateSystem: "WGS84", illustrative: true,
-      polyline: [toWgs84(from, from.coordinateSystem), toWgs84(to, to.coordinateSystem)],
+      // A line is only a geometric output when both endpoints have coordinates.
+      // The ordered diagram still draws the visit relationship by event ID.
+      polyline: from.latitude != null && from.longitude != null && to.latitude != null && to.longitude != null
+        ? [toWgs84({ latitude: from.latitude, longitude: from.longitude }, from.coordinateSystem), toWgs84({ latitude: to.latitude, longitude: to.longitude }, to.coordinateSystem)]
+        : [],
     });
   }
   return links;

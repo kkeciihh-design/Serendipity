@@ -1,11 +1,11 @@
 import path from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { assertTestDataPath } from "../scripts/test-data-safety.mjs";
+import { assertTestDataPath, isolatedTestRoot } from "../scripts/test-data-safety.mjs";
 
 let fetchRouteJson: typeof import("../lib/route-service")["fetchRouteJson"];
 const originalDataDirectory = process.env.SERENDIPITY_DATA_DIR;
 beforeAll(async () => {
-  process.env.SERENDIPITY_DATA_DIR = assertTestDataPath(path.resolve("test-data", "unused-route-http-store"));
+  process.env.SERENDIPITY_DATA_DIR = assertTestDataPath(path.join(isolatedTestRoot(), "unused-route-http-store"));
   ({ fetchRouteJson } = await import("../lib/route-service"));
 });
 afterEach(() => vi.restoreAllMocks());

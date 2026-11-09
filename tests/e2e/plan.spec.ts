@@ -1,12 +1,8 @@
 import { type Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
 import { openAdjustments, openRequirements, openSnapshot } from "./workspace-helpers";
-import { PrismaClient } from "@prisma/client";
-import path from "node:path";
+import { database as prisma } from "./database";
 
-const e2eDatabaseUrl = `file:${path
-  .resolve("test-data", "e2e", "data", "serendipity.db")
-  .replaceAll("\\", "/")}`;
 
 function futureDates() {
   const now = new Date();
@@ -69,9 +65,6 @@ async function createConfirmedTrip(page: Page) {
 
 async function seedTimelinePlan(tripId: string) {
   const dates = futureDates();
-  const prisma = new PrismaClient({
-    datasources: { db: { url: e2eDatabaseUrl } },
-  });
   const requestSnapshot = {
     destination: "长沙",
     startDate: dates.startDate,
@@ -168,7 +161,6 @@ async function seedTimelinePlan(tripId: string) {
     where: { id: tripId },
     data: { currentPlanVersionId: plan.id, status: "planned" },
   });
-  await prisma.$disconnect();
 }
 
 function mockedPlan(tripId: string, versionNumber = 1) {
@@ -346,8 +338,9 @@ test("shows a generated basic plan and keeps costs visibly unverified", async ({
   await page.locator("#request-destination").fill("株洲");
   await expect(page.getByText("保存后将重新确认")).toBeVisible();
   await expect(page.getByText("需求修改未保存")).toBeVisible();
+  await openAdjustments(page);
   await expect(
-    page.getByRole("button", { name: /^(生成基础行程|一键重试生成行程)$/ }),
+    page.getByRole("button", { name: /^生成新计划版本 V\d+$/ }),
   ).toBeDisabled();
 });
 
@@ -505,18 +498,19 @@ test("overview switches days and plan versions without mixing request snapshots"
   await openRequirements(page);
   await openAdjustments(page);
   await page.locator("#request-destination").fill("株洲");
-  await page.getByRole("button", { name: "保存需求修订" }).click();
+  await page.getByRole("button", { name: "保存需求" }).click();
   await expect(page.getByText(/需求修订 3 已保存/)).toBeVisible();
   await expect(page.getByText("当前计划待更新")).toBeVisible();
   await expect(page.getByText(longDestination).first()).toBeVisible();
   await expect(page.getByText("确认小镇间交通")).toBeVisible();
 
-  await page.getByRole("button", { name: "确认修订 3" }).click();
+  await page.getByRole("button", { name: "确认这些需求" }).click();
   await expect(page.getByText(/修订 3 已确认/)).toBeVisible();
   await expect(page.getByText(longDestination).first()).toBeVisible();
   await expect(page.getByText("当前计划待更新")).toBeVisible();
 
-  await page.getByRole("button", { name: /^(生成基础行程|一键重试生成行程)$/ }).click();
+  await openAdjustments(page);
+  await page.getByRole("button", { name: /^生成新计划版本 V\d+$/ }).click();
   await expect(
     page.getByTestId("plan-version-select").filter({ hasText: "版本 V2" }),
   ).toBeVisible();
@@ -610,7 +604,7 @@ test("timeline edits, locks, cancellation, and cross-midnight times persist", as
 
     await page.reload();
     await expect(page.getByText("23:00–次日 01:00")).toBeVisible();
-    await expect(page.getByRole("list", { name: "当日行程时间轴" }).getByText("夜间抵达后活动", { exact: true })).toBeVisible();
+    await expect(page.getByTestId("timeline-event-note").filter({ hasText: "夜间抵达后活动" })).toBeVisible();
 
     await page.getByRole("button", { name: /^第 \d+ 项：城市公园散步$/ }).click();
     await expect(page.locator('input[type="time"]')).toBeDisabled();
@@ -618,7 +612,7 @@ test("timeline edits, locks, cancellation, and cross-midnight times persist", as
 
     await page.getByLabel("锁定这项安排").uncheck();
     await page.getByRole("button", { name: "保存修改" }).click();
-    await expect(page.getByTestId("plan-version-select").filter({ hasText: "版本 V3" })).toBeVisible();
+    await expect(page.getByTestId("plan-version-select")).toHaveText("版本 V3");
     await expect(page.getByLabel("锁定这项安排")).not.toBeChecked();
     await expect(page.locator('input[type="time"]')).toBeEnabled();
     await expect(page.locator('input[type="time"]')).toHaveValue("23:00");
@@ -631,10 +625,8 @@ test("timeline edits, locks, cancellation, and cross-midnight times persist", as
     await expect(page.locator('input[type="time"]')).toHaveValue("15:00");
 
     await page.getByRole("button", { name: "移除安排" }).click();
-    await page.getByRole("button", { name: "保存修改" }).click();
-    await expect(
-      page.getByTestId("plan-version-select").filter({ hasText: "版本 V4" }),
-    ).toBeVisible();
+    await page.getByRole("button", { name: "确认移除安排" }).click();
+    await expect(page.getByTestId("plan-version-select")).toHaveText("版本 V4");
     await expect(page.getByRole("button", { name: /可选城市展览/ })).toHaveCount(0);
 
     const layout = await page.evaluate(() => ({
@@ -643,18 +635,13 @@ test("timeline edits, locks, cancellation, and cross-midnight times persist", as
     }));
     expect(layout.scrollWidth).toBeLessThanOrEqual(layout.clientWidth + 1);
   } finally {
-    const prisma = new PrismaClient({
-      datasources: { db: { url: e2eDatabaseUrl } },
-    });
     await prisma.trip.delete({ where: { id: tripId } });
-    await prisma.$disconnect();
   }
 });
 
 test("legacy duration cannot move times on note or lock edits, and protected regeneration is visibly rejected", async ({ page }) => {
   const tripId = await createConfirmedTrip(page);
   await seedTimelinePlan(tripId);
-  const prisma = new PrismaClient({ datasources: { db: { url: e2eDatabaseUrl } } });
   try {
     const historyBefore = await prisma.planVersion.findFirstOrThrow({ where: { tripId, versionNumber: 1 } });
     await page.goto(`/trips/${tripId}`);
@@ -682,15 +669,11 @@ test("legacy duration cannot move times on note or lock edits, and protected reg
     await expect(page.getByText("20:00–22:00")).toBeVisible();
   } finally {
     await prisma.trip.delete({ where: { id: tripId } });
-    await prisma.$disconnect();
   }
 });
 
 async function seedBudgetPlan(tripId: string) {
   const dates = futureDates();
-  const prisma = new PrismaClient({
-    datasources: { db: { url: e2eDatabaseUrl } },
-  });
   const requestSnapshot = {
     destination: "长沙",
     startDate: dates.startDate,
@@ -824,7 +807,6 @@ async function seedBudgetPlan(tripId: string) {
     where: { id: tripId },
     data: { currentPlanVersionId: plan.id, status: "planned" },
   });
-  await prisma.$disconnect();
 }
 
 test("budget tab shows totals from the plan snapshot and persists confirmed amounts", async ({
@@ -919,10 +901,6 @@ test("budget tab shows totals from the plan snapshot and persists confirmed amou
       page.getByLabel("单价（元，留空表示未知）"),
     ).toBeDisabled();
   } finally {
-    const prisma = new PrismaClient({
-      datasources: { db: { url: e2eDatabaseUrl } },
-    });
     await prisma.trip.delete({ where: { id: tripId } });
-    await prisma.$disconnect();
   }
 });

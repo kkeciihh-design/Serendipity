@@ -2,12 +2,14 @@
 
 import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
+import dynamic from "next/dynamic";
 import { ArrowUpRight } from "lucide-react";
 import { samplePhotography } from "@/lib/destination-gallery";
 import type { SampleTrip } from "@/lib/home-samples";
 import { LandscapeSketch } from "./landscape-sketch";
-import { SampleTripDialog } from "./sample-trip-dialog";
 import styles from "./sample-trip-card.module.css";
+
+const SampleTripDialog = dynamic(() => import("./sample-trip-dialog").then(module => module.SampleTripDialog));
 
 export type { SampleTrip } from "@/lib/home-samples";
 
@@ -35,9 +37,10 @@ export function SampleTripCard({
   }, [open, onStartPlanning]);
   return (
     <>
-    <article className={styles.card} data-testid="sample-trip-card">
+    <article className={`sample-trip-card ${styles.card}`} data-testid="sample-trip-card">
       <button
         type="button"
+        data-review="open-sample"
         className={styles.openButton}
         aria-label={`查看完整规划：${trip.title}`}
         aria-haspopup="dialog"
@@ -53,7 +56,7 @@ export function SampleTripCard({
           {mode === "photo" && photo ? (
             <Image fill src={photo.src} alt="" sizes="(max-width: 800px) 100vw, 400px" className={styles.photo} style={{ objectPosition: photo.position }} />
           ) : (
-            <LandscapeSketch scene={trip.destinationLatin.toLowerCase()} className={styles.sketch} />
+            <LandscapeSketch name={trip.destination} scene={trip.destinationLatin.toLowerCase()} crop="card" className={styles.sketch} />
           )}
         </div>
         <div className={styles.ticketHeader}>

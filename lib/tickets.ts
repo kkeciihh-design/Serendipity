@@ -39,6 +39,13 @@ const cutoffMinutes = z
 const accessModeSchema = z.enum(["walking", "public_transit", "driving"]);
 export type TicketAccessMode = z.infer<typeof accessModeSchema>;
 
+export const accessOriginBindingSchema = z.discriminatedUnion("kind", [
+  z.object({ version: z.literal(1), kind: z.literal("event"), eventId: z.string().trim().min(1).max(80), date: ticketDate }),
+  z.object({ version: z.literal(1), kind: z.literal("place"), placeId: z.string().trim().min(1).max(120), date: ticketDate }),
+  z.object({ version: z.literal(1), kind: z.literal("independent") }),
+]);
+export type AccessOriginBinding = z.infer<typeof accessOriginBindingSchema>;
+
 export const ticketCoreSchema = z.object({
   eventId: z.string().trim().min(1).max(80),
   direction: ticketDirectionSchema,
@@ -54,6 +61,7 @@ export const ticketCoreSchema = z.object({
   toName: z.string().trim().max(120).nullable(),
   toDetail: z.string().trim().max(120).nullable(),
   chainOriginName: z.string().trim().max(120).nullable(),
+  accessOriginBinding: accessOriginBindingSchema.optional(),
   chainDestinationName: z.string().trim().max(120).nullable(),
   accessMode: accessModeSchema.nullable(),
   accessDurationMinutes: z.number().int().min(1).max(1_440).nullable(),

@@ -1,7 +1,7 @@
 import fs from "node:fs/promises";
 import http from "node:http";
 import path from "node:path";
-import { PrismaClient } from "@prisma/client";
+import { database as db } from "./database";
 import { test, expect } from "./fixtures";
 import { openRequirements, useUnavailableAI } from "./workspace-helpers";
 import { emptyRequestSnapshot, type RequestSnapshot } from "../../lib/trip-request";
@@ -10,7 +10,6 @@ import { verificationEvidenceDirectory } from "../helpers/evidence-directory";
 import { assertTestDataPath } from "../../scripts/test-data-safety.mjs";
 
 process.env.SERENDIPITY_DATA_DIR = assertTestDataPath(path.resolve("test-data/e2e"));
-const db = new PrismaClient({ datasources: { db: { url: `file:${path.resolve("test-data/e2e/data/serendipity.db").replaceAll("\\", "/")}` } } });
 let modelServer: http.Server;
 let settings: typeof import("../../lib/settings");
 const evidence = verificationEvidenceDirectory("one-click-workspace");
@@ -53,8 +52,6 @@ test.beforeAll(async () => {
 });
 
 test.afterAll(async () => {
-  await db.$disconnect();
-  await settings?.closeSettingsStore();
   await new Promise<void>((resolve) => modelServer?.close(() => resolve()));
 });
 
@@ -127,7 +124,7 @@ test("one click persists the confirmed revision and complete plan, with compact 
   }
   await exportToggle.click();
   await openRequirements(page);
-  await expect(page.getByRole("button", { name: "确认修订 3", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "确认这些需求", exact: true })).toBeVisible();
   await page.locator("#request-destination").fill("尚未保存的杭州周边");
   await page.getByRole("button", { name: "修改需求 / 重新生成", exact: true }).click();
   await openRequirements(page);
@@ -191,8 +188,8 @@ test("retrying an unconfirmed saved idea synchronizes the new confirmed revision
   await expect(page.locator("#request-destination")).toHaveValue("杭州");
   await expect(page.locator("#request-budget")).toHaveValue("3000");
   await expect(page.locator("#request-interests")).toHaveValue("自然风景、老街");
-  await expect(page.getByRole("button", { name: "确认修订 3", exact: true })).toBeEnabled();
-  await expect(page.getByRole("button", { name: "保存需求修订", exact: true })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "确认这些需求", exact: true })).toBeEnabled();
+  await expect(page.getByRole("button", { name: "保存需求", exact: true })).toBeDisabled();
   await expect(page.getByText("当前计划待更新", { exact: true })).toHaveCount(0);
   await expect(page.getByText(/最新需求已经变化/)).toHaveCount(0);
 });
@@ -224,8 +221,8 @@ test("a retry refresh advances the saved revision while retaining edits typed du
   await expect(page.locator("#request-interests")).toHaveValue("茶园、古街");
   await expect(page.locator("#request-budget")).toHaveValue("3456");
   await expect(page.locator("#request-workspace-feedback")).toContainText("等待期间输入的内容已保留，请核对后保存并重新确认");
-  await expect(page.getByRole("button", { name: "保存需求修订", exact: true })).toBeEnabled();
-  await expect(page.getByRole("button", { name: "确认修订 3", exact: true })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "保存需求", exact: true })).toBeEnabled();
+  await expect(page.getByRole("button", { name: "确认这些需求", exact: true })).toBeDisabled();
   const saved = await db.tripRequest.findUniqueOrThrow({ where: { tripId: id } });
   expect(saved.confirmedRevision).toBe(3);
   expect(JSON.parse(saved.confirmedRequest!).destination).toBe("杭州");

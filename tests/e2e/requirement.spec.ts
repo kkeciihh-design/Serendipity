@@ -63,7 +63,7 @@ test("requirement summary saves, confirms, and requires reconfirmation after edi
   await expect(page.getByRole("heading", { name: "默认假设" })).toBeVisible();
   await expect(page.getByText(/原话没有说明节奏/)).toBeVisible();
 
-  await page.getByRole("button", { name: "确认修订 2" }).click();
+  await page.getByRole("button", { name: "确认这些需求" }).click();
   await expect(page.getByRole("heading", { name: /修订 2｜已确认/ })).toBeVisible();
   await expect(
     page.getByText(/修订 2 已确认，可以生成旅行计划/),
@@ -71,7 +71,7 @@ test("requirement summary saves, confirms, and requires reconfirmation after edi
 
   await page.locator("#request-destination").fill("长沙和株洲");
   await expect(page.getByText("保存后将重新确认")).toBeVisible();
-  await page.getByRole("button", { name: "保存需求修订" }).click();
+  await page.getByRole("button", { name: "保存需求" }).click();
   await expect(
     page.getByText(/需求修订 3 已保存，需要重新确认/),
   ).toBeVisible();
@@ -84,7 +84,7 @@ test("requirement summary saves, confirms, and requires reconfirmation after edi
   const staleConfirm = (await staleConfirmResponse.json()) as { error: string };
   expect(staleConfirm.error).toContain("旧页面的确认请求");
 
-  await page.getByRole("button", { name: "确认修订 3" }).click();
+  await page.getByRole("button", { name: "确认这些需求" }).click();
   await expect(page.getByRole("heading", { name: /修订 3｜已确认/ })).toBeVisible();
 
   await page.reload();
@@ -258,7 +258,7 @@ test("a late extraction result does not overwrite unsaved page edits", async ({
   ).toBeVisible({ timeout: 3000 });
   await expect(page.getByRole("heading", { name: /修订 2｜待确认/ })).toBeVisible();
 
-  await page.getByRole("button", { name: "保存需求修订" }).click();
+  await page.getByRole("button", { name: "保存需求" }).click();
   await expect(
     page.getByText(/需求修订 3 已保存，需要重新确认/),
   ).toBeVisible();

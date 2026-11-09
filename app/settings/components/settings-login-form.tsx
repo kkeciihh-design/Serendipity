@@ -65,6 +65,9 @@ export function SettingsLoginForm() {
         <LockKeyhole aria-hidden="true" className="size-5 text-sage" />
         验证个人密码
       </h2>
+      <p className="mt-3 text-sm leading-6 text-graphite">
+        本机直接访问默认免密直通；个人密码用于远程访问或本机锁定状态下的安全保护。
+      </p>
       <label
         htmlFor="settings-login-password"
         className="mt-5 block text-base font-semibold text-charcoal"
@@ -81,7 +84,7 @@ export function SettingsLoginForm() {
         maxLength={128}
         autoComplete="current-password"
         required
-        className="mt-3 min-h-12 w-full rounded-md border border-sand bg-cream px-4 py-3 text-base leading-7 text-charcoal focus:border-sage focus:outline-none"
+        className="mt-3 min-h-12 w-full rounded-md border border-sand bg-white px-4 py-3 text-base leading-7 text-charcoal focus:border-sage focus:outline-none"
       />
       {/* .app-primary-cta (app/globals.css, declared last) keeps every state in
           the pine-green family, including the empty-password state. */}
@@ -98,7 +101,7 @@ export function SettingsLoginForm() {
           aria-live="polite"
           className={`mt-4 rounded-md px-4 py-3 text-base leading-7 ${
             feedback.tone === "error"
-              ? "bg-clay-soft text-clay"
+              ? "bg-clay-soft text-clay-ink"
               : feedback.tone === "success"
                 ? "bg-sage-soft text-sage"
                 : "bg-shell text-graphite"

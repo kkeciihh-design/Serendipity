@@ -2,6 +2,7 @@ import { businessRoute } from "@/lib/business-route";
 import { RestoreGuardError } from "@/lib/business-guard";
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { MAX_TRIP_NIGHTS } from "@/lib/trip-range";
 import {
   costPaymentStatusSchema,
   costPricingUnitSchema,
@@ -15,6 +16,7 @@ import {
   savePlanEventEdit,
 } from "@/lib/plan-service";
 import { planEventStatusSchema } from "@/lib/plan";
+import { activityConditionsEditSchema } from "@/lib/activity-conditions";
 import { listEvidenceFacts } from "@/lib/evidence-service";
 
 export const runtime = "nodejs";
@@ -26,6 +28,9 @@ type RouteContext = {
 
 const eventEditSchema = z.object({
   type: z.literal("event"),
+  releaseProtection: z.boolean().optional(),
+  activityConditions: activityConditionsEditSchema.optional(),
+  expectedEditRevision: z.number().int().nonnegative().optional(),
   eventId: z.string().trim().min(1),
   startTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "开始时间必须使用 HH:mm。").optional(),
   durationMinutes: z.number().int().min(1).max(1440).optional(),
@@ -40,6 +45,7 @@ const eventEditSchema = z.object({
 
 const costEditSchema = z.object({
   type: z.literal("cost"),
+  expectedEditRevision: z.number().int().nonnegative().optional(),
   costEdit: z.object({
     costId: z.string().trim().min(1),
     unit: costPricingUnitSchema,
@@ -56,7 +62,7 @@ const costEditSchema = z.object({
       .max(2_000_000_000)
       .nullable(),
     quantity: z.number().int().min(1).max(100).nullable(),
-    nightCount: z.number().int().min(1).max(4).optional(),
+    nightCount: z.number().int().min(1).max(MAX_TRIP_NIGHTS).optional(),
     paymentStatus: costPaymentStatusSchema,
   }),
 });
@@ -110,14 +116,17 @@ export const PATCH = businessRoute(async function PATCH(request: Request, contex
         ? await savePlanEventEdit({
             tripId: id,
             expectedPlanVersion: parsedVersion,
+            expectedEditRevision: body.expectedEditRevision,
             edit: body,
+            abortSignal: request.signal,
           })
         : await savePlanCostEdit({
             tripId: id,
             expectedPlanVersion: parsedVersion,
+            expectedEditRevision: body.expectedEditRevision,
             edit: body.costEdit,
           });
-    const evidenceFacts = (await listEvidenceFacts(id)).filter((fact) => fact.planVersionId === plan.id);
+    const evidenceFacts = await listEvidenceFacts(id, [plan.id], plan.editRevision);
     return NextResponse.json({ plan: { ...plan, evidenceFacts } });
   } catch (error) {
     if (error instanceof RestoreGuardError) throw error;

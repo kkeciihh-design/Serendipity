@@ -1,118 +1,118 @@
-.page, .detailPage { min-height: 100dvh; color: #2C3831; background: #F8F7F3; -webkit-font-smoothing: antialiased; }
-/* The cover band spans the viewport; the body below it carries the page gutter.
-   The work surface is the warm white #F7F6F2 the cover's straight bottom edge
-   is designed to meet. */
-.page { display: flex; flex-direction: column; padding: 0; background: #F7F6F2; }
+.page, .detailPage { min-height: 100dvh; color: #2C3831; background: #FAF7F2; -webkit-font-smoothing: antialiased; }
+/* The full-width cover opens onto sunlit editorial paper. */
+.page { display: flex; flex-direction: column; padding: 0; background: #FAF7F2; }
 /* The page body spans the viewport so a full-bleed band inside it can reach the
    edges; the reading gutter is applied by .collection, which wraps the grid. */
 .pageBody { width: 100%; padding: 0; flex: 1; display: flex; flex-direction: column; }
-.footer { width: min(100%, 1200px); margin-inline: auto; }
+.footer { width: 100%; max-width: 1260px; margin-inline: auto; padding-inline: 40px; }
 .tripGrid, .emptyState { padding-inline: 0; }
 /* A minimal 64px masthead on the pearl-white page: no dark fill, no texture,
    only a full-width hairline under the bar. Shared with /runtime, /settings
    and /trips/[id]. */
-.albumBand { width: 100%; margin: 0; min-height: 64px; display: flex; align-items: center; border-bottom: 1px solid rgb(24 34 29 / 10%); border-radius: 0; background: rgb(248 247 243 / 90%); backdrop-filter: blur(12px); color: #141E19; min-height: 0; padding-block: 12px; }
+.albumBand { width: 100%; margin: 0; min-height: 64px; display: flex; align-items: center; border-bottom: 1px solid rgb(24 34 29 / 10%); border-radius: 0; background: rgb(250 247 242 / 90%); backdrop-filter: blur(12px); color: #141E19; min-height: 0; padding-block: 12px; }
 .albumBandInner { display: flex; align-items: center; justify-content: space-between; gap: 24px; width: 100%; max-width: 1296px; margin-inline: auto; padding-inline: 48px; }
 .brand { display: flex; flex-direction: row; align-items: baseline; gap: 12px; }
 .wordmark { font-family: Georgia, var(--font-serif); color: #141E19; font-size: 26px; line-height: 1.15; letter-spacing: -.8px; }
-.brand > span + span { color: #5A655E; font-size: 9px; letter-spacing: .19em; }
+.brand > span + span { color: #5A655E; font-size: 11px; letter-spacing: .19em; }
 .navigationActions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .navigationLink, .newTrip, .settingsLink { display: inline-flex; min-height: 38px; align-items: center; justify-content: center; gap: 8px; padding: 7px 16px; border: 1px solid rgb(24 34 29 / 12%); border-radius: 999px; background: #fff; color: #2C3831; font-size: 12px; transition: background .2s, border-color .2s; }
 .navigationLink { border-color: transparent; background: transparent; }
-.navigationLink:hover, .settingsLink:hover { background: #F1F0EA; border-color: rgb(24 34 29 / 18%); }
-.newTrip { border-color: #1B362A; background: #1B362A; color: #fffaf0; }
+.navigationLink:hover, .settingsLink:hover { background: #F2ECE1; border-color: rgb(24 34 29 / 18%); }
+.newTrip { border-color: #1B4332; background: #1B4332; color: #FFFFFF; }
 .newTrip:hover { border-color: #142A20; background: #142A20; }
 .settingsLink { width: 38px; padding: 7px; }
-.collection { flex: 1; width: min(100%, 1200px); margin-inline: auto; padding: 37px 48px 65px; display: flex; flex-direction: column; }
+.collection { flex: 1; width: 100%; max-width: 1260px; margin-inline: auto; padding: 37px 40px 65px; display: flex; flex-direction: column; }
 /* The cover band in app/cover-header.css owns the page's display title, so this
    row is the collection's reading line: the document's one real <h1> (still the
    aria-labelledby target and still focusable for trips.spec.ts) beside the live
    count. The h1 stays in the DOM and stays visible, but the words are not
    repeated at display size -- the cover already carries them. */
-.collectionHead { display: flex; align-items: baseline; justify-content: flex-start; gap: 0; width: min(100%, 1200px); margin-inline: auto; padding: 18px 48px 0; }
+.collectionHead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px 24px; width: 100%; padding: 20px 0; border: 0; border-bottom: 1px solid rgb(200 155 98 / 30%); border-radius: 0; background: transparent; }
+.collectionHeading { display: flex; flex-wrap: wrap; align-items: baseline; gap: 10px 24px; }
 .sectionHeading { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; }
-.eyebrow { display: flex; gap: 13px; color: #8A7A5C; font-family: var(--font-mono); font-size: 10px; letter-spacing: .12em; }
+.eyebrow { display: flex; gap: 13px; color: #525E56; font-family: var(--font-mono); font-size: 11px; letter-spacing: .12em; }
 .eyebrow span { padding-left: 13px; border-left: 1px solid rgb(24 34 29 / 16%); font-family: var(--font-sans); }
 /* The document's h1, kept visible for assistive tech and the focus contract, but
    set as a calm label: the cover above already shows the title at display size,
    so repeating it large here would read as two competing headings. */
-.title { margin: 0; font-family: var(--font-serif); color: #5A655E; font-size: 13px; font-weight: 500; line-height: 1.4; letter-spacing: .14em; }
+.title { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; font-family: var(--font-serif); color: #2E5A44; font-size: 17px; font-weight: 600; line-height: 1.6; letter-spacing: .04em; }
+.title > span:first-child { color: #1B4332; font-family: Georgia, var(--font-serif); font-size: 13px; letter-spacing: .12em; }
 .description { margin-top: 14px; color: #5A655E; font-size: 13px; line-height: 1.8; }
-.collectionCount { display: inline-flex; align-items: baseline; gap: 5px; color: #5A655E; font-size: 11px; line-height: 1.6; text-align: left; }
-.collectionCount > span { color: #8F7650; font-family: Georgia, var(--font-serif); font-size: 18px; letter-spacing: .02em; }
+.collectionCount { display: inline-flex; align-items: baseline; gap: 5px; color: #5A655E; font-size: 12.5px; line-height: 1.6; text-align: left; }
+.collectionCount > span { display: inline-flex; align-items: center; justify-content: center; padding: 1px 8px; border-radius: 6px; background: #E9F2EC; color: #1B4332; font-family: var(--font-mono); font-size: 14px; font-weight: 600; }
 .collectionToolbar { display: flex; justify-content: flex-end; margin: -8px 0 14px; }
 .cleanupButton { display: inline-flex; min-height: 36px; align-items: center; justify-content: center; gap: 7px; padding: 7px 13px; border: 1px solid rgb(24 34 29 / 12%); border-radius: 999px; background: #fff; color: #4A5850; font-size: 12px; transition: background .2s, border-color .2s; }
-.cleanupButton:hover:not(:disabled) { border-color: rgb(24 34 29 / 20%); background: #F1F0EA; }
+.cleanupButton:hover:not(:disabled) { border-color: rgb(24 34 29 / 20%); background: #F2ECE1; }
 .cleanupButton:focus-visible { outline: 2px solid #658059; outline-offset: 2px; }
 .cleanupButton:disabled { cursor: wait; opacity: .65; }
 .tripGrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; margin-top: 20px; list-style: none; }
 /* A pure ivory-white card: no dark head, no watermark number, no texture. */
-.tripCard { display: flex; height: 100%; flex-direction: column; overflow: hidden; border: 1px solid rgb(24 34 29 / 10%); border-radius: 16px; background: #fff; box-shadow: 0 1px 2px rgb(24 34 29 / 4%); transition: border-color .2s, box-shadow .2s, transform .2s; }
-.tripCard:hover { border-color: rgb(24 34 29 / 16%); box-shadow: 0 4px 14px rgb(24 34 29 / 8%); transform: translateY(-2px); }
+.tripCard { display: flex; min-width: 0; height: 100%; flex-direction: column; container-type: inline-size; overflow: hidden; border: 1px solid #E6E0D3; border-radius: 22px; background: #FFFDF9; box-shadow: 0 20px 44px -24px rgb(21 34 27 / 18%); transition: border-color .2s, box-shadow .2s, transform .2s; }
+.tripCard:hover { border-color: #D5CBB8; box-shadow: 0 26px 52px -24px rgb(21 34 27 / 24%); transform: translateY(-2px); }
 /* Row 1: the destination photograph, the same two-part card the home page's
-   sample trips use -- a 136px scenic head above, a clean white body below. */
-.cardPhoto { position: relative; display: flex; height: 136px; flex-direction: column; justify-content: space-between; padding: 13px 17px 14px; color: #fff; background: #1C2E24; isolation: isolate; }
-.cardPhotoImage { z-index: -2; object-fit: cover; filter: saturate(.78); }
+   sample trips use, with a spacious scenic head and a white body below. */
+.cardPhoto { position: relative; display: flex; height: 204px; flex-direction: column; justify-content: space-between; padding: 18px 20px; color: #fff; background: #1C2E24; isolation: isolate; }
+.cardPhotoImage { z-index: -2; object-fit: cover; filter: saturate(1.04) contrast(1.02); }
 /* Dark gradient scrim: from-black/40 to-black/75. Keeps the photograph legible
    while guaranteeing the white pills and stop names clear contrast. */
-.cardPhoto::after { position: absolute; inset: 0; z-index: -1; background: linear-gradient(180deg, rgb(0 0 0 / 40%), rgb(0 0 0 / 75%)); content: ""; pointer-events: none; }
+.cardPhoto::after { position: absolute; inset: 0; z-index: -1; background: linear-gradient(180deg, rgb(10 22 17 / 38%) 0%, rgb(10 22 17 / 12%) 36%, rgb(10 22 17 / 38%) 64%, rgb(10 22 17 / 78%) 100%); content: ""; pointer-events: none; }
 .cardLink { display: flex; flex: 1; flex-direction: column; color: inherit; }
 .cardBody { display: flex; flex: 1; flex-direction: column; padding: 20px 24px 0; }
 /* Row 1 of the photo: the issue line keeps its own width and truncates, so it
    can never collide with the pills on the right. */
 .cardTopline { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.folio { color: rgb(244 240 232 / 78%); font-family: var(--font-mono); font-size: 10px; letter-spacing: .1em; white-space: nowrap; }
+.folio { color: rgb(234 246 240 / 78%); font-family: var(--font-mono); font-size: 11px; letter-spacing: .1em; white-space: nowrap; }
 .cardPills { display: flex; flex: none; min-width: 0; align-items: center; gap: 6px; }
-.status { flex: none; padding: 3px 10px; border: 1px solid rgb(255 255 255 / 20%); border-radius: 999px; background: rgb(255 255 255 / 12%); color: #fff; font-size: 11px; white-space: nowrap; backdrop-filter: blur(8px); }
+.status { flex: none; padding: 3px 10px; border: 1px solid rgb(255 255 255 / 20%); border-radius: 999px; background: rgb(255 255 255 / 12%); color: #fff; font-size: 12px; white-space: nowrap; backdrop-filter: blur(8px); }
 .statusReady { border-color: rgb(255 255 255 / 26%); background: rgb(255 255 255 / 20%); color: #fff; }
-.destinationLine { display: flex; min-width: 0; align-items: center; gap: 7px; color: rgb(244 240 232 / 78%); font-size: 11px; }
+.destinationLine { display: flex; min-width: 0; align-items: center; gap: 7px; color: rgb(234 246 240 / 78%); font-size: 12px; }
 .destinationName { overflow: hidden; color: #fff; text-overflow: ellipsis; white-space: nowrap; }
-.dayPill { flex: none; padding: 3px 10px; border: 1px solid rgb(255 255 255 / 20%); border-radius: 999px; background: rgb(255 255 255 / 12%); color: rgb(255 255 255 / 92%); font-size: 11px; line-height: 1.5; white-space: nowrap; backdrop-filter: blur(8px); }
+.dayPill { flex: none; padding: 3px 10px; border: 1px solid rgb(255 255 255 / 20%); border-radius: 999px; background: rgb(255 255 255 / 12%); color: rgb(255 255 255 / 92%); font-size: 12px; line-height: 1.5; white-space: nowrap; backdrop-filter: blur(8px); }
 /* The three-node glowing route preview axis, matching the home page sample
    cards: a stop name, a 6px luminous dot, then its index, wired together by a
    dashed hairline that runs behind the dots. */
 .miniTimeline { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); list-style: none; }
 .miniTimeline > li { position: relative; display: flex; min-width: 0; flex-direction: column; align-items: flex-start; }
 .miniTimeline > li:not(:last-child)::after { position: absolute; top: 33px; right: 6px; left: 12px; border-top: 1px dashed rgb(255 255 255 / 36%); content: ""; }
-.previewIndex { min-height: 13px; color: rgb(244 240 232 / 66%); font-family: var(--font-mono); font-size: 9px; line-height: 13px; }
+.previewIndex { min-height: 13px; color: rgb(234 246 240 / 66%); font-family: var(--font-mono); font-size: 11px; line-height: 13px; }
 .previewDot { position: relative; width: 6px; height: 6px; margin-block: 7px 9px; border-radius: 50%; background: #6BC497; box-shadow: 0 0 0 4px rgb(107 196 151 / 12%); }
-.miniTimeline > li:nth-child(2) .previewDot { background: #D48C6A; box-shadow: 0 0 0 4px rgb(212 140 106 / 13%); }
-.previewStop { max-width: 100%; overflow: hidden; color: #f4f0e8; font-size: 11px; line-height: 16px; text-overflow: ellipsis; white-space: nowrap; }
+.miniTimeline > li:nth-child(2) .previewDot { background: #D8AA83; box-shadow: 0 0 0 4px rgb(216 170 131 / 16%); }
+.previewStop { max-width: 100%; overflow: hidden; color: #EAF6F0; font-size: 12px; line-height: 16px; text-overflow: ellipsis; white-space: nowrap; }
 /* Fewer than three stops: no empty dashed axis; the destination name alone is
    centred in the photo band. */
 .cardPhotoDestination { display: flex; flex: 1; align-items: center; justify-content: center; margin: 0; color: #fff; font-family: var(--font-serif); font-size: 18px; letter-spacing: .06em; text-shadow: 0 1px 10px rgb(0 0 0 / 45%); }
 /* Row 2: the dark ink serif title on the white half of the card. */
 .cardTitle { margin-top: 0; font-family: var(--font-serif); color: #141E19; font-size: 24px; font-weight: 500; line-height: 1.55; overflow-wrap: anywhere; }
-.cardDescription { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; margin-top: 11px; overflow: hidden; color: #606C64; font-size: 13px; line-height: 1.85; }
-.tripFacts { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; color: #5A655E; font-size: 11px; line-height: 1.8; }
+.cardDescription { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; margin-top: 14px; padding-left: 10px; border-left: 2px solid #C89B62; overflow: hidden; color: #606C64; font-family: var(--font-serif); font-style: italic; font-size: 13px; line-height: 1.9; }
+.tripFacts { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; color: #5A655E; font-size: 12px; line-height: 1.8; }
 .tripFacts > span { display: inline-flex; align-items: center; gap: 6px; }
 /* Row 4: the bottom bar, separated by one hairline. */
-.cardBottom { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 20px 24px 14px; padding-top: 12px; border-top: 1px solid rgb(24 34 29 / 8%); }
+.cardBottom { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 20px 0 0; padding: 14px 20px; border-top: 1px solid #F2ECE1; background: #FFFFFF; }
 .cardBottomMeta { display: flex; min-width: 0; align-items: center; gap: 12px; }
-.openLink { display: inline-flex; min-height: 30px; flex: none; align-items: center; gap: 8px; color: #1E4631; font-size: 12px; }
-.deleteButton { display: inline-flex; min-height: 34px; align-items: center; gap: 6px; padding: 5px 8px; border: 1px solid transparent; border-radius: 7px; background: transparent; color: #8e8374; font-size: 11px; cursor: pointer; transition: color .2s, background .2s; }
-.deleteButton:hover { background: #f3e6df; color: #995c4c; }
+.openLink { display: inline-flex; min-height: 34px; flex: none; align-items: center; gap: 8px; padding: 6px 14px; border-radius: 999px; background: #E9F2EC; color: #164834; font-size: 13px; font-weight: 600; }
+.deleteButton { display: inline-flex; min-height: 34px; align-items: center; gap: 6px; padding: 5px 8px; border: 1px solid transparent; border-radius: 7px; background: transparent; color: #62756B; font-size: 12px; cursor: pointer; transition: color .2s, background .2s; }
+.deleteButton:hover { background: #FDF1EB; color: #A94325; }
 .deleteButton:focus-visible, .openLink:focus-visible, .cardLink:focus-visible { outline: 2px solid #658059; outline-offset: 2px; }
-.deleteDialog { width: min(440px, calc(100vw - 36px)); max-height: calc(100dvh - 48px); margin: auto; padding: 26px; border: 1px solid #d7ccba; border-radius: 17px; background: #fffdf7; color: #354334; box-shadow: 0 22px 90px #24382c33; }
+.deleteDialog { width: min(440px, calc(100vw - 36px)); max-height: calc(100dvh - 48px); margin: auto; padding: 26px; border: 1px solid #E6E0D3; border-radius: 22px; background: #FFFDF9; color: #354334; box-shadow: 0 22px 90px #18221D33; }
 .deleteDialog::backdrop { background: #26352970; backdrop-filter: blur(3px); }
 .dialogHeading { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
 .dialogHeading h2 { font-family: var(--font-serif); font-size: 24px; font-weight: 500; line-height: 1.4; }
 .dialogClose { display: inline-flex; width: 34px; height: 34px; align-items: center; justify-content: center; border: 0; border-radius: 50%; background: transparent; color: #828574; cursor: pointer; }
-.dialogClose:hover { background: #ede9de; }
+.dialogClose:hover { background: #F2ECE1; }
 .deleteDialog > p { margin-top: 18px; color: #7b7f6c; font-size: 13px; line-height: 1.9; overflow-wrap: anywhere; }
 .dialogActions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 26px; }
-.cancelButton, .confirmDeleteButton { display: inline-flex; min-height: 42px; align-items: center; justify-content: center; gap: 7px; padding: 8px 16px; border: 1px solid #d7cfbe; border-radius: 9px; background: transparent; color: #627255; font-size: 12px; cursor: pointer; }
-.cancelButton:hover { background: #f1eee5; }
-.confirmDeleteButton { border-color: #986552; background: #986552; color: #fffaf1; }
-.confirmDeleteButton:hover { background: #82523f; }
+.cancelButton, .confirmDeleteButton { display: inline-flex; min-height: 42px; align-items: center; justify-content: center; gap: 7px; padding: 8px 16px; border: 1px solid #E4DDD0; border-radius: 9px; background: transparent; color: #627255; font-size: 12px; cursor: pointer; }
+.cancelButton:hover { background: #F2ECE1; }
+.confirmDeleteButton { border-color: #A94325; background: #A94325; color: #FFFFFF; }
+.confirmDeleteButton:hover { background: #A83926; }
 .dialogActions button:disabled, .dialogClose:disabled { cursor: wait; opacity: .6; }
-.deleteDialog > .deleteError { padding: 10px 12px; border-radius: 8px; background: #f7e7df; color: #945946; }
-.emptyState { display: flex; align-items: center; flex-direction: column; margin-top: 38px; padding: 75px 24px; border: 1px solid #dbd1bf; border-radius: 16px; background: #fffdf74d; text-align: center; }
+.deleteDialog > .deleteError { padding: 10px 12px; border-radius: 8px; background: #FDF1EB; color: #C85A32; }
+.emptyState { display: flex; align-items: center; flex-direction: column; margin-top: 38px; padding: 75px 24px; border: 1px solid #E4DDD0; border-radius: 16px; background: #FFFFFF4d; text-align: center; }
 .emptyState > svg { color: #7b8c6c; }
 .emptyState h2 { margin-top: 21px; font-family: var(--font-serif); font-size: 24px; }
 .emptyState p { margin-top: 10px; color: #7a826f; font-size: 13px; }
 .emptyState a { margin-top: 27px; }
-.footer { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding-block: 25px; border-top: 1px solid #d8d0c1; color: #6c7e64; }
+.footer { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding-block: 25px; border-top: 1px solid #E4DDD0; color: #6c7e64; }
 .footer > span:first-child { font-family: Georgia, var(--font-serif); font-size: 23px; }
 .footer > span + span { font-family: var(--font-serif); font-size: 12px; letter-spacing: .12em; }
 /* The album band is full-bleed, so the page shell contributes no top/side pad;
@@ -124,44 +124,64 @@
 .detailNavigation .wordmark { font-size: 23px; }
 .detailNavigationSide { display: flex; align-items: center; gap: 20px; }
 .detailDeleteButton { display: inline-flex; min-height: 32px; align-items: center; gap: 6px; padding: 5px 14px; border: 1px solid rgb(24 34 29 / 14%); border-radius: 999px; background: #fff; color: #5A655E; font-size: 14px; white-space: nowrap; cursor: pointer; transition: color .2s, background .2s, border-color .2s; }
-.detailDeleteButton:hover { border-color: #E5C5B0; background: #FDF3EB; color: #9A4B26; }
+.detailDeleteButton:hover { border-color: #E4DDD0; background: #FBF4E8; color: #8C5A20; }
 .detailDeleteButton:focus-visible { outline: 2px solid #658059; outline-offset: 2px; }
 /* Three core stops now ride on the card's photo head (see .miniTimeline), so
    the old flat tag row is gone. */
-.emptyState { background: #fff; border-color: #24382c20; }
-@media (max-width: 1000px) { .tripGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .albumBandInner { padding-inline: 0; } .collection { padding-inline: 32px; } .collectionHead { padding-inline: 32px; } .footer { padding-inline: 32px; } }
+.emptyState { background: #fff; border-color: #18221D20; }
+@media (max-width: 1000px) { .tripGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .albumBandInner { padding-inline: 0; } }
+@media (max-width: 760px) { .collection, .footer, .detailNavigation { padding-inline: 20px; } }
 @media (max-width: 680px) {
   /* The band stays flush and full width; only its inner gutter shrinks. */
+  /* The shared cover's masthead uses utility classes, so keep its three links
+     on a readable row without squeezing the return link into vertical text. */
+  .page :global(.editorial-cover-inner) > div:first-child { flex-wrap: wrap; gap: 10px; }
+  .page :global(.editorial-cover-inner) > div:first-child > div { gap: 8px; }
+  .page :global(.editorial-cover-inner) > div:first-child > div:first-child > span { display: none; }
+  .page :global(.editorial-cover-inner) > div:first-child a { flex-shrink: 0; min-height: 38px; padding: 6px 10px; font-size: 12px; white-space: nowrap; }
   .albumBand { padding: 0 0 10px; }
   .albumBandInner { flex-wrap: wrap; gap: 12px; padding-inline: 0; }
-  .collection { padding-inline: 21px; padding-block: 28px 45px; }
-  .collectionHead { padding-inline: 21px; padding-top: 18px; }
-  .footer { padding-inline: 21px; }
+  .collection { padding-block: 28px 45px; }
+  .collectionHead { padding: 14px 0; gap: 12px; }
   .wordmark { font-size: 22px; }
   .brand { gap: 9px; }
-  .brand > span + span { font-size: 8px; }
+  .brand > span + span { font-size: 11px; }
   .navigationActions { gap: 3px; margin-left: auto; }
   .navigationLink { padding-inline: 7px; font-size: 11px; }
   .newTrip { padding-inline: 12px; font-size: 11px; }
   .settingsLink { width: 36px; min-height: 36px; padding: 6px; }
   .sectionHeading { gap: 10px; }
-  .eyebrow { gap: 9px; font-size: 8px; letter-spacing: .06em; }
+  .eyebrow { gap: 9px; font-size: 11px; letter-spacing: .06em; }
   .eyebrow span { padding-left: 9px; }
   .description { max-width: 250px; font-size: 12px; }
-  .collectionCount { max-width: none; font-size: 10px; }
-  .collectionCount > span { font-size: 16px; }
+  .collectionCount { max-width: none; font-size: 12px; }
   .collectionToolbar { justify-content: flex-start; margin: -4px 0 10px; }
   .tripGrid { grid-template-columns: 1fr; gap: 18px; margin-top: 20px; }
-  .cardPhoto { height: 124px; padding: 11px 14px 12px; }
+  .cardPhoto { height: 204px; padding: 16px 18px; }
   .miniTimeline > li:not(:last-child)::after { top: 31px; right: 4px; left: 10px; }
-  .previewStop { font-size: 10px; }
-  .destinationLine { font-size: 10px; }
+  .previewStop { font-size: 12px; }
+  .destinationLine { font-size: 12px; }
   .cardPhotoDestination { font-size: 16px; }
   .cardBody { padding: 17px 20px 0; }
-  .cardBottom { margin: 18px 20px 12px; }
+  .cardBottom { margin: 18px 0 0; padding: 12px 16px; }
   .cardTitle { font-size: 22px; }
-  .footer > span + span { font-size: 10px; letter-spacing: .06em; }
-  .detailNavigation { gap: 12px; padding-inline: 19px; }
+  .footer > span + span { font-size: 11px; letter-spacing: .06em; }
+  .detailNavigation { gap: 12px; }
   .detailNavigation .wordmark { font-size: 21px; }
   .detailDeleteButton { min-height: 32px; padding: 5px 12px; font-size: 14px; }
+}
+
+/* A narrow card also occurs in tablet and laptop grids. Give its date a full
+   line before the two actions instead of compressing their text into columns. */
+@container (max-width: 370px) {
+  .cardBottom { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
+  .cardBottomMeta { display: contents; }
+  .cardBottom .tripFacts { grid-column: 1 / -1; min-width: 0; flex-wrap: nowrap; gap: 6px; }
+  .cardBottom .deleteButton { justify-self: start; white-space: nowrap; }
+  .cardBottom .openLink { grid-column: 2; white-space: nowrap; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tripCard, .navigationLink, .settingsLink, .cleanupButton, .deleteButton { transition: none; }
+  .tripCard:hover { transform: none; }
 }

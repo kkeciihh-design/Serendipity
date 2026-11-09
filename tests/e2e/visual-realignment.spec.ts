@@ -1,0 +1,177 @@
+import type { APIRequestContext, Locator } from "@playwright/test";
+import { test, expect } from "./fixtures";
+import { database as db } from "./database";
+import { controlledBasemap } from "./basemap-helpers";
+import { selectPlanView } from "./workspace-helpers";
+import { planFixture, requestFixture } from "../helpers/plan-fixtures";
+import { planCostItemSchema } from "../../lib/budget";
+import { preparePlanForStorage, validatePlan } from "../../lib/plan";
+
+async function bounds(locator: Locator) {
+  return locator.evaluate((element) => {
+    const box = element.getBoundingClientRect();
+    return { left: box.left, right: box.right, top: box.top, bottom: box.bottom, width: box.width, height: box.height };
+  });
+}
+
+function sameWidth(a: { left: number; right: number }, b: { left: number; right: number }) {
+  expect(Math.abs(a.left - b.left)).toBeLessThanOrEqual(1);
+  expect(Math.abs(a.right - b.right)).toBeLessThanOrEqual(1);
+}
+
+async function seedLayoutTrip(request: APIRequestContext) {
+  const created = await request.post("/api/trips", { data: { originalRequest: "去杭州西湖慢慢走两天，核验预算、清单和地图的阅读宽度。" } });
+  expect(created.status()).toBe(201);
+  const { trip } = await created.json() as { trip: { id: string } };
+  const snapshot = requestFixture(2, { destination: "杭州", budgetAmountCents: 350000 });
+  expect((await request.patch(`/api/trips/${trip.id}/request`, { data: { expectedRequestRevision: 1, request: snapshot } })).status()).toBe(200);
+  expect((await request.post(`/api/trips/${trip.id}/request/confirm`, { data: { expectedRequestRevision: 2 } })).status()).toBe(200);
+  const plan = preparePlanForStorage(planFixture(snapshot));
+  const costs = [planCostItemSchema.parse({ id: "layout-range", linkedEventId: "d1-activity", category: "other", currency: "CNY", unit: "one_time", unitAmountCents: 277600, unitAmountMaxCents: 310000, quantity: null, certainty: "estimated", paymentStatus: "not_paid", source: "ai_draft", eventRemoved: false, note: null })];
+  const validation = validatePlan(plan, snapshot, costs);
+  expect(validation.errors).toEqual([]);
+  const row = await db.planVersion.create({ data: { tripId: trip.id, versionNumber: 1, requestRevision: 2, requestSnapshot: JSON.stringify(snapshot), events: JSON.stringify(plan.events), costs: JSON.stringify(costs), pendingItems: JSON.stringify(plan.pendingItems), validationResults: JSON.stringify(validation) } });
+  await db.trip.update({ where: { id: trip.id }, data: { currentPlanVersionId: row.id, status: "planned" } });
+  return trip.id;
+}
+
+test("桌面首屏沿左侧编排并留出右侧风景，窄屏居中且铭牌不被遮挡", async ({ page }) => {
+  await page.goto("/?gallery=sanqingshan&rotation=off");
+  for (const width of [1024, 1080, 1440, 1920]) {
+    await page.setViewportSize({ width, height: 1000 });
+    for (const mode of ["实景画廊模式", "素描手账模式"]) {
+      await page.getByRole("button", { name: mode, exact: true }).click();
+      await page.evaluate(() => document.fonts.ready);
+      const title = await bounds(page.locator(".home-cover-title"));
+      const composer = await bounds(page.getByTestId("hero-composer"));
+      if (width >= 1080) {
+        const story = await bounds(page.locator(".home-cover-story"));
+        expect(Math.abs(title.left - story.left)).toBeLessThanOrEqual(1);
+        expect(Math.abs(composer.left - story.left)).toBeLessThanOrEqual(1);
+        expect(Math.max(title.right, composer.right)).toBeLessThanOrEqual(width * .58 + 1);
+      } else {
+        expect(Math.abs((title.left + title.right) / 2 - width / 2)).toBeLessThanOrEqual(1);
+        expect(Math.abs((composer.left + composer.right) / 2 - width / 2)).toBeLessThanOrEqual(1);
+      }
+      expect(title.bottom).toBeLessThan(composer.top);
+      expect(composer.width).toBeLessThanOrEqual(680);
+      const input = page.getByTestId("hero-composer").locator("textarea");
+      await expect(input).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+      await expect(input).toHaveCSS("border-width", "0px");
+      const prompts = page.getByTestId("quick-prompt");
+      await expect(prompts).toHaveCount(3);
+      const boxes = await Promise.all((await prompts.all()).map(bounds));
+      expect(Math.max(...boxes.map((box) => box.top)) - Math.min(...boxes.map((box) => box.top))).toBeLessThanOrEqual(1);
+      expect(boxes[1].left).toBeGreaterThanOrEqual(boxes[0].right);
+      expect(boxes[2].left).toBeGreaterThanOrEqual(boxes[1].right);
+      if (width >= 1080) expect(boxes[2].right).toBeLessThanOrEqual(composer.right);
+      const showcase = await bounds(page.locator(".home-showcase"));
+      for (const control of [page.getByTestId("destination-nameplate"), page.locator(".home-gallery-dock")]) {
+        expect((await bounds(control)).bottom).toBeLessThanOrEqual(showcase.top);
+      }
+      await expect(page.locator(".home-showcase")).toHaveCSS("background-image", /linear-gradient.*rgb\(255, 253, 249\).*rgb\(250, 247, 242\)/);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+      if (width === 1440) await page.screenshot({ path: test.info().outputPath(mode === "实景画廊模式" ? "home-photo.png" : "home-sketch.png"), fullPage: false });
+    }
+  }
+});
+
+test("深色旅行横幅铺满摄影，标题无白框、操作胶囊克制，收藏数量保持行内比例", async ({ page, request }) => {
+  const tripId = await seedLayoutTrip(request);
+  try {
+    for (const width of [1440, 390]) {
+      await page.setViewportSize({ width, height: 1000 });
+      await page.goto(`/trips/${tripId}`);
+      const header = page.getByTestId("compact-trip-header");
+      const media = header.locator('[class*="compactCoverMedia"]');
+      await expect(media).toBeVisible();
+      await expect(media).toHaveCSS("opacity", "1");
+      sameWidth(await bounds(header), await bounds(media));
+      await expect(header.locator("h1")).toHaveCSS("color", "rgb(250, 247, 242)");
+      await expect(header.locator('[class*="compactCopy"]')).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+      const action = await bounds(header.getByRole("button", { name: "修改需求 / 重新生成", exact: true }));
+      expect(action.height).toBeGreaterThanOrEqual(width < 640 ? 36 : 40);
+      expect(action.height).toBeLessThanOrEqual(48);
+      expect(action.width).toBeLessThan(260);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+      await page.goto("/trips");
+      const badge = page.locator('[class*="collectionCount"] > span');
+      await expect(badge).toHaveCSS("font-size", "14px");
+      expect((await bounds(badge)).height).toBeLessThan(28);
+      await expect(page.locator('[class*="cardBottom"]').first()).toHaveCSS("background-color", "rgb(255, 255, 255)");
+    }
+  } finally {
+    await request.delete(`/api/trips/${tripId}`);
+  }
+});
+
+test("顶部横向导航释放整行宽度，预算不拆金额、清单有阅读空间、地图地点卡落在全宽下方", async ({ page, request }) => {
+  const tripId = await seedLayoutTrip(request);
+  try {
+    await controlledBasemap(page);
+    await page.setViewportSize({ width: 1440, height: 1000 });
+    await page.goto(`/trips/${tripId}`);
+    await page.evaluate(() => document.fonts.ready);
+    const workspace = page.locator("#plan-views");
+    const tabs = page.getByRole("tablist", { name: "计划视图", exact: true });
+    await expect(tabs).toHaveAttribute("aria-orientation", "horizontal");
+    const tabBoxes = await Promise.all((await tabs.getByRole("tab").all()).map(bounds));
+    expect(Math.max(...tabBoxes.map((box) => box.top)) - Math.min(...tabBoxes.map((box) => box.top))).toBeLessThanOrEqual(1);
+    expect((await bounds(page.locator("#plan-tools"))).bottom).toBeLessThanOrEqual((await bounds(tabs)).top);
+    expect((await bounds(workspace)).width).toBe(1180);
+
+    await selectPlanView(page, "budget");
+    sameWidth(await bounds(workspace), await bounds(page.locator("#plan-panel-budget")));
+    const summary = page.locator('section[aria-labelledby="plan-budget-summary-title"]');
+    const detail = page.locator('section[aria-labelledby="plan-budget-items-title"]');
+    expect((await bounds(summary)).width).toBeGreaterThan(470);
+    expect((await bounds(detail)).width).toBeGreaterThan(670);
+    const amount = summary.locator("p").first();
+    await expect(amount).toContainText("2776–3100 元");
+    await expect(amount).toContainText("（区间）");
+    const amountParts = await Promise.all((await amount.locator("span").all()).map(bounds));
+    expect(Math.abs(amountParts[0].bottom - amountParts[1].bottom)).toBeLessThan(10);
+    expect(amountParts[1].left).toBeGreaterThanOrEqual(amountParts[0].right);
+    const categories = page.locator('section[aria-labelledby="plan-budget-categories-title"] dl > div');
+    expect(Math.abs((await bounds(categories.nth(0))).top - (await bounds(categories.nth(1))).top)).toBeLessThanOrEqual(1);
+    await page.screenshot({ path: test.info().outputPath("budget.png"), fullPage: true });
+
+    await selectPlanView(page, "checklist");
+    const checklist = page.getByRole("region", { name: "出发前准备清单", exact: true });
+    await expect(checklist.getByLabel("只看待准备", { exact: true })).toBeVisible();
+    sameWidth(await bounds(workspace), await bounds(checklist));
+    const groups = checklist.locator("section");
+    await expect(groups).toHaveCount(4);
+    for (const group of await groups.all()) {
+      await expect(group).toHaveCSS("border-width", "0px");
+      for (const item of await group.locator("li").all()) expect((await bounds(item)).width).toBeGreaterThan(350);
+    }
+    await page.screenshot({ path: test.info().outputPath("checklist.png"), fullPage: true });
+    await page.setViewportSize({ width: 1100, height: 1000 });
+    expect(Math.abs((await bounds(groups.nth(0))).left - (await bounds(groups.nth(1))).left)).toBeLessThanOrEqual(1);
+    expect((await bounds(groups.nth(0))).width).toBeGreaterThan(600);
+
+    await page.setViewportSize({ width: 1440, height: 1000 });
+    await selectPlanView(page, "map");
+    const locations = page.getByRole("list", { name: "当日活动地点", exact: true });
+    await expect(locations).toBeVisible();
+    sameWidth(await bounds(workspace), await bounds(locations));
+    expect((await bounds(locations)).top).toBeGreaterThanOrEqual((await bounds(page.getByRole("region", { name: "城市路线", exact: true }))).bottom);
+    const stops = locations.locator(":scope > li");
+    expect(await stops.count()).toBeGreaterThan(2);
+    const first = await bounds(stops.nth(0)), second = await bounds(stops.nth(1));
+    expect(Math.abs(first.top - second.top)).toBeLessThanOrEqual(1);
+    expect(second.left).toBeGreaterThan(first.right);
+    expect(first.width).toBeCloseTo(((await bounds(locations)).width - 32) / 3, 0);
+    await stops.first().getByRole("button", { name: /^定位：/ }).click();
+    const editor = page.getByRole("region", { name: /^定位 / });
+    await expect(editor).toBeVisible();
+    sameWidth(await bounds(workspace), await bounds(editor));
+    await page.screenshot({ path: test.info().outputPath("map.png"), fullPage: true });
+    await page.setViewportSize({ width: 390, height: 844 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+    sameWidth(await bounds(workspace), await bounds(stops.first()));
+  } finally {
+    await request.delete(`/api/trips/${tripId}`);
+  }
+});

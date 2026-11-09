@@ -1,14 +1,13 @@
 import path from "node:path";
-import { PrismaClient } from "@prisma/client";
+import { database as prisma } from "./database";
 import type { APIRequestContext, Locator, Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
 import { planFixture, requestFixture } from "../helpers/plan-fixtures";
 import { calculateBudgetSummary, derivePlanCosts, type PlanCostItem } from "../../lib/budget";
 import type { RouteLeg } from "../../lib/routes";
+import { selectPlanView } from "./workspace-helpers";
 
 process.env.SERENDIPITY_DATA_DIR = path.resolve("test-data/e2e");
-const prisma = new PrismaClient({ datasources: { db: { url: `file:${path.resolve("test-data/e2e/data/serendipity.db").replaceAll("\\", "/")}` } } });
-test.afterAll(async () => prisma.$disconnect());
 
 const routeSteps = "步行至深圳站\n乘坐地铁 1 号线至会展中心\n换乘地铁 4 号线至深圳北站\n步行到达博物馆";
 const routeHeading = "③早餐 → ④Example Museum";
@@ -61,7 +60,7 @@ async function openTransit(page: Page, tripId: string) {
     contentType: "image/png", body: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=", "base64"),
   }));
   await page.goto(`/trips/${tripId}`);
-  await page.getByRole("tab", { name: "地图", exact: true }).click();
+  await selectPlanView(page, "map");
   const card = page.locator("article").filter({ hasText: routeHeading });
   await card.getByRole("combobox", { name: /^交通方式/ }).selectOption("public_transit");
   return card;
@@ -201,7 +200,7 @@ test("leaves blank fare and duration unknown on a 390px screen", async ({ page, 
   await expect(mapFrame.locator("path.leaflet-interactive:not([stroke-dasharray])")).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await page.reload();
-  await page.getByRole("tab", { name: "地图", exact: true }).click();
+  await selectPlanView(page, "map");
   await expect(card.getByLabel("每人票价（元，可留空）", { exact: true })).toHaveValue("");
   await expect(card.getByLabel("总耗时（分钟，可留空）", { exact: true })).toHaveValue("");
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);

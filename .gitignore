@@ -45,3 +45,6 @@ service.json
 # system files
 .DS_Store
 Thumbs.db
+
+# 视觉重构审计与施工包（只在本机用，不进仓库）
+/audit/

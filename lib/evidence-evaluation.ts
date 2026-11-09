@@ -1,9 +1,10 @@
 import type { PlanCostItem } from "./budget";
 import { formatPlanDate, nextPlanDate, planEventEnd, type PlanEvent } from "./plan";
 import { openingHoursConditions, reservationRequirement, type EvidenceField, type ExtractedEvidence } from "./evidence";
+import { openingTextForDate } from "./evidence-text-normalization";
 
 export type EvidenceTarget = {
-  event: Pick<PlanEvent, "id" | "title" | "locationName" | "date" | "endDate" | "startTime" | "endTime" | "note">;
+  event: Pick<PlanEvent, "id" | "title" | "locationName" | "date" | "endDate" | "startTime" | "endTime" | "note"> & Pick<Partial<PlanEvent>, "placeId">;
   price: Pick<PlanCostItem, "category" | "currency" | "unit" | "unitAmountCents" | "unitAmountMaxCents" | "quantity" | "dinerCount" | "roomCount" | "nightCount"> | null;
 };
 
@@ -13,7 +14,7 @@ export function evidenceTarget(event: PlanEvent, costs: PlanCostItem[]): Evidenc
   const matches = costs.filter((cost) => cost.linkedEventId === event.id && !cost.eventRemoved && cost.category === (event.type === "meal" ? "meal" : event.type === "accommodation" ? "accommodation" : "ticket"));
   const cost = matches.length === 1 ? matches[0] : null;
   return {
-    event: { id: event.id, title: event.title, locationName: event.locationName, date: event.date,
+    event: { id: event.id, title: event.title, locationName: event.locationName, date: event.date, placeId: event.placeId,
       endDate: formatPlanDate(planEventEnd(event)), startTime: event.startTime, endTime: event.endTime, note: event.note },
     price: cost ? { category: cost.category, currency: cost.currency, unit: cost.unit, unitAmountCents: cost.unitAmountCents,
       unitAmountMaxCents: cost.unitAmountMaxCents, quantity: cost.quantity, ...(cost.dinerCount !== undefined ? { dinerCount: cost.dinerCount } : {}), ...(cost.roomCount !== undefined ? { roomCount: cost.roomCount } : {}), ...(cost.nightCount !== undefined ? { nightCount: cost.nightCount } : {}) } : null,
@@ -55,6 +56,9 @@ export function sourceApplicability(field: EvidenceField, text: string, target?:
   const unknown = { status: "date_unknown", from: null, until: null,
     reason: "来源未明确说明适用于本次出行的有效日期；发布日期和读取时间不能代替适用期。" } as const;
   if (!target) return unknown;
+  const opening = field === "opening_hours" ? openingTextForDate(text, target.event.date) : null;
+  if (opening?.unresolvedSeason) return unknown;
+  text = opening?.selectedText ?? text;
   const scopes: Record<string, EvidenceField> = {
     "opening hours": "opening_hours", 开放时间: "opening_hours", "reservation policy": "reservation", 预约规则: "reservation",
     "ticket price": "price", "ticket prices": "price", 票价: "price", address: "location", 地址: "location",
@@ -66,8 +70,12 @@ export function sourceApplicability(field: EvidenceField, text: string, target?:
       return { from, until };
     });
   const distinct = [...new Map(ranges.map((range) => [`${range.from}/${range.until}`, range])).values()];
-  if (distinct.length !== 1) return unknown;
-  const range = distinct[0];
+  if (distinct.length > 1 || (!distinct.length && !opening?.season)) return unknown;
+  const range = distinct[0] ?? opening!.season!;
+  if (opening?.season && distinct.length) {
+    range.from = range.from > opening.season.from ? range.from : opening.season.from;
+    range.until = range.until < opening.season.until ? range.until : opening.season.until;
+  }
   const validDate = (value: string) => {
     const date = new Date(`${value}T00:00:00Z`);
     return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
@@ -88,13 +96,17 @@ const conflict = (reason: string): Evaluation => ({ status: "conflict", reason }
 export function evaluateEvidenceField(input: {
   field: EvidenceField; target?: EvidenceTarget; text: string; subject: string; extracted: ExtractedEvidence;
 }): Evaluation {
-  const { field, target, text, subject, extracted } = input;
+  const { field, target, subject } = input;
+  const opening = field === "opening_hours" ? openingTextForDate(input.text, target?.event.date) : null;
+  const text = opening?.selectedText ?? input.text;
+  const extracted = { ...input.extracted, quote: input.extracted.normalizedQuote ?? input.extracted.quote };
   if (!target || !subjectMatches(subject, target)) return pending("来源没有明确对应当前安排的目标对象，不能仅凭查询词或网页可读取来确认。");
   const value = extracted.value.trim();
   if (/\b(?:cafe|restaurant|shop|children|group|special exhibition)\b|餐厅|商店|儿童|团体|特展/i.test(extracted.quote)) {
     return pending("字段包含其他对象或限定人群，无法确定适用于当前安排。");
   }
   if (field === "opening_hours") {
+    if (opening?.unresolvedSeason) return pending("季节日期未能唯一对应本次到访，仍需确认适用季节与限制。");
     const weekday = new Date(`${target.event.date}T00:00:00Z`).getUTCDay();
     const names = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
     const chinese = ["日", "一", "二", "三", "四", "五", "六"];
@@ -136,8 +148,10 @@ export function evaluateEvidenceField(input: {
     const minutes = (time: string) => { const [h, m] = time.split(":").map(Number); return h * 60 + m; };
     const start = minutes(target.event.startTime);
     const end = minutes(target.event.endTime) + ((target.event.endDate ?? target.event.date) !== target.event.date ? 1440 : 0);
-    const open = extracted.hours.start;
-    const close = extracted.hours.end + (extracted.hours.end < open ? 1440 : 0);
+    const matchingRange = (extracted.hoursRanges ?? [extracted.hours]).find((range) => start >= range.start && end <= range.end + (range.end < range.start ? 1440 : 0));
+    if (!matchingRange) return conflict("当前安排跨越未开放时段或午间闭馆区间，与开放时间冲突。");
+    const open = matchingRange.start;
+    const close = matchingRange.end + (matchingRange.end < open ? 1440 : 0);
     const distinctEntryTimes = [...new Set(conditions.flatMap((clause) => {
       const match = clause.match(entryClause);
       return match ? [minutes(match[1])] : [];

@@ -28,7 +28,7 @@ function CheckDetails({ check, title }: { check: ForwardCheck | null; title: str
     {!check ? <p className="mt-2 text-sm">缺少可用路线或截止，尚未完成复核。</p> : <>
       <p className="mt-1 text-sm">出发 {formatRedlineTime(check.departureAt)} · {statusText[check.status]}</p>
       <p className="mt-1 text-sm text-graphite">本次路线：{check.route.source}；适用窗口 {formatRedlineTime(check.route.validFrom)} 至 {formatRedlineTime(check.route.validUntil)}。</p>
-      {!check.routeApplicable ? <p className="mt-1 text-sm text-clay">该路线未覆盖此出发时刻，不能平移候车时间。</p> : null}
+      {!check.routeApplicable ? <p className="mt-1 text-sm text-clay-ink">该路线未覆盖此出发时刻，不能平移候车时间。</p> : null}
       <ol className="mt-2 space-y-1 text-sm leading-6">{check.timeline.map((s) => <li key={s.id}>{s.label}：{formatRedlineTime(s.startAt)} → {formatRedlineTime(s.endAt)}</li>)}</ol>
       {check.routeBreakdown.length ? <details className="mt-2 text-sm"><summary className="min-h-11 cursor-pointer py-2">接驳逐段时刻（总耗时内）</summary><ol>{check.routeBreakdown.map((s, i) => <li key={i}>{s.label}：{formatRedlineTime(s.startAt)} → {formatRedlineTime(s.endAt)}</li>)}</ol></details> : null}
       <ul className="mt-2 space-y-2 text-sm leading-6">{check.deadlines.map((d) => <li key={d.id}>
@@ -56,7 +56,7 @@ function Preferences({ ticket, result, tripId, plan, onSaved, onDirty }: {
     event.preventDefault(); setSaving(true); setError("");
     try {
       const response = await businessFetch(`/api/trips/${tripId}/plans/${plan.versionNumber}/tickets`, { method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "update_redline", ticketId: ticket.id, preferences: draft }) });
+        body: JSON.stringify({ expectedEditRevision: plan.editRevision ?? 0, action: "update_redline", ticketId: ticket.id, preferences: draft }) });
       const payload = await response.json();
       if (!response.ok) throw new Error(payload.error || "保存失败，请重试。");
       onSaved(payload.plan);
@@ -87,8 +87,8 @@ function Preferences({ ticket, result, tripId, plan, onSaved, onDirty }: {
       {numeric.map(([key, label]) => <label key={key} className="text-sm">{label}<input type="number" min="0" max="240" step="1" required={key !== "minimumArrivalSeconds"} className={inputStyle}
         value={draft[key] === null ? "" : Number(draft[key]) / 60} onChange={(e) => update(key, e.target.value === "" && key === "minimumArrivalSeconds" ? null : Number(e.target.value) * 60)} /></label>)}
     </fieldset>
-    {dirty ? <p className="mt-3 text-sm text-clay">条件已修改，旧红线失效。{preview ? `未保存的耗时估算：${formatRedlineTime(preview, ticket.date ?? undefined)}；保存后复核适用时刻。` : "保存后重新检查所有截止与路线。"}</p> : null}
-    {error ? <p role="alert" className="mt-3 text-clay">{error}</p> : null}
+    {dirty ? <p className="mt-3 text-sm text-clay-ink">条件已修改，旧红线失效。{preview ? `未保存的耗时估算：${formatRedlineTime(preview, ticket.date ?? undefined)}；保存后复核适用时刻。` : "保存后重新检查所有截止与路线。"}</p> : null}
+    {error ? <p role="alert" className="mt-3 text-clay-ink">{error}</p> : null}
     {plan.isCurrent ? <button className={`${buttonStyle} mt-3`} disabled={saving || !dirty}>{saving ? "正在保存…" : "保存条件并重算"}</button> : <p className="mt-3 text-sm">历史版本只读；红线仅供查看历史依据。</p>}
   </form>;
 }
@@ -119,15 +119,16 @@ export function RedlinePanel({ tripId, plan, onSaved, onlyRisks = false }: { tri
   }, [tripId, plan.versionNumber, plan.isCurrent, router, calibrate, invalidate]);
   useForegroundRefresh(refresh, invalidate);
   useEffect(() => {
-    return () => { serial.current++; };
+    const requestSerial = serial;
+    return () => { requestSerial.current++; };
   }, [refresh]);
   const visibleResults = results?.filter((result) => !onlyRisks || dirtyIds.includes(result.input.id) ||
     redlineNeedsAttention(result, now ?? Date.parse(result.calculatedAt), reliable));
   if (!error && (!visibleResults || visibleResults.length === 0)) return null;
   return <section id="time-redlines" aria-label="时间红线" className="mt-5 rounded-xl border-2 border-clay/40 bg-white p-4 sm:p-5">
-    <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="flex items-center gap-2 text-lg font-semibold"><Clock3 className="size-5 text-clay" />出门与返程时间红线</h3><span className="text-xs text-graphite">{clockMessage}</span></div>
-    <p className="mt-2 text-sm leading-6 text-graphite">固定票面、办理截止与建议行动时间分开显示。建议不是官方最晚出门时间，也不保证赶上。</p>
-    {!plan.isCurrent ? <p className="mt-2 text-sm font-semibold text-clay">历史版本只读，以下依据不代表当前出行安排。</p> : null}
+    <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="flex items-center gap-2 text-lg font-semibold"><Clock3 className="size-5 text-clay-ink" />出门与返程时间红线</h3><span className="text-xs text-graphite">{clockMessage}</span></div>
+    <p className="mt-2 text-sm leading-6 text-graphite">固定票面、办理截止与建议行动时间分开显示；建议时刻基于路况与缓冲估算，出行请留足余量。</p>
+    {!plan.isCurrent ? <p className="mt-2 text-sm font-semibold text-clay-ink">历史版本只读，以下依据不代表当前出行安排。</p> : null}
     {error ? <div role="alert" className="mt-3"><p>{error}</p><button className={`${buttonStyle} mt-2`} onClick={() => void refresh()}>重试计算</button></div> : null}
     {!results && !error ? <p className="mt-3">正在按当前票据与路线重算…</p> : null}
     {results?.length === 0 ? <p className="mt-3 text-sm">暂无有效票据红线。请在门到门交通中确认票面和起点；草稿、退票与已替换票不参与硬约束。</p> : null}
@@ -145,7 +146,7 @@ export function RedlinePanel({ tripId, plan, onSaved, onlyRisks = false }: { tri
         {!dirty && urgency.remainingSeconds !== null ? <p className="mt-2 font-medium">{urgency.remainingSeconds > 0 ? `距建议行动还有 ${countdown(urgency.remainingSeconds)}` : "已到或已过建议行动时间"}</p> : null}
         <p className="mt-2 break-words text-sm">{r.input.origin} → {r.input.destination} · 票面固定时刻 {formatRedlineTime(r.input.departureAt)}</p>
         {!dirty ? <p className="mt-2 text-sm font-medium">{statusText[current.status]}{r.conflicts.length ? "；行程衔接存在冲突" : ""}</p> : null}
-        {r.conflicts.length ? <ul className="mt-2 text-sm text-clay">{r.conflicts.map((c) => <li key={c}>{c}</li>)}</ul> : null}
+        {r.conflicts.length ? <ul className="mt-2 text-sm text-clay-ink">{r.conflicts.map((c) => <li key={c}>{c}</li>)}</ul> : null}
         <details className="mt-3"><summary className="min-h-11 cursor-pointer py-2 font-semibold">红线详情与计算依据</summary>
           <p className="text-sm leading-6">{r.reason} {r.necessarySeconds === null ? "必要耗时待补" : `本次候选参考必要耗时 ${r.necessarySeconds / 60} 分钟`}；机动缓冲 {r.bufferSeconds / 60} 分钟。</p>
           <ul className="mt-2 space-y-1 text-sm leading-6">{r.input.buffers.map((b) => <li key={b.id}>{b.label} {b.seconds / 60} 分钟：{b.reason}</li>)}{r.input.assumptions.map((a) => <li key={a}>{a}</li>)}</ul>

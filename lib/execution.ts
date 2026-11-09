@@ -20,7 +20,7 @@ export type ExecutionView = ExecutionProgress & { revision: number; planVersion:
 export const emptyExecution = (): ExecutionProgress => ({ startedAt: null, endedAt: null, currentEventId: null, items: [], location: null });
 export function parseExecution(payload?: string | null): ExecutionProgress { return payload ? executionSchema.parse(JSON.parse(payload)) : emptyExecution(); }
 export const executionWriteSchema = z.object({
-  expectedRevision: z.number().int().nonnegative(), expectedPlanVersion: z.number().int().positive(),
+  expectedRevision: z.number().int().nonnegative(), expectedPlanVersion: z.number().int().positive(), expectedEditRevision: z.number().int().nonnegative().optional(),
   change: z.discriminatedUnion("action", [
     z.object({ action: z.literal("start"), eventId: id }).strict(),
     z.object({ action: z.enum(["select", "arrive", "complete"]), eventId: id }).strict(),

@@ -8,6 +8,7 @@ import {
   type PlanEventStatus,
 } from "./plan";
 import { sanitizeTravelerText } from "./content-sanitizer";
+import { applyUserActivityConditions, type ActivityConditionsEdit } from "./activity-conditions";
 
 export type PlanEventEditInput = {
   eventId: string;
@@ -20,6 +21,8 @@ export type PlanEventEditInput = {
   locked: boolean;
   status: PlanEventStatus;
   remove: boolean;
+  releaseProtection?: boolean;
+  activityConditions?: ActivityConditionsEdit;
 };
 
 export class PlanEventLockedError extends Error {
@@ -57,6 +60,7 @@ function sameEditableValues(event: PlanEvent, input: PlanEventEditInput) {
     event.startTime === time.startTime && event.endTime === time.endTime &&
     formatPlanDate(planEventEnd(event)) === time.endDate &&
     (event.note ?? "") === sanitizeTravelerText(input.note ?? "") &&
+    JSON.stringify([event.exposure, event.exposureSource, event.effort]) === (() => { const next = applyUserActivityConditions(event, input.activityConditions); return JSON.stringify([next.exposure, next.exposureSource, next.effort]); })() &&
     (event.status ?? "suggested") === input.status
   );
 }
@@ -117,7 +121,15 @@ export function applyPlanEventEdit(
     throw new Error("备注最多 6000 个字符。");
   }
 
-  if (target.locked && input.remove) {
+  if (input.releaseProtection && input.locked) throw new PlanEventEditValidationError("解除保护并编辑时不能同时保持锁定。");
+  if (target.status === "confirmed" && input.status !== "confirmed" && !input.releaseProtection) throw new PlanEventEditValidationError("取消活动确认需要明确选择解除保护并编辑。");
+  if (target.status === "confirmed" && !input.releaseProtection) {
+    const time = resolveTimeEdit(target, input);
+    if (input.remove || time.startTime !== target.startTime || time.endTime !== target.endTime || time.endDate !== formatPlanDate(planEventEnd(target))) {
+      throw new PlanEventEditValidationError("修改已确认活动的时间或删除活动需要明确选择解除保护并编辑。");
+    }
+  }
+  if (target.locked && input.remove && !input.releaseProtection) {
     throw new PlanEventLockedError();
   }
   const unlockOnly =
@@ -125,7 +137,7 @@ export function applyPlanEventEdit(
     !input.locked &&
     target.locked &&
     sameEditableValues(target, input);
-  if (target.locked && !unlockOnly) {
+  if (target.locked && !unlockOnly && !input.releaseProtection) {
     throw new PlanEventLockedError();
   }
   if (
@@ -152,10 +164,12 @@ export function applyPlanEventEdit(
       event.id === target.id
         ? {
             ...event,
+            ...applyUserActivityConditions(event, input.activityConditions),
             ...time,
             note,
             status: input.status,
             locked: input.locked,
+            ...(input.releaseProtection ? { lastProtectionRelease: { at: new Date().toISOString(), reason: "user_release_and_edit" as const, previousLocked: target.locked ?? false, previousStatus: target.status ?? "suggested" as const } } : {}),
           }
         : event,
     ),

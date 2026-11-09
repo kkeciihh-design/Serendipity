@@ -6,14 +6,15 @@ import { parseArgs } from "node:util";
 
 const { values } = parseArgs({ options: {
   "data-dir": { type: "string" }, trip: { type: "string" }, version: { type: "string" },
+  "edit-revision": { type: "string" },
   "execution-revision": { type: "string" }, apply: { type: "boolean", default: false }, help: { type: "boolean", default: false },
 } });
 if (values.help) {
-  console.log("预览：node scripts/repair-evening-returns.mjs --data-dir <绝对目录> --trip <ID> --version <当前版本> --execution-revision <当前执行版本>\n应用：在同一命令后添加 --apply。原版本和费用记录保留。");
+  console.log("预览：node scripts/repair-evening-returns.mjs --data-dir <绝对目录> --trip <ID> --version <当前版本> --edit-revision <当前编辑修订> --execution-revision <当前执行版本>\n应用：在同一命令后添加 --apply。原版本和费用记录保留。");
   process.exit(0);
 }
-if (!values["data-dir"] || !values.trip || !values.version || values["execution-revision"] === undefined) {
-  throw new Error("必须显式提供 --data-dir、--trip、--version 和 --execution-revision；默认仅预览。");
+if (!values["data-dir"] || !values.trip || !values.version || values["edit-revision"] === undefined || values["execution-revision"] === undefined) {
+  throw new Error("必须显式提供 --data-dir、--trip、--version、--edit-revision 和 --execution-revision；默认仅预览。");
 }
 if (!path.isAbsolute(values["data-dir"])) throw new Error("必须明确指定实例数据根目录的绝对路径。");
 const dataDirectory = path.resolve(values["data-dir"]);
@@ -45,10 +46,11 @@ const service = await import(pathToFileURL(path.resolve(import.meta.dirname, "..
 try {
   const result = await service.repairPlanEveningReturns({
     tripId: values.trip, expectedPlanVersion: Number(values.version),
+    expectedEditRevision: Number(values["edit-revision"]),
     expectedExecutionRevision: Number(values["execution-revision"]), dryRun: !values.apply,
   });
   console.log(JSON.stringify({ dataDirectory, expectedPlanVersion: Number(values.version), expectedExecutionRevision: Number(values["execution-revision"]), outcome: result.outcome,
-    planId: result.plan.id, planVersion: result.plan.versionNumber, addedEvents: result.addedEvents }, null, 2));
+    planId: result.plan.id, planVersion: result.plan.versionNumber, editRevision: result.plan.editRevision, addedEvents: result.addedEvents }, null, 2));
 } finally {
   await service.closePlanStore();
 }

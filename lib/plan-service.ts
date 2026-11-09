@@ -4,9 +4,11 @@ import { deriveGeneratedPlanCosts } from "./generated-costs";
 import { syncPlanChecklist } from "./checklist-store";
 import { executionEventChangeConflict, parseExecution } from "./execution";
 import { Prisma, PrismaClient } from "@prisma/client";
+import { invalidateActivityConditions } from "./activity-conditions";
 import { z } from "zod";
 import {
   applyPlanCostEdit,
+  isBaseTransportCost,
   CostEditValidationError,
   budgetFactorsFromSnapshot,
   costItemLineTotals,
@@ -50,10 +52,12 @@ import {
 } from "./plan-edit";
 import { requestSnapshotSchema, type RequestSnapshot } from "./trip-request";
 import { placeSchema, placeIdentity, validatePlaceReferences, type Place, type PlaceCandidate } from "./places";
+import { isAreaCandidate } from "./place-resolution";
 import { synchronizeConfirmedPlace } from "./place-reference";
 import { invalidateRouteReference, routeConflict, routeCostPricingUnit, routeLegSchema, routeModeLabels, type RouteLeg } from "./routes";
-import { cityRouteOriginIssue } from "./route-origin";
-import { isRoutePair, routeDayEvents } from "./route-day";
+import { cityRouteOriginIssue, propagateRouteOrigins, routeMatchesTicketOrigin } from "./route-origin";
+import { isRoutePair, routeDayEvents, routeTransportCoverage } from "./route-day";
+import { bindRouteInputs, routeCoverageMatches, routeInputFingerprint } from "./route-impact";
 import {
   activeTicketCoreSchema,
   activateTicket,
@@ -63,7 +67,6 @@ import {
   isActiveTicket,
   replaceTicket,
   ticketActionSchema,
-  ticketChangedEventIds,
   ticketSchema,
   updateTicketDetails,
   validateTickets,
@@ -72,6 +75,9 @@ import {
   type TicketCostAllocation,
 } from "./tickets";
 import { ticketDuplicateHints } from "./ticket-import";
+import type { PlanVersionSummaryClient } from "./plan-history";
+import { planEditInclude, projectRevisionRow, currentRevisionSnapshot, revisionSnapshotFingerprint, businessEqual, type RevisionPlanRow } from "./plan-revision";
+import { getPlanEvidenceFacts } from "./evidence-plan";
 
 export class PlanValidationError extends Error {
   constructor(message: string) {
@@ -81,6 +87,7 @@ export class PlanValidationError extends Error {
 }
 
 export class PlanConflictError extends Error {
+  readonly status = 409;
   constructor(
     message = "行程状态已经变化，本次生成结果不能提交，请基于当前状态重试。",
   ) {
@@ -96,10 +103,20 @@ export class PlanNotFoundError extends Error {
   }
 }
 
+/** Legacy requests are accepted only for untouched revision-zero plans. This
+ * compatibility path ends when that content version receives its first edit. */
+export function assertPlanEditRevision(plan: { editRevision?: number }, expected?: number) {
+  if (!Number.isInteger(expected ?? 0) || (expected ?? 0) < 0 || (plan.editRevision ?? 0) !== (expected ?? 0)) {
+    throw new PlanConflictError("计划编辑修订已变化，请重新读取当前计划后重试。");
+  }
+}
+
 export type PlanVersionRecord = {
   id: string;
   tripId: string;
   versionNumber: number;
+  editRevision: number;
+  mutationStatus?: "changed" | "unchanged";
   requestRevision: number;
   requestSnapshot: RequestSnapshot;
   events: PlanEvent[];
@@ -117,7 +134,7 @@ export type PlanVersionRecord = {
 
 type PlanVersionRow = Prisma.PlanVersionGetPayload<{
   include: { trip: { select: { currentPlanVersionId: true } } };
-}>;
+}> & Pick<RevisionPlanRow, "editRevisions">;
 
 type PrismaGlobal = typeof globalThis & {
   serendipityPlanPrisma?: PrismaClient;
@@ -196,8 +213,13 @@ function validationWithTickets(
   };
 }
 
-export function serializePlan(record: PlanVersionRow): PlanVersionRecord {
+export function serializePlan(original: PlanVersionRow, selectedEditRevision?: number, currentEditRevision?: number): PlanVersionRecord {
   try {
+    const latestRevision = original.editRevisions?.[0]?.revision ?? 0;
+    const useRevision = selectedEditRevision !== undefined ? selectedEditRevision > 0 : original.trip.currentPlanVersionId === original.id;
+    if (selectedEditRevision !== undefined && selectedEditRevision > 0 && selectedEditRevision !== latestRevision) throw new Error("没有找到指定编辑修订。");
+    const record = projectRevisionRow(original, useRevision);
+    const editRevision = useRevision ? latestRevision : 0;
     const { events, pendingItems } = normalizePlanChineseCopy({
       events: z.array(planEventSchema).parse(JSON.parse(record.events)),
       pendingItems: z.array(planPendingItemSchema).parse(JSON.parse(record.pendingItems)),
@@ -205,11 +227,12 @@ export function serializePlan(record: PlanVersionRow): PlanVersionRecord {
     const places = z.array(placeSchema).parse(JSON.parse(record.places));
     const storedRoutes = z.array(routeLegSchema).parse(JSON.parse(record.routeLegs ?? "[]"));
     const tickets = parseStoredTickets(record.tickets);
-    const isCurrent = record.trip.currentPlanVersionId === record.id;
+    const isCurrent = record.trip.currentPlanVersionId === record.id && (selectedEditRevision === undefined || selectedEditRevision === (currentEditRevision ?? latestRevision));
     const storedCosts = parseStoredCosts(record.costs, events).filter((cost) =>
       !isCurrent || !cost.eventRemoved || hasProtectedCostFact(cost),
     );
-    const { routeLegs, costs, routeWarnings } = safeCityRouteOrigins(storedRoutes, events, storedCosts, isCurrent);
+    const coverageProjection = safeStoredRouteCoverage(storedRoutes, events, places, storedCosts, isCurrent);
+    const { routeLegs, costs, routeWarnings } = safeCityRouteOrigins(coverageProjection.routeLegs, events, coverageProjection.costs, isCurrent);
     const requestSnapshot = parseSnapshot(record.requestSnapshot);
     const storedValidation = planValidationResultsSchema.parse(JSON.parse(record.validationResults));
     // Re-evaluate old plans under current rules using their own snapshot. A
@@ -222,6 +245,7 @@ export function serializePlan(record: PlanVersionRow): PlanVersionRecord {
       ...storedValidation.warnings.filter((warning) => !/^(当前费用(?:草稿合计|合计|区间)|确认预算非常低)/.test(warning)),
       ...currentValidation.warnings,
       ...routeWarnings,
+      ...coverageProjection.warnings,
     ])];
     const errors = [...new Set([...storedValidation.errors, ...currentValidation.errors])];
     const validationResults: PlanValidationResults = {
@@ -235,6 +259,7 @@ export function serializePlan(record: PlanVersionRow): PlanVersionRecord {
       id: record.id,
       tripId: record.tripId,
       versionNumber: record.versionNumber,
+      editRevision,
       requestRevision: record.requestRevision,
       requestSnapshot,
       events,
@@ -257,35 +282,126 @@ export function serializePlan(record: PlanVersionRow): PlanVersionRecord {
 export const listPlanVersions = businessOperation(async function listPlanVersions(tripId: string) {
   const rows = await prisma.planVersion.findMany({
     where: { tripId },
-    include: { trip: { select: { currentPlanVersionId: true } } },
+    include: { ...planEditInclude, trip: { select: { currentPlanVersionId: true } } },
     orderBy: { versionNumber: "desc" },
   });
-  return rows.map(serializePlan);
+  return rows.map(row => serializePlan(row));
+});
+
+export const getPlanPageVersions = businessOperation(async function getPlanPageVersions(
+  tripId: string,
+  requestedVersionNumber: number | null = null,
+): Promise<{ plans: PlanVersionRecord[]; planHistory: PlanVersionSummaryClient[]; selectedVersionNumber: number | null }> {
+  return prisma.$transaction(async (transaction) => {
+    const summaries = await transaction.planVersion.findMany({
+      where: { tripId },
+      select: {
+        id: true,
+        versionNumber: true,
+        createdAt: true,
+        editRevisions: { orderBy: { revision: "desc" }, take: 1, select: { revision: true } },
+        trip: { select: { currentPlanVersionId: true } },
+      },
+      orderBy: { versionNumber: "desc" },
+    });
+    const planHistory = summaries.map((plan) => ({
+      id: plan.id,
+      versionNumber: plan.versionNumber,
+      editRevision: plan.trip.currentPlanVersionId === plan.id ? (plan.editRevisions[0]?.revision ?? 0) : 0,
+      isCurrent: plan.trip.currentPlanVersionId === plan.id,
+      createdAt: plan.createdAt.toISOString(),
+    }));
+    const selected = Number.isInteger(requestedVersionNumber)
+      ? planHistory.find((plan) => plan.versionNumber === requestedVersionNumber)
+      : undefined;
+    const current = planHistory.find((plan) => plan.isCurrent) ?? planHistory[0];
+    const ids = [...new Set([current?.id, selected?.id].filter((id): id is string => Boolean(id)))];
+    const rows = ids.length ? await transaction.planVersion.findMany({
+      where: { tripId, id: { in: ids } },
+      include: { ...planEditInclude, trip: { select: { currentPlanVersionId: true } } },
+      orderBy: { versionNumber: "desc" },
+    }) : [];
+    return { plans: rows.map(row => serializePlan(row)), planHistory, selectedVersionNumber: selected?.versionNumber ?? null };
+  });
 });
 
 export const getPlanVersion = businessOperation(async function getPlanVersion(
   tripId: string,
   versionNumber: number,
+  editRevision?: number,
 ) {
-  const row = await prisma.planVersion.findUnique({
-    where: {
-      tripId_versionNumber: { tripId, versionNumber },
-    },
-    include: { trip: { select: { currentPlanVersionId: true } } },
+  return prisma.$transaction(async (transaction) => {
+    const row = await transaction.planVersion.findUnique({
+      where: { tripId_versionNumber: { tripId, versionNumber } },
+      include: { ...planEditInclude, trip: { select: { currentPlanVersionId: true } } },
+    });
+    if (!row) throw new PlanNotFoundError();
+    const latestRevision = row.editRevisions[0]?.revision ?? 0;
+    if (editRevision !== undefined && (!Number.isInteger(editRevision) || editRevision < 0 || editRevision > latestRevision)) throw new PlanNotFoundError();
+    const anchored = editRevision !== undefined && editRevision > 0 ? { ...row, editRevisions: row.editRevisions.filter(revision => revision.revision <= editRevision) } : row;
+    return serializePlan(anchored, editRevision, latestRevision);
   });
-  if (!row) {
-    throw new PlanNotFoundError();
-  }
-  return serializePlan(row);
 });
 
-export const getPlanExecutionCapture = businessOperation(async function getPlanExecutionCapture(tripId: string, expectedPlanVersion: number) {
+export const getPlanExecutionCapture = businessOperation(async function getPlanExecutionCapture(tripId: string, expectedPlanVersion: number, expectedEditRevision?: number) {
   return businessTransaction(prisma, async (transaction) => {
-    const trip = await transaction.trip.findUnique({ where: { id: tripId }, include: { currentPlanVersion: true, execution: true } });
+    const trip = await transaction.trip.findUnique({ where: { id: tripId }, include: { currentPlanVersion: { include: planEditInclude }, execution: true } });
     if (trip?.currentPlanVersion?.versionNumber !== expectedPlanVersion) throw new PlanConflictError("计划已变化，请回到当前计划重新预览；历史版本保持只读。");
-    return { revision: trip.execution?.revision ?? 0, progress: parseExecution(trip.execution?.payload) };
+    const editRevision = trip.currentPlanVersion.editRevisions[0]?.revision ?? 0;
+    assertPlanEditRevision({ editRevision }, expectedEditRevision);
+    return { revision: trip.execution?.revision ?? 0, editRevision, progress: parseExecution(trip.execution?.payload) };
   });
 });
+
+/** M3 capture contract. M4 may add an edit revision without weakening this basis. */
+export function planMutationFingerprint(plan: PlanVersionRecord) {
+  return crypto.createHash("sha256").update(JSON.stringify({ id: plan.id, version: plan.versionNumber, editRevision: plan.editRevision,
+    requestRevision: plan.requestRevision, requestSnapshot: plan.requestSnapshot, requirementUpToDate: plan.requirementUpToDate,
+    events: plan.events, places: plan.places, routes: plan.routeLegs, costs: plan.costs, tickets: plan.tickets,
+    pendingItems: plan.pendingItems })).digest("hex");
+}
+
+export const capturePlanRouteState = businessOperation(async function capturePlanRouteState(tripId: string, expectedPlanVersion: number, expectedEditRevision?: number) {
+  return businessTransaction(prisma, async (transaction) => {
+    const trip = await transaction.trip.findUnique({ where: { id: tripId }, include: { currentPlanVersion: { include: planEditInclude }, execution: true } });
+    if (!trip?.currentPlanVersion) throw new PlanNotFoundError();
+    if (trip.currentPlanVersion.versionNumber !== expectedPlanVersion) throw new PlanConflictError("计划已变化，请基于当前版本重试。");
+    const plan = serializePlan({ ...trip.currentPlanVersion, trip: { currentPlanVersionId: trip.currentPlanVersionId } });
+    assertPlanEditRevision(plan, expectedEditRevision);
+    return { plan, expectedExecutionRevision: trip.execution?.revision ?? 0,
+      inputFingerprint: planMutationFingerprint(plan), dataGeneration: capturedGeneration() };
+  });
+});
+
+function assertPlanMutationActive(signal?: AbortSignal) {
+  if (signal?.aborted) throw new PlanConflictError("本次修改已取消，当前计划保持不变。");
+}
+
+function assertPlanMutationBasis(current: PlanVersionRecord, fingerprint: string) {
+  if (planMutationFingerprint(current) !== fingerprint) throw new PlanConflictError("计划内容已变化，旧路线结果不能提交，请重试。");
+}
+
+/** Query outside the write transaction; the caller must recheck the captured basis. */
+export async function preparePlanRouteChange(before: PlanVersionRecord, proposed: PlanVersionRecord,
+  options: { signal?: AbortSignal; mode?: RouteLeg["mode"]; now?: string; confirmedTicketIds?: string[]; forceEventIds?: string[] } = {}) {
+  assertPlanMutationActive(options.signal);
+  const events = propagateRouteOrigins(before, proposed, { confirmedTicketIds: options.confirmedTicketIds });
+  const next = { ...proposed, events };
+  const { prepareRouteImpact } = await import("./route-impact");
+  const impact = await prepareRouteImpact(before, next, options);
+  impact.changedRoutes = impact.changedRoutes.map(route => preserveRouteFinancialReferences(route, before.routeLegs, before.events, before.costs));
+  impact.routeLegs = [...impact.unchangedRoutes, ...impact.changedRoutes];
+  let costs = next.costs;
+  for (const removed of impact.removedRoutes) {
+    const id = routeCostId(removed.fromEventId, removed.toEventId);
+    const unprovenLegacy = (removed.applicability === "unproven" || cityRouteOriginIssue(before.events.find(event => event.id === removed.fromEventId))) && [removed.fromEventId, removed.toEventId].every(id => events.some(event => event.id === id));
+    costs = costs.filter((cost) => cost.id !== id || hasProtectedCostFact(cost) || unprovenLegacy);
+  }
+  for (const route of impact.changedRoutes) costs = applyRouteCost(route, events, costs, next.tickets, next.places);
+  costs = restoreReleasedTransportCosts(before.routeLegs, impact.routeLegs, events, costs, before.events, next.requestSnapshot);
+  assertPlanMutationActive(options.signal);
+  return { ...next, routeLegs: impact.routeLegs, costs, routeImpact: impact };
+}
 
 async function assertExecutionPreserved(transaction: Prisma.TransactionClient, tripId: string, before: PlanEvent[], after: PlanEvent[], expectedRevision?: number) {
   const execution = await transaction.executionState.findUnique({ where: { tripId } });
@@ -300,7 +416,7 @@ export const getPlanGenerationContext = businessOperation(async function getPlan
 ): Promise<PlanCapture> {
   const trip = await prisma.trip.findUnique({
     where: { id: tripId },
-    include: { request: true, currentPlanVersion: true, checklist: true, execution: true },
+    include: { request: true, currentPlanVersion: { include: planEditInclude }, checklist: true, execution: true },
   });
   if (!trip) {
     throw new PlanConflictError("没有找到这趟旅行。");
@@ -319,7 +435,7 @@ export const getPlanGenerationContext = businessOperation(async function getPlan
   ) {
     throw new PlanConflictError("只有当前已确认的需求修订才能生成计划。");
   }
-  assertRegenerationPreservesFacts(trip.currentPlanVersion);
+  assertRegenerationPreservesFacts(trip.currentPlanVersion && projectRevisionRow(trip.currentPlanVersion, true));
   if (parseExecution(trip.execution?.payload).startedAt) throw new PlanConflictError("旅行已经开始，请使用 AI 重新规划调整剩余安排，保留实际进度。");
 
   return {
@@ -327,6 +443,7 @@ export const getPlanGenerationContext = businessOperation(async function getPlan
     dataGeneration: capturedGeneration(),
     expectedRequestRevision,
     expectedPlanVersion: trip.currentPlanVersion?.versionNumber ?? null,
+    expectedEditRevision: trip.currentPlanVersion?.editRevisions[0]?.revision ?? 0,
     expectedChecklistRevision: trip.checklist?.revision ?? 0,
     expectedExecutionRevision: trip.execution?.revision ?? 0,
     requestSnapshot: parseSnapshot(trip.request.confirmedRequest),
@@ -382,7 +499,7 @@ export const savePlanVersion = businessOperation(async function savePlanVersion(
 
       const trip = await transaction.trip.findUnique({
         where: { id: capture.tripId },
-        include: { request: true, currentPlanVersion: true, checklist: true, execution: true },
+        include: { request: true, currentPlanVersion: { include: planEditInclude }, checklist: true, execution: true },
       });
       if (!trip?.request) {
         throw new PlanConflictError("没有找到这趟旅行或需求记录。");
@@ -400,12 +517,13 @@ export const savePlanVersion = businessOperation(async function savePlanVersion(
       }
 
       const currentPlanVersion = trip.currentPlanVersion?.versionNumber ?? null;
+      assertPlanEditRevision({ editRevision: trip.currentPlanVersion?.editRevisions[0]?.revision ?? 0 }, capture.expectedEditRevision);
       if (currentPlanVersion !== capture.expectedPlanVersion) {
         throw new PlanConflictError(
           "当前计划版本已经变化，旧生成结果不能提交。",
         );
       }
-      assertRegenerationPreservesFacts(trip.currentPlanVersion);
+      assertRegenerationPreservesFacts(trip.currentPlanVersion && projectRevisionRow(trip.currentPlanVersion, true));
       if ((trip.execution?.revision ?? 0) !== capture.expectedExecutionRevision || parseExecution(trip.execution?.payload).startedAt) throw new PlanConflictError("旅行执行进度已经变化，旧生成结果不能提交，请重新读取。");
       if ((trip.checklist?.revision ?? 0) < capture.expectedChecklistRevision) {
         throw new PlanConflictError("清单版本已变化，请重新读取后生成。");
@@ -445,7 +563,7 @@ export const savePlanVersion = businessOperation(async function savePlanVersion(
 
       const row = await transaction.planVersion.findUnique({
         where: { id: created.id },
-        include: { trip: { select: { currentPlanVersionId: true } } },
+        include: { ...planEditInclude, trip: { select: { currentPlanVersionId: true } } },
       });
       if (!row) {
         throw new PlanConflictError();
@@ -477,9 +595,8 @@ export async function copyEvidenceFacts(
   source: { events: PlanEvent[]; costs: PlanCostItem[] },
   destination: { events: PlanEvent[]; costs: PlanCostItem[] },
 ) {
-  const facts = await transaction.evidenceFact.findMany({
-    where: { planVersionId: sourcePlanVersionId },
-  });
+  const sourceRow = await transaction.planVersion.findUniqueOrThrow({ where: { id: sourcePlanVersionId }, include: { ...planEditInclude, trip: { select: { currentPlanVersionId: true } } } });
+  const facts = await getPlanEvidenceFacts(transaction, { ...serializePlan(sourceRow), ...source });
   const copies = facts
     .filter((fact) => destination.events.some((event) => event.id === fact.targetId))
     .map((fact) => {
@@ -494,9 +611,13 @@ export async function copyEvidenceFacts(
         evidenceTargetSignature(evidenceTarget(before, source.costs), field.data) !==
         evidenceTargetSignature(evidenceTarget(after, destination.costs), field.data);
       const needsReview = targetChanged || fact.lastRefreshStatus === "refreshing";
+      const sourceSignature = fact.targetSignature ?? (field.success && before ? evidenceTargetSignature(evidenceTarget(before, source.costs), field.data) : null);
       return {
         ...payload,
         planVersionId: destinationPlanVersionId,
+        editRevision: 0,
+        evidenceRevision: 0,
+        targetSignature: sourceSignature,
         ...(needsReview ? {
           lastRefreshStatus: "needs_review",
           lastRefreshError: null,
@@ -514,7 +635,7 @@ export async function copyEvidenceFacts(
 /** Explicit maintenance operation: append suggested hotel returns without regenerating any facts. */
 export const repairPlanEveningReturns = businessOperation(async function repairPlanEveningReturns(input: {
   tripId: string;
-  expectedPlanVersion: number;
+  expectedPlanVersion: number; expectedEditRevision?: number;
   expectedExecutionRevision: number;
   dryRun?: boolean;
 }) {
@@ -525,7 +646,7 @@ export const repairPlanEveningReturns = businessOperation(async function repairP
   try {
     return await businessTransaction(prisma, async (transaction) => {
       const trip = await transaction.trip.findUnique({
-        where: { id: input.tripId }, include: { currentPlanVersion: true, execution: true },
+        where: { id: input.tripId }, include: { currentPlanVersion: { include: planEditInclude }, execution: true },
       });
       const row = trip?.currentPlanVersion;
       if (!row) throw new PlanNotFoundError();
@@ -533,9 +654,10 @@ export const repairPlanEveningReturns = businessOperation(async function repairP
       if ((trip.execution?.revision ?? 0) !== input.expectedExecutionRevision) throw new PlanConflictError("旅行执行进度已变化，请重新读取后补全酒店休息安排。");
       if (parseExecution(trip.execution?.payload).startedAt) throw new PlanConflictError("旅行已经开始，请使用重新规划调整剩余安排，保留实际进度。");
       const current = serializePlan({ ...row, trip: { currentPlanVersionId: trip.currentPlanVersionId } });
+      assertPlanEditRevision(current, input.expectedEditRevision);
       // Validate the original JSON, then keep it verbatim in the new snapshot.
       // In particular, do not normalize old titles, times, locks or order values.
-      const originalEvents: PlanEvent[] = JSON.parse(row.events);
+      const originalEvents = current.events;
       z.array(planEventSchema).parse(originalEvents);
       const pendingItems = z.array(planPendingItemSchema).parse(JSON.parse(row.pendingItems));
       const costs = parseStoredCosts(row.costs, originalEvents);
@@ -600,11 +722,36 @@ export const repairPlanEveningReturns = businessOperation(async function repairP
 
 export const savePlanEventEdit = businessOperation(async function savePlanEventEdit(input: {
   tripId: string;
-  expectedPlanVersion: number;
+  expectedPlanVersion: number; expectedEditRevision?: number;
   edit: PlanEventEditInput;
+  abortSignal?: AbortSignal;
 }) {
   try {
+    assertPlanMutationActive(input.abortSignal);
+    const capture = await capturePlanRouteState(input.tripId, input.expectedPlanVersion, input.expectedEditRevision);
+    const source = capture.plan;
+    if (source.tickets.some((ticket) => isActiveTicket(ticket) && ticket.eventId === input.edit.eventId)) {
+      throw new PlanConflictError("这项交通受当前有效票约束，请通过票面入口记录真实退票或替换；不能直接解锁或改动票面时刻。");
+    }
+    const unchanged = !planEventEditHasChanges(source, input.edit);
+    if (unchanged) return await businessTransaction(prisma, async transaction => {
+      const row = await transaction.planVersion.findUnique({ where: { id: source.id }, include: { ...planEditInclude, trip: { select: { currentPlanVersionId: true } } } });
+      if (!row || row.trip.currentPlanVersionId !== source.id) throw new PlanConflictError();
+      const current = serializePlan(row);
+      assertPlanEditRevision(current, input.expectedEditRevision);
+      assertPlanMutationBasis(current, capture.inputFingerprint);
+      await assertExecutionPreserved(transaction, source.tripId, current.events, current.events, capture.expectedExecutionRevision);
+      assertPlanMutationActive(input.abortSignal);
+      return { ...current, mutationStatus: "unchanged" as const };
+    });
+    const content = preparePlanForStorage(applyPlanEventEdit(source, input.edit));
+    const initialCosts = source.costs.filter((cost) => !input.edit.remove || cost.linkedEventId !== input.edit.eventId || hasProtectedCostFact(cost))
+      .map((cost) => input.edit.remove && cost.linkedEventId === input.edit.eventId ? { ...cost, eventRemoved: true } : cost);
+    const initialValidation = validatePlan(content, source.requestSnapshot, initialCosts, source.validationResults.scope);
+    if (initialValidation.errors.length) throw new PlanValidationError(initialValidation.errors[0]);
+    const prepared = await preparePlanRouteChange(source, { ...source, ...content, costs: initialCosts }, { signal: input.abortSignal });
     return await businessTransaction(prisma, async (transaction) => {
+      assertPlanMutationActive(input.abortSignal);
       const row = await transaction.planVersion.findUnique({
         where: {
           tripId_versionNumber: {
@@ -612,7 +759,7 @@ export const savePlanEventEdit = businessOperation(async function savePlanEventE
             versionNumber: input.expectedPlanVersion,
           },
         },
-        include: { trip: { select: { currentPlanVersionId: true } } },
+        include: { ...planEditInclude, trip: { select: { currentPlanVersionId: true } } },
       });
       if (!row) {
         throw new PlanNotFoundError();
@@ -622,6 +769,8 @@ export const savePlanEventEdit = businessOperation(async function savePlanEventE
       }
 
       const currentPlan = serializePlan(row);
+      assertPlanEditRevision(currentPlan, input.expectedEditRevision);
+      assertPlanMutationBasis(currentPlan, capture.inputFingerprint);
       if (currentPlan.tickets.some((ticket) => isActiveTicket(ticket) && ticket.eventId === input.edit.eventId)) {
         throw new PlanConflictError("这项交通受当前有效票约束，请通过票面入口记录真实退票或替换；不能直接解锁或改动票面时刻。");
       }
@@ -633,21 +782,9 @@ export const savePlanEventEdit = businessOperation(async function savePlanEventE
         throw new PlanValidationError("本次没有需要保存的修改。");
       }
 
-      const editedPlan = preparePlanForStorage(
-        applyPlanEventEdit(sourcePlan, input.edit),
-      );
-      await assertExecutionPreserved(transaction, row.tripId, currentPlan.events, editedPlan.events);
-      const initialEditedCosts = currentPlan.costs.filter((cost) =>
-        !input.edit.remove || cost.linkedEventId !== input.edit.eventId || hasProtectedCostFact(cost),
-      ).map((cost) =>
-        input.edit.remove && cost.linkedEventId === input.edit.eventId
-          ? { ...cost, eventRemoved: true }
-          : cost,
-      );
-      const { routeLegs: editedRoutes, costs: editedCosts } = updateRoutesAfterEventChange(
-        currentPlan.routeLegs, editedPlan.events, initialEditedCosts, input.edit.eventId,
-        currentPlan.events,
-      );
+      const editedPlan = { events: prepared.events, pendingItems: prepared.pendingItems };
+      await assertExecutionPreserved(transaction, row.tripId, currentPlan.events, editedPlan.events, capture.expectedExecutionRevision);
+      const editedRoutes = prepared.routeLegs, editedCosts = prepared.costs;
       const costErrors = validatePlanCosts(editedCosts, editedPlan.events);
       if (costErrors.length > 0) {
         throw new PlanValidationError(costErrors[0]);
@@ -660,6 +797,40 @@ export const savePlanEventEdit = businessOperation(async function savePlanEventE
       ), currentPlan.tickets, editedPlan.events);
       if (validationResults.errors.length > 0) {
         throw new PlanValidationError(validationResults.errors[0]);
+      }
+      validationResults.warnings = [...new Set([...validationResults.warnings, ...prepared.routeImpact.warnings])];
+      validationResults.status = validationResults.warnings.length ? "needs_review" : "valid";
+      if (input.edit.releaseProtection) {
+        const released = currentPlan.events.find(event => event.id === input.edit.eventId)!;
+        validationResults.protectionReleases = [{ eventId: released.id, sourceContentVersionId: currentPlan.id,
+          sourceEditRevision: currentPlan.editRevision, at: new Date().toISOString(), reason: "user_release_and_edit",
+          previousLocked: released.locked ?? false, previousStatus: released.status ?? "suggested", removed: input.edit.remove }];
+      }
+      assertPlanMutationActive(input.abortSignal);
+      const beforeEvent = currentPlan.events.find(event => event.id === input.edit.eventId)!;
+      const afterEvent = editedPlan.events.find(event => event.id === input.edit.eventId);
+      const lightEdit = !input.edit.remove && !input.edit.releaseProtection && afterEvent &&
+        JSON.stringify([beforeEvent.exposure, beforeEvent.exposureSource, beforeEvent.effort]) === JSON.stringify([afterEvent.exposure, afterEvent.exposureSource, afterEvent.effort]) &&
+        beforeEvent.startTime === afterEvent.startTime && planEventEnd(beforeEvent).getTime() === planEventEnd(afterEvent).getTime() &&
+        (beforeEvent.status ?? "suggested") === (afterEvent.status ?? "suggested");
+      if (lightEdit) {
+        // Start from the raw persisted anchor. Read-time compatibility projections
+        // must never rewrite costs, routes or old fields through a note edit.
+        const beforeSnapshot = currentRevisionSnapshot(row);
+        const snapshot = { ...beforeSnapshot, events: beforeSnapshot.events.map(event => event.id === afterEvent.id ?
+          { ...event, note: afterEvent.note ?? null, locked: afterEvent.locked ?? false } : event), validationResults };
+        const noteChanged = (beforeEvent.note ?? null) !== (afterEvent.note ?? null);
+        const lockChanged = (beforeEvent.locked ?? false) !== (afterEvent.locked ?? false);
+        const operation = noteChanged && lockChanged ? "note_and_lock" : noteChanged ? "note" : afterEvent.locked ? "lock" : "unlock";
+        const revision = await transaction.planEditRevision.create({ data: {
+          planVersionId: row.id, revision: currentPlan.editRevision + 1, schemaVersion: 1, operation,
+          requestIdentity: crypto.randomUUID(), beforeSnapshot: JSON.stringify(beforeSnapshot), snapshot: JSON.stringify(snapshot),
+          beforeFingerprint: revisionSnapshotFingerprint(beforeSnapshot), afterFingerprint: revisionSnapshotFingerprint(snapshot),
+        } });
+        const result = { ...serializePlan({ ...row, editRevisions: [revision, ...row.editRevisions] }), mutationStatus: "changed" as const };
+        await syncPlanChecklist(transaction, result);
+        assertPlanMutationActive(input.abortSignal);
+        return result;
       }
       const created = await transaction.planVersion.create({
         data: {
@@ -700,19 +871,20 @@ export const savePlanEventEdit = businessOperation(async function savePlanEventE
 
       const saved = await transaction.planVersion.findUnique({
         where: { id: created.id },
-        include: { trip: { select: { currentPlanVersionId: true } } },
+        include: { ...planEditInclude, trip: { select: { currentPlanVersionId: true } } },
       });
       if (!saved) {
         throw new PlanConflictError();
       }
-      const result = serializePlan(saved);
+      const result = { ...serializePlan(saved), mutationStatus: "changed" as const };
       await syncPlanChecklist(transaction, result);
+      assertPlanMutationActive(input.abortSignal);
       return result;
     });
   } catch (error) {
     if (
       error instanceof Prisma.PrismaClientKnownRequestError &&
-      error.code === "P2002"
+      ["P2002", "P2034", "P2028"].includes(error.code)
     ) {
       throw new PlanConflictError(
         "当前计划版本已经变化，本次编辑不能提交，请刷新后重试。",
@@ -731,7 +903,7 @@ export const savePlanEventEdit = businessOperation(async function savePlanEventE
 
 export const savePlanCostEdit = businessOperation(async function savePlanCostEdit(input: {
   tripId: string;
-  expectedPlanVersion: number;
+  expectedPlanVersion: number; expectedEditRevision?: number;
   edit: PlanCostEditInput;
 }) {
   try {
@@ -743,7 +915,7 @@ export const savePlanCostEdit = businessOperation(async function savePlanCostEdi
             versionNumber: input.expectedPlanVersion,
           },
         },
-        include: { trip: { select: { currentPlanVersionId: true } } },
+        include: { ...planEditInclude, trip: { select: { currentPlanVersionId: true } } },
       });
       if (!row) {
         throw new PlanNotFoundError();
@@ -753,17 +925,19 @@ export const savePlanCostEdit = businessOperation(async function savePlanCostEdi
       }
 
       const currentPlan = serializePlan(row);
+      assertPlanEditRevision(currentPlan, input.expectedEditRevision);
       let editedCosts: PlanCostItem[];
       const editedCost = currentPlan.costs.find((cost) => cost.id === input.edit.costId);
       if (editedCost && currentPlan.events.find((event) => event.id === editedCost.linkedEventId)?.accommodationSelection && input.edit.nightCount !== undefined && input.edit.nightCount !== 1) throw new PlanValidationError("已关联入住的住宿费用每行仅计一晚；日期和房数请在住宿推荐修改。");
       try {
-        editedCosts = applyPlanCostEdit(currentPlan.costs, input.edit, currentPlan.events);
+        editedCosts = applyPlanCostEdit(currentPlan.costs, input.edit, currentPlan.events, currentPlan.requestSnapshot);
       } catch (error) {
         if (error instanceof CostEditValidationError) {
           throw new PlanValidationError(error.message);
         }
         throw error;
       }
+      if (businessEqual(editedCosts, currentPlan.costs)) return { ...currentPlan, mutationStatus: "unchanged" as const };
       const costErrors = validatePlanCosts(
         editedCosts,
         currentPlan.events,
@@ -824,12 +998,12 @@ export const savePlanCostEdit = businessOperation(async function savePlanCostEdi
 
       const saved = await transaction.planVersion.findUnique({
         where: { id: created.id },
-        include: { trip: { select: { currentPlanVersionId: true } } },
+        include: { ...planEditInclude, trip: { select: { currentPlanVersionId: true } } },
       });
       if (!saved) {
         throw new PlanConflictError();
       }
-      const result = serializePlan(saved);
+      const result = { ...serializePlan(saved), mutationStatus: "changed" as const };
       await syncPlanChecklist(transaction, result);
       return result;
     });
@@ -846,41 +1020,74 @@ export const savePlanCostEdit = businessOperation(async function savePlanCostEdi
   }
 });
 
-export const savePlanPlaceEdit = businessOperation(async function savePlanPlaceEdit(input: {
-  tripId: string; expectedPlanVersion: number; eventId: string;
+type PlanPlaceEditInput = {
+  tripId: string; expectedPlanVersion: number; expectedEditRevision?: number; eventId: string;
   candidate: PlaceCandidate | null; precision: Place["precision"];
-  abortSignal?: AbortSignal;
-}) {
-  try {
-    return await businessTransaction(prisma, async (transaction) => {
-      if (input.abortSignal?.aborted) throw new PlanConflictError("本次定位已取消。");
-      const row = await transaction.planVersion.findUnique({
-        where: { tripId_versionNumber: { tripId: input.tripId, versionNumber: input.expectedPlanVersion } },
-        include: { trip: { select: { currentPlanVersionId: true } } },
-      });
-      if (!row) throw new PlanNotFoundError();
-      if (row.trip.currentPlanVersionId !== row.id) throw new PlanConflictError("计划版本已变化，请刷新后重新搜索；历史版本保持只读。");
-      const current = serializePlan(row);
+  resolution?: "source_resolved" | "user_confirmed"; abortSignal?: AbortSignal;
+};
+
+function preparePlaceChange(current: PlanVersionRecord, input: PlanPlaceEditInput) {
       const event = current.events.find((item) => item.id === input.eventId);
       if (!event) throw new PlanValidationError("没有找到对应日程。");
       if (event.accommodationSelection) throw new PlanConflictError("此住宿已关联入住资料，请从住宿推荐确认酒店或区域，以便一起重算费用和交通。");
       if (event.locked || event.status === "confirmed") throw new PlanConflictError("这项安排已锁定或确认，请先在时间轴解除后再修改地点。");
       const candidate = input.candidate;
       const precision = input.precision;
-      const place = candidate ? placeSchema.parse({ ...candidate,
-        id: placeIdentity(candidate, precision), precision, confirmation: "user_confirmed",
-        confirmedAt: new Date().toISOString(), source: candidate.provider === "amap" ? "高德地图地点搜索" : "OpenStreetMap / Nominatim",
+      if (candidate && isAreaCandidate(candidate) && precision !== "area_reference") throw new PlanValidationError("区域类地点只能保存为区域参考点。");
+      let place = candidate ? placeSchema.parse({ ...candidate,
+        id: placeIdentity(candidate, precision), precision, confirmation: input.resolution ?? "user_confirmed",
+        confirmedAt: input.resolution === "source_resolved" ? null : new Date().toISOString(), source: candidate.provider === "amap" ? "高德地图地点搜索" : "OpenStreetMap / Nominatim",
       }) : null;
-      if ((event.placeId ?? null) === (place?.id ?? null)) throw new PlanValidationError("这项安排的地点没有变化。");
-      const events = synchronizeConfirmedPlace(current.events, event, place);
-      await assertExecutionPreserved(transaction, row.tripId, current.events, events);
-      const places = current.places.filter((item) => events.some((event) => event.placeId === item.id));
-      if (place && !places.some((item) => item.id === place.id)) places.push(place);
-      validatePlaceReferences(events, places);
-      let routeLegs = current.routeLegs, costs = current.costs;
-      for (const changed of events.filter((item, index) => item !== current.events[index])) {
-        ({ routeLegs, costs } = updateRoutesAfterEventChange(routeLegs, events, costs, changed.id, current.events));
+      const previousPlace = current.places.find((item) => item.id === event.placeId);
+      if (input.resolution === "source_resolved" && previousPlace?.confirmation === "user_confirmed") throw new PlanValidationError("已确认地点不能由来源解析覆盖，请明确核对并确认新的地点。");
+      const existingPlace = current.places.find((item) => item.id === place?.id);
+      if (place && existingPlace) {
+        const identityFields = ["name", "city", "district", "longitude", "latitude", "coordinateSystem", "branchName", "entranceName"] as const;
+        if (identityFields.some((field) => existingPlace[field] !== place![field])) throw new PlanConflictError("同一来源地点的名称、入口或坐标发生变化，不能覆盖其他安排共享的地点，请重新核对来源。");
+        if (existingPlace.confirmation === "user_confirmed" || place.confirmation === "source_resolved") place = existingPlace;
+        else {
+          const otherVisits = current.events.filter((item) => item.id !== event.id && item.placeId === existingPlace.id);
+          if (otherVisits.some((item) => item.date !== event.date || item.locked || item.status === "confirmed" || item.ticketManaged || item.accommodationSelection)) {
+            throw new PlanConflictError("此来源地点还被其他日期或受保护安排引用，不能一起改写其确认状态。");
+          }
+          place = { ...existingPlace, confirmation: "user_confirmed", confirmedAt: new Date().toISOString() };
+        }
       }
+      if ((event.placeId ?? null) === (place?.id ?? null) && previousPlace?.confirmation === place?.confirmation) throw new PlanValidationError("这项安排的地点没有变化。");
+      const reusableEvents = current.events.map((item) => item.id !== event.id && current.costs.some((cost) =>
+        (cost.linkedEventId === item.id || cost.generation?.input.coverage.eventIds.includes(item.id)) && hasProtectedCostFact(cost)) ? { ...item, locked: true } : item);
+      const events = synchronizeConfirmedPlace(reusableEvents, event, place).map((item, index) =>
+        reusableEvents[index] !== current.events[index] ? current.events[index] :
+          (item.placeId ?? null) !== (current.events[index].placeId ?? null) &&
+          (current.events[index].placeId || item.locationName !== current.events[index].locationName)
+            ? { ...item, ...invalidateActivityConditions() } : item);
+      const places = current.places.filter((item) => events.some((event) => event.placeId === item.id));
+      const existingPlaceIndex = places.findIndex((item) => item.id === place?.id);
+      if (place && existingPlaceIndex < 0) places.push(place);
+      else if (place && existingPlaceIndex >= 0) places[existingPlaceIndex] = place;
+      validatePlaceReferences(events, places);
+  return { ...current, events, places };
+}
+
+export const savePlanPlaceEdit = businessOperation(async function savePlanPlaceEdit(input: PlanPlaceEditInput) {
+  try {
+    assertPlanMutationActive(input.abortSignal);
+    const capture = await capturePlanRouteState(input.tripId, input.expectedPlanVersion, input.expectedEditRevision);
+    const proposed = preparePlaceChange(capture.plan, input);
+    const prepared = await preparePlanRouteChange(capture.plan, proposed, { signal: input.abortSignal });
+    return await businessTransaction(prisma, async (transaction) => {
+      if (input.abortSignal?.aborted) throw new PlanConflictError("本次定位已取消。");
+      const row = await transaction.planVersion.findUnique({
+        where: { tripId_versionNumber: { tripId: input.tripId, versionNumber: input.expectedPlanVersion } },
+        include: { ...planEditInclude, trip: { select: { currentPlanVersionId: true } } },
+      });
+      if (!row) throw new PlanNotFoundError();
+      if (row.trip.currentPlanVersionId !== row.id) throw new PlanConflictError("计划版本已变化，请刷新后重新搜索；历史版本保持只读。");
+      const current = serializePlan(row);
+      assertPlanEditRevision(current, input.expectedEditRevision);
+      assertPlanMutationBasis(current, capture.inputFingerprint);
+      const { events, places, routeLegs, costs } = prepared;
+      await assertExecutionPreserved(transaction, row.tripId, current.events, events, capture.expectedExecutionRevision);
       const costErrors = validatePlanCosts(costs, events);
       if (costErrors.length > 0) throw new PlanValidationError(costErrors[0]);
       const validationResults = validationWithTickets(
@@ -889,6 +1096,9 @@ export const savePlanPlaceEdit = businessOperation(async function savePlanPlaceE
         events,
       );
       if (validationResults.errors.length > 0) throw new PlanValidationError(validationResults.errors[0]);
+      validationResults.warnings = [...new Set([...validationResults.warnings, ...prepared.routeImpact.warnings])];
+      validationResults.status = validationResults.warnings.length ? "needs_review" : "valid";
+      assertPlanMutationActive(input.abortSignal);
       const created = await transaction.planVersion.create({ data: {
         tripId: row.tripId, versionNumber: row.versionNumber + 1,
         requestRevision: row.requestRevision, requestSnapshot: row.requestSnapshot,
@@ -904,10 +1114,11 @@ export const savePlanPlaceEdit = businessOperation(async function savePlanPlaceE
         currentPlanVersionId: created.id,
         status: !row.requirementUpToDate ? "plan_needs_update" : validationResults.warnings.length > 0 ? "plan_needs_review" : "planned",
       } });
-      const saved = await transaction.planVersion.findUnique({ where: { id: created.id }, include: { trip: { select: { currentPlanVersionId: true } } } });
+      const saved = await transaction.planVersion.findUnique({ where: { id: created.id }, include: { ...planEditInclude, trip: { select: { currentPlanVersionId: true } } } });
       if (!saved) throw new PlanConflictError();
-      const result = serializePlan(saved);
+      const result = { ...serializePlan(saved), mutationStatus: "changed" as const };
       await syncPlanChecklist(transaction, result);
+      if (input.abortSignal?.aborted) throw new PlanConflictError("本次定位已取消。");
       return result;
     });
   } catch (error) {
@@ -940,17 +1151,50 @@ function safeCityRouteOrigins(routeLegs: RouteLeg[], events: PlanEvent[], origin
   return { routeLegs: routes, costs, routeWarnings };
 }
 
+function safeStoredRouteCoverage(routeLegs: RouteLeg[], events: PlanEvent[], places: Place[], storedCosts: PlanCostItem[], isCurrent: boolean) {
+  let costs = storedCosts;
+  const warnings: string[] = [];
+  const routes = routeLegs.map((route) => {
+    const coverage = routeTransportCoverage(events, route.fromEventId, route.toEventId, route.date);
+    if (coverage && routeCoverageMatches(route, events) && (!route.inputFingerprint || route.inputFingerprint === routeInputFingerprint({ events, places }, route))) return route;
+    const warning = "旧路线未能证明覆盖完整相邻行程，原路径与耗时不再适用；交通费用待核对。";
+    warnings.push(warning);
+    if (isCurrent) {
+      const routeCost = routeCostId(route.fromEventId, route.toEventId);
+      costs = costs.map((cost) => cost.id === routeCost && !hasProtectedCostFact(cost)
+        ? { ...cost, unitAmountCents: null, unitAmountMaxCents: null, certainty: "pending_confirmation" as const, note: warning } : cost);
+      const ordered = routeDayEvents(events, route.date), from = ordered.findIndex((event) => event.id === route.fromEventId), to = ordered.findIndex((event) => event.id === route.toEventId);
+      const possiblyOmitted = new Set([...(route.transportEventIds ?? []), ...(from >= 0 && to > from ? ordered.slice(from, to + 1).filter((event) => event.type === "local_transport").map((event) => event.id) : [])]);
+      for (const event of events.filter((event) => possiblyOmitted.has(event.id) && event.type === "local_transport")) {
+        if (costs.some((cost) => cost.linkedEventId === event.id || cost.generation?.input.coverage.eventIds.includes(event.id))) continue;
+        costs = [...costs, { ...derivePlanCosts([event])[0], unitAmountCents: null, unitAmountMaxCents: null,
+          certainty: "pending_confirmation" as const, note: warning }];
+      }
+    }
+    return { ...invalidateRouteReference(route, route.date, route.departureTime), applicability: "unproven" as const, sourceStatus: "unknown" as const, scheduleBasis: warning };
+  });
+  return { routeLegs: routes, costs, warnings };
+}
+
 function routeTransportEventIds(route: RouteLeg, events: PlanEvent[]) {
-  const ordered = routeDayEvents(events, route.date);
-  const fromIndex = ordered.findIndex((event) => event.id === route.fromEventId);
-  const toIndex = ordered.findIndex((event) => event.id === route.toEventId);
-  return fromIndex >= 0 && toIndex >= fromIndex
-    ? ordered.slice(fromIndex, toIndex + 1).filter((event) => event.type === "local_transport").map((event) => event.id)
-    : [];
+  return routeTransportCoverage(events, route.fromEventId, route.toEventId, route.date)?.transportEventIds ?? [];
+}
+
+function preserveRouteFinancialReferences(route: RouteLeg, previousRoutes: RouteLeg[], previousEvents: PlanEvent[], costs: PlanCostItem[]): RouteLeg {
+  const prior = previousRoutes.find(item => item.fromEventId === route.fromEventId && item.toEventId === route.toEventId && item.date === route.date);
+  // Only a proven old adjacency may carry its protected payment references.
+  // These exact cost IDs do not authorize replacing any current draft estimate.
+  const covered = prior && routeCoverageMatches(prior, previousEvents) ? new Set(routeTransportEventIds(prior, previousEvents)) : new Set<string>();
+  const ids = prior && routeCoverageMatches(prior, previousEvents) ? costs.filter(cost => !cost.id.startsWith("route-") && hasProtectedCostFact(cost) &&
+    (prior.protectedCostIds?.includes(cost.id) || covered.has(cost.linkedEventId) ||
+      cost.category === "local_transport" && cost.generation?.input.coverage.eventIds.some(id => covered.has(id)))).map(cost => cost.id) : [];
+  const { protectedCostIds: ignored, ...current } = route;
+  void ignored;
+  return ids.length ? { ...current, protectedCostIds: [...new Set(ids)] } : current;
 }
 
 function protectedRouteCostNote(cost: PlanCostItem, route: RouteLeg, possibleDuplicate = false) {
-  const unit = routeCostPricingUnit(route.mode);
+  const unit = route.manualReference?.fareBasis === "total" ? "one_time" : routeCostPricingUnit(route.mode);
   if (!possibleDuplicate && cost.unit === unit && cost.unitAmountCents === route.cost.minCents &&
     (cost.unitAmountMaxCents ?? cost.unitAmountCents) === (route.cost.maxCents ?? route.cost.minCents)) return cost;
   const reference = route.status === "unavailable" ? "无可用路线" :
@@ -961,19 +1205,28 @@ function protectedRouteCostNote(cost: PlanCostItem, route: RouteLeg, possibleDup
   };
 }
 
-export function applyRouteCost(route: RouteLeg, events: PlanEvent[], costs: PlanCostItem[]): PlanCostItem[] {
+export function applyRouteCost(route: RouteLeg, events: PlanEvent[], costs: PlanCostItem[], tickets: Ticket[] = [], places: Place[] = []): PlanCostItem[] {
+  const coverage = routeTransportCoverage(events, route.fromEventId, route.toEventId, route.date);
+  // A direct alternative cannot pay for a skipped visit or its transfers.
+  if (!coverage || !routeCoverageMatches(route, events)) return costs;
   const id = routeCostId(route.fromEventId, route.toEventId);
   const existing = costs.find((cost) => cost.id === id);
   const currentTransportIds = new Set(routeTransportEventIds(route, events));
-  const transportEventIds = new Set([...(route.transportEventIds ?? []), ...currentTransportIds]);
-  // The saved association also covers removed/moved transport events. A
-  // schedule edit cannot turn the same old reference into a second purchase.
-  // Only current segment estimates can be replaced. A moved event's new
-  // unknown expense must not be swallowed by its former route association.
-  const transportCosts = costs.filter((cost) => !cost.id.startsWith("route-") &&
-    ((cost.transferSide === "access" && cost.linkedEventId === route.toEventId) ||
-      (cost.transferSide === "egress" && cost.linkedEventId === route.fromEventId) ||
-      (hasProtectedCostFact(cost) ? transportEventIds.has(cost.linkedEventId) : currentTransportIds.has(cost.linkedEventId))));
+  // Historical protected costs prevent double charging after a transport moves.
+  // Current coverage alone controls replacement of unconfirmed estimates.
+  const relatedCosts = costs.filter((cost) => !cost.id.startsWith("route-") &&
+    ((cost.transferSide === "access" && cost.linkedEventId === route.toEventId && tickets.some(ticket =>
+      isActiveTicket(ticket) && ticket.eventId === route.toEventId && cost.id === ticketTransferCostId(ticket, "access") &&
+      routeMatchesTicketOrigin({ events, places, tickets }, ticket, route.fromEventId, route.date))) ||
+      currentTransportIds.has(cost.linkedEventId) || hasProtectedCostFact(cost) && route.protectedCostIds?.includes(cost.id) ||
+      cost.category === "local_transport" && cost.generation?.input.coverage.eventIds.some((eventId) => currentTransportIds.has(eventId))));
+  const partialCoverage = relatedCosts.filter((cost) => !hasProtectedCostFact(cost) && cost.generation &&
+    cost.generation.input.coverage.eventIds.some((eventId) => !currentTransportIds.has(eventId)));
+  // An indivisible structured estimate spanning other legs is not a fare for
+  // this route. Keep that estimate once until the user separates its scope.
+  if (partialCoverage.length) return costs.filter(cost => cost.id !== id || hasProtectedCostFact(cost));
+  const transportCosts = relatedCosts.filter((cost) => !partialCoverage.includes(cost));
+  if (!existing && route.durationSeconds === null && transportCosts.some((cost) => !hasProtectedCostFact(cost))) return costs;
   const protectedTransport = transportCosts.filter(hasProtectedCostFact);
   const draftIds = new Set(transportCosts.filter((cost) => !hasProtectedCostFact(cost)).map((cost) => cost.id));
   if (existing && hasProtectedCostFact(existing)) {
@@ -983,11 +1236,11 @@ export function applyRouteCost(route: RouteLeg, events: PlanEvent[], costs: Plan
   const base = costs.filter((cost) => cost.id !== id && !draftIds.has(cost.id)).map((cost) =>
     protectedTransport.some((fact) => fact.id === cost.id) ? protectedRouteCostNote(cost, route) : cost,
   );
-  const unresolvedRemainder = protectedTransport.length > 0 && events.some((event) =>
-    currentTransportIds.has(event.id) && !protectedTransport.some((cost) => cost.linkedEventId === event.id),
+  const unresolvedRemainder = partialCoverage.length > 0 || protectedTransport.length > 0 && events.some((event) =>
+    currentTransportIds.has(event.id) && !protectedTransport.some((cost) => cost.linkedEventId === event.id || cost.generation?.input.coverage.eventIds.includes(event.id)),
   );
   if (protectedTransport.length > 0 && !unresolvedRemainder) return base;
-  if (!unresolvedRemainder && (route.mode === "walking" || route.status === "unavailable")) return base;
+  if (!unresolvedRemainder && route.mode === "walking" && route.durationSeconds !== null && route.cost.minCents === 0 && route.status !== "unavailable") return base;
 
   // The route fare is a whole-journey price, even if it includes several
   // transfers. Replace all pure estimates once and use the route's unit.
@@ -999,7 +1252,7 @@ export function applyRouteCost(route: RouteLeg, events: PlanEvent[], costs: Plan
     linkedEventId: route.toEventId,
     category: "local_transport",
     currency: "CNY",
-    unit: routeCostPricingUnit(route.mode),
+    unit: route.manualReference?.fareBasis === "total" ? "one_time" : routeCostPricingUnit(route.mode),
     unitAmountCents: unresolvedRemainder ? null : route.cost.minCents,
     unitAmountMaxCents: unresolvedRemainder ? null : route.cost.maxCents,
     quantity: null,
@@ -1031,15 +1284,18 @@ function routeTransportChanged(before: PlanEvent | undefined, after: PlanEvent |
 
 function restoreReleasedTransportCosts(
   previousRoutes: RouteLeg[], currentRoutes: RouteLeg[], events: PlanEvent[],
-  costs: PlanCostItem[], previousEvents = events,
+  costs: PlanCostItem[], previousEvents = events, snapshot?: RequestSnapshot,
 ) {
   const previouslyCovered = new Set(previousRoutes.flatMap((route) => route.transportEventIds ?? routeTransportEventIds(route, previousEvents)));
   const currentlyCovered = new Set(currentRoutes.filter((route) => adjacentRoutePair(events, route.fromEventId, route.toEventId))
     .flatMap((route) => routeTransportEventIds(route, events)));
-  const restored = events.filter((event) => event.type === "local_transport" && previouslyCovered.has(event.id) &&
-    !currentlyCovered.has(event.id) && !costs.some((cost) => cost.linkedEventId === event.id && !cost.id.startsWith("route-")))
-    .map((event) => ({
-      ...derivePlanCosts([event])[0], unitAmountCents: null, certainty: "pending_confirmation" as const,
+  const released = events.filter((event) => event.type === "local_transport" && previouslyCovered.has(event.id) &&
+    !currentlyCovered.has(event.id) && !costs.some((cost) => !cost.id.startsWith("route-") && (cost.linkedEventId === event.id || cost.generation?.input.coverage.eventIds.includes(event.id))));
+  if (!released.length) return costs;
+  const estimates = snapshot ? deriveGeneratedPlanCosts(events, snapshot) : derivePlanCosts(events);
+  const restored = estimates.filter(cost => released.some(event => cost.linkedEventId === event.id || cost.generation?.input.coverage.eventIds.includes(event.id)))
+    .filter(cost => !costs.some(existing => existing.id === cost.id)).map((cost) => ({
+      ...cost, unitAmountCents: null, unitAmountMaxCents: null, certainty: "pending_confirmation" as const,
       note: "原路线已不再覆盖这项交通安排，费用需重新确认。",
     }));
   return restored.length > 0 ? [...costs, ...restored] : costs;
@@ -1051,7 +1307,7 @@ export function updateRoutesAfterEventChange(routeLegs: RouteLeg[], events: Plan
   for (const leg of routeLegs) {
     const oldTransportIds = leg.transportEventIds ?? routeTransportEventIds(leg, previousEvents ?? events);
     const currentTransportIds = routeTransportEventIds(leg, events);
-    const associated = { ...leg, transportEventIds: [...new Set([...oldTransportIds, ...currentTransportIds])] };
+    const associated = preserveRouteFinancialReferences({ ...leg, coverage: routeTransportCoverage(events, leg.fromEventId, leg.toEventId, leg.date) ?? undefined, transportEventIds: currentTransportIds }, routeLegs, previousEvents ?? events, originalCosts);
     const from = events.find((event) => event.id === leg.fromEventId);
     const to = events.find((event) => event.id === leg.toEventId);
     if (!from || !to || !adjacentRoutePair(events, leg.fromEventId, leg.toEventId)) {
@@ -1062,7 +1318,7 @@ export function updateRoutesAfterEventChange(routeLegs: RouteLeg[], events: Plan
     }
     const changedEndpoint = changedEventId === from.id ? from : changedEventId === to.id ? to : undefined;
     const endpointChanged = changedEndpoint && (!previousEvents || routeRelevantEventChanged(previousEvents.find((event) => event.id === changedEndpoint.id), changedEndpoint, changedEndpoint.id === from.id ? "from" : "to"));
-    const transportChanged = associated.transportEventIds.includes(changedEventId) && (
+    const transportChanged = [...oldTransportIds, ...currentTransportIds].includes(changedEventId) && (
       oldTransportIds.includes(changedEventId) !== currentTransportIds.includes(changedEventId) ||
       routeTransportChanged(previousEvents?.find((event) => event.id === changedEventId), events.find((event) => event.id === changedEventId))
     );
@@ -1081,7 +1337,9 @@ export function updateRoutesAfterEventChange(routeLegs: RouteLeg[], events: Plan
 
 export const savePlanRouteEdit = businessOperation(async function savePlanRouteEdit(input: {
   tripId: string;
-  expectedPlanVersion: number;
+  expectedPlanVersion: number; expectedEditRevision?: number;
+  expectedExecutionRevision?: number;
+  expectedInputFingerprint?: string;
   route: RouteLeg;
   abortSignal?: AbortSignal;
 }) {
@@ -1090,11 +1348,14 @@ export const savePlanRouteEdit = businessOperation(async function savePlanRouteE
       if (input.abortSignal?.aborted) throw new PlanConflictError("本次路线查询已取消。");
       const row = await transaction.planVersion.findUnique({
         where: { tripId_versionNumber: { tripId: input.tripId, versionNumber: input.expectedPlanVersion } },
-        include: { trip: { select: { currentPlanVersionId: true } } },
+        include: { ...planEditInclude, trip: { select: { currentPlanVersionId: true } } },
       });
       if (!row) throw new PlanNotFoundError();
       if (row.trip.currentPlanVersionId !== row.id) throw new PlanConflictError("计划已变化，请刷新后重新查询路线；历史版本保持只读。");
       const current = serializePlan(row);
+      assertPlanEditRevision(current, input.expectedEditRevision);
+      if (input.expectedInputFingerprint !== undefined) assertPlanMutationBasis(current, input.expectedInputFingerprint);
+      await assertExecutionPreserved(transaction, row.tripId, current.events, current.events, input.expectedExecutionRevision);
       const from = routeDayEvents(current.events, input.route.date).find((event) => event.id === input.route.fromEventId);
       const to = current.events.find((event) => event.id === input.route.toEventId);
       if (!from || !to) throw new PlanValidationError("路线关联的日程不存在，请刷新后重试。");
@@ -1104,17 +1365,17 @@ export const savePlanRouteEdit = businessOperation(async function savePlanRouteE
       if (!adjacentRoutePair(current.events, from.id, to.id)) throw new PlanValidationError("只能按日程顺序记录当天相邻两个已确认地点的路线。");
       if (planEventEnd(from).getTime() > Date.parse(`${input.route.date}T${input.route.departureTime}:00+08:00`)) throw new PlanValidationError("出发时刻不能早于上一项结束时间。");
 
-      const route = { ...input.route, transportEventIds: routeTransportEventIds(input.route, current.events), conflict: input.route.status === "unavailable" ? null : routeConflict({
+      const route = preserveRouteFinancialReferences(bindRouteInputs({ ...input.route, transportEventIds: routeTransportEventIds(input.route, current.events), conflict: input.route.status === "unavailable" ? null : routeConflict({
         route: input.route,
         earliestDate: to.date,
         earliestStartTime: to.startTime,
-      }) };
+      }) }, current), current.routeLegs, current.events, current.costs);
       const routeLegs = [
         ...current.routeLegs.filter((leg) => leg.fromEventId !== route.fromEventId || leg.toEventId !== route.toEventId),
         routeLegSchema.parse(route),
       ];
       const costs = restoreReleasedTransportCosts(current.routeLegs, routeLegs, current.events,
-        applyRouteCost(routeLegSchema.parse(route), current.events, current.costs));
+        applyRouteCost(routeLegSchema.parse(route), current.events, current.costs, current.tickets, current.places), current.events, current.requestSnapshot);
       const costErrors = validatePlanCosts(costs, current.events);
       if (costErrors.length > 0) throw new PlanValidationError(costErrors[0]);
       const validationResults = validationWithTickets(
@@ -1129,7 +1390,7 @@ export const savePlanRouteEdit = businessOperation(async function savePlanRouteE
         versionNumber: row.versionNumber + 1,
         requestRevision: row.requestRevision,
         requestSnapshot: row.requestSnapshot,
-        events: row.events,
+        events: JSON.stringify(current.events),
         costs: JSON.stringify(costs),
         places: row.places,
         routeLegs: JSON.stringify(routeLegs),
@@ -1144,10 +1405,11 @@ export const savePlanRouteEdit = businessOperation(async function savePlanRouteE
         currentPlanVersionId: created.id,
         status: !row.requirementUpToDate ? "plan_needs_update" : validationResults.warnings.length > 0 ? "plan_needs_review" : "planned",
       } });
-      const saved = await transaction.planVersion.findUnique({ where: { id: created.id }, include: { trip: { select: { currentPlanVersionId: true } } } });
+      const saved = await transaction.planVersion.findUnique({ where: { id: created.id }, include: { ...planEditInclude, trip: { select: { currentPlanVersionId: true } } } });
       if (!saved) throw new PlanConflictError();
-      const result = serializePlan(saved);
+      const result = { ...serializePlan(saved), mutationStatus: "changed" as const };
       await syncPlanChecklist(transaction, result);
+      assertPlanMutationActive(input.abortSignal);
       return result;
     });
   } catch (error) {
@@ -1159,7 +1421,8 @@ export const savePlanRouteEdit = businessOperation(async function savePlanRouteE
 // Shared short transaction for a reviewed venue choice. External reads finish
 // before this commit, which rechecks identity, version and protected facts.
 export const savePlanRecommendationEdit = businessOperation(async function savePlanRecommendationEdit(input: {
-  tripId: string; expectedPlanVersion: number; expectedExecutionRevision: number; eventId: string;
+  tripId: string; expectedPlanVersion: number; expectedEditRevision?: number; expectedExecutionRevision: number; eventId: string;
+  expectedInputFingerprint?: string;
   targetType: "activity" | "meal" | "accommodation"; action: "keep" | "replace" | "adjust"; event: PlanEvent; places: Place[];
   relatedEvents?: PlanEvent[];
   routeLegs: RouteLeg[]; costs: PlanCostItem[]; pendingItems: PlanPendingItem[];
@@ -1171,11 +1434,13 @@ export const savePlanRecommendationEdit = businessOperation(async function saveP
       assertActive();
       const row = await transaction.planVersion.findUnique({
         where: { tripId_versionNumber: { tripId: input.tripId, versionNumber: input.expectedPlanVersion } },
-        include: { trip: { select: { currentPlanVersionId: true } } },
+        include: { ...planEditInclude, trip: { select: { currentPlanVersionId: true } } },
       });
       if (!row) throw new PlanNotFoundError();
       if (row.trip.currentPlanVersionId !== row.id) throw new PlanConflictError("计划已变化，请重新打开推荐预览；历史版本保持只读。");
       const current = serializePlan(row);
+      assertPlanEditRevision(current, input.expectedEditRevision);
+      if (input.expectedInputFingerprint) assertPlanMutationBasis(current, input.expectedInputFingerprint);
       const before = current.events.find((event) => event.id === input.eventId);
       if (!before || before.type !== input.targetType || input.event.type !== input.targetType || input.event.id !== before.id) throw new PlanValidationError("没有找到对应推荐活动。");
       const edits = input.targetType === "accommodation" ? [input.event, ...(input.relatedEvents ?? [])] : [input.event];
@@ -1185,17 +1450,23 @@ export const savePlanRecommendationEdit = businessOperation(async function saveP
         current.tickets.some((ticket) => isActiveTicket(ticket) && edits.some((e) => e.id === ticket.eventId)))) {
         throw new PlanConflictError("当前活动已锁定、确认或受有效票据约束，不能替换。");
       }
-      if (input.action !== "keep" && current.costs.some((cost) => edits.some((e) => e.id === cost.linkedEventId) && !cost.id.startsWith("route-") && hasProtectedCostFact(cost))) {
+      if (input.action !== "keep" && current.costs.some((cost) => edits.some((e) => e.id === cost.linkedEventId || cost.generation?.input.coverage.eventIds.includes(e.id)) && !cost.id.startsWith("route-") && hasProtectedCostFact(cost))) {
         throw new PlanConflictError("原活动有已确认或已支付费用，请先核对原费用，不能自动改成新推荐费用。");
       }
+      if (input.action !== "keep" && current.costs.some((cost) => !cost.id.startsWith("route-") &&
+        cost.generation?.input.coverage.eventIds.some((id) => edits.some((event) => event.id === id)) &&
+        cost.generation.input.coverage.eventIds.some((id) => !edits.some((event) => event.id === id)))) {
+        throw new PlanConflictError("原费用覆盖多个安排，请先在预算中拆分费用或选择全部覆盖范围，不能只替换其中一项并重复计费。");
+      }
       const event = planEventSchema.parse(input.action === "keep" ? { ...before, attractionSelection: input.event.attractionSelection } : input.event);
-      const events = current.events.map((item) => item.id === event.id ? event :
+      let events = current.events.map((item) => item.id === event.id ? event :
         input.targetType === "accommodation" && edits.some((e) => e.id === item.id) ? planEventSchema.parse(edits.find((e) => e.id === item.id)) : item);
       // Read and validate progress in the same SQLite snapshot as the write.
       // A concurrent progress write invalidates this snapshot's write upgrade.
       if (!Number.isInteger(input.expectedExecutionRevision) || input.expectedExecutionRevision < 0) throw new PlanConflictError("推荐预览缺少执行进度版本，请重新预览。");
       await assertExecutionPreserved(transaction, row.tripId, current.events, events, input.expectedExecutionRevision);
       const places = input.action === "keep" ? current.places : z.array(placeSchema).parse(input.places);
+      events = propagateRouteOrigins(current, { ...current, events, places });
       const costs = input.action === "keep" ? current.costs : z.array(planCostItemSchema).parse(input.costs);
       const routeLegs = input.action === "keep" ? current.routeLegs : z.array(routeLegSchema).parse(input.routeLegs);
       const pendingItems = input.action === "keep" ? current.pendingItems : z.array(planPendingItemSchema).max(24).parse(input.pendingItems);
@@ -1208,6 +1479,11 @@ export const savePlanRecommendationEdit = businessOperation(async function saveP
         if (!after || ["unit", "unitAmountCents", "unitAmountMaxCents", "quantity", "dinerCount", "roomCount", "nightCount", "certainty", "paymentStatus", "source"].some((key) =>
           after[key as keyof PlanCostItem] !== cost[key as keyof PlanCostItem])) throw new PlanConflictError("已确认或已支付费用必须保留。");
       }
+      const sameBusiness = businessEqual(
+        { events: current.events, costs: current.costs, places: current.places, routeLegs: current.routeLegs, tickets: current.tickets, pendingItems: current.pendingItems, requestSnapshot: current.requestSnapshot },
+        { events, costs, places, routeLegs, tickets: current.tickets, pendingItems, requestSnapshot: current.requestSnapshot },
+      );
+      if (sameBusiness) { assertActive(); return { ...current, mutationStatus: "unchanged" as const }; }
       const validationResults = validationWithTickets(validatePlan({ events, pendingItems }, current.requestSnapshot, costs, current.validationResults.scope), current.tickets, events);
       if (input.action !== "keep" && validationResults.errors.length) throw new PlanValidationError(validationResults.errors[0]);
       validationResults.warnings = [...new Set([...validationResults.warnings, ...input.warnings])];
@@ -1223,10 +1499,10 @@ export const savePlanRecommendationEdit = businessOperation(async function saveP
       await transaction.trip.update({ where: { id: row.tripId }, data: {
         currentPlanVersionId: created.id, status: !row.requirementUpToDate ? "plan_needs_update" : validationResults.status !== "valid" ? "plan_needs_review" : "planned",
       } });
-      const saved = await transaction.planVersion.findUnique({ where: { id: created.id }, include: { trip: { select: { currentPlanVersionId: true } } } });
+      const saved = await transaction.planVersion.findUnique({ where: { id: created.id }, include: { ...planEditInclude, trip: { select: { currentPlanVersionId: true } } } });
       if (!saved) throw new PlanConflictError();
       assertActive();
-      const result = serializePlan(saved);
+      const result = { ...serializePlan(saved), mutationStatus: "changed" as const };
       await syncPlanChecklist(transaction, result);
       assertActive();
       return result;
@@ -1241,48 +1517,6 @@ export function savePlanAttractionEdit(input: Omit<Parameters<typeof savePlanRec
   return savePlanRecommendationEdit({ ...input, targetType: "activity" });
 }
 
-function updateRoutesAfterTicketChange(input: {
-  routeLegs: RouteLeg[];
-  previousEvents: PlanEvent[];
-  events: PlanEvent[];
-  costs: PlanCostItem[];
-  changedEventIds: string[];
-}) {
-  let routes: RouteLeg[] = [];
-  let costs = input.costs;
-  const changed = new Set(input.changedEventIds);
-
-  // A ticket fact can change the effective station or time even when the old
-  // event row happens to keep the same placeholder timing. Invalidate first,
-  // then let the normal event-change path handle adjacency and protected costs.
-  for (const leg of input.routeLegs) {
-    if (!changed.has(leg.fromEventId) && !changed.has(leg.toEventId)) {
-      routes.push(leg);
-      continue;
-    }
-    const from = input.events.find((event) => event.id === leg.fromEventId);
-    if (!from) {
-      routes.push(leg);
-      continue;
-    }
-    const invalidated = invalidateRouteReference(leg, from.date, from.endTime);
-    routes.push(invalidated);
-    costs = applyRouteCost(invalidated, input.events, costs);
-  }
-
-  for (const eventId of input.changedEventIds) {
-    const result = updateRoutesAfterEventChange(
-      routes,
-      input.events,
-      costs,
-      eventId,
-      input.previousEvents,
-    );
-    routes = result.routeLegs;
-    costs = result.costs;
-  }
-  return { routeLegs: routes, costs };
-}
 
 function ticketEventForAction(events: PlanEvent[], eventId: string, direction: "departure" | "return") {
   const event = events.find((item) => item.id === eventId);
@@ -1308,8 +1542,7 @@ function preserveTicketCostReference(cost: PlanCostItem, referenceTotalCents: nu
 }
 
 function ticketBaseCost(costs: PlanCostItem[], eventId: string) {
-  return costs.find((cost) => cost.id === `cost-${eventId}` && cost.linkedEventId === eventId &&
-    cost.category === "transport" && !cost.eventRemoved && hasProtectedCostFact(cost));
+  return costs.find((cost) => isBaseTransportCost(cost, eventId) && hasProtectedCostFact(cost));
 }
 
 function confirmTicketCostAllocation(costs: PlanCostItem[], eventId: string, allocation?: TicketCostAllocation): TicketCostAllocation {
@@ -1356,7 +1589,7 @@ function applyTicketCosts(tickets: Ticket[], events: PlanEvent[], costs: PlanCos
       result = result.map((cost) => cost.id === id ? preserveTicketCostReference(cost, ticketTotal, referenceLabel, snapshot) : cost);
       continue;
     }
-    const protectedBase = result.find((cost) => cost.id === `cost-${ticket.eventId}` && hasProtectedCostFact(cost));
+    const protectedBase = ticketBaseCost(result, ticket.eventId);
     const firstConfirmedTicket = tickets.find((item) => item.eventId === ticket.eventId && item.confirmedAt && item.status !== "draft");
     if (!ticket.costAllocation && protectedBase && firstConfirmedTicket?.id === ticket.id) {
       // The first ticket may already be represented by a confirmed event cost.
@@ -1392,12 +1625,20 @@ function applyTicketCosts(tickets: Ticket[], events: PlanEvent[], costs: PlanCos
     cost.id.startsWith("ticket-") ||
     cost.id.startsWith("route-") ||
     !ticketCostEvents.has(cost.linkedEventId) ||
-    cost.id !== `cost-${cost.linkedEventId}` ||
+    !isBaseTransportCost(cost, cost.linkedEventId) ||
     hasProtectedCostFact(cost)
   );
 }
 
-function applyTicketTransferCosts(tickets: Ticket[], routes: RouteLeg[], costs: PlanCostItem[], snapshot: RequestSnapshot, events: PlanEvent[]) {
+export function ticketTransferCostId(ticket: Ticket, side: "access" | "egress") {
+  const mode = side === "access" ? ticket.accessMode : ticket.egressMode;
+  const identity = side === "access"
+    ? [ticket.eventId, side, ticket.date, ticket.departureTime, ticket.chainOriginName, ticket.fromName, ticket.fromDetail, mode]
+    : [ticket.eventId, side, ticket.arrivalDate, ticket.arrivalTime, ticket.toName, ticket.toDetail, ticket.chainDestinationName, mode];
+  return `ticket-transfer-${crypto.createHash("sha256").update(JSON.stringify(identity)).digest("hex").slice(0, 24)}`;
+}
+
+function applyTicketTransferCosts(tickets: Ticket[], routes: RouteLeg[], costs: PlanCostItem[], snapshot: RequestSnapshot, events: PlanEvent[], places: Place[] = []) {
   const applicable = new Set<string>();
   let result = [...costs];
   for (const ticket of tickets.filter(isActiveTicket)) {
@@ -1408,7 +1649,8 @@ function applyTicketTransferCosts(tickets: Ticket[], routes: RouteLeg[], costs: 
       const referenceLabel = `${side === "access" ? "出发" : "到达"}接驳全段参考 ${formatMoneyRange(fare, null)}`;
       // The same city segment may already carry an expense. Keep confirmed or
       // paid facts; replace only disposable route estimates with this record.
-      const routeCostIds = new Set(routes.filter((route) => side === "access" ? route.toEventId === ticket.eventId : route.fromEventId === ticket.eventId)
+      const routeCostIds = new Set(routes.filter((route) => side === "access" && route.toEventId === ticket.eventId &&
+        routeCoverageMatches(route, events) && routeMatchesTicketOrigin({ events, places, tickets }, ticket, route.fromEventId, route.date))
         .map((route) => routeCostId(route.fromEventId, route.toEventId)));
       if (side === "access") {
         for (const event of events.filter((event) => event.ticketAccessForEventId === ticket.eventId)) {
@@ -1421,10 +1663,7 @@ function applyTicketTransferCosts(tickets: Ticket[], routes: RouteLeg[], costs: 
         continue;
       }
       result = result.filter((cost) => !routeCostIds.has(cost.id));
-      const identity = side === "access"
-        ? [ticket.eventId, side, ticket.date, ticket.departureTime, ticket.chainOriginName, ticket.fromName, ticket.fromDetail, mode]
-        : [ticket.eventId, side, ticket.arrivalDate, ticket.arrivalTime, ticket.toName, ticket.toDetail, ticket.chainDestinationName, mode];
-      const id = `ticket-transfer-${crypto.createHash("sha256").update(JSON.stringify(identity)).digest("hex").slice(0, 24)}`;
+      const id = ticketTransferCostId(ticket, side);
       // Shared travelers reuse one segment expense. Do not let a later ticket
       // erase the first reference's discrepancy note for that same segment.
       if (applicable.has(id)) continue;
@@ -1448,29 +1687,7 @@ function applyTicketTransferCosts(tickets: Ticket[], routes: RouteLeg[], costs: 
   return result;
 }
 
-export const savePlanTicketEdit = businessOperation(async function savePlanTicketEdit(input: {
-  tripId: string;
-  expectedPlanVersion: number;
-  action: TicketAction;
-}) {
-  const action = ticketActionSchema.parse(input.action);
-  try {
-    return await businessTransaction(prisma, async (transaction) => {
-      const row = await transaction.planVersion.findUnique({
-        where: {
-          tripId_versionNumber: {
-            tripId: input.tripId,
-            versionNumber: input.expectedPlanVersion,
-          },
-        },
-        include: { trip: { select: { currentPlanVersionId: true } } },
-      });
-      if (!row) throw new PlanNotFoundError();
-      if (row.trip.currentPlanVersionId !== row.id) {
-        throw new PlanConflictError("计划已变化，请刷新后重新确认票面；历史版本保持只读。");
-      }
-
-      const current = serializePlan(row);
+function prepareTicketChange(current: PlanVersionRecord, action: TicketAction) {
       const activatingDraft = action.action === "activate_draft" ? current.tickets.find((ticket) => ticket.id === action.ticketId) : undefined;
       const importSource = "importSource" in action ? action.importSource : activatingDraft?.importSource;
       if (importSource) {
@@ -1573,20 +1790,59 @@ export const savePlanTicketEdit = businessOperation(async function savePlanTicke
         events: unchangedEvents ? current.events : applyTicketsToEvents(current.events, tickets, current.tickets),
         pendingItems: current.pendingItems,
       });
-      const changedEventIds = unchangedEvents ? [] : [
-        ...new Set([actionEventId, ...ticketChangedEventIds(current.events, planAfterTickets.events)]),
-      ];
-      const { routeLegs, costs } = updateRoutesAfterTicketChange({
-        routeLegs: current.routeLegs,
-        previousEvents: current.events,
-        events: planAfterTickets.events,
-        costs: current.costs,
-        changedEventIds,
-      });
+      const unchangedRoutes = current.routeLegs.filter(route => routeCoverageMatches(route, planAfterTickets.events) &&
+        routeInputFingerprint(current, route) === routeInputFingerprint({ ...current, ...planAfterTickets }, route));
       const ticketCosts = draftOnly ? current.costs : applyTicketTransferCosts(
-        tickets, current.routeLegs, applyTicketCosts(tickets, planAfterTickets.events, costs, current.requestSnapshot), current.requestSnapshot, planAfterTickets.events,
+        tickets, unchangedRoutes, applyTicketCosts(tickets, planAfterTickets.events, current.costs, current.requestSnapshot), current.requestSnapshot, planAfterTickets.events, current.places,
       );
 
+      const confirmedTicketIds = ["activate", "activate_draft", "update_details", "replace"].includes(action.action)
+        ? tickets.filter((ticket) => ticket.status === "active" && ticket.eventId === actionEventId &&
+          (!current.tickets.some((old) => old.id === ticket.id) || "ticketId" in action && ticket.id === action.ticketId)).map((ticket) => ticket.id) : [];
+      const routeTicketBasis = (items: Ticket[]) => JSON.stringify(items.filter(ticket => isActiveTicket(ticket) && ticket.eventId === actionEventId).map(ticket => ({
+        id: ticket.id, date: ticket.date, departureTime: ticket.departureTime, arrivalDate: ticket.arrivalDate, arrivalTime: ticket.arrivalTime,
+        fromName: ticket.fromName, fromDetail: ticket.fromDetail, toName: ticket.toName, toDetail: ticket.toDetail,
+        chainOriginName: ticket.chainOriginName, accessOriginBinding: ticket.accessOriginBinding, accessMode: ticket.accessMode,
+        accessDurationMinutes: ticket.accessDurationMinutes, accessNote: ticket.accessNote,
+      })));
+      const forceEventIds = unchangedEvents || routeTicketBasis(current.tickets) === routeTicketBasis(tickets) ? [] : [actionEventId];
+      return { proposed: { ...current, ...planAfterTickets, tickets, costs: ticketCosts }, confirmedTicketIds, forceEventIds };
+}
+
+export const savePlanTicketEdit = businessOperation(async function savePlanTicketEdit(input: {
+  tripId: string;
+  expectedPlanVersion: number; expectedEditRevision?: number;
+  action: TicketAction;
+  abortSignal?: AbortSignal;
+}) {
+  const action = ticketActionSchema.parse(input.action);
+  try {
+    assertPlanMutationActive(input.abortSignal);
+    const capture = await capturePlanRouteState(input.tripId, input.expectedPlanVersion, input.expectedEditRevision);
+    const change = prepareTicketChange(capture.plan, action);
+    const prepared = await preparePlanRouteChange(capture.plan, change.proposed, { signal: input.abortSignal, confirmedTicketIds: change.confirmedTicketIds, forceEventIds: change.forceEventIds });
+    return await businessTransaction(prisma, async (transaction) => {
+      assertPlanMutationActive(input.abortSignal);
+      const row = await transaction.planVersion.findUnique({
+        where: {
+          tripId_versionNumber: {
+            tripId: input.tripId,
+            versionNumber: input.expectedPlanVersion,
+          },
+        },
+        include: { ...planEditInclude, trip: { select: { currentPlanVersionId: true } } },
+      });
+      if (!row) throw new PlanNotFoundError();
+      if (row.trip.currentPlanVersionId !== row.id) {
+        throw new PlanConflictError("计划已变化，请刷新后重新确认票面；历史版本保持只读。");
+      }
+
+      const current = serializePlan(row);
+      assertPlanEditRevision(current, input.expectedEditRevision);
+      assertPlanMutationBasis(current, capture.inputFingerprint);
+      const planAfterTickets = { events: prepared.events, pendingItems: prepared.pendingItems };
+      const tickets = prepared.tickets, routeLegs = prepared.routeLegs, ticketCosts = prepared.costs;
+      await assertExecutionPreserved(transaction, row.tripId, current.events, prepared.events, capture.expectedExecutionRevision);
       const costErrors = validatePlanCosts(ticketCosts, planAfterTickets.events);
       if (costErrors.length > 0) throw new PlanValidationError(costErrors[0]);
       const ticketValidation = validateTickets(tickets, planAfterTickets.events);
@@ -1597,6 +1853,9 @@ export const savePlanTicketEdit = businessOperation(async function savePlanTicke
         planAfterTickets.events,
       );
 
+      validationResults.warnings = [...new Set([...validationResults.warnings, ...prepared.routeImpact.warnings])];
+      if (validationResults.warnings.length && !validationResults.errors.length) validationResults.status = "needs_review";
+      assertPlanMutationActive(input.abortSignal);
       const created = await transaction.planVersion.create({
         data: {
           tripId: row.tripId,
@@ -1632,11 +1891,12 @@ export const savePlanTicketEdit = businessOperation(async function savePlanTicke
 
       const saved = await transaction.planVersion.findUnique({
         where: { id: created.id },
-        include: { trip: { select: { currentPlanVersionId: true } } },
+        include: { ...planEditInclude, trip: { select: { currentPlanVersionId: true } } },
       });
       if (!saved) throw new PlanConflictError();
-      const result = serializePlan(saved);
+      const result = { ...serializePlan(saved), mutationStatus: "changed" as const };
       await syncPlanChecklist(transaction, result);
+      assertPlanMutationActive(input.abortSignal);
       return result;
     });
   } catch (error) {

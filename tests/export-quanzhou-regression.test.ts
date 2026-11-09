@@ -12,6 +12,24 @@ import { exportFixture } from "./helpers/export-fixtures";
 const options = mobileExportOptionsSchema.parse({});
 
 describe("Quanzhou offline export regression", () => {
+  it.each(["。", "！", "？", "!", "?", "；", ";", "\n后续说明", ""])("removes ticket boilerplate while preserving the ending %j", (ending) => {
+    expect(sanitizeTravelerText(`未知班次以12306实时查询为准，本节点不冒充已购票${ending}`))
+      .toBe(`未知班次以12306实时查询为准${ending}`);
+    const ordinaryCopy = "本节点不冒充已购票状态，车票仍待确认。";
+    expect(sanitizeTravelerText(ordinaryCopy)).toBe(ordinaryCopy);
+  });
+
+  it.each([
+    "先通过活动编辑或推荐入口调整；标记已知不会解除关闭限制。",
+    "建议先核对开放信息，再按实际条件调整安排；标记已知不会解除关闭限制。",
+    "通过活动编辑或景点推荐调整；已知标记不会使场馆开放。",
+    "建议按开放信息调整安排；已知标记不会使场馆开放。",
+  ])("softens current and saved venue guidance: %s", (copy) => {
+    const expected = "建议按场馆实际开放情况调整行程（标记“已知”仅作备忘）。";
+    expect(sanitizeTravelerText(copy)).toBe(expected);
+    expect(sanitizeTravelerText(expected)).toBe(expected);
+  });
+
   it("removes map calibration tails without eating the preceding sentence period", () => {
     expect(sanitizeTravelerText("1.2 已按站区指引安排接驳。；泉州站标点按公共铁路站区基准校准，仍为待核实建议标点。"))
       .toBe("1.2 已按站区指引安排接驳。");
@@ -48,11 +66,13 @@ describe("Quanzhou offline export regression", () => {
     snapshot.weather = [{ ...unknownWeatherRecord({ date: day, locationName: "泉州", latitude: 24.91, longitude: 118.58, status: "fresh" }), retrievedAt: snapshot.generatedAt, temperatureMinC: 19, temperatureMaxC: 26, precipitationProbabilityMax: 20, precipitationSumMm: 0 }];
     expect(snapshot.plan.places).toHaveLength(0);
     for (const document of [renderMobileHtml(snapshot, options), await renderLongImageHtml(snapshot, options, { includeMap: true, includePhotos: false }), await renderPdfHtml(snapshot, options, { mode: "complete", includePhotos: false })]) {
-      expect(document).toContain("<svg");
+      expect(document).toContain('<svg');
+      expect(document).toContain('viewBox="0 0 640 280"');
       expect(document).toContain('class="route-line"');
-      expect(document).toContain("棕色：建议地点或方位参考");
-      expect(document).toContain("③ 开元寺");
-      expect(document).toContain("④ 西街");
+      expect(document).toContain("AI 建议坐标，待核对");
+      expect(document).toContain('data-visit="1.4"><strong>1.4</strong> 开元寺');
+      expect(document).toContain('data-visit="1.5"><strong>1.5</strong> 西街');
+      expect(document.match(/class="route-stop"/g)).toHaveLength(2);
       expect(document).toContain("19–26℃");
       expect(document).toContain("Open-Meteo");
       expect(document).toContain("住宿：");

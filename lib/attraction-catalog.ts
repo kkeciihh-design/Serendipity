@@ -10,7 +10,7 @@ export type AttractionSource = {
   publisher: string;
   retrievedAt: string;
   quote: string;
-  kind: "official" | "commons" | "osm" | "community";
+  kind: "official" | "commons" | "osm" | "amap" | "community";
 };
 
 export type AttractionFact = {

@@ -4,10 +4,14 @@
  * Coordinates are approximate scenic-area references, not navigation waypoints.
  */
 import type { LandscapeParameters } from "./landscape-template";
+import type { DestinationPhotoIdentity } from "./destination-photo";
 import additions from "./gallery-additions.json";
+import curatedCandidates from "./gallery-candidates.json";
+import { isForbiddenGalleryPhoto, sanitizeGalleryPhotos } from "./gallery-filter";
 export type DestinationGalleryId = string;
 
 export type GalleryPhoto = {
+  identity?: DestinationPhotoIdentity;
   src: string;
   alt: string;
   position?: string;
@@ -34,7 +38,7 @@ export type GalleryDestination = {
   custom?: boolean;
   generation?: "ai" | "local";
   generationNotice?: string;
-  photoKind?: "commons" | "upload" | "atmosphere";
+  photoKind?: "commons" | "openverse" | "upload" | "atmosphere";
 };
 
 export type GalleryOverride = Partial<Pick<GalleryDestination, "region" | "coordinates" | "season" | "note" | "prompt" | "visual" | "photo" | "photoCandidates" | "photoKind" | "generation" | "generationNotice">>;
@@ -72,13 +76,13 @@ export const destinationGallery: readonly GalleryDestination[] = [
     note: "湖光接住了远山，也接住了一段不赶路的时光。等暮色落下，再循着茶香走进江南。",
     prompt: "想去杭州西湖过一个 3 天的慢周末，两个人同行，喜欢湖边散步、江南园林和龙井茶，不想把行程排得太满。请帮我规划适合春秋出行的路线。",
     photo: {
-      src: "/images/gallery/west-lake.webp",
-      alt: "杭州西湖夕照下的湖水与远山实景",
+      src: "/images/gallery/candidates/west-lake-extra-1.webp",
+      alt: "杭州西湖湖面、石桥与远山雷峰塔实景",
       position: "center 55%",
-      author: "Morio",
-      source: "https://commons.wikimedia.org/wiki/File:West_Lake_(Hangzhou)_sunset_2016_January.jpg",
-      license: "CC BY-SA 4.0",
-      licenseUrl: "https://creativecommons.org/licenses/by-sa/4.0/",
+      author: "Peter Dowley",
+      source: "https://commons.wikimedia.org/wiki/File:Sunset_at_West_Lake_(Xi_Hu),_Hangzhou_(2790877585).jpg",
+      license: "CC BY 2.0",
+      licenseUrl: "https://creativecommons.org/licenses/by/2.0/",
       modification: localPhotoModification,
     },
   },
@@ -146,6 +150,9 @@ export const destinationGallery: readonly GalleryDestination[] = [
 
 // Licensed local photographs and original drawings; no hot-linked images.
 (destinationGallery as GalleryDestination[]).push(...additions as GalleryDestination[]);
+for (const place of destinationGallery) {
+  place.photoCandidates = sanitizeGalleryPhotos((curatedCandidates as Record<string, GalleryPhoto[]>)[place.id]);
+}
 export const defaultDestination = destinationGallery[0];
 
 export function mergeGallery(
@@ -154,17 +161,28 @@ export function mergeGallery(
 ) {
   return [
     ...destinationGallery.map((place) => {
-      const override = overrides[place.id];
+      const saved = overrides[place.id];
+      const override = saved ? { ...saved, ...(saved.photoCandidates ? { photoCandidates: sanitizeGalleryPhotos(saved.photoCandidates) } : {}) } : undefined;
       if (!override) return place;
+      if (override.note && /把天光收进一重又一重山色|像一幅尚未干透的长卷|在风里慢慢显出自己的轮廓|把远方的安静一直铺到脚下|让云影在水面和石壁之间来回|把四季的消息藏进深浅不一的墨色|^循着「/.test(override.note)) {
+        delete override.note;
+      }
+      if (override.photo && isForbiddenGalleryPhoto(override.photo)) {
+        delete override.photo;
+        delete override.photoKind;
+      }
       // Older regeneration saved atmosphere fallbacks over built-in photos.
       // Keep their fieldnotes/drawing edits, but restore the licensed photograph.
       if (override.photoKind === "atmosphere") {
-        const { photo: _photo, photoKind: _kind, photoCandidates: _candidates, ...drawing } = override;
+        const drawing = { ...override };
+        delete drawing.photo;
+        delete drawing.photoKind;
+        delete drawing.photoCandidates;
         return { ...place, ...drawing };
       }
       return { ...place, ...override };
     }),
-    ...custom,
+    ...custom.filter(place => !isForbiddenGalleryPhoto(place.photo)).map(place => ({ ...place, photoCandidates: sanitizeGalleryPhotos(place.photoCandidates) })),
   ];
 }
 
@@ -176,7 +194,17 @@ export function nextGalleryDestination(places: readonly GalleryDestination[], cu
 
 /** City cards use photographs of their own destinations, never substitute scenery. */
 export const samplePhotography: Record<"杭州" | "成都" | "青岛", GalleryPhoto> = {
-  杭州: destinationGallery[1].photo,
+  杭州: {
+    ...destinationGallery[1].photo,
+    src: "/images/gallery/candidates/west-lake-panorama.webp",
+    alt: "杭州西湖蓝天、湖面与远山的清澈全景实景",
+    position: "center 52%",
+    author: "Bjoertvedt",
+    source: "https://commons.wikimedia.org/wiki/File:West_Lake_IMG_8773_panorama.jpg",
+    license: "CC BY-SA 4.0",
+    licenseUrl: "https://creativecommons.org/licenses/by-sa/4.0/",
+    modification: "精选实景，等比缩放为 WebP；沿用原作许可。",
+  },
   成都: {
     src: "/images/gallery/chengdu.webp",
     alt: "成都杜甫草堂的园林与传统建筑实景",

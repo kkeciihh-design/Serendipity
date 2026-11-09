@@ -17,9 +17,10 @@ function basePlan(): PlanVersionRecord {
   content.events.push({ ...original, id: "access", type: "local_transport", startTime: "13:30", endTime: "14:00", title: "前往洛伽寺", locationName: "洛伽寺" },
     { ...original, id: "back", type: "local_transport", startTime: "17:00", endTime: "18:00", title: "返回西街", locationName: "西街" },
     { ...original, id: "dinner", type: "meal", startTime: "18:00", endTime: "19:00", title: "姜母鸭", locationName: "西街" });
-  return { ...preparePlanForStorage(content), id: "plan", tripId: "trip", versionNumber: 1, requestRevision: 1, requestSnapshot, costs: derivePlanCosts(content.events), places: [], routeLegs: [], tickets: [], validationResults: { status: "valid", warnings: [], errors: [] }, requirementUpToDate: true, isCurrent: true, createdAt: "2026-10-19T00:00:00Z", updatedAt: "2026-10-19T00:00:00Z" };
+  return { ...preparePlanForStorage(content), id: "plan", tripId: "trip", versionNumber: 1, editRevision: 0, requestRevision: 1, requestSnapshot, costs: derivePlanCosts(content.events), places: [], routeLegs: [], tickets: [], validationResults: { status: "valid", warnings: [], errors: [] }, requirementUpToDate: true, isCurrent: true, createdAt: "2026-10-19T00:00:00Z", updatedAt: "2026-10-19T00:00:00Z" };
 }
 const now = "2026-10-19T00:00:00Z";
+const indoorSuggestion = { exposure: "indoor" as const, exposureSource: { kind: "model_suggested" as const, quote: "合成资料：本次参观在展厅内完成，环境尚待用户核对。" } };
 describe("rain replacement goal validation", () => {
   it("rejects the audited delete-only candidate and a note-only fake replacement", () => {
     const base = basePlan();
@@ -27,23 +28,24 @@ describe("rain replacement goal validation", () => {
     const candidate = applyReplanProposal(base, base.requestSnapshot, 1, proposal, now);
     expect(() => assertReplacementGoal(base, candidate, reason)).toThrow("不能只删除");
     const noteOnly = applyReplanProposal(base, base.requestSnapshot, 1, { requirementChange: null, edits: [{ eventId: "d2-activity", remove: false, fields: { note: "改成室内" } }] }, now);
-    expect(() => assertReplacementGoal(base, noteOnly, reason)).toThrow("具体室内");
+    expect(() => assertReplacementGoal(base, noteOnly, reason)).toThrow("替换目标未完成");
   });
   it("accepts an actual indoor replacement with two transfers and clears the old coastal coordinate", () => {
     const base = basePlan();
     const candidate = applyReplanProposal(base, base.requestSnapshot, 1, { requirementChange: null, edits: [
-      { eventId: "d2-activity", remove: false, fields: { title: "泉州海外交通史博物馆", locationName: "泉州海外交通史博物馆", costDraftCents: 0 } },
+      { eventId: "d2-activity", remove: false, fields: { ...indoorSuggestion, title: "泉州海外交通史博物馆", locationName: "泉州海外交通史博物馆", costDraftCents: 0 } },
       { eventId: "access", remove: false, fields: { title: "打车至海外交通史博物馆", locationName: "泉州海外交通史博物馆", costDraftCents: 2000 } },
       { eventId: "back", remove: false, fields: { title: "博物馆打车返回西街", costDraftCents: 2000 } },
     ] }, now);
     expect(() => assertReplacementGoal(base, candidate, reason)).not.toThrow();
+    expect(assertReplacementGoal(base, candidate, reason)?.status).toBe("needs_confirmation");
     expect(candidate.events.find((event) => event.id === "d2-activity")).toMatchObject({ latitude: null, longitude: null });
     expect(replanSummary(base, candidate)).toMatchObject({ removed: expect.arrayContaining(["洛伽寺拍照"]), added: expect.arrayContaining(["泉州海外交通史博物馆"]) });
   });
   it("rejects an indoor title that still leaves the afternoon blank or has no return transfer", () => {
     const base = basePlan();
     const candidate = applyReplanProposal(base, base.requestSnapshot, 1, { requirementChange: null, edits: [
-      { eventId: "d2-activity", remove: false, fields: { title: "室内非遗体验", startTime: "10:00", endTime: "11:00" } },
+      { eventId: "d2-activity", remove: false, fields: { ...indoorSuggestion, title: "室内非遗体验", locationName: "合成城南体验中心", startTime: "10:00", endTime: "11:00" } },
       { eventId: "access", remove: true, fields: {} }, { eventId: "back", remove: true, fields: {} },
     ] }, now);
     expect(() => assertReplacementGoal(base, candidate, reason)).toThrow("空档");
@@ -84,7 +86,7 @@ describe("rain replacement goal validation", () => {
     base.costs.find((cost) => cost.linkedEventId === paid.id)!.paymentStatus = "paid";
     const original = JSON.stringify(base);
     const candidate = applyReplanProposal(base, base.requestSnapshot, 1, { requirementChange: null, edits: [
-      { eventId: "d2-activity", remove: false, fields: { title: "泉州海外交通史博物馆室内参观", locationName: "泉州海外交通史博物馆", costDraftCents: 0 } },
+      { eventId: "d2-activity", remove: false, fields: { ...indoorSuggestion, title: "泉州海外交通史博物馆室内参观", locationName: "泉州海外交通史博物馆", costDraftCents: 0 } },
     ] }, now);
     for (const id of ["d1-hotel", "d2-lunch"]) {
       expect(candidate.events.find((event) => event.id === id)?.note).not.toContain("洛伽寺");
@@ -119,12 +121,12 @@ describe("rain replacement goal validation", () => {
     const original = base.events.find((event) => event.id === "d2-activity")!;
     base.events.push({ ...original, id: "d2-zanhua", title: "蟳埔村簪花围体验与蚵壳厝拍照", locationName: "蟳埔村", startTime: "10:00", endTime: "12:00", suggestedDurationSeconds: 7200, latitude: 24.8845, longitude: 118.6247 });
     const candidate = applyReplanProposal(base, base.requestSnapshot, 1, { requirementChange: null, edits: [
-      { eventId: "d2-activity", remove: false, fields: { title: "泉州海外交通史博物馆室内参观", locationName: "泉州海外交通史博物馆", costDraftCents: 0 } },
+      { eventId: "d2-activity", remove: false, fields: { ...indoorSuggestion, title: "泉州海外交通史博物馆室内参观", locationName: "泉州海外交通史博物馆", costDraftCents: 0 } },
       { eventId: "access", remove: false, fields: { title: "从蟳埔村打车至泉州海外交通史博物馆", locationName: "泉州海外交通史博物馆" } },
       { eventId: "back", remove: false, fields: { title: "从博物馆返回西街" } },
     ] }, now);
     expect(candidate.events.find((event) => event.id === "d2-zanhua")).toMatchObject({ title: "蟳埔村簪花围体验与蚵壳厝拍照", ...XUNPU_VILLAGE_REFERENCE });
     expect(() => assertReplacementGoal(base, candidate, "第2天下雨，保留蟳埔村簪花，将洛伽寺改成室内博物馆，并调整接驳")).not.toThrow();
-    expect(() => assertReplacementGoal(base, candidate, "第2天下雨，把海边活动改成室内博物馆，并调整接驳")).not.toThrow();
+    expect(() => assertReplacementGoal(base, candidate, "第2天下雨，把海边活动改成室内博物馆，并调整接驳", { version: 1, kind: "indoor_replacement", targetDate: "2026-11-08", eventIds: ["d2-activity"], quote: "把海边活动改成室内" })).not.toThrow();
   });
 });

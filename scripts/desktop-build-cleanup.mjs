@@ -18,7 +18,7 @@ function readJson(filename) {
 }
 
 function samePath(a, b) {
-  return process.platform === "win32" ? a.toLowerCase() === b.toLowerCase() : a === b;
+  return typeof a === "string" && typeof b === "string" && (process.platform === "win32" ? a.toLowerCase() === b.toLowerCase() : a === b);
 }
 
 // Every recursive removal is preceded by this check, including a fresh check
@@ -46,14 +46,20 @@ function inspectArtifact(root, name, previouslyFailed) {
   catch (error) { if (error.code !== "ENOENT") throw error; }
   const verified = Boolean(buildId) && metadata?.version === 1 && metadata.buildId === buildId && /^[a-f0-9]{64}$/.test(metadata.fingerprint ?? "");
   const required = readJson(path.join(safe.target, "required-server-files.json"));
-  const pending = readJson(path.join(safe.target, "desktop-build-pending.json"));
+  const pending = readJson(path.join(safe.target, "cache/desktop-build-pending.json")) ?? readJson(path.join(safe.target, "desktop-build-pending.json"));
+  const legacyConfig = managedName.test(name) ? readJson(path.join(safe.target, "cache/tsconfig.json")) : null;
+  const legacyBuild = legacyConfig?.extends === "../../tsconfig.json" && Array.isArray(legacyConfig.include) && legacyConfig.include.includes("../types/**/*.ts") &&
+    readJson(path.join(safe.target, "package.json"))?.type === "commonjs" && fs.existsSync(path.join(safe.target, "trace"));
+  const ownedManifest = required?.config?.distDir === name && typeof required.appDir === "string" && samePath(path.resolve(required.appDir), root);
+  const devBuild = readJson(path.join(safe.target, "dev/package.json"))?.type === "commonjs" &&
+    ["dev/build-manifest.json", "dev/routes-manifest.json", "dev/server/app-paths-manifest.json", "dev/types/routes.d.ts"].every((file) => fs.existsSync(path.join(safe.target, file)));
   // A matching name alone is insufficient evidence to remove an arbitrary
   // directory. Accept Next's manifest, our build marker, or a prior failed rm.
-  if (!verified && required?.config?.distDir !== name && !(pending?.version === 1 && samePath(pending.projectRoot ?? "", root)) && !previouslyFailed.has(name)) return null;
+  if (!verified && !ownedManifest && !legacyBuild && !devBuild && !(pending?.version === 1 && samePath(pending.projectRoot ?? "", root)) && !previouslyFailed.has(name)) return null;
   return {
     name, verified, metadata,
     time: Date.parse(metadata?.lastUsedAt ?? metadata?.builtAt ?? pending?.createdAt) || safe.stat.mtimeMs,
-    builtAt: Date.parse(metadata?.builtAt) || safe.stat.mtimeMs,
+    builtAt: Date.parse(metadata?.builtAt ?? pending?.createdAt) || safe.stat.mtimeMs,
     locked: fs.existsSync(path.join(safe.target, "lock")) || fs.existsSync(path.join(safe.target, "dev/lock")),
   };
 }
@@ -99,9 +105,9 @@ export async function pruneDesktopBuilds(config, options = {}) {
       return { ...report, skipped: true, reason: "另一项构建正在进行，稍后自动清理" };
     }
     const previous = readJson(reportFile);
-    const previouslyFailed = new Set((previous?.failed ?? []).map((item) => item.directory).filter((name) => managedName.test(name)));
+    const previouslyFailed = new Set((previous?.failed ?? []).map((item) => item.directory).filter((name) => artifactName.test(name)));
     const extra = new Set((options.extraDirectories ?? []).filter((name) => artifactName.test(name)));
-    const names = fs.readdirSync(root).filter((name) => managedName.test(name) || extra.has(name));
+    const names = fs.readdirSync(root).filter((name) => artifactName.test(name) || extra.has(name));
     const artifacts = names.map((name) => inspectArtifact(root, name, previouslyFailed)).filter(Boolean);
     const protectedNames = new Set([config.buildDirectory, ...(options.protectedDirectories ?? [])]);
 
@@ -146,7 +152,7 @@ export async function pruneDesktopBuilds(config, options = {}) {
     // and starts that artifact. Allow a short handoff interval under this lock.
     const now = options.now ?? Date.now();
     for (const artifact of artifacts) {
-      if (artifact.verified && now - artifact.builtAt < (options.minimumAgeMs ?? 5 * 60_000)) protectedNames.add(artifact.name);
+      if (!previouslyFailed.has(artifact.name) && now - artifact.builtAt < (options.minimumAgeMs ?? 5 * 60_000)) protectedNames.add(artifact.name);
     }
     const obsolete = artifacts.filter((item) => !protectedNames.has(item.name));
     report.retained = artifacts.filter((item) => protectedNames.has(item.name)).map((item) => item.name);
@@ -166,7 +172,8 @@ export async function pruneDesktopBuilds(config, options = {}) {
         report.failed.push({ directory: artifact.name, reason: error.code ?? error.message });
       }
     }
-    if (!options.dryRun) saveJson(reportFile, { ...report, cleanedAt: new Date(now).toISOString() });
+    report.cleanedAt = new Date(now).toISOString();
+    if (!options.dryRun) saveJson(reportFile, report);
     return report;
   } finally { if (release) await release(); }
 }

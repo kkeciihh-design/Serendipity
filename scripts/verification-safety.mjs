@@ -1,10 +1,10 @@
 import fs from "node:fs";
 import path from "node:path";
 import { URL } from "node:url";
-import { assertTestDataPath, assertTestDataTree } from "./test-data-safety.mjs";
+import { assertTestDataPath, assertTestDataTree, isolatedTestRoot } from "./test-data-safety.mjs";
 
 export function assertSafeTestWorkspace(projectRoot = process.cwd()) {
-  const root = path.resolve(projectRoot, "test-data");
+  const root = isolatedTestRoot(projectRoot);
   // This also validates test-data and every existing ancestor when empty.
   assertTestDataPath(path.join(root, ".verification-boundary"), projectRoot);
   if (fs.existsSync(root)) {

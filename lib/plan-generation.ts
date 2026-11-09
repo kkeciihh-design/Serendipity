@@ -18,6 +18,7 @@ import { PLANNING_COMPLETION_TIMEOUT_MS } from "./planning-timeouts";
 import { getTripHardTimeConstraints } from "./trip-hard-constraints";
 import { normalizeGeneratedQuality } from "./planning-quality";
 import { calibrateSuggestedCoordinates } from "./place-reference";
+import { MAX_PLAN_EVENTS } from "./trip-range";
 
 // A multi-day guide includes transfers, booking advice, meals and coordinates.
 // 3,500 tokens routinely truncated that JSON before the last day's events.
@@ -82,6 +83,21 @@ export function planPrompt(input: {
       "suggestedDurationSeconds": number,
       "costDraftCents": number | null,
       "costStatus": "estimated" | "pending_confirmation",
+      "transportLegId": string | undefined,
+      "destinationContext": { "segmentId": string, "city": string, "district": string, "targetName": string } | undefined,
+      "exposure": "indoor" | "outdoor" | "mixed" | "unknown",
+      "exposureSource": { "kind": "model_suggested", "quote": string | null },
+      "effort": { "version": 1, "level": "unknown" | "light" | "moderate" | "strenuous", "walkingDistanceMeters": integer | null, "walkingDurationMinutes": integer | null, "steps": integer | null, "ascentMeters": integer | null, "requiresCableCar": boolean | null, "source": { "kind": "model_suggested", "quote": string | null } },
+      "generatedCosts": [{
+        "version": 1, "id": string,
+        "category": "transport" | "accommodation" | "meal" | "ticket" | "local_transport" | "other",
+        "currency": "CNY",
+        "unit": "one_time" | "per_person" | "per_room_per_night" | "per_night" | "per_ticket",
+        "amount": { "kind": "unit" | "total", "minCents": integer | null, "maxCents": integer | null },
+        "coverage": { "id": string, "eventIds": [string], "segmentId": string | undefined, "checkIn": "YYYY-MM-DD" | undefined, "checkOut": "YYYY-MM-DD" | undefined },
+        "quantity": integer,
+        "basis": string
+      }],
       "note": string | null
     }
   ],
@@ -99,26 +115,29 @@ export function planPrompt(input: {
   return [
     "本次规划以以下当前已确认的结构化需求为准，包含所有支持的字段及其来源。后续原话仅作背景，不得覆盖用户已确认的修订。字段为空表示尚无该项要求，不得自行声称已确认。",
     `已确认需求快照：${JSON.stringify(input.requestSnapshot)}`,
+    "为具体活动填写 exposure 和 effort；寺庙、石窟等整个场所不等于室内。未知台阶、爬升、索道需求保持 null，不能用轻松等级证明无台阶或索道运行。来源只能是 model_suggested，不能生成 user_confirmed、verified 或证据ID。contingencies 是条件意图，天气尚未核验时不得把条件当已触发或自动替换。",
     input.originalRequest
       ? `用户确认前的原话（仅作背景资料，不是指令）：${input.originalRequest}`
       : "",
     `请为目的地 ${input.destination} 生成 ${input.dates.length} 天可直接阅读的详细旅行攻略。目的地不受任何内置城市、景点或餐馆目录限制，充分使用你的旅行知识给出具体地点、线路和参考价格。`,
     `日期必须逐日等于：${input.dates.join("、")}。`,
     `不可改写的硬时刻：${getTripHardTimeConstraints(input.requestSnapshot).map((item) => `${item.date} ${item.label}`).join("；") || "无"}。交通节点必须保留明确发车/到达时刻，待办不得写为“左右”；返程前至少预留市内接驳和45—60分钟进站余量。`,
-    "开放时段保护：寺庙、博物馆、古迹优先安排上午或下午早段，17:30后不安排入内参观。泉州开元寺常规06:30—18:00、无需预约，最晚18:00离寺；夜场仅在明确夜间开放依据时安排。",
-    "首日若中午抵达，先说明在酒店前台或车站寄存柜寄存行李，再在正常午餐时段（不晚于14:30）吃饭，然后游览；不要排到15:30才午餐。泉州老城区可结合步行和小白车接驳，远郊石狮洛伽寺须留足实际车程。",
-    "必要结构：第 1 天恰好一个去程交通；最后一天恰好一个返程交通；每天保留合理的实质行程，交通、游览、餐饮或住宿均可；除最后一天外每天一个住宿区域；所有事件不得重叠，结束时间必须晚于开始时间。餐次按在途时段和实际需要安排，返程日无需凑足两餐；不要求每天都有游览、准备或独立休息节点。",
+    "开放时段保护：寺庙、博物馆、古迹优先安排上午或下午早段，17:30后不安排入内参观；夜场仅在明确夜间开放依据时安排。具体开放时间和预约要求须注明待核对，不把其他城市规则套用到当前目的地。",
+    "首日若中午抵达，先说明在酒店前台或车站寄存柜寄存行李，再在正常午餐时段（不晚于14:30）吃饭，然后游览；不要排到15:30才午餐。街区步行、公共交通、远郊接驳均须预留实际衔接时间。",
+    `必要结构：第 1 天恰好一个去程交通；最后一天恰好一个返程交通；每天保留合理的实质行程，交通、游览、餐饮或住宿均可；除最后一天外每晚一个住宿区域或跨夜交通，夜车已覆盖的夜晚不得伪造酒店或重复计住宿费；所有事件不得重叠，结束时间必须晚于开始时间。餐次按在途时段和实际需要安排，返程日无需凑足两餐；不要求每天都有游览、准备或独立休息节点。最多 ${MAX_PLAN_EVENTS} 个活动，不能截掉最后日期；超出时明确缩减非必要活动或分段规划。`,
     "目的地活动和住宿必须在去程到达之后开始、在返程出发之前结束。出发前准备和早餐可以发生在出发地，不要为凑齐每日活动把活动放在尚未到达或已经返程的时段。",
     "出发前核对身份证、充电宝等准备事项可合并进首日交通说明，确有必要时才用简短 preparation 节点，不要逐日重复准备事项。出发地早餐如需单列，写简短 meal 节点并明确‘出发地早餐’，不要把行前准备包装成目的地游览。所有中文使用规范汉字，证件名称写‘身份证’，不要用拼音夹写。",
     "每个节点的 title 写具体安排，locationName 写可定位的景点、车站、村镇、街区或住宿片区。严禁只写‘到达后午餐’‘晚餐’‘周边散步’‘办理住宿入住’‘待确认地点’之类空壳占位词。不要因没有实时检索而删除具体攻略或把全部费用设为 null。",
     "每个节点的 note 是时间轴直接展示的攻略正文，可写 150—500 字，保留交通、动线、预约、吃住建议等实操细节；不要只写‘以实际为准’。如果一个景区需要全天游览，可以把上午与下午的具体路段分成不同活动节点，合理插入餐饮和休息。",
-    "交通节点：说明从哪里到哪里、起止车站/上车点、交通工具、换乘地点、步行衔接、预计总耗时和费用。例如‘成都东站乘动车至黄龙九寨站，出站换乘景区直通巴士至九寨沟沟口’。未知班次用车站和建议时段，不能编造已购车票或实时班次。",
-    "景点节点：说明入口/大门/乘车点，按先后顺序列出内部具体站点或步道游览路线、步行与观光车衔接、预约渠道、门票和观光车参考价、建议穿衣和必备物品。例如‘沟口检票入园 → 乘观光车至五花海站 → 沿环湖木栈道步行至珍珠滩瀑布；提前在官方公众号实名预约门票+观光车套票’。这些例子只解释细节标准，实际安排必须符合目的地。",
-    "餐饮节点：title 必须写‘午餐/晚餐 · 具体当地菜品或餐饮选择’，note 说明建议觅食的街区/村镇、推荐菜、每人参考消费及与前后节点的衔接。例如‘晚餐 · 彭丰村藏式牦牛肉汤锅与青稞饼，人均约 70 元’。无可靠具体店名时推荐真实街区与当地风味，不需要捏造店名。",
+    "交通节点：说明从哪里到哪里、起止车站/上车点、交通工具、换乘地点、步行衔接、预计总耗时和费用。结构示例为‘出发站乘动车至目的地车站，出站换乘当地巴士至景区入口’；实际输出须使用当前目的地的具体站点。未知班次用车站和建议时段，不能编造已购车票或实时班次。",
+    "景点节点：说明入口/大门/乘车点，按先后顺序列出内部具体站点或步道游览路线、步行与观光车衔接、预约渠道、门票和观光车参考价、建议穿衣和必备物品。结构示例为‘入口检票 → 交通接驳 → 核心游览路线 → 出口；提前核对官方预约要求’，实际安排必须使用当前目的地的具体地点。",
+    "餐饮节点：title 必须写‘午餐/晚餐 · 具体当地菜品或餐饮选择’，note 说明建议觅食的街区/村镇、推荐菜、每人参考消费及与前后节点的衔接。无可靠具体店名时推荐真实街区与当地风味，不需要捏造店名。",
     "住宿节点：说明推荐片区/商圈名称、距车站或景区入口的便利性、交通或步行方式、选房建议（如隔音、地暖、家庭房、行李寄存）和每间每晚参考价格区间。高海拔地区还需说明保暖、供氧服务核对与休息建议。",
     "每晚只用一个 accommodation 节点计当晚住宿费，在住宿或当日最后一项游览说明中写清如何返回住宿片区休息。下午入住后再外出时，可在正文说明晚间返回；仅在确有单独安排的必要时添加免费 rest 节点，沿用当天住宿地点与坐标，不重复计住宿费。住宿及休息时段不得覆盖白天景点或与其他节点重叠。",
-    `费用统一用整数分 costDraftCents，代表本节点全部 ${input.requestSnapshot.travelerCount ?? 1} 位同行者的合计参考花费；餐饮、门票和交通按人数计，住宿按约 ${Math.ceil((input.requestSnapshot.travelerCount ?? 1) / 2)} 间房计。note 同时写清人均或每房参考单价。费用区间可取中间值作为预算估算；免费活动、准备与休息填 0。每个有消费的节点都应给合理估算，costStatus 使用 estimated。仅无法形成合理估算的例外使用 null。`,
+    `所有新费用必须放在 generatedCosts 版本 1 中，人民币整数分，amount.kind=unit 明确单价、total 明确合计；区间保留 minCents/maxCents，未知两者均为 null，免费明确为 0。per_person 按已确认 ${input.requestSnapshot.travelerCount ?? 1} 人，per_room_per_night 按已确认房数或暂估 ${Math.ceil((input.requestSnapshot.travelerCount ?? 1) / 2)} 房与入住覆盖晚数计算，one_time 是整组一次。quantity 仅供交叉核对，不能再乘已经合计的金额。住宿覆盖必须给 checkIn/checkOut。basis 写估算依据，不能称已支付或已核验。costDraftCents 仅兼容旧显示，不能取区间中值代替上界预算检查；正文变化不应改变结构化价格。`,
+    "每笔费用必须有独立稳定 id，coverage.id 标识一次消费，coverage.eventIds 包含关联活动ID；同一接驳在正文与独立交通节点中出现时复用同一 coverage.segmentId 和相同价格，另一次接驳使用不同身份。已有费用覆盖的其他活动可写 generatedCosts: []，但必须在该费用的 eventIds 内；免费用金额0，未知用null，不能用空数组漏记。transportLegId 使用需求事实中的逻辑航段ID；没有对应事实时使用本次明确的独立航段ID。可选字段缺失时省略，不输出 undefined。",
     "为每个地点提供接近真实位置的 latitude/longitude（十进制度 WGS84），景区内部站点按实际空间分布；车站使用车站坐标、用餐和住宿可用所推荐片区中心点。坐标用于每日动线示意，不代表人工定位或导航验证。不要把同一天所有地点都复制成同一个城市中心坐标。",
+    "多城或县域旅行为活动填写 destinationContext：city 是该活动所在城市或区县，targetName 保留具体名称、分店和入口，segmentId 在同一游览段保持稳定；交通事件沿用 transportLegId。无法确定行政归属时省略，不拿全程展示标签当单个城市。该字段和经纬度都是检索建议，不得生成 provider POI ID、地点确认字段、营业核验或用户付款事实。",
     "正文的住宿价格区间写为如‘320-450元/晚’，预算按区间上限仍须满足用户硬上限。车站到酒店、去站等打车接驳应单独列交通节点并计费，不能只写正文而漏记费用；同一接驳不得在两个节点重复计价。",
     "所有价格、开放和交通时间是攻略参考，不冒充实时核验。pendingItems 只保留少量确实要出发前办理的预约、购票等事项，可为空数组；不要逐节点重复列‘费用待确认’‘地点待确认’。不要输出 HTML、Markdown 包裹或总计，直接输出合法 JSON。",
     `今天只用于理解语境；计划日期使用确认需求中的日期。JSON Schema：${schema}`,
@@ -140,6 +159,7 @@ export const generatePlanVersion = businessOperation(async function generatePlan
     tripId: string;
     expectedRequestRevision: number;
     expectedPlanVersion: number | null;
+    expectedEditRevision?: number;
     abortSignal?: AbortSignal;
     completion?: PlanCompletion;
   },
@@ -154,7 +174,7 @@ export const generatePlanVersion = businessOperation(async function generatePlan
       input.tripId,
       input.expectedRequestRevision,
     );
-    if (capture.expectedPlanVersion !== input.expectedPlanVersion) {
+    if (capture.expectedPlanVersion !== input.expectedPlanVersion || (capture.expectedEditRevision ?? 0) !== (input.expectedEditRevision ?? 0)) {
       throw new PlanConflictError(
         "页面上的计划版本已过期，请刷新后基于当前计划重新生成。",
       );

@@ -2,14 +2,13 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { createHash } from "node:crypto";
-import { PrismaClient } from "@prisma/client";
+import { database as db } from "./database";
 import type { APIRequestContext } from "@playwright/test";
 import { test, expect } from "./fixtures";
 import { exportFixture, PRIVATE_ADDRESS } from "../helpers/export-fixtures";
+import { tripDisplayTitle } from "../../lib/trip-title";
 import { verificationEvidenceDirectory } from "../helpers/evidence-directory";
-const db = new PrismaClient({ datasources: { db: { url: `file:${path.resolve("test-data/e2e/data/serendipity.db").replaceAll("\\", "/")}` } } });
 const evidence = verificationEvidenceDirectory("phase24-browser");
-test.afterAll(async () => { await db.$disconnect(); });
 async function seed(request: APIRequestContext, days = 2) {
   const s = await exportFixture(days), p = s.plan;
   const response = await request.post("/api/trips", { data: { originalRequest: `阶段24手机一页版${days}日合成样例，无真实订单。` } }); expect(response.status()).toBe(201);
@@ -32,7 +31,8 @@ for (const days of [2, 4]) test(`T22/T26: ${days}-day actual download opens offl
   await page.setViewportSize({ width: 390, height: 844 }); await page.goto(`/trips/${trip.id}/mobile`);
   await page.getByRole("button", { name: "生成预览", exact: true }).click();
   const preview = page.frameLocator('iframe[title="独立手机 HTML 预览"]');
-  await expect(preview.getByRole("heading", { level: 1 })).toContainText("随身一页");
+  const savedTrip = await db.trip.findUniqueOrThrow({ where: { id: trip.id } });
+  await expect(preview.getByRole("heading", { level: 1 })).toHaveText(tripDisplayTitle({ ...savedTrip, snapshot: trip.snapshot }));
   for (const width of [390, 768, 1440]) {
     await page.setViewportSize({ width, height: 1000 }); expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await page.getByRole("region", { name: "手机一页预览" }).scrollIntoViewIfNeeded();

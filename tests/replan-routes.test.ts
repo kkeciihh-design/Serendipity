@@ -4,6 +4,7 @@ import { derivePlanCosts } from "../lib/budget";
 import { preparePlanForStorage, validatePlan } from "../lib/plan";
 import type { PlanVersionRecord } from "../lib/plan-service";
 import type { RouteLeg } from "../lib/routes";
+import type { Place } from "../lib/places";
 import { refreshReplanRoutes } from "../lib/replan-service";
 import { queryPlanRoute } from "../lib/route-service";
 vi.mock("../lib/route-service", () => ({ queryPlanRoute: vi.fn() }));
@@ -16,8 +17,11 @@ function route(from: string, to: string, date: string): RouteLeg {
 function fixture() {
   const snapshot = requestFixture(), content = preparePlanForStorage(planFixture(snapshot)), costs = derivePlanCosts(content.events);
   for (const id of ["d1-activity", "d1-lunch", "d1-rest"]) content.events.find((e) => e.id === id)!.placeId = id;
-  return { ...content, id: "plan", tripId: "trip", versionNumber: 1, requestRevision: 2, requestSnapshot: snapshot, costs,
-    places: [], routeLegs: [route("d1-activity", "d1-lunch", snapshot.startDate!), route("d1-lunch", "d1-rest", snapshot.startDate!)], tickets: [], validationResults: validatePlan(content, snapshot), requirementUpToDate: true, isCurrent: true, createdAt: now, updatedAt: now } satisfies PlanVersionRecord;
+  const places: Place[] = ["d1-activity", "d1-lunch", "d1-rest"].map((id, index) => ({ id, provider: "osm", poiId: id, name: id,
+    city: "长沙", district: "", address: "合成来源端点", adcode: "", category: "tourism:attraction", longitude: 112.97 + index * 0.01, latitude: 28.19,
+    coordinateSystem: "WGS84", retrievedAt: now, precision: "poi", confirmation: "source_resolved", confirmedAt: null, source: "OpenStreetMap / Nominatim" }));
+  return { ...content, id: "plan", tripId: "trip", versionNumber: 1, editRevision: 0, requestRevision: 2, requestSnapshot: snapshot, costs,
+    places, routeLegs: [route("d1-activity", "d1-lunch", snapshot.startDate!), route("d1-lunch", "d1-rest", snapshot.startDate!)], tickets: [], validationResults: validatePlan(content, snapshot), requirementUpToDate: true, isCurrent: true, createdAt: now, updatedAt: now } satisfies PlanVersionRecord;
 }
 describe("重规划路线按最终相邻关系复核", () => {
   it("two edited endpoints trigger one lookup per final edge, not multiple three-round resolvers", async () => {

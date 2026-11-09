@@ -1,15 +1,10 @@
-import path from "node:path";
-import { PrismaClient } from "@prisma/client";
+import { database as db } from "./database";
 import type { Locator } from "@playwright/test";
-import { assertTestDataPath } from "../../scripts/test-data-safety.mjs";
 import { test, expect } from "./fixtures";
 import { controlledBasemap, expectCompanionBasemap } from "./basemap-helpers";
 import { mockTimelineIntegrityAdvisories, seedTimelineIntegrityTrip } from "./timeline-integrity-helpers";
 
-const directory = assertTestDataPath(path.resolve("test-data/e2e"));
-const db = new PrismaClient({ datasources: { db: { url: `file:${path.join(directory, "data/serendipity.db").replaceAll("\\", "/")}` } } });
 const visitLabels = Array.from("①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮⑯⑰⑱⑲⑳");
-test.afterAll(async () => db.$disconnect());
 
 async function expectUncompressedTimeline(timeline: Locator) {
   const rows = await timeline.evaluate((list) => Array.from(list.children, (row) => {

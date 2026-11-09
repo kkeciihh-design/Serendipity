@@ -47,7 +47,7 @@ async function fixture() {
 }
 async function write(plan: PlanVersionRecord, change: ExecutionChange) {
   const current = await execution.getExecution(plan.tripId);
-  return execution.saveExecution(plan.tripId, { expectedRevision: current.execution.revision, expectedPlanVersion: current.plan.versionNumber, change });
+  return execution.saveExecution(plan.tripId, { expectedRevision: current.execution.revision, expectedPlanVersion: current.plan.versionNumber, expectedEditRevision: current.plan.editRevision, change });
 }
 async function reach(plan: PlanVersionRecord, eventId: string, state: "current" | "arrived" | "completed") {
   await write(plan, { action: "start", eventId });
@@ -77,9 +77,10 @@ describe("execution facts survive every earlier editing entry point", () => {
     const before = (await execution.getExecution(plan.tripId)).execution;
     const original = plan.events.find((event) => event.id === "optional")!;
     plan = await plans.savePlanEventEdit({ tripId: plan.tripId, expectedPlanVersion: 1, edit: { ...edit("optional"), note: "补充参观笔记" } });
-    plan = await plans.savePlanEventEdit({ tripId: plan.tripId, expectedPlanVersion: 2, edit: { ...edit("d2-rest"), timeEdit: "start_duration", startTime: "14:15", durationMinutes: 15 } });
+    expect(plan).toMatchObject({ versionNumber: 1, editRevision: 1 });
+    plan = await plans.savePlanEventEdit({ tripId: plan.tripId, expectedPlanVersion: plan.versionNumber, expectedEditRevision: plan.editRevision, edit: { ...edit("d2-rest"), timeEdit: "start_duration", startTime: "14:15", durationMinutes: 15 } });
     expect(plan.events.find((event) => event.id === "optional")).toEqual({ ...original, endDate: original.date, note: "补充参观笔记" });
-    expect((await execution.getExecution(plan.tripId)).execution).toEqual({ ...before, planVersion: 3 });
+    expect((await execution.getExecution(plan.tripId)).execution).toEqual({ ...before, planVersion: 2 });
   });
 
   it.each(["current", "arrived", "completed"] as const)("%s attractions and meals cannot produce replacement previews", async (state) => {

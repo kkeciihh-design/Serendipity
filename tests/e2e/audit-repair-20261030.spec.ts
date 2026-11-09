@@ -1,0 +1,226 @@
+import type { Page, APIRequestContext } from "@playwright/test";
+import { test, expect } from "./fixtures";
+import { database as db } from "./database";
+import { controlledBasemap, expectCompanionBasemap } from "./basemap-helpers";
+import { mockTimelineIntegrityAdvisories, seedTimelineIntegrityTrip } from "./timeline-integrity-helpers";
+import { destinationGallery } from "../../lib/destination-gallery";
+
+const ownedTrips: string[] = [];
+test.afterAll(async () => { await db.trip.deleteMany({ where: { id: { in: ownedTrips } } }); });
+async function seed(page: Page, request: APIRequestContext) {
+  const trip = await seedTimelineIntegrityTrip(request, db); ownedTrips.push(trip.tripId);
+  await controlledBasemap(page); await mockTimelineIntegrityAdvisories(page, trip);
+  return trip;
+}
+
+test("需求菜单一次打开并聚焦，标题初值与显示一致且保存反馈留在表单内", async ({ page, request }) => {
+  const trip = await seed(page, request);
+  await page.goto(`/trips/${trip.tripId}`);
+  await page.getByText("调整 / 重排行程", { exact: true }).click();
+  await page.getByRole("link", { name: "修改需求", exact: true }).click();
+  const requirements = page.locator("#trip-requirements-panel");
+  await expect(requirements).toBeVisible();
+  await expect(requirements.locator("textarea, input, select").first()).toBeFocused();
+  await page.getByRole("button", { name: "收起需求编辑" }).click();
+  const title = await page.locator("h1").getAttribute("aria-label");
+  await page.getByRole("button", { name: /^修改旅行标题：/ }).click();
+  await expect(page.getByLabel("旅行标题", { exact: true })).toHaveValue(title!);
+  await expect(page.getByLabel("旅行标题", { exact: true })).toBeFocused();
+  await page.getByLabel("旅行标题", { exact: true }).fill("杭州 · 修复回归");
+  await page.getByRole("button", { name: "保存标题", exact: true }).click();
+  await expect(page.locator("form #trip-editor-feedback")).toHaveText("标题已保存。");
+  await expect(page.locator("h1")).toHaveAttribute("aria-label", "杭州 · 修复回归");
+  await expect(page).toHaveTitle(/杭州 · 修复回归/);
+});
+
+test("移除操作有明确状态，撤销后保存没有删除意图", async ({ page, request }) => {
+  const trip = await seed(page, request);
+  const submissions: Record<string, unknown>[] = [];
+  await page.route(`**/api/trips/${trip.tripId}/plans/1`, async route => {
+    if (route.request().method() !== "PATCH") return route.continue();
+    submissions.push(route.request().postDataJSON());
+    await route.fulfill({ status: 409, json: { error: "合成回归：请求已核对，未修改计划。" } });
+  });
+  await page.goto(`/trips/${trip.tripId}?view=timeline&day=2&event=integrity-d2-morning-sight`);
+  const editor = page.getByTestId("timeline-event-editor");
+  await editor.getByRole("button", { name: "移除安排", exact: true }).click();
+  await expect(editor.getByText("此安排将被移除", { exact: false })).toBeVisible();
+  await expect(editor.getByRole("button", { name: "确认移除安排", exact: true })).toBeVisible();
+  expect(submissions).toHaveLength(0);
+  await editor.getByRole("button", { name: "撤销移除", exact: true }).click();
+  await editor.getByRole("textbox", { name: "备注", exact: true }).fill("保留安排，仅修改备注");
+  await editor.getByRole("button", { name: "保存修改", exact: true }).click();
+  await expect.poll(() => submissions.length).toBe(1);
+  expect(submissions[0].remove).toBe(false);
+  await expect(editor.getByRole("button", { name: "移除安排", exact: true })).toBeEnabled();
+  await editor.getByRole("button", { name: "移除安排", exact: true }).click();
+  await editor.getByRole("button", { name: "确认移除安排", exact: true }).click();
+  await expect.poll(() => submissions.length).toBe(2);
+  expect(submissions[1].remove).toBe(true);
+});
+
+test("两个删除入口复用原生模态，默认聚焦保留、Escape 归还焦点", async ({ page, request }) => {
+  const trip = await seed(page, request);
+  await page.goto(`/trips/${trip.tripId}`);
+  for (const testId of ["trip-detail-delete", "trip-editor-delete"]) {
+    if (testId === "trip-editor-delete") await page.getByRole("button", { name: /^修改旅行标题：/ }).click();
+    const trigger = page.getByTestId(testId);
+    await trigger.click();
+    const dialog = page.getByRole("alertdialog");
+    await expect(dialog).toBeInViewport();
+    await expect(dialog.getByRole("button", { name: "保留旅行", exact: true })).toBeFocused();
+    for (let i = 0; i < 5; i++) {
+      await page.keyboard.press("Tab");
+      expect(await dialog.evaluate(node => node.contains(document.activeElement))).toBe(true);
+    }
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0); await expect(trigger).toBeFocused();
+  }
+});
+
+test("历史 HTML 不覆盖下一份选项且差异提示持续，生成后恢复一致", async ({ page, request }) => {
+  const trip = await seed(page, request);
+  const base = { format: "mobile-html", planVersion: 1, requestRevision: 2, generatedAt: "2026-10-30T04:00:00Z", options: { dates: null, includePrivateAddress: false, includeSeats: false, publicLandmark: "" }, filename: "test.html" };
+  const files = [{ ...base, id: "first" }, { ...base, id: "older", generatedAt: "2026-10-29T04:00:00Z" }];
+  await page.route(`**/api/trips/${trip.tripId}/exports`, async route => {
+    if (route.request().method() === "POST") {
+      const input = route.request().postDataJSON();
+      await route.fulfill({ json: { file: { ...base, id: "new", options: input.options } } });
+    } else await route.fulfill({ json: { plan: { versionNumber: 1, requestRevision: 2, dates: ["2026-11-14", "2026-11-15"] }, files } });
+  });
+  await page.goto(`/trips/${trip.tripId}/mobile`);
+  await page.getByLabel("包含票面座位", { exact: true }).check();
+  await page.getByLabel("导出日期", { exact: true }).selectOption("2026-11-15");
+  await page.getByRole("region", { name: "导出记录", exact: true }).getByRole("button").last().click();
+  await expect(page.getByText(/选项已修改，请生成新预览/)).toBeVisible();
+  await expect(page.getByLabel("包含票面座位", { exact: true })).toBeChecked();
+  await page.getByRole("button", { name: "重新读取", exact: true }).click();
+  await expect(page.getByLabel("导出日期", { exact: true })).toHaveValue("2026-11-15");
+  await expect(page.getByText(/选项已修改，请生成新预览/)).toBeVisible();
+  await page.getByRole("button", { name: "生成预览", exact: true }).click();
+  await expect(page.getByText(/选项已修改，请生成新预览/)).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "下载此 HTML" })).toHaveAttribute("href", /\/new\?download=1$/);
+  await expect(page.getByRole("link", { name: /单独打开预览/ })).toBeVisible();
+  const preview = page.locator('iframe[title="独立手机 HTML 预览"]');
+  await expect(preview).toBeVisible();
+  await expect(preview).toHaveAttribute("src", /\/new$/);
+});
+
+test("画廊保存中锁定编辑，停止等待后保留草稿并能读取保存结果", async ({ page }) => {
+  let release = () => {};
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  let writes = 0;
+  await page.route("**/api/gallery/*/candidates?*", route => route.fulfill({ json: { candidates: [] } }));
+  await page.route("**/api/gallery/*", async route => {
+    if (route.request().method() !== "PATCH") return route.continue();
+    writes++; await gate;
+    await route.fulfill({ status: 500, json: { error: "合成延迟请求" } }).catch(() => {});
+  });
+  try {
+    await page.goto("/?rotation=off");
+    await page.getByRole("button", { name: /灵感造景/ }).click();
+    const place = destinationGallery[0];
+    await page.getByRole("button", { name: `编辑画面：${place.name}`, exact: true }).click();
+    const editor = page.getByRole("region", { name: `编辑画面：${place.name}`, exact: true });
+    await editor.getByLabel("山势起伏", { exact: true }).fill("73");
+    await editor.getByRole("button", { name: "保存画面", exact: true }).click();
+    await expect.poll(() => writes).toBe(1);
+    await expect(editor.getByLabel("山势起伏", { exact: true })).toBeDisabled();
+    await expect(editor.getByRole("button", { name: "随机调整构图", exact: true })).toBeDisabled();
+    await editor.getByRole("button", { name: "停止等待并保留草稿", exact: true }).click();
+    await expect(editor.getByRole("alert")).toContainText("保存结果尚不确定");
+    await expect(editor.getByLabel("山势起伏", { exact: true })).toHaveValue("73");
+    await expect(editor.getByLabel("山势起伏", { exact: true })).toBeEnabled();
+    await editor.getByRole("button", { name: "核对已保存结果", exact: true }).click();
+    await expect(editor.getByText(/当前编辑草稿保持不变/)).toBeVisible();
+    await expect(editor.getByLabel("山势起伏", { exact: true })).toHaveValue("73");
+    await page.keyboard.press("Escape"); await expect(page.getByRole("dialog")).toHaveCount(0);
+  } finally { release(); }
+});
+
+test("填入灵感可以撤销，长需求会自动增高", async ({ page }) => {
+  await page.goto("/?rotation=off");
+  const input = page.getByTestId("trip-request-input");
+  const text = "我和家人计划去杭州，慢慢游览，每天保留休息时间。".repeat(15);
+  await input.fill(text);
+  expect((await input.boundingBox())!.height).toBeGreaterThan(100);
+  await page.getByRole("button", { name: "以此地开启规划", exact: true }).click();
+  await expect(input).not.toHaveValue(text);
+  await page.getByRole("button", { name: /撤销/ }).click();
+  await expect(input).toHaveValue(text);
+});
+
+for (const width of [320, 390]) test(`${width}px 设置分类横向滚动，时间轴双列且封面操作紧凑`, async ({ page, request }) => {
+  await page.setViewportSize({ width, height: 844 });
+  await page.goto("/settings");
+  const tabs = page.getByRole("tablist", { name: "设置分类", exact: true });
+  await expect(tabs).toHaveCSS("display", "flex");
+  await expect(tabs).toHaveCSS("overflow-x", "auto");
+  for (const tab of await tabs.getByRole("tab").all()) {
+    await tab.scrollIntoViewIfNeeded();
+    await expect(tab).toBeInViewport();
+  }
+  expect(await page.evaluate(() => document.body.scrollWidth)).toBeLessThanOrEqual(width);
+  await page.screenshot({ path: test.info().outputPath(`settings-${width}.png`), fullPage: true });
+  const trip = await seed(page, request);
+  await page.goto(`/trips/${trip.tripId}?day=2&view=timeline`);
+  const header = page.getByTestId("compact-trip-header");
+  await expect(header.getByRole("link", { name: "执行当前计划", exact: true })).toHaveCount(0);
+  await expect(header.getByRole("link", { name: "导出随身资料", exact: true })).toHaveCount(0);
+  await expect(header.getByRole("link", { name: "返回首页", exact: true })).toBeVisible();
+  await expect(page.getByTestId("trip-detail-delete")).toBeVisible();
+  expect(await page.evaluate(() => document.body.scrollWidth)).toBeLessThanOrEqual(width);
+  const event = page.locator("#timeline-event-trigger-integrity-d2-morning-sight");
+  await event.scrollIntoViewIfNeeded();
+  expect((await event.boundingBox())!.width).toBeGreaterThan(width * .65);
+  const rail = event.locator('[class*="timeRail"]'), body = event.locator('[class*="eventBody"]');
+  const railBox = (await rail.boundingBox())!, bodyBox = (await body.boundingBox())!;
+  expect(railBox.x + railBox.width).toBeLessThan(bodyBox.x);
+  expect(Math.abs(railBox.y - bodyBox.y)).toBeLessThan(6);
+  await page.screenshot({ path: test.info().outputPath(`timeline-${width}.png`), fullPage: false });
+});
+
+test("提醒读取失败不会同时显示空状态成功文案", async ({ page, request }) => {
+  const trip = await seed(page, request);
+  await page.route(`**/api/trips/${trip.tripId}/advisories*`, route => route.fulfill({ status: 503, json: { error: "合成离线" } }));
+  await page.goto(`/trips/${trip.tripId}`);
+  const panel = page.getByRole("complementary", { name: "当日伴随看板" });
+  await expect(panel.getByText("提醒未加载，暂时无法判断。", { exact: false })).toBeVisible();
+  await expect(panel.getByText("暂无待确认事项", { exact: true })).toHaveCount(0);
+  await expect(panel.getByRole("button", { name: "重试", exact: true })).toBeVisible();
+});
+
+test("城市参考坐标保留 Leaflet 真地图，预算左栏展示分类汇总与比例条", async ({ page, request }) => {
+  const trip = await seed(page, request);
+  const referenceEvents = trip.events.map(event => ({ ...event, placeId: null, latitude: null, longitude: null }));
+  await db.planVersion.update({ where: { id: trip.planId }, data: { events: JSON.stringify(referenceEvents), places: "[]" } });
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.goto(`/trips/${trip.tripId}?day=2&view=timeline`);
+  await expectCompanionBasemap(page.getByRole("complementary", { name: "当日伴随看板" }));
+  await page.getByRole("tab", { name: "预算", exact: true }).click();
+  const summary = page.locator('[aria-labelledby="plan-budget-summary-title"]');
+  const categories = page.locator('[aria-labelledby="plan-budget-categories-title"]');
+  await expect(summary.getByTestId("budget-category-bar")).toBeVisible();
+  await expect(summary.getByText(/^已知合计/)).toBeVisible();
+  await expect(categories).toBeVisible();
+  await expect(categories.locator("dl > div")).toHaveCount(6);
+  const summaryBox = (await summary.boundingBox())!, categoriesBox = (await categories.boundingBox())!;
+  expect(categoriesBox.y).toBeGreaterThan(summaryBox.y + summaryBox.height);
+  expect(Math.abs(categoriesBox.x - summaryBox.x)).toBeLessThan(1);
+  await expect(categories.locator("dl")).toHaveCSS("grid-template-columns", /^\S+ \S+$/);
+  await page.screenshot({ path: test.info().outputPath("restored-budget.png"), fullPage: true });
+});
+
+test("首页铭牌、控制坞常驻，轮换按钮按三档循环并保留隐藏选择器", async ({ page }) => {
+  await page.goto("/?rotation=off");
+  await expect(page.locator(".home-cover-description")).toHaveText("写下心动的山海、同行的人与偏爱的节奏，让散落的灵感自然生长为妥帖的旅途。");
+  await expect(page.locator(".home-place-note")).toBeVisible();
+  await expect(page.locator(".home-gallery-dock")).toBeVisible();
+  await expect(page.locator(".home-wallpaper, .home-place-story")).toHaveCount(0);
+  const interval = page.getByRole("button", { name: "切换轮换间隔", exact: true });
+  for (const [value, label] of [["60000", "1分钟"], ["300000", "5分钟"], ["30000", "30秒"]]) {
+    await interval.click();
+    await expect(interval).toHaveText(label);
+    await expect(page.getByLabel("轮换间隔", { exact: true })).toHaveValue(value);
+  }
+});

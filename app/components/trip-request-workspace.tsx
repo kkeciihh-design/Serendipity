@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { coordinateBudgetPolicy, readBudgetPolicy, withBudgetTarget } from "@/lib/budget-policy";
 import {
   emptyRequestSnapshot,
   REQUEST_FIELD_KEYS,
@@ -43,6 +44,8 @@ const MAX_REQUEST_LENGTH = 3000;
 const countCharacters = (text: string) => Array.from(text).length;
 const sameJson = (left: unknown, right: unknown) =>
   JSON.stringify(left) === JSON.stringify(right);
+
+const requestFieldLabels: Record<(typeof REQUEST_FIELD_KEYS)[number], string> = { destination: "目的地", startDate: "出发日期", endDate: "结束日期", travelerCount: "出行人数", budgetAmountCents: "预算金额", budgetScope: "预算范围", pace: "旅行节奏", interests: "兴趣偏好", accommodation: "住宿偏好", constraints: "出行限制" };
 
 const sourceLabels: Record<string, string> = {
   unspecified: "未确认",
@@ -226,7 +229,18 @@ export function TripRequestWorkspace({
       value.trim() === "" || !Number.isFinite(amount) || amount < 0
         ? null
         : Math.round(amount * 100);
-    setSnapshotField("budgetAmountCents", cents);
+    setSnapshot((previous) => ({ ...withBudgetTarget(previous, cents, previous.budgetScope ?? "total"),
+      fieldSources: { ...previous.fieldSources, budgetAmountCents: "user_confirmed", budgetScope: "user_confirmed" } }));
+  };
+  const policy = readBudgetPolicy(snapshot);
+  const updateHardLimit = (value: string, scope = policy.hardLimit?.scope ?? "total") => {
+    const amount = value.trim() === "" ? null : Math.round(Number(value) * 100);
+    if (amount !== null && (!Number.isFinite(amount) || amount < 0)) return;
+    setSnapshot((previous) => ({ ...previous, budgetPolicy: {
+      ...readBudgetPolicy(previous), coordination: "keep_separate", legacyConflicts: undefined,
+      hardLimit: amount === null ? null : { amountCents: amount, scope,
+        source: { kind: "user_confirmed", quote: `用户填写不可超过上限 ${amount / 100} 元；${scope === "per_person" ? "人均" : "全程"}` } },
+    } }));
   };
 
   const applyRecord = useCallback((next: TripRequestClient, keepLocalEdits: boolean) => {
@@ -281,7 +295,7 @@ export function TripRequestWorkspace({
 
     const sent = captureEdits();
     setIsSaving(true);
-    setFeedback({ tone: "info", message: "正在保存需求修订..." });
+    setFeedback({ tone: "info", message: "正在保存需求..." });
     try {
       const response = await businessFetch(`/api/trips/${record.tripId}/request`, {
         method: "PATCH",
@@ -439,7 +453,7 @@ export function TripRequestWorkspace({
   return (
     <section
       id="request-workspace"
-      className="scroll-mt-24 rounded-lg border border-sand/80 bg-white p-5 shadow-[0_1px_2px_rgba(35,42,38,0.06)] sm:p-6"
+      className="scroll-mt-24 rounded-2xl border border-sand bg-white p-5 shadow-[0_1px_2px_rgba(35,42,38,0.06)] sm:p-6"
     >
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
@@ -455,7 +469,7 @@ export function TripRequestWorkspace({
         <span
           className={`inline-flex min-h-11 items-center gap-2 rounded-md px-3 py-2 text-sm font-medium ${
             hasUnsavedEdits
-              ? "bg-clay-soft text-clay"
+              ? "bg-clay-soft text-clay-ink"
               : isConfirmed
                 ? "bg-sage-soft text-sage"
                 : "bg-shell text-graphite"
@@ -489,15 +503,15 @@ export function TripRequestWorkspace({
         rows={6}
         aria-describedby="trip-request-count request-workspace-feedback"
         aria-invalid={isRequestTooLong}
-        className="mt-3 min-h-36 w-full resize-y rounded-md border border-sand bg-cream px-4 py-3 text-base leading-8 text-charcoal focus:border-sage focus:outline-none"
+        className="mt-3 min-h-36 w-full resize-y rounded-md border border-sand bg-white px-4 py-3 text-base leading-8 text-charcoal focus:border-sage focus:outline-none"
       />
       <p
         id="trip-request-count"
         className={`mt-2 text-sm leading-6 ${
-          isRequestTooLong ? "text-clay" : "text-graphite"
+          isRequestTooLong ? "text-clay-ink" : "text-graphite"
         }`}
       >
-        当前 {characterCount}/{MAX_REQUEST_LENGTH} 字。保存原话会生成新的需求修订，并清除旧确认。
+        当前 {characterCount}/{MAX_REQUEST_LENGTH} 字。修改后需重新确认需求，才能用于生成计划。
       </p>
 
       <div className="mt-6 grid gap-5 lg:grid-cols-2">
@@ -509,7 +523,7 @@ export function TripRequestWorkspace({
             id="request-destination"
             value={snapshot.destination ?? ""}
             onChange={(event) => setSnapshotField("destination", event.target.value || null)}
-            className="mt-2 min-h-12 w-full rounded-md border border-sand bg-cream px-4 py-3 text-base text-charcoal focus:border-sage focus:outline-none"
+            className="mt-2 min-h-12 w-full rounded-md border border-sand bg-white px-4 py-3 text-base text-charcoal focus:border-sage focus:outline-none"
           />
           <p className="mt-1 text-sm text-graphite">
             来源：{sourceLabels[snapshot.fieldSources.destination] ?? "未确认"}
@@ -526,7 +540,7 @@ export function TripRequestWorkspace({
               id="request-start-date"
               value={snapshot.startDate ?? ""}
               onChange={(event) => setSnapshotField("startDate", event.target.value || null)}
-              className="mt-2 min-h-12 w-full rounded-md border border-sand bg-cream px-4 py-3 text-base text-charcoal focus:border-sage focus:outline-none"
+              className="mt-2 min-h-12 w-full rounded-md border border-sand bg-white px-4 py-3 text-base text-charcoal focus:border-sage focus:outline-none"
             />
             <p className="mt-1 text-sm text-graphite">
               来源：{sourceLabels[snapshot.fieldSources.startDate] ?? "未确认"}
@@ -541,7 +555,7 @@ export function TripRequestWorkspace({
               id="request-end-date"
               value={snapshot.endDate ?? ""}
               onChange={(event) => setSnapshotField("endDate", event.target.value || null)}
-              className="mt-2 min-h-12 w-full rounded-md border border-sand bg-cream px-4 py-3 text-base text-charcoal focus:border-sage focus:outline-none"
+              className="mt-2 min-h-12 w-full rounded-md border border-sand bg-white px-4 py-3 text-base text-charcoal focus:border-sage focus:outline-none"
             />
             <p className="mt-1 text-sm text-graphite">
               来源：{sourceLabels[snapshot.fieldSources.endDate] ?? "未确认"}
@@ -566,7 +580,7 @@ export function TripRequestWorkspace({
                   event.target.value ? Number(event.target.value) : null,
                 )
               }
-              className="mt-2 min-h-12 w-full rounded-md border border-sand bg-cream px-4 py-3 text-base text-charcoal focus:border-sage focus:outline-none"
+              className="mt-2 min-h-12 w-full rounded-md border border-sand bg-white px-4 py-3 text-base text-charcoal focus:border-sage focus:outline-none"
             />
           </div>
           <div>
@@ -582,7 +596,7 @@ export function TripRequestWorkspace({
                   event.target.value as RequestSnapshot["pace"],
                 )
               }
-              className="mt-2 min-h-12 w-full rounded-md border border-sand bg-cream px-4 py-3 text-base text-charcoal focus:border-sage focus:outline-none"
+              className="mt-2 min-h-12 w-full rounded-md border border-sand bg-white px-4 py-3 text-base text-charcoal focus:border-sage focus:outline-none"
             >
               <option value="relaxed">轻松</option>
               <option value="balanced">均衡</option>
@@ -594,7 +608,7 @@ export function TripRequestWorkspace({
         <div className="grid gap-3 sm:grid-cols-2">
           <div>
             <label htmlFor="request-budget" className="text-base font-semibold text-charcoal">
-              预算（元）
+              预算目标（元）
             </label>
             <input
               type="number"
@@ -603,7 +617,7 @@ export function TripRequestWorkspace({
               id="request-budget"
               value={budgetText}
               onChange={(event) => updateBudget(event.target.value)}
-              className="mt-2 min-h-12 w-full rounded-md border border-sand bg-cream px-4 py-3 text-base text-charcoal focus:border-sage focus:outline-none"
+              className="mt-2 min-h-12 w-full rounded-md border border-sand bg-white px-4 py-3 text-base text-charcoal focus:border-sage focus:outline-none"
             />
           </div>
           <div>
@@ -613,13 +627,11 @@ export function TripRequestWorkspace({
             <select
               id="request-budget-scope"
               value={snapshot.budgetScope ?? "total"}
-              onChange={(event) =>
-                setSnapshotField(
-                  "budgetScope",
-                  event.target.value as RequestSnapshot["budgetScope"],
-                )
-              }
-              className="mt-2 min-h-12 w-full rounded-md border border-sand bg-cream px-4 py-3 text-base text-charcoal focus:border-sage focus:outline-none"
+              onChange={(event) => setSnapshot((previous) => ({
+                ...withBudgetTarget(previous, previous.budgetAmountCents, event.target.value as "total" | "per_person"),
+                fieldSources: { ...previous.fieldSources, budgetScope: "user_confirmed" },
+              }))}
+              className="mt-2 min-h-12 w-full rounded-md border border-sand bg-white px-4 py-3 text-base text-charcoal focus:border-sage focus:outline-none"
             >
               <option value="total">全程总预算</option>
               <option value="per_person">人均预算</option>
@@ -630,6 +642,34 @@ export function TripRequestWorkspace({
           </div>
         </div>
 
+        <fieldset data-review="budget-policy" className="rounded-md border border-sand bg-shell p-4 lg:col-span-2">
+          <legend className="px-1 text-base font-semibold text-charcoal">目标与不可超过上限</legend>
+          <p className="text-sm leading-6 text-graphite">目标是期望花费；上限会阻止超额方案。两者可以采用不同金额和口径，改目标不会自动改上限。</p>
+          <div className="mt-3 grid gap-3 sm:grid-cols-2">
+            <label className="text-sm font-medium text-charcoal">不可超过（元，留空表示未设）
+              <input type="number" min={0} step="0.01" aria-label="不可超过金额" value={policy.hardLimit ? formatMoney(policy.hardLimit.amountCents) : ""}
+                onChange={(event) => updateHardLimit(event.target.value)} className="mt-2 min-h-12 w-full rounded-md border border-sand bg-white px-4 py-3" />
+            </label>
+            <label className="text-sm font-medium text-charcoal">上限口径
+              <select aria-label="上限口径" value={policy.hardLimit?.scope ?? "total"} disabled={!policy.hardLimit}
+                onChange={(event) => updateHardLimit(String(policy.hardLimit!.amountCents / 100), event.target.value as "total" | "per_person")}
+                className="mt-2 min-h-12 w-full rounded-md border border-sand bg-white px-4 py-3">
+                <option value="total">全程总额</option><option value="per_person">人均金额</option>
+              </select>
+            </label>
+          </div>
+          <p className="mt-2 text-sm leading-6 text-graphite">目标出处：{policy.target?.source.quote ?? "尚未设置"}。上限出处：{policy.hardLimit?.source.quote ?? "尚未设置"}。</p>
+          {policy.legacyConflicts?.length ? <p role="alert" className="mt-2 text-sm text-clay-ink">旧预算上限有冲突：{policy.legacyConflicts.join("；")}。请明确填写上限。</p> : null}
+          {policy.coordination === "needs_confirmation" ? <p role="alert" className="mt-2 text-sm text-clay-ink">目标已修改，请选择上限是否同步后保存。</p> : null}
+          <div className="mt-3 flex flex-wrap gap-3">
+            <button type="button" onClick={() => setSnapshot((previous) => ({ ...previous, budgetPolicy: coordinateBudgetPolicy(readBudgetPolicy(previous), "keep_separate") }))}
+              className="min-h-11 rounded-md border border-sand bg-white px-4 py-2 text-sm">保留独立上限</button>
+            <button type="button" disabled={!policy.target} onClick={() => setSnapshot((previous) => ({ ...previous, budgetPolicy: coordinateBudgetPolicy(readBudgetPolicy(previous), "sync_target") }))}
+              className="min-h-11 rounded-md border border-sand bg-white px-4 py-2 text-sm disabled:opacity-50">将上限同步为目标</button>
+          </div>
+          {policy.coordination === "keep_separate" ? <p className="mt-2 text-sm text-sage">已选择保留独立口径。</p> : policy.coordination === "sync_target" ? <p className="mt-2 text-sm text-sage">已选择同步上限；保存并确认后生效。</p> : null}
+        </fieldset>
+
         <div>
           <label htmlFor="request-interests" className="text-base font-semibold text-charcoal">
             兴趣
@@ -638,7 +678,7 @@ export function TripRequestWorkspace({
             id="request-interests"
             value={interestsText}
             onChange={(event) => updateInterests(event.target.value)}
-            className="mt-2 min-h-12 w-full rounded-md border border-sand bg-cream px-4 py-3 text-base text-charcoal focus:border-sage focus:outline-none"
+            className="mt-2 min-h-12 w-full rounded-md border border-sand bg-white px-4 py-3 text-base text-charcoal focus:border-sage focus:outline-none"
           />
         </div>
 
@@ -650,7 +690,7 @@ export function TripRequestWorkspace({
             id="request-accommodation"
             value={snapshot.accommodation ?? ""}
             onChange={(event) => setSnapshotField("accommodation", event.target.value || null)}
-            className="mt-2 min-h-12 w-full rounded-md border border-sand bg-cream px-4 py-3 text-base text-charcoal focus:border-sage focus:outline-none"
+            className="mt-2 min-h-12 w-full rounded-md border border-sand bg-white px-4 py-3 text-base text-charcoal focus:border-sage focus:outline-none"
           />
         </div>
 
@@ -662,11 +702,20 @@ export function TripRequestWorkspace({
             id="request-constraints"
             value={constraintsText}
             onChange={(event) => updateConstraints(event.target.value)}
-            className="mt-2 min-h-12 w-full rounded-md border border-sand bg-cream px-4 py-3 text-base text-charcoal focus:border-sage focus:outline-none"
+            className="mt-2 min-h-12 w-full rounded-md border border-sand bg-white px-4 py-3 text-base text-charcoal focus:border-sage focus:outline-none"
           />
         </div>
       </div>
 
+      <div data-review="request-contingencies" className="mt-4 rounded-md bg-shell p-4">
+        <h3 className="text-base font-semibold text-charcoal">条件安排</h3>
+        {snapshot.contingencies?.length ? <ul className="mt-2 space-y-2 text-sm leading-6 text-graphite">{snapshot.contingencies.map(item => <li key={item.id}>
+          {item.targetDate ?? "日期待确定"} · {item.status === "disabled" ? "已停用" : "条件待判断"} · {item.quote}
+          <span className="block">仅在有适用天气依据时提供替换预览，不自动修改行程。</span>
+          <label className="mr-3">目标日期<input type="date" aria-label={`条件日期 ${item.id}`} value={item.targetDate ?? ""} onChange={event => setSnapshot({ ...snapshot, contingencies: snapshot.contingencies!.map(condition => condition.id === item.id ? { ...condition, targetDate: event.target.value || null, dayNumber: null } : condition) })} /></label>
+          <label><input type="checkbox" checked={item.status !== "disabled"} onChange={event => setSnapshot({ ...snapshot, contingencies: snapshot.contingencies!.map(condition => condition.id === item.id ? { ...condition, status: event.target.checked ? "pending" : "disabled" } : condition) })} />启用此条件意图</label>
+        </li>)}</ul> : <p className="mt-2 text-sm text-graphite">暂无结构化条件；可在原话或限制中写明“第二日下雨则改室内”后保存。</p>}
+      </div>
       {questionRows.length > 0 ? (
         <div className="mt-6 rounded-md bg-shell p-4">
           <h3 className="text-base font-semibold text-charcoal">
@@ -688,13 +737,27 @@ export function TripRequestWorkspace({
         </div>
       ) : null}
 
+      {(snapshot.factDiagnostics?.length ?? 0) > 0 ? (
+        <div className="mt-4 rounded-md bg-shell p-4" role="status">
+          <h3 className="text-base font-semibold text-charcoal">原话事实核对</h3>
+          <ul className="mt-2 space-y-2 text-sm leading-6 text-graphite">
+            {snapshot.factDiagnostics!.map((diagnostic, index) => (
+              <li key={`${diagnostic.code}-${index}`}>
+                {diagnostic.message}
+                {diagnostic.quote ? <span className="block">原话：{diagnostic.quote}</span> : null}
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+
       {assumptions.length > 0 ? (
-        <div className="mt-4 rounded-md bg-cream p-4">
+        <div className="mt-4 rounded-md bg-white p-4">
           <h3 className="text-base font-semibold text-charcoal">默认假设</h3>
           <ul className="mt-2 space-y-1 text-sm leading-6 text-graphite">
             {assumptions.map((assumption) => (
               <li key={`${assumption.field}-${assumption.value}`}>
-                {REQUEST_FIELD_KEYS.includes(assumption.field) ? assumption.field : ""}
+                {requestFieldLabels[assumption.field] ?? "需求"}
                 ：{assumption.value}｜{assumption.reason}
               </li>
             ))}
@@ -719,7 +782,7 @@ export function TripRequestWorkspace({
           className="inline-flex min-h-12 items-center justify-center gap-2 rounded-md bg-sage px-5 py-3 text-base font-semibold text-white transition-colors hover:bg-focus disabled:cursor-not-allowed disabled:bg-graphite/70"
         >
           <Save aria-hidden="true" className="size-5" />
-          {isSaving ? "正在保存..." : "保存需求修订"}
+          {isSaving ? "正在保存..." : "保存需求"}
         </button>
         <button
           type="button"
@@ -728,7 +791,7 @@ export function TripRequestWorkspace({
           className="inline-flex min-h-12 items-center justify-center gap-2 rounded-md bg-charcoal px-5 py-3 text-base font-semibold text-white transition-colors hover:bg-graphite disabled:cursor-not-allowed disabled:bg-graphite/70"
         >
           <BadgeCheck aria-hidden="true" className="size-5" />
-          {isConfirming ? "正在确认..." : `确认修订 ${record.requestRevision}`}
+          {isConfirming ? "正在确认..." : "确认这些需求"}
         </button>
       </div>
 
@@ -737,7 +800,7 @@ export function TripRequestWorkspace({
         aria-live="polite"
         className={`mt-4 min-h-11 rounded-md px-4 py-3 text-base leading-7 ${
           feedback?.tone === "error"
-            ? "bg-clay-soft text-clay"
+            ? "bg-clay-soft text-clay-ink"
             : feedback?.tone === "success"
               ? "bg-sage-soft text-sage"
               : "bg-shell text-graphite"

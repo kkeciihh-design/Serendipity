@@ -69,10 +69,10 @@ describe("one-click planning defaults", () => {
     expect(source).toEqual(before);
   });
 
-  it("does not silently truncate explicitly unsupported travel durations", () => {
+  it("supports seven stated days without truncating the trip", () => {
     const snapshot = completeAutoPlanningRequest("杭州玩 7 天", extracted(), now);
     expect(snapshot.endDate).toBe("2026-10-25");
-    expect(validateRequestSnapshot(snapshot, now, "confirmation")[0]).toContain("当前行程为 7 天");
+    expect(validateRequestSnapshot(snapshot, now, "confirmation")).toEqual([]);
   });
 
   it("does not invent a destination when only a trip duration was stated", () => {
@@ -84,6 +84,12 @@ describe("one-click planning defaults", () => {
 });
 
 describe("one-click pipeline revision boundaries", () => {
+  it("requires review of a group lower bound before automatic confirmation", async () => {
+    const assumed = { ...complete(), travelerCount: 2, fieldSources: { ...complete().fieldSources, travelerCount: "default_assumption" as const }, factDiagnostics: [{ field: "travelerCount" as const, code: "group_count_assumption" as const, message: "总人数未知", quote: "带家人" }] };
+    const { fetcher, calls } = pipelineFetch([creation(), requestRecord(2, assumed)]);
+    await expect(createTripWithPlan({ originalRequest, fetcher, now })).rejects.toThrow("核对同行总人数");
+    expect(calls.map((call) => call.method)).toEqual(["POST", "POST"]);
+  });
   it("saves, extracts, fills defaults, confirms and generates using each returned revision", async () => {
     const { fetcher, calls } = pipelineFetch([
       creation(), requestRecord(3, extracted()), requestRecord(7), requestRecord(7, complete(), true), ok({ plan: { versionNumber: 1 } }),
@@ -98,7 +104,7 @@ describe("one-click pipeline revision boundaries", () => {
     expect(calls[1].body).toEqual({ expectedRequestRevision: 1 });
     expect(calls[2].body).toMatchObject({ expectedRequestRevision: 3, request: { startDate: "2026-10-19", endDate: "2026-10-21" } });
     expect(calls[3].body).toEqual({ expectedRequestRevision: 7 });
-    expect(calls[4].body).toEqual({ expectedRequestRevision: 7, expectedPlanVersion: null });
+    expect(calls[4].body).toEqual({ expectedRequestRevision: 7, expectedPlanVersion: null, expectedEditRevision: 0 });
     expect(onStage.mock.calls.flat()).toEqual(["saving", "understanding", "preparing", "confirming", "planning"]);
   });
 
@@ -106,7 +112,7 @@ describe("one-click pipeline revision boundaries", () => {
     const { fetcher, calls } = pipelineFetch([creation(), requestRecord(2), requestRecord(2), requestRecord(2, complete(), true), ok({ plan: {} })]);
     await createTripWithPlan({ originalRequest, fetcher, now });
     expect(calls[3].body).toEqual({ expectedRequestRevision: 2 });
-    expect(calls[4].body).toEqual({ expectedRequestRevision: 2, expectedPlanVersion: null });
+    expect(calls[4].body).toEqual({ expectedRequestRevision: 2, expectedPlanVersion: null, expectedEditRevision: 0 });
   });
 
   it("returns to the saved workspace when AI is unconfigured, without sending later writes", async () => {
@@ -124,7 +130,7 @@ describe("one-click pipeline revision boundaries", () => {
     const { fetcher, calls } = pipelineFetch([creation(), requestRecord(2), requestRecord(2), requestRecord(2, complete(), true), timeout(), ok({ plans: [] }), timeout(), ok({ plans: [] })]);
     await expect(createTripWithPlan({ originalRequest, fetcher, now })).rejects.toMatchObject({ tripId: "trip-1", recoverInWorkspace: true, message: expect.stringContaining("AI timeout") });
     expect(calls.filter((call) => call.url.endsWith("/generate")).map((call) => call.body)).toEqual([
-      { expectedRequestRevision: 2, expectedPlanVersion: null }, { expectedRequestRevision: 2, expectedPlanVersion: null },
+      { expectedRequestRevision: 2, expectedPlanVersion: null, expectedEditRevision: 0 }, { expectedRequestRevision: 2, expectedPlanVersion: null, expectedEditRevision: 0 },
     ]);
   });
 
@@ -168,7 +174,7 @@ describe("one-click pipeline revision boundaries", () => {
       Response.json({ error: "当前计划版本已经变化，旧生成结果不能提交。" }, { status: 409 }),
     ]);
     await expect(createTripWithPlan({ originalRequest, existingTripId: "trip-1", fetcher, now })).rejects.toMatchObject({ tripId: "trip-1", recoverInWorkspace: false });
-    expect(calls.at(-1)?.body).toEqual({ expectedRequestRevision: 9, expectedPlanVersion: null });
+    expect(calls.at(-1)?.body).toEqual({ expectedRequestRevision: 9, expectedPlanVersion: null, expectedEditRevision: 0 });
     expect(calls).toHaveLength(4);
   });
 });

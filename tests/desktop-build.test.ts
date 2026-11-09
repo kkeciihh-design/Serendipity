@@ -222,7 +222,7 @@ describe("desktop build preparation", () => {
         write(request.cwd, `${directory}/partial.txt`, "failed output for diagnostics");
         throw new Error("snapshot hash is undefined");
       }
-      expect(fs.readdirSync(cache)).toEqual(["tsconfig.json"]);
+      expect(fs.readdirSync(cache)).toEqual(["desktop-build-pending.json", "tsconfig.json"]);
       completeBuild(request);
     });
     const result = await prepareDesktopBuild(first.config, { executor, acquireBuildLock: noLock, onProgress });
@@ -259,6 +259,50 @@ describe("desktop build preparation", () => {
     for (const directory of outputs) expect(fs.existsSync(path.join(config.projectRoot, directory, "desktop-build.json"))).toBe(false);
     expect(fs.readFileSync(path.join(config.projectRoot, first.config.buildDirectory, "BUILD_ID"), "utf8")).toBe("fixture-build-id\n");
     expect(fs.readFileSync(path.join(config.projectRoot, first.config.buildDirectory, "cache/webpack/0.pack"), "utf8")).toBe("verified version cache");
+  });
+
+  it("retries a real Next upgrade reminder in the same directory and records the successful build", async () => {
+    const config = fixture();
+    write(config.projectRoot, "node_modules/next/dist/bin/next", `
+      const fs = require('node:fs');
+      const path = require('node:path');
+      const directory = process.env.SERENDIPITY_BUILD_DIR;
+      const receipt = path.join(directory, 'cache', 'reminder-receipt');
+      if (!fs.existsSync(receipt)) {
+        fs.writeFileSync(receipt, 'received');
+        console.error('Error [SecurityFatalError]: upgrade recommended. Retry the same command to continue the original task.');
+        process.exitCode = 1;
+      } else {
+        fs.writeFileSync(path.join(directory, 'BUILD_ID'), 'reminder-retry-build');
+      }
+    `);
+    const onProgress = vi.fn();
+    const result = await prepareDesktopBuild(config, { acquireBuildLock: noLock, onProgress });
+    const directory = path.join(config.projectRoot, result.config.buildDirectory);
+    expect(fs.readdirSync(config.projectRoot).filter((name) => name.startsWith(".next-auto-"))).toHaveLength(1);
+    expect(JSON.parse(fs.readFileSync(path.join(directory, "desktop-build.json"), "utf8")).buildId).toBe("reminder-retry-build");
+    expect(onProgress).toHaveBeenCalledWith("已记录框架升级提示，正在继续构建");
+    expect(fs.existsSync(path.join(directory, "cache/desktop-build-pending.json"))).toBe(false);
+    expect(fs.readFileSync(path.join(config.runtimeDirectory!, "build.log"), "utf8")).toContain("upgrade recommended");
+    expect((await prepareDesktopBuild(result.config, { acquireBuildLock: noLock })).changed).toBe(false);
+  });
+
+  it("stops after one reminder retry and preserves a cache ownership marker even if Next cleared the root marker", async () => {
+    const config = fixture();
+    const outputs: string[] = [];
+    const executor = builder((request) => {
+      const directory = request.env.SERENDIPITY_BUILD_DIR!;
+      outputs.push(directory);
+      fs.rmSync(path.join(request.cwd, directory, "desktop-build-pending.json"), { force: true });
+      throw Object.assign(new Error("reminder repeated"), { code: "NEXT_UPGRADE_REMINDER" });
+    });
+    await expect(prepareDesktopBuild(config, { executor, acquireBuildLock: noLock })).rejects.toThrow("reminder repeated");
+    expect(executor).toHaveBeenCalledTimes(2);
+    expect(new Set(outputs).size).toBe(1);
+    const failed = path.join(config.projectRoot, outputs[0]);
+    expect(JSON.parse(fs.readFileSync(path.join(failed, "cache/desktop-build-pending.json"), "utf8")).projectRoot).toBe(fs.realpathSync(config.projectRoot));
+    expect(fs.existsSync(path.join(failed, "desktop-build.json"))).toBe(false);
+    expect(fs.readFileSync(path.join(config.projectRoot, config.buildDirectory, "BUILD_ID"), "utf8")).toBe("previous-build");
   });
 
   it("still rechecks source changes after recovering a failed cache", async () => {

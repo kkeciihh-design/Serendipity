@@ -5,6 +5,8 @@ import { useState } from "react";
 import type { AttractionFact, AttractionImage, AttractionSource } from "@/lib/attraction-catalog";
 import type { AttractionCard } from "@/lib/attractions";
 import { safeReferenceUrl } from "@/lib/transit-reference";
+import { savedPlacePhotoMatches, type SavedPlacePhoto } from "@/lib/destination-photo";
+import type { PlaceCandidate } from "@/lib/places";
 
 export function dateLabel(value: string) {
   const parsed = new Date(value);
@@ -13,16 +15,17 @@ export function dateLabel(value: string) {
   }).format(parsed);
 }
 
-export function Photo({ photo, compact = false }: { photo: AttractionImage | null; compact?: boolean }) {
+export function Photo({ photo, sourcePhoto, candidate, compact = false }: { photo: AttractionImage | null; sourcePhoto?: SavedPlacePhoto | null; candidate?: PlaceCandidate | null; compact?: boolean }) {
   const [failed, setFailed] = useState(false);
-  // The directory only supplies bounded local images associated with this place.
-  const available = photo?.displayAllowed && /^\/(?:attractions|restaurants)\/[a-z0-9-]+\.webp$/.test(photo.url) && !failed;
-  if (!available || !photo) {
+  const saved = sourcePhoto && candidate && savedPlacePhotoMatches(sourcePhoto, candidate) ? sourcePhoto : null;
+  // A saved source photo and a directory asset keep separate identity/path guards.
+  const displayed = saved ?? (photo?.displayAllowed && /^\/(?:attractions|restaurants)\/[a-z0-9-]+\.webp$/.test(photo.url) ? photo : null);
+  if (!displayed || failed) {
     return null;
   }
-  return <img src={photo.url} alt={`${photo.city} · ${photo.entityName}实景`} width={photo.width} height={photo.height}
+  return <img src={displayed.url} alt={`${displayed.city} · ${displayed.entityName}实景`} width={displayed.width} height={displayed.height}
     loading="lazy" decoding="async" onError={() => setFailed(true)}
-    className={compact ? "h-24 w-24 shrink-0 rounded-md object-cover" : "aspect-[4/3] w-full rounded-md object-cover"} />;
+    className={compact ? "h-24 w-24 shrink-0 rounded-xl object-cover shadow-xs" : "aspect-[4/3] w-full rounded-xl object-cover"} />;
 }
 
 export function SourceLink({ source }: { source: AttractionSource }) {
@@ -57,13 +60,15 @@ export function FactBox({ title, fact, sources, children }: {
   </div>;
 }
 
-export function Gallery({ card }: { card: Pick<AttractionCard, "images" | "id" | "name" | "city"> }) {
-  const photos = card.images.filter((photo) => photo.entryId === card.id && photo.entityName === card.name && photo.city.replace(/市$/, "") === card.city.replace(/市$/, "") && photo.displayAllowed && /^\/(?:attractions|restaurants)\/[a-z0-9-]+\.webp$/.test(photo.url)).slice(0, 2);
+export function Gallery({ card }: { card: Pick<AttractionCard, "images" | "id" | "name" | "city" | "sourcePhoto" | "location"> }) {
+  const sourcePhoto = card.sourcePhoto && card.location && savedPlacePhotoMatches(card.sourcePhoto, card.location) ? card.sourcePhoto : null;
+  const directory = card.images.filter((photo) => photo.entryId === card.id && photo.entityName === card.name && photo.city.replace(/市$/, "") === card.city.replace(/市$/, "") && photo.displayAllowed && /^\/(?:attractions|restaurants)\/[a-z0-9-]+\.webp$/.test(photo.url));
+  const photos = [...(sourcePhoto ? [sourcePhoto] : []), ...directory].slice(0, 2);
   if (!photos.length) return null;
   return <section aria-label={`${card.name}实景与图片来源`}>
     <div className={`grid gap-3 ${photos.length > 1 ? "sm:grid-cols-2" : ""}`}>
       {photos.map((photo) => <figure key={photo.id} className="min-w-0">
-        <Photo photo={photo} />
+        {"sourceIdentity" in photo ? <Photo photo={null} sourcePhoto={photo} candidate={card.location} /> : <Photo photo={photo} />}
         <figcaption className="mt-2 text-sm leading-6 text-graphite">{photo.entityName} · 摄影：{photo.author}</figcaption>
         <details className="text-sm text-graphite">
           <summary className="flex min-h-11 cursor-pointer items-center gap-2 text-sage"><Images aria-hidden="true" className="size-4" />图片来源与许可</summary>

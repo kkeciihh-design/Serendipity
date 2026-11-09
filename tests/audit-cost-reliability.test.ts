@@ -29,7 +29,8 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  await Promise.all([prisma?.$disconnect(), trips?.closeTripStore(), requests?.closeTripRequestStore(), plans?.closePlanStore()]);
+  const settings = await import("../lib/settings"), map = await import("../lib/map-settings");
+  await Promise.all([prisma?.$disconnect(), trips?.closeTripStore(), requests?.closeTripRequestStore(), plans?.closePlanStore(), settings.closeSettingsStore(), map.closeMapSettingsStore()]);
   vi.unstubAllGlobals();
   database?.cleanup();
 });
@@ -256,10 +257,13 @@ describe("audit cost and route reliability", () => {
     current = await plans.savePlanRouteEdit({ tripId: current.tripId, expectedPlanVersion: current.versionNumber, route: reference(current) });
     const original = current;
     current = await plans.savePlanPlaceEdit({ tripId: current.tripId, expectedPlanVersion: current.versionNumber, eventId: "d1-breakfast", candidate: null, precision: "poi" });
-    expect(current.routeLegs).toEqual([]);
+    expect(current.routeLegs).toHaveLength(1);
+    expect(current.routeLegs[0]).toMatchObject({ durationSeconds: null, arrivalTime: null, polyline: [],
+      applicability: "reconfirmation_required", sourceStatus: "unknown", manualReference: { requiresReconfirmation: true } });
+    expect(current.routeLegs[0].manualReference?.instructions).toBe(original.routeLegs[0].manualReference?.instructions);
     expect(current.events.some((event) => event.id === "transit-0")).toBe(true);
     expect(current.costs.filter((cost) => cost.category === "local_transport")).toHaveLength(1);
-    expect(current.costs.find((cost) => cost.linkedEventId === "transit-0")).toMatchObject({ unitAmountCents: null, certainty: "pending_confirmation" });
+    expect(current.costs.find((cost) => cost.category === "local_transport")).toMatchObject({ unitAmountCents: null, certainty: "pending_confirmation" });
     const category = calculateBudgetSummary(current.costs, current.requestSnapshot).categories.find((group) => group.category === "local_transport")!;
     expect(category.unknownItemCount).toBe(1);
     expect((await plans.getPlanVersion(original.tripId, original.versionNumber)).costs).toEqual(original.costs);
@@ -325,8 +329,8 @@ describe("audit cost and route reliability", () => {
     current = await plans.savePlanRouteEdit({ tripId: current.tripId, expectedPlanVersion: current.versionNumber, route: reference(current) });
     if (legacy) {
       const oldRoutes = current.routeLegs.map((route) => {
-        const { transportEventIds, ...old } = route;
-        void transportEventIds;
+        const { transportEventIds, coverage, protectedCostIds, inputFingerprint, ...old } = route;
+        void transportEventIds; void coverage; void protectedCostIds; void inputFingerprint;
         return old;
       });
       await prisma.planVersion.update({ where: { id: current.id }, data: { routeLegs: JSON.stringify(oldRoutes) } });
@@ -340,7 +344,8 @@ describe("audit cost and route reliability", () => {
     current = await plans.savePlanEventEdit({ tripId: current.tripId, expectedPlanVersion: current.versionNumber, edit });
     expect(current.costs.find((cost) => cost.id === paid.id)).toMatchObject({ unitAmountCents: 600, paymentStatus: "paid", eventRemoved: action === "delete" });
     expect(current.costs.filter((cost) => cost.id.startsWith("route-"))).toEqual([]);
-    expect(current.routeLegs[0]).toMatchObject({ transportEventIds: ["transit-0"], status: "pending_confirmation", durationSeconds: null, manualReference: { requiresReconfirmation: true } });
+    expect(current.routeLegs[0]).toMatchObject({ transportEventIds: [], coverage: { transportEventIds: [] }, protectedCostIds: [paid.id],
+      status: "pending_confirmation", durationSeconds: null, manualReference: { requiresReconfirmation: true } });
     expect(current.routeLegs[0].manualReference?.instructions).toBe(original.routeLegs[0].manualReference?.instructions);
     const summary = calculateBudgetSummary(current.costs, current.requestSnapshot);
     expect(summary.categories.find((group) => group.category === "local_transport")?.minTotalCents).toBe(600);
@@ -348,6 +353,11 @@ describe("audit cost and route reliability", () => {
     const history = await prisma.planVersion.findUniqueOrThrow({ where: { id: original.id } });
     expect(history.costs).toBe(originalRow.costs);
     expect(history.routeLegs).toBe(originalRow.routeLegs);
+    const checked = await plans.savePlanRouteEdit({ tripId: current.tripId, expectedPlanVersion: current.versionNumber, route: reference(current) });
+    const reopened = await plans.getPlanVersion(checked.tripId, checked.versionNumber);
+    expect(reopened.routeLegs[0]).toMatchObject({ transportEventIds: [], protectedCostIds: [paid.id] });
+    expect(reopened.costs.filter(cost => cost.id.startsWith("route-"))).toEqual([]);
+    expect(reopened.costs.find(cost => cost.id === paid.id)).toMatchObject({ unitAmountCents: 600, paymentStatus: "paid" });
   });
 
   it("keeps paid route facts when deduplicating a transit draft and flags conflicting user facts", async () => {

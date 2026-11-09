@@ -17,15 +17,24 @@ export const placeCandidateSchema = coordinateSchema.extend({
   category: z.string().max(240),
   coordinateSystem: z.enum(["GCJ-02", "WGS84"]),
   retrievedAt: z.iso.datetime(),
+  rawName: z.string().max(160).optional(),
+  branchName: z.string().max(160).optional(),
+  entranceName: z.string().max(160).optional(),
+  administrative: z.object({
+    province: z.string().max(100).optional(), city: z.string().max(100).optional(),
+    district: z.string().max(100).optional(), county: z.string().max(100).optional(),
+    sourceId: z.string().max(120).optional(), sourceUrl: z.string().url().max(500).optional(),
+  }).optional(),
 });
 export type PlaceCandidate = z.infer<typeof placeCandidateSchema>;
 export const placeSchema = placeCandidateSchema.extend({
   id: z.string().min(1).max(120),
   precision: z.enum(["poi", "area_reference"]),
-  confirmation: z.literal("user_confirmed"),
-  confirmedAt: z.iso.datetime(),
+  confirmation: z.enum(["source_resolved", "user_confirmed"]),
+  confirmedAt: z.iso.datetime().nullable(),
   source: z.enum(["高德地图地点搜索", "OpenStreetMap / Nominatim"]),
-});
+}).refine((place) => place.confirmation === "user_confirmed" ? place.confirmedAt !== null : place.confirmedAt === null,
+  "来源解析与用户确认时间必须保持一致。");
 export type Place = z.infer<typeof placeSchema>;
 export type SignedPlaceCandidate = PlaceCandidate & { selectionToken: string };
 

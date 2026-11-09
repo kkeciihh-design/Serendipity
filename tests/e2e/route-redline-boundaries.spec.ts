@@ -1,8 +1,6 @@
-import path from "node:path";
-import { PrismaClient } from "@prisma/client";
+import { database as db } from "./database";
 import type { APIRequestContext } from "@playwright/test";
 import { test, expect } from "./fixtures";
-import { assertTestDataPath } from "../../scripts/test-data-safety.mjs";
 import { derivePlanCosts } from "../../lib/budget";
 import { preparePlanForStorage } from "../../lib/plan";
 import { placeSchema } from "../../lib/places";
@@ -10,10 +8,8 @@ import { manualReferenceRoute } from "../../lib/routes";
 import { planFixture, requestFixture } from "../helpers/plan-fixtures";
 import { ticketFixture } from "../helpers/ticket-fixtures";
 
-const directory = assertTestDataPath(path.resolve("test-data/e2e"));
-const db = new PrismaClient({ datasources: { db: { url: `file:${path.join(directory, "data/serendipity.db").replaceAll("\\", "/")}` } } });
 const seeded: string[] = [];
-test.afterAll(async () => { await db.trip.deleteMany({ where: { id: { in: seeded } } }); await db.$disconnect(); });
+test.afterAll(async () => { await db.trip.deleteMany({ where: { id: { in: seeded } } }); });
 
 async function seed(request: APIRequestContext, lateDeparture: boolean) {
   const created = await request.post("/api/trips", { data: { originalRequest: "隔离修复回归：城际后段与准备事项红线" } });
@@ -83,6 +79,7 @@ test("wrong-station outgoing routes are unavailable in the UI and API, and old g
   await expect(cityRoutes.getByText(/主交通的地图地点是出发站/)).toBeVisible();
   await expect(cityRoutes.getByRole("button", { name: "查询并保存" })).toHaveCount(0);
   await expect(cityRoutes.getByRole("link", { name: "在高德查看公交路线" })).toHaveCount(0);
+  await page.getByRole("region", { name: "地图定位", exact: true }).getByRole("heading", { name: "行程地点", exact: true }).scrollIntoViewIfNeeded();
   const frame = page.frameLocator('iframe[title="行程地点地图"]');
   await expect.poll(() => frame.locator(".serendipity-map-pin").count()).toBeGreaterThan(2);
   await expect.poll(() => frame.locator("path.leaflet-interactive[stroke-dasharray]").count()).toBeGreaterThan(0);

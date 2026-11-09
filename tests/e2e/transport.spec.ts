@@ -1,6 +1,6 @@
 import fs from "node:fs/promises";
 import path from "node:path";
-import { PrismaClient } from "@prisma/client";
+import { database as prisma } from "./database";
 import type { APIRequestContext, Locator, Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
 import { planFixture, requestFixture } from "../helpers/plan-fixtures";
@@ -8,20 +8,17 @@ import { calculateBudgetSummary, derivePlanCosts, type PlanCostItem } from "../.
 import { nextPlanDate, preparePlanForStorage, type PlanEvent } from "../../lib/plan";
 import type { Ticket, TicketAction, TicketCore } from "../../lib/tickets";
 import { verificationEvidenceDirectory } from "../helpers/evidence-directory";
+import { selectPlanView } from "./workspace-helpers";
 
 // Every setup write and cleanup uses the explicit isolated browser-test DB.
 // These are invented journeys, fares and public landmarks, not live tickets.
 const databaseDirectory = path.resolve("test-data", "e2e");
 process.env.SERENDIPITY_DATA_DIR = databaseDirectory;
-const prisma = new PrismaClient({
-  datasources: { db: { url: `file:${path.join(databaseDirectory, "data", "serendipity.db").replaceAll("\\", "/")}` } },
-});
 const seededTripIds: string[] = [];
 const evidenceDirectory = verificationEvidenceDirectory("phase14");
 
 test.afterAll(async () => {
   await prisma.trip.deleteMany({ where: { id: { in: seededTripIds } } });
-  await prisma.$disconnect();
 });
 
 async function seed(request: APIRequestContext) {
@@ -92,7 +89,7 @@ async function ticketAction(request: APIRequestContext, tripId: string, version:
 
 async function openTransport(page: Page, tripId: string, version?: number) {
   await page.goto(`/trips/${tripId}${version ? `?planVersion=${version}` : ""}`);
-  await page.getByRole("tab", { name: "门到门交通", exact: true }).click();
+  await selectPlanView(page, "transport");
 }
 
 async function fillTicket(panel: Locator, core: TicketCore) {
@@ -332,7 +329,7 @@ test("domestic flights retain terminals, overnight return and unknown handling c
   });
   expect(JSON.parse(final.row.validationResults).warnings.join(" ")).toMatch(/待|跨|日期|衔接|到达/);
   await page.reload();
-  await page.getByRole("tab", { name: "门到门交通", exact: true }).click();
+  await selectPlanView(page, "transport");
   await page.getByRole("button", { name: "返程", exact: true }).click();
   await expect(chain).toContainText("00:40");
   await capture(page, "flight-mobile.png", 390);
@@ -360,7 +357,7 @@ test("specified replacement and cancellation preserve a companion ticket and sep
   const departureTotal = calculateBudgetSummary(paid.costs.filter((cost) => cost.linkedEventId === "departure"), trip.snapshot).totalMinCents;
   expect(departureTotal).toBe(49900); // Two 243-yuan tickets plus the shared 6 + 7 yuan transfers.
   await page.getByRole("tab", { name: "每日时间轴", exact: true }).click();
-  await expect(page.getByRole("button", { name: /^第 \d+ 项：去程：G6012$/ })).toContainText("499 元");
+  await expect(page.getByRole("button", { name: /^第 \d+ 项：去程：G6012$/ }).locator("..").getByTestId("timeline-event-cost")).toHaveText("¥499");
 
   await page.getByRole("tab", { name: "门到门交通", exact: true }).click();
   const originalCard = page.getByTestId(`ticket-${originalTicket.id}`);

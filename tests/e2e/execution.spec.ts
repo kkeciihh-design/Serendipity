@@ -1,6 +1,6 @@
 import fs from "node:fs/promises";
 import path from "node:path";
-import { PrismaClient } from "@prisma/client";
+import { database as db } from "./database";
 import type { APIRequestContext, Page } from "@playwright/test";
 import { test, expect } from "./fixtures";
 import { planFixture, requestFixture } from "../helpers/plan-fixtures";
@@ -9,9 +9,7 @@ import { preparePlanForStorage, validatePlan } from "../../lib/plan";
 import { derivePlanCosts } from "../../lib/budget";
 import { verificationEvidenceDirectory } from "../helpers/evidence-directory";
 import type { ExecutionChange } from "../../lib/execution";
-const db = new PrismaClient({ datasources: { db: { url: `file:${path.resolve("test-data/e2e/data/serendipity.db").replaceAll("\\", "/")}` } } });
 const evidence = verificationEvidenceDirectory("phase23-browser");
-test.afterAll(async () => { await db.$disconnect(); });
 async function seed(request: APIRequestContext, ticket = false) {
   const response = await request.post("/api/trips", { data: { originalRequest: "阶段23旅行执行模式：长沙两日合成演练，没有真实订单。" } }); expect(response.status()).toBe(201);
   const { trip } = await response.json(), snapshot = requestFixture();

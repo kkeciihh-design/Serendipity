@@ -1,3 +1,4 @@
+export const metadata = { title: "我的旅行 · Serendipity" };
 import Link from "next/link";
 import { FilePlus2, Settings } from "lucide-react";
 import { requirePageAppAccess } from "@/lib/page-access";
@@ -6,7 +7,9 @@ import { readTripSummarySnapshot, tripSummaryDates, tripSummaryDays, tripSummary
 import { resolveDestination } from "@/lib/destination-inference";
 import { parsePlanEvents, stopPreview } from "@/lib/stop-preview";
 import { tripDisplayTitle } from "@/lib/trip-title";
-import { activeCoverPhoto } from "@/lib/cover-destination";
+import { pageCoverPhoto } from "@/lib/cover-destination";
+import { listSavedDestinationCovers } from "@/lib/gallery-service";
+import { coverPhotoForDestination } from "@/lib/cover-destination";
 import { EditorialCover } from "@/app/components/editorial-cover";
 import { TripCollection } from "./trip-collection";
 import styles from "./trips.module.css";
@@ -16,6 +19,7 @@ export const dynamic = "force-dynamic";
 export default async function TripsPage() {
   await requirePageAppAccess();
   const trips = await listTrips();
+  const savedCovers = await listSavedDestinationCovers();
   const cards = trips.map((trip) => {
     const confirmed = trip.request?.confirmedRevision === trip.request?.requestRevision && Boolean(trip.request?.confirmedRequest);
     const plan = trip.currentPlanVersion;
@@ -36,6 +40,7 @@ export default async function TripsPage() {
       tripTitle: title,
       originalQuote: originalRequest.replace(/\s+/g, " ").trim(),
       destination,
+      coverPhoto: coverPhotoForDestination(destination, originalRequest, savedCovers),
       days: tripSummaryDays(snapshot),
       dates: tripSummaryDates(snapshot),
       travelers: tripSummaryTravelers(snapshot, confirmed || !plan ? originalRequest : undefined),
@@ -51,7 +56,7 @@ export default async function TripsPage() {
       {/* The count is part of the cover subtitle; the collection starts
           directly on the warm-white work surface below. */}
       <EditorialCover
-        photo={activeCoverPhoto()}
+        photo={pageCoverPhoto("trips")}
         title="我的旅行"
         // TripCollection renders the page's own focusable `#trips-title` <h1>
         // (trips.spec.ts drives it), so the cover repeats the words without

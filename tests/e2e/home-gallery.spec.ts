@@ -14,6 +14,13 @@ const destinations = [
   { id: "sayram-lake", name: "赛里木湖" },
   { id: "shaxi", name: "沙溪古镇" },
   { id: "dunhuang", name: "敦煌月牙泉" },
+  { id: "changbai-lake", name: "长白山天池" },
+  { id: "humble-garden", name: "拙政园" },
+  { id: "mingsha-dunes", name: "敦煌沙山" },
+  { id: "huashan", name: "华山" },
+  { id: "huangshan", name: "黄山" },
+  { id: "sanqingshan", name: "三清山" },
+  { id: "taishan", name: "泰山" },
 ];
 
 function collectDraftPosts(page: Page) {
@@ -80,7 +87,7 @@ test("服务端始终输出九寨沟实景，客户端恢复记忆且无水合�
   expect(serverGallery).toContain('data-aesthetic="photo"');
   expect(serverGallery).toContain('data-destination="jiuzhaigou"');
 
-  await page.goto("/");
+  await page.goto("/"); await openWallpaper(page);
   await expectMode(page, "sketch");
   await expect(page.getByTestId("home-gallery")).toHaveAttribute("data-destination", "hongcun");
   await expect(page.getByTestId("destination-nameplate")).toContainText("宏村");
@@ -91,7 +98,7 @@ test("服务端始终输出九寨沟实景，客户端恢复记忆且无水合�
 test("双生模式同步替换首屏、样本与规划弹窗画境，并保留输入", async ({ page }) => {
   const posts = collectDraftPosts(page);
   const errors = collectBrowserErrors(page);
-  await page.goto("/");
+  await page.goto("/"); await openWallpaper(page);
   await expectMode(page, "photo");
   const input = page.getByTestId("trip-request-input");
   const original = "  保留我的杭州想法🌿\n第二天只去茶园，不赶路。  ";
@@ -118,7 +125,7 @@ test("双生模式同步替换首屏、样本与规划弹窗画境，并保留�
   await expect(dialog.getByTestId("sample-trip-details")).toBeVisible();
   await dialog.getByRole("button", { name: "关闭完整规划", exact: true }).click();
   await expect(dialog).not.toBeVisible();
-  await page.getByRole("button", { name: "偶遇下一处风景", exact: true }).click();
+  await page.getByRole("button", { name: /换一处风景|偶遇下一处风景/ }).click();
   await expect(page.getByTestId("home-gallery")).toHaveAttribute("data-destination", "west-lake");
   await expect(input).toHaveValue(original);
 
@@ -136,9 +143,9 @@ test("双生模式同步替换首屏、样本与规划弹窗画境，并保留�
   expect(errors).toEqual([]);
 });
 
-test("八处风物志循环轮换，各自的旅行想法清错、聚焦且不会自动提交", async ({ page }) => {
+test("内置风物志循环轮换，各自的旅行想法清错、聚焦且不会自动提交", async ({ page }) => {
   const posts = collectDraftPosts(page);
-  await page.goto("/");
+  await page.goto("/"); await openWallpaper(page);
   const input = page.getByTestId("trip-request-input");
   const nameplate = page.getByTestId("destination-nameplate");
   const prompts = new Set<string>();
@@ -172,7 +179,7 @@ test("八处风物志循环轮换，各自的旅行想法清错、聚焦且不�
     sketches.add(await sketch.evaluate((element) => Array.from(element.querySelectorAll("path"), (path) => path.getAttribute("d")).join("\n")));
     await page.getByRole("button", { name: "实景画廊模式", exact: true }).click();
     await expect(input).toHaveValue(prompt);
-    await page.getByRole("button", { name: "偶遇下一处风景", exact: true }).click();
+    await page.getByRole("button", { name: /换一处风景|偶遇下一处风景/ }).click();
   }
 
   expect(prompts.size).toBe(destinations.length);
@@ -191,7 +198,7 @@ for (const scenario of [
     const posts = collectDraftPosts(page);
     const errors = collectBrowserErrors(page);
     await page.setViewportSize({ width: scenario.width, height: scenario.height });
-    await page.goto("/");
+    await page.goto("/"); await openWallpaper(page);
     if (scenario.mode === "sketch") await page.getByRole("button", { name: "素描手账模式", exact: true }).click();
     const input = page.getByTestId("trip-request-input");
     const prompts = new Set<string>();
@@ -234,13 +241,13 @@ for (const scenario of [
 }
 
 test("手动选择保存到本机，刷新后恢复最后的模式与目的地", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/"); await openWallpaper(page);
   await page.getByRole("button", { name: "素描手账模式", exact: true }).click();
-  await page.getByRole("button", { name: "偶遇下一处风景", exact: true }).click();
-  await page.getByRole("button", { name: "偶遇下一处风景", exact: true }).click();
+  await page.getByRole("button", { name: /换一处风景|偶遇下一处风景/ }).click();
+  await page.getByRole("button", { name: /换一处风景|偶遇下一处风景/ }).click();
   await expect.poll(() => page.evaluate((key) => JSON.parse(localStorage.getItem(key) ?? "null"), storageKey))
     .toEqual({ mode: "sketch", destinationId: "li-river" });
-  await page.reload();
+  await page.reload(); await openWallpaper(page);
   await expectMode(page, "sketch");
   await expect(page.getByTestId("home-gallery")).toHaveAttribute("data-destination", "li-river");
   await expect(page.getByTestId("destination-nameplate")).toContainText("漓江");
@@ -258,7 +265,7 @@ test("保存期间的画境与目的地操作不会替换正在保存的原话�
     await gate;
     await route.continue();
   });
-  await page.goto("/");
+  await page.goto("/"); await openWallpaper(page);
   const input = page.getByTestId("trip-request-input");
   const original = "我的宏村摄影行程正在保存，请保留这句原话。";
   await input.fill(original);
@@ -267,7 +274,7 @@ test("保存期间的画境与目的地操作不会替换正在保存的原话�
   try {
     await started;
     await page.getByRole("button", { name: "素描手账模式", exact: true }).click();
-    await page.getByRole("button", { name: "偶遇下一处风景", exact: true }).click();
+    await page.getByRole("button", { name: /换一处风景|偶遇下一处风景/ }).click();
     await page.getByRole("button", { name: "以此地开启规划", exact: true }).click();
     await page.getByRole("button", { name: "查看完整规划：杭州两日轻松漫步", exact: true }).click();
     const sampleDialog = page.getByRole("dialog", { name: "杭州两日轻松漫步", exact: true });
@@ -296,11 +303,11 @@ for (const saved of [
   test(saved.name + "不会破坏首页，有效字段仍可恢复", async ({ page }) => {
     const errors = collectBrowserErrors(page);
     await page.addInitScript(({ key, value }) => localStorage.setItem(key, value), { key: storageKey, value: saved.value });
-    await page.goto("/");
+    await page.goto("/"); await openWallpaper(page);
     await expectMode(page, saved.mode);
     await expect(page.getByTestId("home-gallery")).toHaveAttribute("data-destination", saved.destinationId);
     await expect(page.getByTestId("trip-request-input")).toBeEditable();
-    await page.getByRole("button", { name: "偶遇下一处风景", exact: true }).click();
+    await page.getByRole("button", { name: /换一处风景|偶遇下一处风景/ }).click();
     await expect(page.getByTestId("home-gallery")).not.toHaveAttribute("data-destination", saved.destinationId);
     expect(errors).toEqual([]);
   });
@@ -319,11 +326,11 @@ for (const failure of ["access", "write"] as const) {
         Storage.prototype.setItem = () => { throw new DOMException("Storage is full", "QuotaExceededError"); };
       }
     }, { failure });
-    await page.goto("/");
+    await page.goto("/"); await openWallpaper(page);
     await expectMode(page, "photo");
     await page.getByRole("button", { name: "素描手账模式", exact: true }).click();
     await expectMode(page, "sketch");
-    await page.getByRole("button", { name: "偶遇下一处风景", exact: true }).click();
+    await page.getByRole("button", { name: /换一处风景|偶遇下一处风景/ }).click();
     await expect(page.getByTestId("home-gallery")).toHaveAttribute("data-destination", "west-lake");
     await page.getByRole("button", { name: "以此地开启规划", exact: true }).click();
     await expect(page.getByTestId("trip-request-input")).toHaveValue(/西湖/);
@@ -332,15 +339,14 @@ for (const failure of ["access", "write"] as const) {
   });
 }
 
-test("390px 移动端的两种画境均无横向溢出，输入与风物志操作在首屏可用", async ({ page }) => {
+test("390px 两种画境下规划入口首屏可用，壁纸工具常驻且无横向溢出", async ({ page }) => {
   const viewport = { width: 390, height: 844 };
   await page.setViewportSize(viewport);
-  await page.goto("/");
-  await page.evaluate(() => document.fonts.ready);
-
   for (const mode of ["photo", "sketch"] as const) {
-    await page.getByRole("button", { name: mode === "photo" ? "实景画廊模式" : "素描手账模式", exact: true }).click();
-    await expectMode(page, mode);
+    await page.goto(`/?mode=${mode}&rotation=off`);
+    await page.evaluate(() => document.fonts.ready);
+    await expect(page.locator(".home-wallpaper")).toHaveCount(0);
+    await expect(page.locator(".home-gallery-dock")).toBeVisible();
     const layout = await page.evaluate(() => ({
       clientWidth: document.documentElement.clientWidth,
       scrollWidth: document.documentElement.scrollWidth,
@@ -352,10 +358,11 @@ test("390px 移动端的两种画境均无横向溢出，输入与风物志操�
       page.getByTestId("trip-request-input"),
       page.getByTestId("create-trip-submit"),
       page.getByRole("button", { name: "以此地开启规划", exact: true }),
-      page.getByRole("button", { name: "偶遇下一处风景", exact: true }),
-      page.getByRole("button", { name: "实景画廊模式", exact: true }),
-      page.getByRole("button", { name: "素描手账模式", exact: true }),
     ]) await expect(control).toBeInViewport({ ratio: 1 });
+    await openWallpaper(page);
+    await expectMode(page, mode);
+    await expect(page.getByRole("button", { name: /换一处风景|偶遇下一处风景/ })).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 
     const composer = await page.getByTestId("hero-composer").boundingBox();
     const nameplate = await page.getByTestId("destination-nameplate").boundingBox();
@@ -364,3 +371,8 @@ test("390px 移动端的两种画境均无横向溢出，输入与风物志操�
     expect(nameplate!.y).toBeGreaterThanOrEqual(composer!.y + composer!.height);
   }
 });
+
+async function openWallpaper(page: import("@playwright/test").Page) {
+  const menu = page.locator(".home-wallpaper");
+  if (await menu.count() && await menu.getAttribute("open") === null) await menu.locator("summary").first().click();
+}

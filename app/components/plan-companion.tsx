@@ -60,11 +60,11 @@ export function PlanCompanion({ plan, day, selectedEventId, highlightedEventId, 
     <section className={`${styles.companionCard} ${styles.notesCard}`} aria-label="行程关键提醒">
       <div className={styles.companionHeading}><h3><Bell size={16} aria-hidden="true" />出发前，留意一下</h3><button type="button" onClick={onAdvisories} className={styles.textAction}>查看行程提醒 <ArrowUpRight size={14} /></button></div>
       {active.length ? <ul className={styles.conciseNotes}>{active.slice(0, 2).map((item) => <li key={item.id}><span className={styles.noteDot} /><button type="button" onClick={onAdvisories}>{item.targetName}：{item.title}</button></li>)}</ul> : null}
-      {advisories.error ? <button type="button" className={styles.textAction} onClick={onAdvisories}>提醒暂未读到，点击重试</button> : null}
+      {advisories.error ? <p role="status">提醒未加载，暂时无法判断。<button type="button" className={styles.textAction} onClick={() => void advisories.load()}>重试</button></p> : !advisories.view ? <p role="status">正在读取提醒…</p> : null}
       {plan.pendingItems.length ? <>
         <ul className={styles.conciseNotes}>{plan.pendingItems.slice(0, 3).map((item) => <li key={item.id}><span className={styles.noteCircle} /><details className={styles.noteItem}><summary>{item.title}</summary><p>{item.reason}</p>{item.requiredBefore ? <span>建议在 {item.requiredBefore} 前确认</span> : null}</details></li>)}</ul>
         {plan.pendingItems.length > 3 ? <details className={styles.notesDetails}><summary>查看其余待确认事项（{plan.pendingItems.length - 3}）<ChevronDown size={14} aria-hidden="true" /></summary><ul>{plan.pendingItems.slice(3).map((item) => <li key={item.id}><strong>{item.title}</strong><p>{item.reason}</p>{item.requiredBefore ? <span>建议在 {item.requiredBefore} 前确认</span> : null}</li>)}</ul></details> : null}
-      </> : !active.length ? <p className={styles.noNotes}><Check size={15} aria-hidden="true" />暂无待确认事项</p> : null}
+      </> : advisories.view && !advisories.error && !advisories.busy && !active.length ? <p className={styles.noNotes}><Check size={15} aria-hidden="true" />暂无待确认事项</p> : null}
       {plan.validationResults.warnings.length ? <details className={styles.notesDetails}><summary>行程校验提醒 · {plan.validationResults.warnings.length}<ChevronDown size={14} aria-hidden="true" /></summary><ul>{plan.validationResults.warnings.map((warning) => <li key={warning}>{warning}</li>)}</ul></details> : null}
     </section>
     <p className={styles.companionFootnote}>留一点余地，给路上的不期而遇。</p>

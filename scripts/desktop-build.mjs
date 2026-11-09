@@ -215,7 +215,14 @@ async function executeBuild(request) {
   child.stderr.on("data", capture);
   await new Promise((resolve, reject) => {
     child.once("error", reject);
-    child.once("close", (code, signal) => code === 0 ? resolve() : reject(new Error(`自动构建失败（${signal ? `信号 ${signal}` : `退出码 ${code}`}）。`)));
+    child.once("close", (code, signal) => {
+      if (code === 0) return resolve();
+      const error = new Error(`自动构建失败（${signal ? `信号 ${signal}` : `退出码 ${code}`}）。`);
+      if (code === 1 && /(?:SecurityFatalError|UpgradeNudgeError)/.test(tail) && tail.includes("Retry the same command")) {
+        error.code = "NEXT_UPGRADE_REMINDER";
+      }
+      reject(error);
+    });
   });
 }
 
@@ -276,18 +283,31 @@ export async function prepareDesktopBuild(config, options = {}) {
         options.onProgress?.("正在准备编译缓存");
         const cacheReused = !coldRetryUsed && seedCompileCache(config, buildDirectory, [completedDirectory, ...candidates].filter(Boolean), nodeVersion, log, completedDirectory);
         writeBuildTsconfig(config, buildDirectory);
+        // Next clears distDir at build start but preserves cache/. Keep an
+        // ownership marker there so even an early failed build can be pruned.
+        saveJson(path.join(buildPath, "cache/desktop-build-pending.json"), { version: 1, projectRoot: fs.realpathSync(config.projectRoot), createdAt: new Date().toISOString() });
         options.onProgress?.(cacheReused ? "已复用编译缓存，正在构建新版" : "首次构建此版本，正在编译新版");
         try {
-          await (options.executor ?? executeBuild)({
+          const request = {
             command: config.nodePath,
             args: [path.join(config.projectRoot, "node_modules/next/dist/bin/next"), "build", "--webpack"],
             cwd: config.projectRoot,
             env: { ...env, SERENDIPITY_BUILD_DIR: buildDirectory, SERENDIPITY_DESKTOP_BUILD: "1", SERENDIPITY_DATA_DIR: guard, DATABASE_URL: `file:${databasePath.replaceAll("\\", "/")}` },
             windowsHide: true, stdio: ["ignore", log, log], logPath, onProgress: options.onProgress,
-          });
+          };
+          try {
+            await (options.executor ?? executeBuild)(request);
+          } catch (error) {
+            if (error.code !== "NEXT_UPGRADE_REMINDER") throw error;
+            // The reminder receipt lives in distDir/cache and expires quickly.
+            // Retry the exact request once; a new directory would prompt again.
+            fs.writeSync(log, `[${new Date().toISOString()}] Next.js upgrade reminder recorded; retrying the same build once\n`);
+            options.onProgress?.("已记录框架升级提示，正在继续构建");
+            await (options.executor ?? executeBuild)(request);
+          }
           return { buildDirectory, buildPath, started, cacheReused };
         } catch (error) {
-          if (!cacheReused || coldRetryUsed) throw error;
+          if (!cacheReused || coldRetryUsed || error.code === "NEXT_UPGRADE_REMINDER") throw error;
           // Webpack can fail while resolving snapshots copied from an older
           // distDir. Retry once without any inherited compiler state, in a new
           // artifact. Keep the failed output and the serving version untouched.
@@ -322,6 +342,7 @@ export async function prepareDesktopBuild(config, options = {}) {
       rememberBuildUse(config, buildDirectory, options.configFile);
       // Next owns distDir and may already have removed this reservation marker.
       fs.rmSync(path.join(buildPath, "desktop-build-pending.json"), { force: true });
+      fs.rmSync(path.join(buildPath, "cache/desktop-build-pending.json"), { force: true });
       fs.writeSync(log, `[${new Date().toISOString()}] Verified ${buildDirectory} in ${(durationMs / 1000).toFixed(1)}s (compile cache ${cacheReused ? "reused" : "cold"})\n`);
       return { config: { ...config, buildDirectory }, changed: true, fingerprint };
     }

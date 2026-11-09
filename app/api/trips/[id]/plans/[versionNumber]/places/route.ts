@@ -17,7 +17,7 @@ async function handle(request: Request, context: Context, search: boolean) {
     const input = await request.json();
     if (search) return Response.json({ candidates: await searchPlanPlaces(id, version, input, request.signal) });
     const plan = await confirmPlanPlace(id, version, input, request.signal);
-    const evidenceFacts = (await listEvidenceFacts(id)).filter((fact) => fact.planVersionId === plan.id);
+    const evidenceFacts = await listEvidenceFacts(id, [plan.id], plan.editRevision);
     return Response.json({ plan: { ...plan, evidenceFacts } });
   } catch (error) {
     if (error instanceof RestoreGuardError) throw error; return mapApiError(error); }

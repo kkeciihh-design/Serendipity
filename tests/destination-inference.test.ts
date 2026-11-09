@@ -13,8 +13,8 @@ describe("inferDestination", () => {
     expect(inferDestination("想去泉州看开元寺")?.label).toBe("泉州");
   });
 
-  it("recognises a landmark as its city", () => {
-    expect(inferDestination("想去西湖走走")?.label).toBe("杭州");
+  it("keeps ambiguous landmark names and recognises unambiguous landmarks", () => {
+    expect(inferDestination("想去西湖走走")?.label).toBe("西湖");
     expect(inferDestination("想去看兵马俑")?.label).toBe("西安");
   });
 
@@ -30,7 +30,7 @@ describe("inferDestination", () => {
 
   it("is case-safe for long quotes with the city late in the text", () => {
     const long = `${"愿。".repeat(200)}最后想去桂林和阳朔。`;
-    expect(inferDestination(long)?.label).toBe("桂林");
+    expect(inferDestination(long)?.label).toBe("桂林和阳朔");
   });
 });
 

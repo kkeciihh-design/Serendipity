@@ -1,0 +1,6 @@
+{
+  "id": "P4", "kind": "synthetic-contract-input", "now": "2026-11-05T04:00:00+08:00",
+  "originalRequest": "下周从深圳出去两天，安静有山水，别太累，明天先订票。",
+  "expected": { "bookingDate": "2026-11-06", "travelDays": 2, "travelMustNotStartAtBookingDate": true },
+  "scope": "M1旅行与预订事实分离；目的地未定"
+}

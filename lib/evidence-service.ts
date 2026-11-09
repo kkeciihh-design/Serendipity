@@ -5,6 +5,7 @@ import { getDatabaseUrl } from "./data-directory";
 import { derivePlanCosts, planCostItemSchema } from "./budget";
 import {
   CURRENT_EVIDENCE_EVALUATION_VERSION,
+  comparableEvidenceValue,
   effectiveEvidenceStatus,
   evidenceFieldSchema,
   normalizeOfficialHost,
@@ -20,6 +21,9 @@ import { evidenceTarget, evidenceTargetSignature, type EvidenceTarget } from "./
 import { validateExternalUrl } from "./source-http";
 import { planEventSchema } from "./plan";
 import { storedSearchConfiguration } from "./settings";
+import { planEditInclude, projectRevisionRow } from "./plan-revision";
+import { getPlanEvidenceFacts } from "./evidence-plan";
+import { evidenceObjectIdentity, parseEvidenceTrace, type EvidenceTrace } from "./evidence-trace";
 
 export class EvidenceValidationError extends Error {
   constructor(message: string) {
@@ -45,6 +49,7 @@ export class EvidenceSourceError extends Error {
 const verifyInputSchema = z.object({
   tripId: z.string().trim().min(1),
   expectedPlanVersion: z.number().int().min(1),
+  expectedEditRevision: z.number().int().nonnegative().optional(),
   eventId: z.string().trim().min(1).max(80),
   field: evidenceFieldSchema,
   query: z.string().trim().min(3).max(180),
@@ -97,23 +102,41 @@ export function serializeFact(row: EvidenceFact, now = new Date()): EvidenceFact
       row.evaluationVersion < CURRENT_EVIDENCE_EVALUATION_VERSION
       ? [row.conflictReason, "原有摘录不足以复核入场及离场限制，请重新读取完整来源。"].filter(Boolean).join(" ")
       : row.conflictReason,
+    sourceTrace: parseEvidenceTrace(row.sourceTrace),
   };
   fact.effectiveStatus = effectiveEvidenceStatus(fact, now);
   return fact;
 }
 
-export const listEvidenceFacts = businessOperation(async function listEvidenceFacts(tripId: string) {
-  const rows = await prisma.evidenceFact.findMany({
-    where: { tripId },
-    orderBy: [
-      { planVersionId: "asc" },
-      { targetType: "asc" },
-      { targetId: "asc" },
-      { field: "asc" },
-    ],
+export const listEvidenceFacts = businessOperation(async function listEvidenceFacts(tripId: string, planVersionIds?: readonly string[], selectedEditRevision?: number) {
+  if (planVersionIds?.length === 0) return [];
+  const { serializePlan, PlanNotFoundError } = await import("./plan-service");
+  return businessTransaction(prisma, async (transaction) => {
+    const rows = await transaction.planVersion.findMany({
+      where: { tripId, ...(planVersionIds ? { id: { in: [...planVersionIds] } } : {}) },
+      include: { ...planEditInclude, trip: { select: { currentPlanVersionId: true } } },
+      orderBy: { id: "asc" },
+    });
+    const facts: EvidenceFact[] = [];
+    for (const row of rows) {
+      const latestRevision = row.editRevisions[0]?.revision ?? 0;
+      if (selectedEditRevision !== undefined && (!Number.isInteger(selectedEditRevision) || selectedEditRevision < 0 || selectedEditRevision > latestRevision)) throw new PlanNotFoundError();
+      if (selectedEditRevision !== undefined && selectedEditRevision > 0 && selectedEditRevision !== latestRevision) {
+        if (!row.editRevisions.some((revision) => revision.revision === selectedEditRevision)) throw new PlanNotFoundError();
+        row.editRevisions = row.editRevisions.filter((revision) => revision.revision <= selectedEditRevision);
+      }
+      const plan = serializePlan(row, selectedEditRevision, latestRevision);
+      facts.push(...await getPlanEvidenceFacts(transaction, plan));
+    }
+    return facts.map((row) => serializeFact(row));
   });
-  return rows.map((row) => serializeFact(row));
 });
+
+function copyEvidenceTrace(row: EvidenceFact) {
+  const { id, createdAt, updatedAt, ...trace } = row;
+  void id; void createdAt; void updatedAt;
+  return trace;
+}
 
 function targetFromPlan(row: { events: string; costs: string }, eventId: string) {
   try {
@@ -160,30 +183,37 @@ export const verifyEvidenceFact = businessOperation(async function verifyEvidenc
             versionNumber: parsed.expectedPlanVersion,
           },
         },
-        include: { trip: { select: { currentPlanVersionId: true } } },
+        include: { ...planEditInclude, trip: { select: { currentPlanVersionId: true } } },
       });
       if (!row || row.trip.currentPlanVersionId !== row.id) {
         throw new EvidenceConflictError("历史版本只读，或计划版本已经变化，不能更新来源。");
       }
-      const target = targetFromPlan(row, parsed.eventId);
+      const editRevision = row.editRevisions[0]?.revision ?? 0;
+      if (editRevision !== (parsed.expectedEditRevision ?? 0)) throw new EvidenceConflictError("编辑修订已变化，请重新读取来源目标。");
+      const target = targetFromPlan(projectRevisionRow(row, true), parsed.eventId);
       const key = { planVersionId: row.id, targetType: "event", targetId: parsed.eventId, field: parsed.field };
-      const existing = await transaction.evidenceFact.findUnique({
-        where: { planVersionId_targetType_targetId_field: key },
+      const existing = await transaction.evidenceFact.findFirst({
+        where: key, orderBy: { evidenceRevision: "desc" },
       });
       // Millisecond monotonic token also rejects an older refresh on this same
       // version/field when a newer request has already started or completed.
       const startedAt = new Date(Math.max(Date.now(), (existing?.lastRefreshAt?.getTime() ?? 0) + 1));
       const refresh = { lastRefreshAt: startedAt, lastRefreshStatus: "refreshing", lastRefreshError: null };
-      const fact = await transaction.evidenceFact.upsert({
-        where: { planVersionId_targetType_targetId_field: key },
-        create: {
+      const preserved = existing ? copyEvidenceTrace(existing) : {};
+      const previousTrace = existing ? parseEvidenceTrace(existing.sourceTrace) : null;
+      const sourceTrace: EvidenceTrace = { version: 1, previousEvidenceId: existing?.id ?? null,
+        selectedDomain: { host: officialHost, kind: "user_selected", tripId: parsed.tripId,
+          objectIdentity: evidenceObjectIdentity(target.event), selectedAt: startedAt.toISOString() },
+        candidates: previousTrace?.candidates ?? [] };
+      const fact = await transaction.evidenceFact.create({
+        data: {
           ...key, tripId: parsed.tripId, status: "unverified", sourceTitle: "", sourceUrl: "",
           sourcePublisher: "", sourceDateStatus: "not_read", extractedValue: "", contentQuote: "",
-          searchProvider: search.provider, searchQuery: parsed.query, retrievedAt: startedAt, ...refresh,
+          searchProvider: search.provider, searchQuery: parsed.query, retrievedAt: startedAt,
+          ...preserved, sourceTrace: JSON.stringify(sourceTrace), editRevision, evidenceRevision: (existing?.evidenceRevision ?? -1) + 1, ...refresh,
         },
-        update: refresh,
       });
-      return { planId: row.id, target, signature: evidenceTargetSignature(target, parsed.field), factId: fact.id, startedAt };
+      return { planId: row.id, editRevision, target, signature: evidenceTargetSignature(target, parsed.field), factId: fact.id, startedAt };
     });
 
     let result: EvidenceCandidate | null = null;
@@ -203,25 +233,30 @@ export const verifyEvidenceFact = businessOperation(async function verifyEvidenc
     return await businessTransaction(prisma, async (transaction) => {
       const currentRow = await transaction.planVersion.findUnique({
         where: { id: capture.planId },
-        include: { trip: { select: { currentPlanVersionId: true } } },
+        include: { ...planEditInclude, trip: { select: { currentPlanVersionId: true } } },
       });
       if (!currentRow || currentRow.tripId !== parsed.tripId ||
         currentRow.versionNumber !== parsed.expectedPlanVersion ||
         currentRow.trip.currentPlanVersionId !== capture.planId) throw new EvidenceConflictError();
-      const currentTarget = targetFromPlan(currentRow, parsed.eventId);
+      if ((currentRow.editRevisions[0]?.revision ?? 0) !== capture.editRevision) throw new EvidenceConflictError("编辑修订已变化，旧来源结果不能提交。");
+      const currentTarget = targetFromPlan(projectRevisionRow(currentRow, true), parsed.eventId);
       if (evidenceTargetSignature(currentTarget, parsed.field) !== capture.signature) {
         throw new EvidenceConflictError("日程或费用已经变化，本次来源结果不能提交。");
       }
       const existing = await transaction.evidenceFact.findUnique({ where: { id: capture.factId } });
+      const latest = await transaction.evidenceFact.findFirst({ where: { planVersionId: capture.planId, targetType: "event", targetId: parsed.eventId, field: parsed.field }, orderBy: { evidenceRevision: "desc" } });
       if (!existing || existing.planVersionId !== capture.planId || existing.targetId !== parsed.eventId ||
+        latest?.id !== existing.id ||
         existing.field !== parsed.field || existing.lastRefreshStatus !== "refreshing" ||
         existing.lastRefreshAt?.getTime() !== capture.startedAt.getTime()) {
         throw new EvidenceConflictError("来源已有更新的核验请求，本次旧结果不能提交。");
       }
       if (failure || !result) {
+        const trace = parseEvidenceTrace(existing.sourceTrace);
+        const failedTrace = result?.sourceTrace && trace ? parseEvidenceTrace(JSON.stringify({ ...result.sourceTrace, selectedDomain: trace.selectedDomain, previousEvidenceId: trace.previousEvidenceId })) : trace;
         return serializeFact(await transaction.evidenceFact.update({
           where: { id: existing.id },
-          data: { lastRefreshStatus: "failed", lastRefreshError: failure ?? "来源读取失败。" },
+          data: { lastRefreshStatus: "failed", lastRefreshError: failure ?? "来源读取失败。", sourceTrace: failedTrace ? JSON.stringify(failedTrace) : null },
         }));
       }
 
@@ -234,9 +269,10 @@ export const verifyEvidenceFact = businessOperation(async function verifyEvidenc
       if (
         existing.status === "verified" &&
         status === "verified" &&
+        existing.targetSignature === capture.signature &&
         existing.extractedValue &&
         result.extractedValue &&
-        existing.extractedValue !== result.extractedValue
+        comparableEvidenceValue(parsed.field, existing.extractedValue) !== comparableEvidenceValue(parsed.field, result.extractedValue)
       ) {
         status = "conflict";
         conflictReason = `新读取内容与原核验结果不一致：原 ${existing.extractedValue}，新 ${result.extractedValue}。`;
@@ -245,6 +281,10 @@ export const verifyEvidenceFact = businessOperation(async function verifyEvidenc
         where: { id: existing.id },
         data: {
           status,
+          sourceTrace: JSON.stringify(parseEvidenceTrace(JSON.stringify({ ...(result.sourceTrace ?? { version: 1, candidates: [] }),
+            selectedDomain: parseEvidenceTrace(existing.sourceTrace)?.selectedDomain ?? null,
+            previousEvidenceId: parseEvidenceTrace(existing.sourceTrace)?.previousEvidenceId ?? null }))),
+          targetSignature: capture.signature,
           // Only the full source collection path can advance this marker.
           // Copying snapshots or rereading their quotes must preserve it.
           evaluationVersion: result.readStatus === "read" ? CURRENT_EVIDENCE_EVALUATION_VERSION : 0,

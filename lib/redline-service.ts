@@ -3,13 +3,13 @@ import { planEventEnd, planEventStart } from "./plan";
 import { defaultRedlinePreferences } from "./redline-preferences";
 import { isActiveTicket, isTicketAccessEvent, type Ticket } from "./tickets";
 import { readCachedRoute, routeCacheKey, writeCachedRoute, type RouteLeg } from "./routes";
-import { cityRouteOriginIssue } from "./route-origin";
+import { routeMatchesTicketOrigin, ticketOriginApplicability } from "./route-origin";
 import { forwardCheck, isoAt, routeApplies, type RedlineDeadline, type RedlineInput, type RedlineStep, type TimingRoute } from "./redlines";
 import { resolveRedline } from "./redline-resolver";
 
 function routeTiming(route: RouteLeg): TimingRoute {
   const at = (time: string) => isoAt(Date.parse(`${route.date}T${time}:00+08:00`));
-  return { kind: route.mode === "walking" ? "fixed" : "timed", durationSeconds: route.durationSeconds,
+  return { kind: route.mode === "walking" ? "fixed" : "timed", durationSeconds: route.manualReference?.requiresReconfirmation ? null : route.durationSeconds,
     status: route.status, source: `${route.source}；${route.scheduleBasis}`,
     applicableAt: at(route.departureTime), validFrom: at(route.validFromTime), validUntil: at(route.validUntilTime),
     futureCapability: route.futureQueryCapability, includedTimes: route.includedTimes,
@@ -20,24 +20,20 @@ export function ticketRedlineInput(plan: PlanVersionRecord, ticket: Ticket): Red
   const p = ticket.redlinePreferences ?? defaultRedlinePreferences(ticket.bufferMinutes);
   const departureAt = ticket.date && ticket.departureTime ? isoAt(Date.parse(`${ticket.date}T${ticket.departureTime}:00+08:00`)) : null;
   const incoming = plan.routeLegs.find((r) => r.toEventId === ticket.eventId);
-  const originEvent = incoming && plan.events.find((e) => e.id === incoming.fromEventId);
-  const routeMatchesOrigin = originEvent?.locationName === ticket.chainOriginName && !cityRouteOriginIssue(originEvent);
-  const linked = incoming && routeMatchesOrigin ? incoming : undefined;
-  const replacedMealOrigin = !linked && plan.events.some((event) => event.restaurantSelection?.invalidatedAccessOrigins?.some((origin) =>
-    origin.ticketId === ticket.id && origin.originName === ticket.chainOriginName && event.locationName !== origin.originName));
-  const replacedHotelOrigin = !linked && plan.events.some((event) => event.accommodationSelection?.invalidatedAccessOrigins?.some((origin) =>
-    origin.ticketId === ticket.id && origin.originName === ticket.chainOriginName && event.locationName !== origin.originName));
+  const origin = ticketOriginApplicability(plan, ticket);
+  const linked = plan.routeLegs.find((route) => route.toEventId === ticket.eventId && routeMatchesTicketOrigin(plan, ticket, route.fromEventId, route.date));
   const route: TimingRoute = linked ? routeTiming(linked) : {
     kind: ticket.accessMode === "walking" ? "fixed" : "timed",
-    durationSeconds: replacedMealOrigin || replacedHotelOrigin || ticket.accessDurationMinutes === null ? null : ticket.accessDurationMinutes * 60,
-    status: ticket.accessMode === "public_transit" ? "pending_confirmation" : "estimated",
+    durationSeconds: !origin.applicable || ticket.accessDurationMinutes === null ? null : ticket.accessDurationMinutes * 60,
+    status: !origin.applicable || ticket.accessMode === "public_transit" ? "pending_confirmation" : "estimated",
     source: `手工接驳参考：${ticket.accessNote || "未提供路线依据"}`,
     applicableAt: null, validFrom: null, validUntil: null, futureCapability: false,
     includedTimes: ["步行", "候车", "乘车", "换乘"], details: [],
   };
   const assumptions = ["办理耗时与缓冲是可调整的个人估算，不是官方统一规定。", "当前出发检查假设你已在所列起点；实际位置不同请先修改起点。"];
   if (!linked) assumptions.push("接驳使用票面关联的人工总耗时；包含的候车、步行、换乘不再次相加。");
-  if (incoming && !routeMatchesOrigin) assumptions.push("已存城市路线起点与本票起点不同，不能代用；请核对门到门起点和路线。");
+  if (incoming && !linked) assumptions.push("已存城市路线起点与本票起点不同，不能代用；请核对门到门起点和路线。");
+  if (origin.legacyUnbound && origin.reason) assumptions.push(origin.reason);
   const steps: RedlineStep[] = [];
   const deadlines: RedlineDeadline[] = [];
   const cutoff = (id: string, label: string, minutes: number | null, afterStep: string, fallback?: number) => {
@@ -70,8 +66,7 @@ export function ticketRedlineInput(plan: PlanVersionRecord, ticket: Ticket): Red
   if (p.slowWalking) buffers.push({ id: "slow", label: "步行较慢", seconds: 300, reason: "相对路线预计步速额外预留 5 分钟，不重复整段步行" });
   if (p.baggage === "checked") buffers.push({ id: "luggage", label: "携带大件 / 托运行李", seconds: 300, reason: "搬运行李额外预留 5 分钟；托运办理耗时另列" });
   const blockers: string[] = [];
-  if (replacedHotelOrigin) blockers.push("原接驳起点的住宿已改变，请在门到门交通更新起点；旧酒店的接驳耗时不再适用。");
-  if (replacedMealOrigin) blockers.push("原接驳起点的餐厅已替换，请更新门到门起点并重新核对接驳；旧餐厅耗时不再适用。");
+  if (!origin.applicable && origin.reason) blockers.push(origin.reason);
   if (!ticket.chainOriginName || !ticket.fromName || !departureAt || !ticket.accessMode) blockers.push("起点、站点、票面日期时刻或接驳方式待补。");
   const peers = plan.tickets.filter((t) => isActiveTicket(t) && t.eventId === ticket.eventId);
   if (peers.some((t) => [t.date, t.departureTime, t.serviceNumber, t.fromName, t.fromDetail].join() !== [ticket.date, ticket.departureTime, ticket.serviceNumber, ticket.fromName, ticket.fromDetail].join())) blockers.push("同一主交通存在不同的有效班次，当前单线行程无法同时衔接。");
@@ -98,10 +93,7 @@ export function ticketRedlineInput(plan: PlanVersionRecord, ticket: Ticket): Red
 export async function buildPlanRedlines(plan: PlanVersionRecord, now = new Date().toISOString(), options: { cache?: boolean } = {}) {
   return Promise.all(plan.tickets.filter(isActiveTicket).map(async (ticket) => {
     const input = ticketRedlineInput(plan, ticket);
-    const candidates = plan.routeLegs.filter((r) => {
-      const origin = plan.events.find((e) => e.id === r.fromEventId);
-      return r.toEventId === ticket.eventId && origin?.locationName === input.origin && !cityRouteOriginIssue(origin);
-    });
+    const candidates = plan.routeLegs.filter((route) => route.toEventId === ticket.eventId && routeMatchesTicketOrigin(plan, ticket, route.fromEventId, route.date));
     return resolveRedline(input, now, plan.id, async (departureAt) => {
       const local = new Date(Date.parse(departureAt) + 8 * 3600_000).toISOString();
       for (const route of candidates) {

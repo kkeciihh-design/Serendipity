@@ -3,12 +3,14 @@ import { createHash } from "node:crypto";
 import { Prisma, PrismaClient } from "@prisma/client";
 import { z } from "zod";
 import { getDatabaseUrl } from "./data-directory";
-import { getPlanVersion, type PlanVersionRecord } from "./plan-service";
+import { getPlanVersion, assertPlanEditRevision, type PlanVersionRecord } from "./plan-service";
+import { planEditInclude } from "./plan-revision";
+import { getPlanEvidenceFacts } from "./evidence-plan";
 import { projectChecklist } from "./checklist-store";
 import { parseChecklistItems } from "./checklist";
 import { serializeFact } from "./evidence-service";
 import { AdvisoryError, advisoryWriteSchema, parseAdvisoryItems, parseAdvisoryWeatherState, type AdvisoryView, type AdvisoryWeatherState, type AdvisoryItem } from "./advisories";
-import { projectAdvisories, weatherTarget } from "./advisory-rules";
+import { projectAdvisories, projectContingencies, weatherTarget } from "./advisory-rules";
 import { effectiveWeatherStatus, fetchOpenMeteoDailyForecast, unknownWeatherRecord } from "./weather";
 import { storedAIConfiguration } from "./settings";
 import { completeText } from "./ai-adapter";
@@ -19,12 +21,13 @@ const prisma = shared.serendipityAdvisoryPrisma ?? new PrismaClient({ datasource
 if (process.env.NODE_ENV !== "production") shared.serendipityAdvisoryPrisma = prisma;
 
 async function context(tx: Prisma.TransactionClient, plan: PlanVersionRecord) {
-  const trip = await tx.trip.findUnique({ where: { id: plan.tripId } });
+  const trip = await tx.trip.findUnique({ where: { id: plan.tripId }, include: { currentPlanVersion: { include: planEditInclude } } });
+  assertPlanEditRevision({ editRevision: trip?.currentPlanVersion?.editRevisions[0]?.revision ?? 0 }, plan.editRevision);
   if (trip?.currentPlanVersionId !== plan.id) throw new AdvisoryError("提醒只适用于当前计划，请返回当前版本后重新读取。", 409);
   const state = await tx.advisoryState.findUnique({ where: { tripId: plan.tripId } });
   const checklistState = await tx.checklistState.findUnique({ where: { tripId: plan.tripId } });
   const checklist = await projectChecklist(tx, checklistState ? parseChecklistItems(checklistState.items) : [], plan);
-  const facts = (await tx.evidenceFact.findMany({ where: { planVersionId: plan.id }, orderBy: { id: "asc" } })).map((row) => serializeFact(row));
+  const facts = (await getPlanEvidenceFacts(tx, plan)).map((row) => serializeFact(row));
   const basis = createHash("sha256").update(JSON.stringify({ checklist, facts })).digest("hex");
   return { state, checklist, facts, basis };
 }
@@ -38,8 +41,8 @@ function view(plan: PlanVersionRecord, ctx: Context, weatherState?: AdvisoryWeat
   })).values()];
   const items = projectAdvisories({ plan, checklist: ctx.checklist, facts: ctx.facts, weather,
     previous: previous ?? (ctx.state ? parseAdvisoryItems(ctx.state.items) : []) });
-  return { tripId: plan.tripId, planVersion: plan.versionNumber, revision: ctx.state?.revision ?? 0,
-    updatedAt: ctx.state?.updatedAt.toISOString() ?? null, items, weather, aiStatus: saved.aiStatus,
+  return { tripId: plan.tripId, planVersion: plan.versionNumber, editRevision: plan.editRevision, revision: ctx.state?.revision ?? 0,
+    updatedAt: ctx.state?.updatedAt.toISOString() ?? null, items, weather, aiStatus: saved.aiStatus, contingencies: projectContingencies(plan, weather),
     missingWeatherEventIds: plan.events.filter((e) => ["activity", "meal", "accommodation"].includes(e.type) && !weatherTarget(plan, e)).map((e) => e.id) };
 }
 
@@ -64,6 +67,7 @@ async function explain(items: AdvisoryItem[], signal?: AbortSignal): Promise<Adv
 
 export const saveAdvisories = businessOperation(async function saveAdvisories(tripId: string, raw: unknown, signal?: AbortSignal) {
   const input = advisoryWriteSchema.parse(raw), plan = await getPlanVersion(tripId, input.expectedPlanVersion);
+  assertPlanEditRevision(plan, input.expectedEditRevision);
   const captured = await businessTransaction(prisma, (tx) => context(tx, plan));
   if ((captured.state?.revision ?? 0) !== input.expectedRevision) throw new AdvisoryError("提醒已在其他页面更新，请重新读取后核对。", 409);
   let weatherState: AdvisoryWeatherState | undefined, generated: AdvisoryItem[] | undefined;

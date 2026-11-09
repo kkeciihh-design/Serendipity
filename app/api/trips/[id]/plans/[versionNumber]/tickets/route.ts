@@ -22,15 +22,18 @@ export const POST = businessRoute(async function POST(request: Request, context:
     if (!Number.isSafeInteger(version) || version < 1) {
       return Response.json({ error: "计划版本不正确。" }, { status: 400 });
     }
-    const action = ticketActionSchema.parse(await request.json());
+    const body = await request.json();
+    const expectedEditRevision = z.number().int().nonnegative().optional().parse(body.expectedEditRevision);
+    const { expectedEditRevision: _revision, ...actionBody } = body;
+    const action = ticketActionSchema.parse(actionBody);
     const plan = await savePlanTicketEdit({
       tripId: id,
       expectedPlanVersion: version,
+      expectedEditRevision,
       action,
+      abortSignal: request.signal,
     });
-    const evidenceFacts = (await listEvidenceFacts(id)).filter(
-      (fact) => fact.planVersionId === plan.id,
-    );
+    const evidenceFacts = await listEvidenceFacts(id, [plan.id], plan.editRevision);
     return Response.json({ plan: { ...plan, evidenceFacts } });
   } catch (error) {
     if (error instanceof RestoreGuardError) throw error;

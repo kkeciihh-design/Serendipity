@@ -4,7 +4,7 @@
   display: flex;
   flex-direction: column;
   gap: .65rem;
-  margin-top: 1.5rem;
+  margin-top: .65rem;
   padding: 0;
   list-style: none;
 }
@@ -13,9 +13,9 @@
   position: absolute;
   top: 1.5rem;
   bottom: 1.5rem;
-  left: calc(var(--rail-width) - .35rem);
+  left: 1.95rem;
   width: 1px;
-  background: #e2e5d9;
+  background: linear-gradient(180deg, transparent, #D5CBB8 6%, #D5CBB8 94%, transparent);
   content: "";
 }
 
@@ -26,19 +26,125 @@
 }
 
 .eventCard {
+  --event-accent: #1B4332;
+  --event-pill: #E9F2EC;
   position: relative;
   display: block;
-  border: 1px solid #273f3026;
-  border-radius: 1rem;
-  background: #ffffff;
-  box-shadow: 0 5px 18px rgb(82 69 44 / 3%);
-  transition: border-color .15s, box-shadow .15s;
+  margin-left: 0;
+  border: 1px solid #E6E0D3;
+  border-radius: 20px;
+  background: radial-gradient(ellipse 22rem 16rem at 0 0, color-mix(in srgb, var(--event-pill) 60%, transparent), transparent 72%), #FFFDF9;
+  box-shadow: 0 6px 22px -14px rgb(24 34 29 / 8%);
+  transition: border-color 180ms ease, box-shadow 180ms ease, transform 180ms ease;
 }
 
-.eventCard[data-selected="true"],
-.eventCard[data-highlighted="true"] {
-  border-color: #8c9a70;
-  box-shadow: 0 0 0 2px rgb(105 127 72 / 9%);
+/* Category colour + editorial hierarchy: core experiences stand out like magazine
+   feature cards, while transit/prep/rest step back as airy transition rows. */
+.eventCard[data-category="sight"], .categoryBadge[data-category="sight"], .visitBadge[data-category="sight"] {
+  --event-accent: #1B4332;
+  --event-pill: #E9F2EC;
+}
+
+.eventCard[data-category="food"], .categoryBadge[data-category="food"], .visitBadge[data-category="food"] {
+  --event-accent: #B84A27;
+  --event-pill: #FCEEE8;
+}
+
+.eventCard[data-category="stay"], .categoryBadge[data-category="stay"], .visitBadge[data-category="stay"] {
+  --event-accent: #3F4773;
+  --event-pill: #ECEDF8;
+}
+
+.eventCard[data-category="sight"],
+.eventCard[data-category="food"],
+.eventCard[data-category="stay"] {
+  border-color: #DED5C4;
+  border-left: 6px solid var(--event-accent);
+  background: radial-gradient(ellipse 26rem 18rem at 0 0, color-mix(in srgb, var(--event-pill) 85%, transparent), transparent 76%), #FFFFFF;
+  box-shadow: 0 16px 36px -16px rgb(24 34 29 / 15%);
+}
+
+.eventCard[data-category="sight"] .timeRail,
+.eventCard[data-category="food"] .timeRail,
+.eventCard[data-category="stay"] .timeRail,
+.eventCard[data-event-type="departure_transport"] .timeRail,
+.eventCard[data-event-type="return_transport"] .timeRail {
+  padding: .55rem .6rem;
+  border-right: 0;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--event-pill) 78%, #FFFFFF);
+}
+
+.eventCard[data-category="sight"] .eventTitle,
+.eventCard[data-category="food"] .eventTitle,
+.eventCard[data-category="stay"] .eventTitle,
+.eventCard[data-event-type="departure_transport"] .eventTitle,
+.eventCard[data-event-type="return_transport"] .eventTitle {
+  font-size: 20.5px;
+}
+
+.eventCard[data-category="transit"], .categoryBadge[data-category="transit"], .visitBadge[data-category="transit"] {
+  --event-accent: #2C5A73;
+  --event-pill: #E8F1F6;
+}
+
+.eventCard[data-category="rest"], .categoryBadge[data-category="rest"], .visitBadge[data-category="rest"],
+.eventCard[data-category="prep"], .categoryBadge[data-category="prep"], .visitBadge[data-category="prep"] {
+  --event-accent: #9A6B26;
+  --event-ink: #8C5A20;
+  --event-pill: #FAF2E4;
+}
+
+.eventCard[data-event-type="departure_transport"],
+.eventCard[data-event-type="return_transport"] {
+  margin-left: 0;
+  border-color: #DCE5EA;
+  border-left: 6px solid var(--event-accent);
+  background: radial-gradient(ellipse 24rem 16rem at 0 0, color-mix(in srgb, var(--event-pill) 85%, transparent), transparent 76%), #FFFFFF;
+  box-shadow: 0 14px 32px -16px rgb(24 34 29 / 13%);
+}
+
+/* Keep category rules at (0, 2, 0); only timeline transition rows indent. */
+:where(.timeline) .eventCard:is([data-category="transit"], [data-category="rest"], [data-category="prep"]):where(:not([data-event-type="departure_transport"], [data-event-type="return_transport"], .briefingCard)) {
+  margin-left: 1.75rem;
+}
+
+.eventCard:is([data-category="transit"], [data-category="rest"], [data-category="prep"]):where(:not([data-event-type="departure_transport"], [data-event-type="return_transport"], .briefingCard)) {
+  border: 1px solid #E5DEC9;
+  border-left: 4px solid var(--event-accent);
+  border-radius: 14px;
+  background: linear-gradient(135deg, color-mix(in srgb, var(--event-pill) 45%, #FFFDF9), #F7F4EC);
+  box-shadow: none;
+}
+
+.eventCard:is([data-category="transit"], [data-category="rest"], [data-category="prep"]):where(:not([data-event-type="departure_transport"], [data-event-type="return_transport"], .briefingCard)) .eventMain {
+  padding: .75rem 1rem .5rem .85rem;
+}
+
+.eventCard:is([data-category="transit"], [data-category="rest"], [data-category="prep"]):where(:not([data-event-type="departure_transport"], [data-event-type="return_transport"], .briefingCard)) .cardMetaRow {
+  margin-top: .35rem;
+  padding-top: .45rem;
+  padding-bottom: .6rem;
+}
+
+.eventCard:is([data-category="transit"], [data-category="rest"], [data-category="prep"]):where(:not([data-event-type="departure_transport"], [data-event-type="return_transport"], .briefingCard)) .eventTitle {
+  font-family: var(--font-sans);
+  font-size: 16px;
+  font-weight: 600;
+  color: #2C3831;
+}
+
+@media (max-width: 639px) {
+  :where(.timeline) .eventCard:is([data-category="transit"], [data-category="rest"], [data-category="prep"]):where(:not([data-event-type="departure_transport"], [data-event-type="return_transport"], .briefingCard)) {
+    margin-left: .65rem;
+  }
+}
+
+@media (hover: hover) {
+  .eventCard:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 14px 32px -16px rgb(24 34 29 / 10%);
+  }
 }
 
 .eventMain {
@@ -47,12 +153,13 @@
   width: 100%;
   gap: .8rem;
   align-items: start;
-  padding: 1.25rem 1.25rem .9rem 1rem;
+  padding: 1rem 1.15rem .7rem .9rem;
+  border-radius: 19px 19px 0 0;
   text-align: left;
 }
 
 .eventMain:hover {
-  background: #fafaf3;
+  background: rgb(242 236 225 / 22%);
 }
 
 .eventMain:focus-visible,
@@ -70,6 +177,8 @@
   align-items: flex-start;
   gap: .55rem;
   padding-top: .2rem;
+  padding-right: .65rem;
+  border-right: 1px dashed rgb(213 203 184 / 70%);
 }
 
 .timeRange {
@@ -80,24 +189,18 @@
   line-height: 1.6;
 }
 
-/* One low-key text label only: no chip, no fill, no border. */
 .categoryBadge {
   display: inline-flex;
   align-items: center;
-  gap: .25rem;
-  padding: 0;
-  border: 0;
-  border-radius: 0;
-  color: #8b917c;
-  background: none;
-  font-size: .78rem;
-  font-weight: 500;
+  gap: .3rem;
+  padding: 2px 9px;
+  border-radius: 999px;
+  color: var(--event-ink, var(--event-accent, #1B4332));
+  background: var(--event-pill, #E9F2EC);
+  font-size: .76rem;
+  font-weight: 600;
   white-space: nowrap;
 }
-
-.categoryBadge[data-category="food"] { color: #98886f; }
-
-.categoryBadge[data-category="stay"] { color: #8e8a99; }
 
 .eventBody {
   display: block;
@@ -114,9 +217,11 @@
 .eventTitle {
   min-width: 0;
   color: #141E19;
-  font-size: 18px;
+  font-family: var(--font-serif);
+  font-size: 18.5px;
   font-weight: 600;
-  line-height: 1.6;
+  letter-spacing: 0.015em;
+  line-height: 1.55;
   overflow-wrap: anywhere;
 }
 
@@ -126,7 +231,7 @@
   align-items: center;
   gap: .3rem;
   margin-top: .3rem;
-  color: #8b8b79;
+  color: #65715e;
   font-size: .63rem;
   line-height: 1.5;
   white-space: nowrap;
@@ -150,7 +255,7 @@
 
 .statusBadge[data-status="conflict"],
 .statusBadge[data-status="stale"] {
-  color: var(--color-clay);
+  color: var(--color-clay-ink);
 }
 
 .eventLocation {
@@ -160,6 +265,83 @@
   font-size: .84rem;
   line-height: 1.6;
 }
+
+.notePreview {
+  display: block;
+  color: #26322B;
+  font-size: 15px;
+  line-height: 1.75;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+.eventCard:has(.noteDetails[open]) .notePreview { display: none; }
+.briefingNote { white-space: pre-line; }
+
+.noteKeyDetails {
+  display: grid;
+  gap: .35rem;
+  margin-top: .4rem;
+  padding: 6px 10px;
+  border-left: 2px solid #D89B62;
+  border-radius: 0 6px 6px 0;
+  background: rgb(251 244 232 / 65%);
+  font-weight: 550;
+}
+
+.noteDetails {
+  margin-top: .2rem;
+  padding: 0 1.25rem .7rem calc(var(--rail-width) + 1.8rem);
+  color: #26322B;
+  font-size: 15px;
+  line-height: 1.75;
+  overflow-wrap: anywhere;
+}
+.noteDetails > summary {
+  width: fit-content;
+  min-height: 2.75rem;
+  padding: .5rem .15rem;
+  color: #3c624b;
+  font-size: .85rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.noteFullText { padding: .35rem 0 .2rem; white-space: pre-line; }
+.noteDetails[open] .noteFullText {
+  margin-top: .25rem;
+  padding: .65rem .85rem;
+  border-radius: .6rem;
+  background: rgb(24 34 29 / 3.5%);
+  color: #26322B;
+}
+.briefingNoteDetails { padding-left: 3.6rem; font-size: .8rem; }
+
+.inlineEditor {
+  position: relative;
+  min-width: 0;
+  margin: .75rem 0;
+  padding: 1rem;
+  border: 1px solid #aebca9;
+  border-radius: .85rem;
+  background: #FFFFFF;
+  scroll-margin-top: 1rem;
+}
+.inlineEditor:focus { outline: 2px solid var(--color-sage); outline-offset: 3px; }
+.closeEditor {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .35rem;
+  min-height: 2.75rem;
+  margin-left: auto;
+  padding: .4rem .6rem;
+  border: 1px solid #d6dccb;
+  border-radius: .5rem;
+  background: #fff;
+  color: #3b513e;
+  font-size: .8rem;
+  font-weight: 600;
+}
+.closeEditor:disabled { opacity: .5; }
 
 /* Middle section: two to three clean, contiguous lines of route and highlight
    text. Plain paragraph ink — never a coloured capsule. */
@@ -201,7 +383,7 @@
   padding: 0;
   border: 0;
   border-radius: 0;
-  color: #8d9280;
+  color: #65715e;
   background: none;
   font-size: .68rem;
   font-weight: 500;
@@ -212,7 +394,7 @@
 .factLabel[data-note-kind="hours"],
 .factLabel[data-note-kind="tip"],
 .factLabel[data-note-kind="cost"] {
-  color: #8d9280;
+  color: #65715e;
   background: none;
 }
 
@@ -220,7 +402,7 @@
   display: inline-flex;
   align-items: center;
   gap: .2rem;
-  color: #9a9a88;
+  color: #65715e;
   background: none;
 }
 
@@ -252,7 +434,7 @@
 .recommendationBody {
   min-width: 0;
   flex: 1;
-  color: #888774;
+  color: #525E56;
   font-size: .75rem;
   line-height: 1.8;
 }
@@ -272,6 +454,29 @@
   gap: .4rem .8rem;
 }
 
+.recommendationWithPhoto {
+  display: grid;
+  min-width: 0;
+  min-height: 4.25rem;
+  grid-template-columns: 4.75rem minmax(0, 1fr);
+  align-items: center;
+  gap: .8rem;
+}
+
+/* Reserve the thumbnail's footprint while local recommendation data loads. */
+.timelineThumbnail {
+  display: block;
+  width: 4.75rem;
+  height: 4.25rem;
+}
+.timelineThumbnail > img {
+  width: 100%;
+  height: 100%;
+  border-radius: 12px;
+  box-shadow: 0 3px 10px rgb(24 34 29 / 8%);
+}
+.recommendationWithPhoto .recommendationActions { max-width: 13.5rem; gap: 0 .8rem; }
+
 .eventFooter {
   margin-left: calc(var(--rail-width) + 1.8rem);
   padding: 0 1.25rem .5rem 0;
@@ -283,7 +488,7 @@
   min-height: 2.25rem;
   align-items: center;
   gap: .25rem;
-  color: #75815b;
+  color: #1B4332;
   font-size: 13px;
   font-weight: 550;
 }
@@ -296,13 +501,13 @@
   border: 1px solid transparent;
   border-radius: .7rem;
   padding-right: .45rem;
-  background: #f2f3eb;
+  background: #F2ECE1;
   box-shadow: none;
 }
 
 .compactCard[data-selected="true"] {
   border-color: #a6b28e;
-  background: #edf0e5;
+  background: #E9F2EC;
 }
 
 .compactCard .eventMain {
@@ -318,7 +523,7 @@
 .compactTime {
   width: var(--rail-width);
   flex: none;
-  color: #92977f;
+  color: #65715e;
   font-size: .67rem;
   font-variant-numeric: tabular-nums;
   line-height: 1.5;
@@ -328,20 +533,20 @@
   width: .9rem;
   height: .9rem;
   flex: none;
-  color: #92997e;
+  color: #65715e;
 }
 
 .compactTitle {
   min-width: 0;
   flex: 1;
-  color: #7c816c;
+  color: #525E56;
   font-size: .75rem;
   font-weight: 500;
   overflow-wrap: anywhere;
 }
 
 .compactCost {
-  color: #959983;
+  color: #65715e;
   font-size: .65rem;
   white-space: nowrap;
 }
@@ -359,7 +564,7 @@
 
 .compactLink:hover {
   color: var(--color-sage);
-  background: #e8eddf;
+  background: #E9F2EC;
 }
 
 .compactActions,
@@ -380,7 +585,12 @@
 .connection,
 .routeConnection {
   min-width: 0;
+  width: fit-content;
+  max-width: calc(100% - var(--rail-width) - 1rem);
   margin: .3rem 0 0 calc(var(--rail-width) + 1rem);
+  padding: .25rem .75rem;
+  border-radius: 999px;
+  background: rgb(242 236 225 / 55%);
   color: #6E776B;
   font-size: .78rem;
   line-height: 1.6;
@@ -394,7 +604,7 @@
 }
 
 .connection[data-conflict="true"] {
-  color: var(--color-clay);
+  color: var(--color-clay-ink);
 }
 
 .routeConnection > summary {
@@ -440,7 +650,7 @@
   padding: 0;
   border: 0;
   border-radius: 0;
-  color: #9a7433;
+  color: #8C5A20;
   background: none;
   font-size: .78rem;
   line-height: 1.7;
@@ -451,7 +661,7 @@
   transition: color .2s ease;
 }
 
-.advisory:hover { color: #7d5c22; background: none; }
+.advisory:hover { color: #8C5A20; background: none; }
 
 /* The card's single bottom bar: one thin rule, plain facts on the left and
    the card actions plus the short status badge on the right. No tinted tray,
@@ -462,9 +672,9 @@
   align-items: center;
   justify-content: space-between;
   gap: .5rem .75rem;
-  margin-top: .75rem;
+  margin-top: .5rem;
   margin-left: calc(var(--rail-width) + 1.8rem);
-  padding-top: .625rem;
+  padding: .5rem 1.15rem .75rem 0;
   border-top: 1px solid rgb(24 34 29 / 8%);
   color: #4A5850;
   font-size: 13px;
@@ -472,18 +682,23 @@
 }
 
 .cardMetaRow .factFooter {
-  flex: 1 1 18rem;
+  flex: 1 1 9rem;
   margin-top: 0;
   padding-top: 0;
   border-top: 0;
 }
 
 .cardMetaRow .factText { color: #4A5850; }
-.cardMetaRow .factText strong { font-weight: 700; }
+.cardMetaRow .factText strong {
+  color: #B54822;
+  font-family: var(--font-mono);
+  font-size: 14px;
+  font-weight: 700;
+}
 
 .cardMetaRight {
   display: flex;
-  flex: 1 1 auto;
+  flex: 0 1 auto;
   flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
@@ -494,9 +709,8 @@
 .cardMetaRight .statusBadge { margin-top: 0; }
 .cardMetaRow .advisoryCorner { flex: 0 1 auto; justify-content: flex-end; }
 
-/* The visit number: a solid pine-green medallion with white ink, echoing the
-   numbered markers the map draws on the right. It is the one filled element in
-   the rail, which is what gives the timeline its rhythm back. */
+/* White visit numbers stay consistent with the map while the medallion colour
+   identifies each stop's category. */
 .visitBadge {
   display: inline-flex;
   flex: none;
@@ -504,19 +718,19 @@
   justify-content: center;
   width: 1.9rem;
   height: 1.9rem;
-  border: 1px solid #1B362A;
+  border: 1px solid var(--event-accent, #1B4332);
   border-radius: 50%;
-  background: #1B362A;
+  background: var(--event-accent, #1B4332);
   color: #fff;
   font-size: 1.02rem;
   font-weight: 500;
   line-height: 1;
-  box-shadow: 0 .1rem .35rem rgb(24 34 29 / 18%);
+  box-shadow: 0 0 0 4px var(--event-pill, #E9F2EC), 0 3px 8px rgb(24 34 29 / 14%);
 }
 
 /* The head time range: quiet plain text under the numbered marker. */
 .visitTime {
-  color: #7c8672;
+  color: #525E56;
   font-size: .78rem;
   font-weight: 550;
   font-variant-numeric: tabular-nums;
@@ -525,23 +739,43 @@
   white-space: nowrap;
 }
 
-.briefingCard { background: #f2f3eb; border-color: transparent; box-shadow: none; }
+.eventCard.briefingCard {
+  background: radial-gradient(ellipse at 0 0, #FAF2E4, transparent 72%), #FFFDF9;
+  border: 1px solid #E6E0D3;
+  box-shadow: none;
+}
 .briefingCard .eventMain { grid-template-columns: auto minmax(0, 1fr); align-items: center; padding: .7rem 1rem; }
 .briefingBody { display: flex; flex-wrap: wrap; align-items: baseline; gap: .15rem .6rem; color: #737b66; font-size: .75rem; line-height: 1.75; overflow-wrap: anywhere; }
 .briefingBody strong { font-weight: 500; color: #52634b; }
 .briefingLabel { font-size: .65rem; color: #7c876e; }
 .briefingCard .advisoryCorner { justify-content: flex-start; }
 
+.eventCard[data-selected="true"],
+.eventCard[data-highlighted="true"],
+.eventCard.briefingCard[data-selected="true"],
+.eventCard.briefingCard[data-highlighted="true"] {
+  border-color: #809987;
+  box-shadow: 0 0 0 2px rgb(27 67 50 / 10%), 0 14px 32px -16px rgb(24 34 29 / 10%);
+}
+
 @media (max-width: 639px) {
   .timeline {
-    --rail-width: 5.5rem;
+    --rail-width: 4.65rem;
     gap: .6rem;
   }
 
-  .eventMain {
+  .timeline::before { left: 1.65rem; }
+
+  .eventCard:not(.briefingCard) .eventMain {
+    grid-template-columns: var(--rail-width) minmax(0, 1fr);
     gap: .65rem;
-    padding: 1rem .85rem .65rem .7rem;
+    padding: .75rem .85rem .45rem .7rem;
   }
+
+  .noteDetails { padding: 0 .85rem .45rem calc(var(--rail-width) + 1.35rem); }
+  .noteDetails > summary { min-height: 2.25rem; padding: .25rem .15rem; }
+  .briefingNoteDetails { padding-left: 1rem; }
+  .inlineEditor { padding: .85rem; }
 
   .titleRow {
     flex-wrap: wrap;
@@ -557,8 +791,9 @@
   .advisory { white-space: normal; text-align: left;  font-size: .78rem; }
 
   .cardMetaRow {
+    margin-top: .35rem;
     margin-left: calc(var(--rail-width) + 1.35rem);
-    padding-top: .625rem;
+    padding: .4rem .85rem .55rem 0;
   }
 
   .eventTitle {
@@ -614,4 +849,11 @@
   .compactLink {
     width: 1.75rem;
   }
+
+  .briefingCard .eventMain { padding-left: .7rem; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .eventCard { transition: none; }
+  .eventCard:hover { transform: none; }
 }

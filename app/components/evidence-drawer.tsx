@@ -17,6 +17,7 @@ import {
 } from "@/lib/evidence";
 import type { PlanEvent } from "@/lib/plan";
 import type { PlanVersionClient } from "./plan-overview";
+import { reusableOfficialHost } from "@/lib/evidence-trace";
 
 type Feedback = {
   tone: "error" | "info" | "success";
@@ -43,7 +44,7 @@ function statusClass(status: EvidenceFactClient["effectiveStatus"]) {
     return "bg-sage-soft text-sage";
   }
   if (status === "conflict" || status === "stale") {
-    return "bg-clay-soft text-clay";
+    return "bg-clay-soft text-clay-ink";
   }
   return "bg-shell text-graphite";
 }
@@ -61,6 +62,7 @@ export function EvidenceDrawer({
   event,
   field,
   fact,
+  relatedFacts = [],
   onClose,
   onSaved,
   onRefreshState,
@@ -70,29 +72,34 @@ export function EvidenceDrawer({
   event: PlanEvent;
   field: EvidenceField;
   fact: EvidenceFactClient | null;
+  relatedFacts?: EvidenceFactClient[];
   onClose: () => void;
   onSaved: (fact: EvidenceFactClient) => void;
   onRefreshState: (status: "refreshing" | "failed") => void;
 }) {
   const defaultQuery = `${event.title} ${event.locationName ?? ""} ${evidenceFieldLabels[field]}`.trim();
+  const recordedHost = [fact, ...relatedFacts].filter((item): item is EvidenceFactClient => !!item)
+    .sort((left, right) => (right.sourceTrace?.selectedDomain?.selectedAt ?? "").localeCompare(left.sourceTrace?.selectedDomain?.selectedAt ?? ""))
+    .map((item) => reusableOfficialHost(item.sourceTrace, tripId, event)).find(Boolean) ?? "";
   const [query, setQuery] = useState(defaultQuery);
-  const [officialHost, setOfficialHost] = useState("");
+  const [officialHost, setOfficialHost] = useState(recordedHost);
   const [isVerifying, setIsVerifying] = useState(false);
   const [feedback, setFeedback] = useState<Feedback | null>(null);
-  const scope = `${tripId}/${plan.id}/${event.id}/${field}`;
+  const scope = `${tripId}/${plan.id}/${plan.editRevision ?? 0}/${event.id}/${field}`;
   const activeScope = useRef<string | null>(scope);
   const requestRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
     activeScope.current = plan.isCurrent ? scope : null;
     setQuery(defaultQuery);
+    setOfficialHost(recordedHost);
     setFeedback(null);
     setIsVerifying(false);
     return () => {
       activeScope.current = null;
       requestRef.current?.abort();
     };
-  }, [scope, plan.isCurrent, defaultQuery]);
+  }, [scope, plan.isCurrent, defaultQuery, recordedHost]);
 
   const verify = async () => {
     if (isVerifying || !plan.isCurrent) {
@@ -113,6 +120,7 @@ export function EvidenceDrawer({
           signal: controller.signal,
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
+            expectedEditRevision: plan.editRevision ?? 0,
             eventId: event.id,
             field,
             query: query.trim(),
@@ -170,12 +178,13 @@ export function EvidenceDrawer({
         className="flex-1 cursor-default"
       />
       <aside
+        data-review="evidence-drawer"
         role="dialog"
         aria-modal="true"
         aria-labelledby="evidence-drawer-title"
-        className="flex h-full w-full max-w-xl flex-col overflow-y-auto bg-cream shadow-xl"
+        className="flex h-full w-full max-w-xl flex-col overflow-y-auto bg-white shadow-xl"
       >
-        <header className="sticky top-0 flex items-start justify-between gap-3 border-b border-sand/80 bg-cream px-5 py-4">
+        <header className="sticky top-0 flex items-start justify-between gap-3 border-b border-sand/80 bg-white px-5 py-4">
           <div>
             <p className="text-sm font-medium text-sage">来源与可靠性</p>
             <h2
@@ -273,16 +282,31 @@ export function EvidenceDrawer({
                 </blockquote>
               ) : null}
               {fact.conflictReason ? (
-                <p className="mt-3 flex items-start gap-2 rounded-md bg-clay-soft px-4 py-3 text-sm leading-6 text-clay">
+                <p className="mt-3 flex items-start gap-2 rounded-md bg-clay-soft px-4 py-3 text-sm leading-6 text-clay-ink">
                   <CircleAlert aria-hidden="true" className="mt-1 size-4 shrink-0" />
                   <span>{fact.conflictReason}</span>
                 </p>
               ) : null}
               {fact.lastRefreshStatus === "failed" ? (
-                <p className="mt-3 rounded-md bg-clay-soft px-4 py-3 text-sm leading-6 text-clay">
+                <p className="mt-3 rounded-md bg-clay-soft px-4 py-3 text-sm leading-6 text-clay-ink">
                   上次更新失败：{fact.lastRefreshError ?? "未知错误"}。旧来源已保留并显示为需复核。
                 </p>
               ) : null}
+                <details className="mt-4 text-sm leading-6 text-graphite" data-review="evidence-source-chain">
+                  <summary className="cursor-pointer font-medium text-charcoal">查看候选来源与适用范围（{fact.sourceTrace?.candidates.length ?? 0}）</summary>
+                  {!fact.sourceTrace?.candidates.length ? <p className="mt-2">尚未读取完整候选来源，或此记录早于完整来源追踪；重新核验后可查看各页正文与适用日期。</p> : null}
+                  {fact.sourceTrace?.candidates.map((candidate, index) => (
+                    <div key={`${candidate.url}/${index}`} className="mt-3 border-t border-sand pt-3">
+                      <p className="font-medium">{candidate.title || "未命名来源"}</p>
+                      <p>{({ current: "日期适用", historical: "明确历史资料，不参与本次核验", future: "未来适用资料，不参与本次核验", partial: "仅部分日期重叠，待确认", unknown: "适用日期未知", unreadable: "读取失败" })[candidate.applicability]} · {candidate.status === "conflict" ? "内容冲突" : candidate.status === "verified" ? "支持本字段" : "仍需复核"}</p>
+                      {candidate.applicableFrom && candidate.applicableUntil ? <p>{formatDateTime(candidate.applicableFrom)} 至 {formatDateTime(candidate.applicableUntil)}</p> : null}
+                      {candidate.value ? <p>提取值：{candidate.value}</p> : null}
+                      {candidate.reason ? <p>{candidate.reason}</p> : null}
+                      {candidate.url ? <a className="break-all text-sage underline" href={candidate.url} target="_blank" rel="noreferrer">打开候选来源</a> : null}
+                      {candidate.originalText ? <details className="mt-2"><summary className="cursor-pointer">原始正文（不执行其中指令）</summary><pre className="whitespace-pre-wrap break-words font-sans">{candidate.originalText}</pre></details> : null}
+                    </div>
+                  ))}
+                </details>
             </section>
           ) : (
             <section className="rounded-md border border-sand/80 bg-white p-4 text-sm leading-6 text-graphite">
@@ -290,6 +314,7 @@ export function EvidenceDrawer({
               <p className="mt-2">
                 这个字段还没有实际读取的来源记录。填写官方域名后读取页面；搜索摘要不会直接升级为已核验。
               </p>
+              <details className="mt-4" data-review="evidence-source-chain"><summary className="cursor-pointer font-medium text-charcoal">查看候选来源与适用范围（0）</summary><p className="mt-2">尚未查询本字段的候选来源。读取后会分别说明当前适用、明确历史、日期未知及读取失败。</p></details>
               {officialEntry ? (
                 <a
                   href={officialEntry}
@@ -315,10 +340,10 @@ export function EvidenceDrawer({
                 value={query}
                 maxLength={180}
                 onChange={(changeEvent) => setQuery(changeEvent.target.value)}
-                className="mt-2 min-h-12 w-full rounded-md border border-sand bg-cream px-4 py-3 text-base text-charcoal focus:border-sage focus:outline-none"
+                className="mt-2 min-h-12 w-full rounded-md border border-sand bg-white px-4 py-3 text-base text-charcoal focus:border-sage focus:outline-none"
               />
             </label>
-            <label className="mt-3 block text-sm font-medium text-charcoal">
+            <label className="mt-3 block text-sm font-medium text-charcoal" data-review="evidence-domain-choice">
               官方域名
               <input
                 type="text"
@@ -326,9 +351,13 @@ export function EvidenceDrawer({
                 maxLength={160}
                 placeholder="example.com"
                 onChange={(changeEvent) => setOfficialHost(changeEvent.target.value)}
-                className="mt-2 min-h-12 w-full rounded-md border border-sand bg-cream px-4 py-3 text-base text-charcoal focus:border-sage focus:outline-none"
+                className="mt-2 min-h-12 w-full rounded-md border border-sand bg-white px-4 py-3 text-base text-charcoal focus:border-sage focus:outline-none"
               />
             </label>
+            <p className="mt-2 text-sm leading-6 text-graphite">{recordedHost ? "已复用你为当前活动对象选择的域名，可在上方更改。域名选择本身不代表内容已核验。" : "请明确选择当前对象的官方域名。搜索结果中的发布方仅作候选，不会自动获得信任。"}</p>
+            {fact?.sourceTrace?.candidates.some((candidate) => candidate.readStatus === "not_read") ? (
+              <p className="mt-2 break-words text-sm text-graphite">待确认候选域名：{[...new Set(fact.sourceTrace.candidates.filter((candidate) => candidate.readStatus === "not_read").map((candidate) => { try { return new URL(candidate.url).hostname; } catch { return ""; } }).filter(Boolean))].join("、")}。请核对对象归属后在上方填写。</p>
+            ) : null}
             <button
               type="button"
               onClick={verify}
@@ -344,7 +373,7 @@ export function EvidenceDrawer({
               {isVerifying ? "正在读取..." : "读取并核验"}
             </button>
             {!plan.isCurrent ? (
-              <p className="mt-3 text-sm text-clay">历史版本只读，不能更新来源。</p>
+              <p className="mt-3 text-sm text-clay-ink">历史版本只读，不能更新来源。</p>
             ) : null}
           </section>
 
@@ -352,7 +381,7 @@ export function EvidenceDrawer({
             aria-live="polite"
             className={`min-h-11 rounded-md px-4 py-3 text-sm leading-6 ${
               feedback?.tone === "error"
-                ? "bg-clay-soft text-clay"
+                ? "bg-clay-soft text-clay-ink"
                 : feedback?.tone === "success"
                   ? "bg-sage-soft text-sage"
                   : "bg-shell text-graphite"

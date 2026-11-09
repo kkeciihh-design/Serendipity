@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { normalizeEvidenceText, openingTextForDate, rawSpan } from "./evidence-text-normalization";
+import type { EvidenceTrace } from "./evidence-trace";
 
 export const evidenceTargetSchema = z.enum(["event"]);
 export const evidenceFieldSchema = z.enum([
@@ -25,7 +27,7 @@ export type EvidenceEffectiveStatus =
   | "conflict"
   | "stale";
 
-export const CURRENT_EVIDENCE_EVALUATION_VERSION = 1;
+export const CURRENT_EVIDENCE_EVALUATION_VERSION = 2;
 
 export type EvidenceFactClient = {
   id: string;
@@ -52,6 +54,7 @@ export type EvidenceFactClient = {
   lastRefreshError: string | null;
   contentQuote: string;
   conflictReason: string | null;
+  sourceTrace?: EvidenceTrace | null;
 };
 
 export const evidenceFieldLabels: Record<EvidenceField, string> = {
@@ -220,7 +223,10 @@ export function reservationRequirement(text: string): "required" | "not_required
 
 export type ExtractedEvidence = {
   matched: boolean; value: string; quote: string;
+  quoteSpans?: { start: number; end: number }[];
+  normalizedQuote?: string;
   hours?: { start: number; end: number };
+  hoursRanges?: { start: number; end: number }[];
   price?: { cents: number; unit: "per_person" | "per_ticket" | "one_time" | null };
 };
 
@@ -229,10 +235,12 @@ export type ExtractedEvidence = {
 // times without an "opening hours" label. Uninterpreted conditions are retained
 // for the user and prevent an automatic verified result.
 export function openingHoursConditions(text: string): string[] {
+  text = normalizeEvidenceText(text).text;
   const weekday = "(?:Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)";
   const dayRule = `(?:daily|every day|每日|每天|${weekday}\\s*(?:to|through|[-–—])\\s*${weekday}|(?:周|星期)[一二三四五六日天]\\s*(?:至|到|[-–—])\\s*(?:周|星期)?[一二三四五六日天])`;
   const time = "(?:[01]?\\d|2[0-3]):[0-5]\\d";
-  const simpleTimetable = new RegExp(`^(?:open(?:ing)? hours|opening times|开放时间|营业时间)\\s*[:：]?\\s*(?:from\\s+)?${dayRule}\\s*[,：:]?\\s*${time}\\s*(?:to|[-–—]|至)\\s*${time}$`, "i");
+  const range = `${time}\\s*(?:to|[-–—]|至)\\s*${time}`;
+  const simpleTimetable = new RegExp(`^(?:open(?:ing)? hours|opening times|开放时间|营业时间)\\s*[:：]?\\s*(?:from\\s+)?${dayRule}\\s*[,：:]?\\s*${range}(?:\\s*(?:、|/)\\s*${range})*$`, "i");
   const conditionLanguage = /\b(?:closed|closures?|closing|not open|only|except|unless|restrictions?|exceptions?|suspended|unavailable|prohibited|forbidden|must|shall|cannot|can't|not allowed|last entry|last admission)\b|\b(?:entry|admission|entrance|access|visits?|visitors?)\b[^\n]{0,100}\b(?:end|ends|stop|stops|cease|until|before|after|limit|limited|leave|vacate|permit|permitted)\b|闭馆|闭园|休馆|休园|休息日|停业|不开放|暂停|停止|截止|限时|限流|例外|除外|仅限|谢绝|禁止|不得|须|必须|清场|离馆|离园/i;
   const timeLanguage = /\b(?:[01]?\d|2[0-3]):[0-5]\d\b|\b\d{1,2}(?::\d{2})?\s*(?:am|pm)\b|\d{1,2}\s*[点时]/i;
   const expanded = text.replace(/[（(]([^()（）]*)[）)]/g, "\n$1\n");
@@ -244,29 +252,42 @@ export function openingHoursConditions(text: string): string[] {
 export function extractEvidence(
   field: EvidenceField,
   text: string,
+  eventDate?: string,
 ): ExtractedEvidence {
+  const normalized = field === "opening_hours" ? openingTextForDate(text, eventDate) : null;
+  const evaluatedText = normalized?.selectedText ?? text;
   const patterns: Record<EvidenceField, RegExp> = {
     opening_hours: /open(?:ing)? hours|opening times|not open|last entry|last admission|no entry|开放时间|营业时间|closed|闭馆|不开放|停止入馆|停止入场/i,
     reservation: /reservation|booking|reserve|预约|预订/i,
     price: /free admission|admission fee|ticket price|price|门票|票价|免费/i,
     location: /\baddress\b|\blocation\b|地址|位置/i,
   };
-  const lines = text.split(/\n+/).filter((line) => patterns[field].test(line));
+  const lines = evaluatedText.split(/\n+/).filter((line) => patterns[field].test(line));
   // Put restrictions before the ordinary timetable so a bounded quote cannot
   // hide a limiting paragraph behind introductory or repeated opening text.
   const relevant = [...new Set([
-    ...(field === "opening_hours" ? openingHoursConditions(text) : []), ...lines,
+    ...(field === "opening_hours" ? openingHoursConditions(evaluatedText) : []), ...lines,
   ])].join("\n");
-  const quote = relevant.trim().slice(0, 600);
-  const missing = { matched: false, value: "", quote };
+  const quoteSpans = normalized ? [...new Map(relevant.split("\n").map((part) => {
+    const start = normalized.text.indexOf(part);
+    return start < 0 ? null : rawSpan(normalized.mapping, start, start + part.length);
+  }).filter((span): span is { start: number; end: number } => span !== null)
+    .map((span) => [`${span.start}/${span.end}`, span])).values()] : undefined;
+  const quote = (quoteSpans ? quoteSpans.map((span) => text.slice(span.start, span.end)).join("\n") : relevant).trim().slice(0, 600);
+  const quoted = { quote, ...(quoteSpans ? { quoteSpans, normalizedQuote: relevant.trim().slice(0, 600) } : {}) };
+  const missing = { matched: false, value: "", ...quoted };
   if (!relevant || relevant.length > 600 || /\b(?:may|might|subject to|seasonal|depending)\b|暂定|以现场为准|视情况/i.test(relevant)) return missing;
   if (field === "opening_hours") {
+    if (normalized?.unresolvedSeason) return missing;
     const ranges = [...relevant.matchAll(/(?<!\d)((?:[01]?\d|2[0-3]):[0-5]\d)\s*(?:—|–|-|to|至)\s*((?:[01]?\d|2[0-3]):[0-5]\d)(?!\d)/gi)];
-    const unique = [...new Map(ranges.map((match) => [`${match[1]}-${match[2]}`, match])).values()];
-    if (unique.length !== 1) return missing;
-    const [match] = unique;
+    const unique = [...new Map(ranges.map((match) => [`${match[1].padStart(5, "0")}-${match[2].padStart(5, "0")}`, match])).values()];
+    if (!unique.length || unique.length > 4) return missing;
+    if (unique.length > 1 && !lines.some((line) => line.includes("、") || line.includes("/"))) return missing;
     const minutes = (value: string) => { const [h, m] = value.split(":").map(Number); return h * 60 + m; };
-    return { matched: true, value: match[0], quote, hours: { start: minutes(match[1]), end: minutes(match[2]) } };
+    const time = (value: string) => value.padStart(5, "0");
+    const hours = unique.map((match) => ({ start: minutes(match[1]), end: minutes(match[2]) })).sort((left, right) => left.start - right.start);
+    if (hours.length > 1 && hours.some((range, index) => range.end <= range.start || (index > 0 && range.start < hours[index - 1].end))) return missing;
+    return { matched: true, value: unique.map((match) => `${time(match[1])}–${time(match[2])}`).sort().join(" / "), ...quoted, hours: hours[0], hoursRanges: hours };
   }
   if (field === "reservation") {
     const requirement = reservationRequirement(relevant);
@@ -289,6 +310,12 @@ export function extractEvidence(
     .filter((value) => value.length >= 3 && !/^(?:unknown|tbd|n\/?a|待定|暂无|未知|待确认)$/i.test(value));
   if (new Set(values).size !== 1) return missing;
   return { matched: true, value: values[0], quote };
+}
+
+export function comparableEvidenceValue(field: EvidenceField, value: string) {
+  if (field !== "opening_hours") return value;
+  const normalized = extractEvidence("opening_hours", `Opening hours ${value}`);
+  return normalized.matched ? normalized.value : value;
 }
 
 export function sourceDateStatus(

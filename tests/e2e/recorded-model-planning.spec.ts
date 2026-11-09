@@ -65,10 +65,10 @@ test("recorded configured-model output preserves its detailed itinerary and map 
     await fs.writeFile(path.join(evidence, "live-saved-plan.json"), JSON.stringify(await result.json(), null, 2));
     await page.reload();
     await expect(page.getByTestId("plan-version-select")).toHaveText("版本 V1");
-    await expect(timeline).toContainText("黄龙九寨站");
+    await expect(page.getByRole("button", { name: /^第 2 天｜/ })).toHaveAttribute("aria-pressed", "true");
+    await expect(timeline).toContainText("五花海");
     await expectCompanionBasemap(companion);
   } finally {
-    await settings.closeSettingsStore();
     await new Promise<void>((resolve) => server.close(() => resolve()));
   }
 });

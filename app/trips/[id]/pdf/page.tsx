@@ -1,3 +1,5 @@
+import { tripPageMetadata } from "@/lib/trip-page-metadata";
+export async function generateMetadata({ params }: { params: Promise<{ id: string }> }) { return tripPageMetadata((await params).id, "PDF 导出"); }
 import { notFound } from "next/navigation";
 import { requirePageAppAccess } from "@/lib/page-access";
 import { getTrip } from "@/lib/trips";

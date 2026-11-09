@@ -59,6 +59,7 @@ export const POST = businessRoute(async function POST(request: Request, context:
     const body = (await request.json()) as {
       expectedRequestRevision?: unknown;
       expectedPlanVersion?: unknown;
+      expectedEditRevision?: unknown;
     };
     if (
       typeof body.expectedRequestRevision !== "number" ||
@@ -82,9 +83,11 @@ export const POST = businessRoute(async function POST(request: Request, context:
       );
     }
 
+    if (body.expectedEditRevision !== undefined && (typeof body.expectedEditRevision !== "number" || !Number.isInteger(body.expectedEditRevision) || body.expectedEditRevision < 0)) return NextResponse.json({ error: "编辑修订号不正确。" }, { status: 400 });
     const plan = await generatePlanVersion({
       tripId: id,
       expectedRequestRevision: body.expectedRequestRevision,
+      expectedEditRevision: body.expectedEditRevision as number | undefined,
       expectedPlanVersion:
         body.expectedPlanVersion === null
           ? null

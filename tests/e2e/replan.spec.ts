@@ -1,7 +1,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import http from "node:http";
-import { PrismaClient } from "@prisma/client";
+import { database as db } from "./database";
 import type { APIRequestContext, Page } from "@playwright/test";
 import { test, expect } from "./fixtures";
 import { assertTestDataPath } from "../../scripts/test-data-safety.mjs";
@@ -10,7 +10,6 @@ import { preparePlanForStorage, validatePlan } from "../../lib/plan";
 import { planFixture, requestFixture } from "../helpers/plan-fixtures";
 import { verificationEvidenceDirectory } from "../helpers/evidence-directory";
 process.env.SERENDIPITY_DATA_DIR = assertTestDataPath(path.resolve("test-data/e2e"));
-const db = new PrismaClient({ datasources: { db: { url: `file:${path.resolve("test-data/e2e/data/serendipity.db").replaceAll("\\", "/")}` } } });
 const evidence = verificationEvidenceDirectory("phase22-browser");
 let server: http.Server, settings: typeof import("../../lib/settings");
 let releaseExecutionModel: (() => void) | null = null;
@@ -30,7 +29,7 @@ test.beforeAll(async () => {
   const config = { provider: "openai-chat-completions", baseUrl: `http://127.0.0.1:${address.port}/v1`, model: "phase22-mock", apiKey: "isolated-test-only" };
   await settings.saveAIConfiguration(config, settings.createTestToken(config));
 });
-test.afterAll(async () => { await db.$disconnect(); await settings?.closeSettingsStore(); await new Promise<void>((resolve) => server?.close(() => resolve())); });
+test.afterAll(async () => { await new Promise<void>((resolve) => server?.close(() => resolve())); });
 async function seed(request: APIRequestContext, constraint?: string) {
   const response = await request.post("/api/trips", { data: { originalRequest: "阶段22合成旅行，仅用于自动测试。" } }); expect(response.status()).toBe(201);
   const { trip } = await response.json(), snapshot = requestFixture();

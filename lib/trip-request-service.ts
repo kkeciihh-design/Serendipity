@@ -1,4 +1,6 @@
 import { businessOperation, businessTransaction } from "./business-guard";
+import { preserveExplicitTransportTimes } from "./trip-hard-constraints";
+import { deriveRequestContingencies } from "./activity-conditions";
 import { Prisma, PrismaClient } from "@prisma/client";
 import { z, type ZodType } from "zod";
 import { getDatabaseUrl } from "./data-directory";
@@ -18,6 +20,7 @@ import {
   type RequestSnapshot,
 } from "./trip-request";
 import { markCurrentPlanStale } from "./plan-service";
+import { persistBudgetPolicy, readBudgetPolicy } from "./budget-policy";
 
 const MAX_REQUEST_LENGTH = 3000;
 const countCodePoints = (text: string) => Array.from(text).length;
@@ -166,7 +169,7 @@ function parseAssumptions(value: string | null | undefined) {
 }
 
 function serializeSnapshot(snapshot: RequestSnapshot | null) {
-  return snapshot ? JSON.stringify(snapshot) : null;
+  return snapshot ? JSON.stringify(requestSnapshotSchema.parse(snapshot)) : null;
 }
 
 function generatedDefaultAssumptions(snapshot: RequestSnapshot) {
@@ -183,8 +186,8 @@ function generatedDefaultAssumptions(snapshot: RequestSnapshot) {
   if (snapshot.fieldSources.travelerCount === "default_assumption") {
     assumptions.push({
       field: "travelerCount",
-      value: "1 人",
-      reason: "原话没有说明人数，先按 1 人整理，可修改后保存。",
+      value: `${snapshot.travelerCount} 人`,
+      reason: "原话没有确定总人数，暂按此人数估算，请核对后保存。",
     });
   }
   if (snapshot.fieldSources.budgetScope === "default_assumption") {
@@ -282,9 +285,29 @@ export const saveRequestDraft = businessOperation(async function saveRequestDraf
   ensureExpectedRevision(request.requestRevision, parsed.expectedRequestRevision);
 
   const currentSnapshot = parseSnapshotJson(request.extractedRequest);
-  const nextSnapshot = parsed.request
+  if (parsed.request && currentSnapshot?.budgetPolicy && !parsed.request.budgetPolicy) {
+    throw new TripRequestValidationError("此需求已有独立预算口径，请刷新页面后保存；旧请求不能删除硬上限。");
+  }
+  if (parsed.request && currentSnapshot && readBudgetPolicy(currentSnapshot).hardLimit &&
+      (parsed.request.budgetAmountCents !== currentSnapshot.budgetAmountCents || parsed.request.budgetScope !== currentSnapshot.budgetScope) &&
+      (!parsed.request.budgetPolicy || !["keep_separate", "sync_target"].includes(parsed.request.budgetPolicy.coordination ?? ""))) {
+    throw new TripRequestValidationError("修改预算目标后，请明确选择同步上限或保留独立上限。");
+  }
+  let nextSnapshot = parsed.request
     ? normalizeRequestSnapshot(parsed.request)
     : currentSnapshot;
+  if (nextSnapshot && parsed.request) nextSnapshot = deriveRequestContingencies(nextSnapshot, `${parsed.originalRequest ?? request.originalRequest}；${nextSnapshot.constraints.join("；")}`);
+  if (nextSnapshot?.factDiagnostics) {
+    const sources = nextSnapshot.fieldSources;
+    nextSnapshot.factDiagnostics = nextSnapshot.factDiagnostics.filter((diagnostic) => {
+      if (diagnostic.code === "duration_conflict") return !(sources.startDate === "user_confirmed" || sources.endDate === "user_confirmed");
+      return sources[diagnostic.field] !== "user_confirmed";
+    });
+  }
+  if (nextSnapshot && nextSnapshot.fieldSources.constraints === "user_confirmed" && JSON.stringify(nextSnapshot.constraints) !== JSON.stringify(currentSnapshot?.constraints ?? [])) {
+    nextSnapshot = preserveExplicitTransportTimes(nextSnapshot, nextSnapshot.constraints.join("；"));
+    nextSnapshot.fieldSources.constraints = "user_confirmed";
+  }
   const originalChanged =
     parsed.originalRequest !== undefined &&
     parsed.originalRequest !== request.originalRequest;
@@ -393,7 +416,9 @@ export const saveExtractionResult = businessOperation(async function saveExtract
   snapshot: RequestSnapshot;
   questions: RequestQuestion[];
   assumptions: DefaultAssumption[];
+  signal?: AbortSignal;
 }) {
+  input.signal?.throwIfAborted();
   const snapshot = normalizeRequestSnapshot(input.snapshot);
   const validationErrors = validateRequestSnapshot(snapshot, new Date(), "draft");
   if (validationErrors.length > 0) {
@@ -402,6 +427,7 @@ export const saveExtractionResult = businessOperation(async function saveExtract
 
   const questions = remainingQuestions(input.questions, snapshot).slice(0, 3);
   const updated = await businessTransaction(prisma, async (transaction) => {
+    input.signal?.throwIfAborted();
     const result = await transaction.tripRequest.updateMany({
       where: {
         tripId: input.tripId,
@@ -426,9 +452,13 @@ export const saveExtractionResult = businessOperation(async function saveExtract
     }
 
     await markCurrentPlanStale(transaction, input.tripId);
-    return transaction.tripRequest.findUnique({
+    const saved = await transaction.tripRequest.findUnique({
       where: { tripId: input.tripId },
     });
+    // Throwing here rolls back all writes; cancellation after this transaction
+    // commits does not undo a committed revision.
+    input.signal?.throwIfAborted();
+    return saved;
   });
 
   if (!updated) {
@@ -464,7 +494,7 @@ export const confirmRequest = businessOperation(async function confirmRequest(tr
         requestRevision: parsed.expectedRequestRevision,
       },
       data: {
-        confirmedRequest: serializeSnapshot(snapshot),
+        confirmedRequest: serializeSnapshot(persistBudgetPolicy(snapshot)),
         confirmedRevision: parsed.expectedRequestRevision,
         confirmedAt,
       },

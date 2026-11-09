@@ -1,0 +1,6 @@
+{
+  "id": "P1", "kind": "synthetic-contract-input", "now": "2026-11-05T04:00:00+08:00",
+  "originalRequest": "我带父母共三人，周六到大同、周一下午四点高铁回北京，三天两晚，预算共3000元。第二日08:00从大同去应县，少爬坡。",
+  "expected": { "startDate": "2026-11-07", "endDate": "2026-11-09", "travelerCount": 3, "returnTime": "16:00" },
+  "scope": "M1日期人数与交通事实；真实景点和天气未核验"
+}

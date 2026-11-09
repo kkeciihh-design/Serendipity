@@ -102,7 +102,8 @@ try {
       await stopManaged(state);
       return { ok: true, status: "stopped", message: "应用已停止。下次双击启动即可继续旅行。", ...details };
     }
-    return { ok: true, status: running?.status ?? (state && alive(state.pid) ? "unresponsive" : "stopped"), ...running, ...details };
+    return { ok: true, status: running?.status ?? (state && alive(state.pid) ? "unresponsive" : "stopped"), ...running, ...details,
+      cleanup: readJson(path.join(config.runtimeDirectory, "build-cleanup.json")) };
   }, action === "start" ? 15 * 60_000 : 150_000);
   console.log(JSON.stringify(result));
 } catch (error) {

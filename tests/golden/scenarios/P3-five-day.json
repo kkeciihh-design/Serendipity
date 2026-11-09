@@ -1,0 +1,6 @@
+{
+  "id": "P3", "kind": "synthetic-contract-input", "now": "2026-11-05T04:00:00+08:00",
+  "originalRequest": "11月14日至11月18日五天，景德镇、婺源篁岭、三清山。",
+  "expected": { "startDate": "2026-11-14", "endDate": "2026-11-18", "dayCount": 5 },
+  "scope": "M1范围及中立提示词；真实候选与山岳可达性留M2"
+}

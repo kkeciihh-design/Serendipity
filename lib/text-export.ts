@@ -4,7 +4,8 @@ import { evidenceFieldLabels, evidenceStatusLabels } from "./evidence";
 import { exportPrivacy } from "./export-privacy";
 import { projectExportWeather } from "./export-advisories";
 import { projectPreparation } from "./export-preparation";
-import { ExportError, mobileExportOptionsSchema, type ExportSnapshot, type MobileExportOptions, type TextExportFormat } from "./export-snapshot";
+import { mobileExportOptionsSchema, type ExportSnapshot, type MobileExportOptions, type TextExportFormat } from "./export-snapshot";
+import { projectExportDays, projectionRoleLabel, stayDepartureSummary } from "./export-projection";
 import { formatPlanDate, planEventEnd, sortPlanEvents } from "./plan";
 import { formatBudgetTarget, formatRequestDateRange, formatTravelerCount } from "./plan-overview";
 import { formatRedlineTime } from "./redlines";
@@ -20,10 +21,9 @@ const markdownText = (value: string) => value.replace(/([\\`*_{}[\]<>()#+.!|~&-]
 /** Pure, deterministic snapshot projection: no IO, model calls or live clock. */
 export function renderTextExport(snapshot: ExportSnapshot, rawOptions: MobileExportOptions, format: TextExportFormat): string {
   const options = mobileExportOptionsSchema.parse(rawOptions), { plan } = snapshot;
-  const events = sortPlanEvents(plan.events), allDates = [...new Set(events.map((e) => e.date))];
-  const dates = options.dates === null ? allDates : allDates.filter((d) => options.dates!.includes(d));
-  if (!dates.length || options.dates?.some((d) => !allDates.includes(d))) throw new ExportError("所选日期不属于这份已保存计划，请重新读取后选择。");
-  const selected = events.filter((e) => dates.includes(e.date)), selectedIds = new Set(selected.map((e) => e.id));
+  const events = sortPlanEvents(plan.events);
+  const projection = projectExportDays(plan, options.dates), { dates, allDates, days } = projection;
+  const selectedIds = new Set(projection.selectedEvents.map((e) => e.id));
   const { clean, privateIds } = exportPrivacy(snapshot, options);
   const hasPrivateAddress = privateIds.size > 0, hasSeats = plan.tickets.some((ticket) => ticket.seat);
   const text = (value: string) => {
@@ -75,11 +75,13 @@ export function renderTextExport(snapshot: ExportSnapshot, rawOptions: MobileExp
   heading("执行记录");
   if (progress.endedAt) paragraph("截至导出，已手动记录全部完成。");
   else if (progress.startedAt) paragraph(`截至导出，已手动完成 ${events.filter((e) => progress.items.some((i) => i.eventId === e.id && i.completedAt)).length} / ${events.length} 项；当时当前步骤：${events.find((e) => e.id === progress.currentEventId)?.title ?? "待选择"}。`);
-  for (const date of dates) {
-    heading(`第 ${events.find((e) => e.date === date)!.dayNumber} 天 · ${date}`);
-    selected.filter((e) => e.date === date).forEach((event, index) => {
-      const endDate = formatPlanDate(planEventEnd(event));
-      heading(`${event.dayNumber}.${index + 1} ${event.startTime}–${endDate !== date ? `${endDate} ` : ""}${event.endTime} ${event.title}`, 3);
+  for (const day of days) {
+    const { date } = day;
+    heading(`第 ${day.dayNumber} 天 · ${date}`);
+    day.visits.forEach((visit) => {
+      const { event, role } = visit;
+      heading(`${visit.label} ${visit.timeLabel} ${event.title}${role === "start" ? "" : ` · ${projectionRoleLabel[role]}`}`, 3);
+      if (role !== "start") paragraph(`原始安排：${event.date} ${event.startTime}–${formatPlanDate(planEventEnd(event))} ${event.endTime}；本日为${projectionRoleLabel[role]}资料，原费用仅计一次。`);
       paragraph(`地点：${!options.includePrivateAddress && privateIds.has(event.id) ? "私人地点已隐藏" : event.locationName || "地点待确认"}${event.locked ? "（已锁定）" : ""}`);
       if (event.note) paragraph(event.note);
       const record = progress.items.find((i) => i.eventId === event.id);
@@ -103,6 +105,7 @@ export function renderTextExport(snapshot: ExportSnapshot, rawOptions: MobileExp
       }
       const stay = event.accommodationSelection;
       if (stay) item(`住宿 ${stay.checkIn} 至 ${stay.checkOut}，${stay.roomCount} 间 / ${stay.nightCount} 晚；入住 ${stay.checkInFrom ?? "待确认"}，退房 ${stay.checkOutBy ?? "待确认"}；寄存${stay.luggageStorage === "available" ? "用户记录可用" : stay.luggageStorage === "unavailable" ? "不可用" : "待确认"}。${stay.conditionNote}`);
+      if (event.type === "accommodation" && (role === "end" || role === "checkout")) item(stayDepartureSummary(event));
       const facts = snapshot.evidence.filter((f) => f.eventId === event.id);
       for (const f of facts) item(`来源与核验：${evidenceFieldLabels[f.field]} · ${evidenceStatusLabels[f.status]}：${f.value}。${f.source}；获取 ${formatRedlineTime(f.retrievedAt)}；适用 ${formatRedlineTime(f.applicableFrom)} 至 ${formatRedlineTime(f.applicableUntil)}。`);
       const next = events[events.findIndex((e) => e.id === event.id) + 1];

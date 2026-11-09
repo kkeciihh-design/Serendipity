@@ -15,6 +15,8 @@ export async function controlledBasemap(page: Page, initiallyAvailable = true) {
 }
 
 export async function expectCompanionBasemap(companion: Locator) {
+  // The real map is intentionally created only when its viewport approaches.
+  await companion.getByRole("heading", { name: "今天，走过这些地方", exact: true }).scrollIntoViewIfNeeded();
   const iframe = companion.locator('iframe[title="当日路线地图预览"]');
   await expect(iframe).toBeVisible();
   const map = iframe.contentFrame();

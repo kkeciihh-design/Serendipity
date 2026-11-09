@@ -1,0 +1,6 @@
+{
+  "id": "P2", "kind": "synthetic-contract-input", "now": "2026-11-05T04:00:00+08:00",
+  "originalRequest": "11月7日出发，11月16日返程共十天，西安、敦煌、张掖。首夜火车上过夜，11月10日另坐夜车中转。",
+  "expected": { "startDate": "2026-11-07", "endDate": "2026-11-16", "dayCount": 10, "minimumEventCapacity": 65 },
+  "scope": "M1范围、跨夜和容量；非真实班次"
+}

@@ -1,0 +1,149 @@
+import { test, expect } from "./fixtures";
+
+test("settings visit panels lazily and preserve unsaved map keys across categories", async ({ page }) => {
+  let mapReads = 0;
+  await page.route("**/api/settings/map", async route => {
+    mapReads++;
+    await route.fulfill({ json: { provider: "osm", configured: false, checkedAt: null, capabilities: null } });
+  });
+  await page.goto("/settings");
+  await expect(page.getByRole("heading", { name: "AI 基本连接" })).toBeVisible();
+  await expect(page.locator("#map-settings")).toHaveCount(0);
+  await expect(page.locator("#gallery-collection")).toHaveCount(0);
+  expect(mapReads).toBe(0);
+
+  await page.locator("#tab-sources").click();
+  await page.getByText("可选：高德地图", { exact: true }).click();
+  const browserKey = page.getByLabel("浏览器 Key（Web 端 JS API）", { exact: true });
+  const webServiceKey = page.getByLabel("Web 服务 Key", { exact: true });
+  await browserKey.fill("draft-browser-key-not-saved");
+  await webServiceKey.fill("draft-web-service-key-not-saved");
+  await page.locator("#tab-ai-service").click();
+  await expect(page.locator("#panel-sources")).toBeHidden();
+  await page.locator("#tab-sources").click();
+  await expect(browserKey).toHaveValue("draft-browser-key-not-saved");
+  await expect(webServiceKey).toHaveValue("draft-web-service-key-not-saved");
+  await expect(browserKey).toBeVisible();
+  expect(mapReads).toBe(1);
+});
+
+test("settings section fragments activate their category and focus the requested section", async ({ page }) => {
+  for (const [fragment, tab, section] of [
+    ["map-settings", "sources", "map-settings"],
+    ["weather-settings", "sources", "weather-settings"],
+    ["search-settings", "sources", "search-settings"],
+    ["travel-backup", "data-management", "data-management"],
+  ]) {
+    await page.goto(`/settings#${fragment}`);
+    await expect(page.locator(`#tab-${tab}`)).toHaveAttribute("aria-selected", "true");
+    const target = page.locator(`#${section}`);
+    await expect(target).toBeVisible();
+    await expect(target).toBeInViewport();
+    await expect(target).toBeFocused();
+  }
+  await page.evaluate(() => { window.location.hash = "map-settings"; });
+  await expect(page.locator("#tab-sources")).toHaveAttribute("aria-selected", "true");
+  await expect(page.locator("#map-settings")).toBeFocused();
+});
+
+test("source checks distinguish an untested service, failure, and successful retry", async ({ page }) => {
+  let releaseFailure = () => {};
+  const failureGate = new Promise<void>(resolve => { releaseFailure = resolve; });
+  let checks = 0;
+  await page.route("**/api/settings/sources/check", async route => {
+    checks++;
+    if (checks === 1) {
+      await failureGate;
+      await route.fulfill({ status: 503, json: { ok: false, error: "测试连接失败，请稍后重试。" } });
+    } else {
+      await route.fulfill({ json: { ok: true, elapsedMs: 42 } });
+    }
+  });
+  try {
+    await page.goto("/settings#map-settings");
+    const source = page.locator('.builtin-source[data-source="osm"]');
+    await expect(source).toContainText("免配置直连 · 未检测");
+    await expect(source.locator("time")).toHaveCount(0);
+    await source.getByRole("button", { name: "连通检测" }).click();
+    await expect(source).toHaveAttribute("data-check-state", "checking");
+    await expect(source.getByRole("button")).toBeDisabled();
+    releaseFailure();
+    await expect(source).toHaveAttribute("data-check-state", "error");
+    await expect(source).toContainText("检测失败");
+    await expect(source).toContainText("测试连接失败，请稍后重试。");
+    await expect(source.locator(".source-ready")).toHaveCSS("color", "rgb(164, 72, 43)");
+    await expect(source.locator("time")).toHaveAttribute("datetime", /\d{4}-\d{2}-\d{2}T/);
+    await source.getByRole("button", { name: "连通检测" }).click();
+    await expect(source).toHaveAttribute("data-check-state", "success");
+    await expect(source).toContainText("检测通过");
+    await expect(source).toContainText("42 ms · 最近检测");
+    await expect(source).not.toContainText("测试连接失败");
+  } finally {
+    releaseFailure();
+  }
+});
+
+test("a late model response cannot replace models for a newly edited connection", async ({ page }) => {
+  let releaseOld = () => {};
+  const oldGate = new Promise<void>(resolve => { releaseOld = resolve; });
+  let oldStarted = false;
+  let oldFinished = false;
+  await page.route("**/api/settings/models", async route => {
+    const old = route.request().postDataJSON().baseUrl.includes("old-connection");
+    if (old) {
+      oldStarted = true;
+      await oldGate;
+    }
+    try {
+      await route.fulfill({ json: { ok: true, models: [old ? "old-service-model" : "new-service-model"] } });
+    } catch (error) {
+      // A browser abort is expected for the stale request.
+      if (!old) throw error;
+    } finally {
+      if (old) oldFinished = true;
+    }
+  });
+  try {
+    await page.goto("/settings");
+    await page.getByLabel("Base URL", { exact: true }).fill("http://127.0.0.1:1/old-connection/v1");
+    await page.locator("#ai-api-key").fill("test-key-only-intercepted");
+    await page.getByRole("button", { name: "获取模型", exact: true }).click();
+    await expect.poll(() => oldStarted).toBe(true);
+    await page.getByLabel("Base URL", { exact: true }).fill("http://127.0.0.1:1/new-connection/v1");
+    await expect(page.getByRole("button", { name: "获取模型", exact: true })).toBeEnabled();
+    await page.getByRole("button", { name: "获取模型", exact: true }).click();
+    const models = page.getByLabel("选择模型", { exact: true });
+    await expect(models.locator('option[value="new-service-model"]')).toHaveCount(1);
+    releaseOld();
+    await expect.poll(() => oldFinished).toBe(true);
+    await expect(models.locator('option[value="old-service-model"]')).toHaveCount(0);
+    await models.selectOption("new-service-model");
+    await expect(page.getByLabel("模型", { exact: true })).toHaveValue("new-service-model");
+  } finally {
+    releaseOld();
+  }
+});
+
+test("settings tabs expose one tab stop and match keyboard arrows to the current layout", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 960 });
+  await page.goto("/settings");
+  const tablist = page.getByRole("tablist", { name: "设置分类", exact: true });
+  await expect(tablist).toHaveAttribute("aria-orientation", "vertical");
+  await expect(tablist.locator('[role="tab"][tabindex="0"]')).toHaveCount(1);
+  await page.locator("#tab-ai-service").focus();
+  await page.keyboard.press("ArrowDown");
+  await expect(page.locator("#tab-sources")).toBeFocused();
+  await expect(page.locator("#tab-sources")).toHaveAttribute("aria-selected", "true");
+  await expect(page.locator("#tab-ai-service")).toHaveAttribute("tabindex", "-1");
+  await page.keyboard.press("Home");
+  await expect(page.locator("#tab-ai-service")).toBeFocused();
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(tablist).toHaveAttribute("aria-orientation", "horizontal");
+  await page.keyboard.press("ArrowRight");
+  await expect(page.locator("#tab-sources")).toBeFocused();
+  await expect(page.locator("#tab-sources")).toHaveAttribute("aria-selected", "true");
+  await page.keyboard.press("ArrowLeft");
+  await expect(page.locator("#tab-ai-service")).toBeFocused();
+  await expect(tablist.locator('[role="tab"][tabindex="0"]')).toHaveCount(1);
+});

@@ -1,11 +1,12 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import sharp from "sharp";
-import { renderMobileHtml, MOBILE_HTML_CSP } from "./mobile-export";
+import { renderMobileHtml, MOBILE_HTML_CSP, type ExportDocumentLayout } from "./mobile-export";
 import { renderGeographicMap } from "./export-map";
 export { renderGeographicMap } from "./export-map";
 import { exportPrivacy } from "./export-privacy";
-import { sortPlanEvents } from "./plan";
+import { projectExportDays } from "./export-projection";
+import { projectExportMapCapability } from "./export-capability";
 import { ExportError, type ExportSnapshot, type MobileExportOptions } from "./export-snapshot";
 import type { ImageContentOptions } from "./long-image";
 import attractions from "./attraction-assets.json";
@@ -30,15 +31,23 @@ async function fonts() {
   return fontCss;
 }
 
-export async function renderLongImageHtml(snapshot: ExportSnapshot, options: MobileExportOptions, content: ImageContentOptions) {
-  let html = renderMobileHtml(snapshot, options, { includeMap: false });
-  const { privateIds } = exportPrivacy(snapshot, options);
-  const events = sortPlanEvents(snapshot.plan.events), dates = [...new Set(events.map((e) => e.date))].filter((d) => !options.dates || options.dates.includes(d));
-  for (const date of dates) {
-    let visual = content.includeMap ? renderGeographicMap(snapshot, options, date) : "<p class=muted>本次未选择位置示意图。</p>";
+export async function renderLongImageHtml(snapshot: ExportSnapshot, options: MobileExportOptions, content: ImageContentOptions, layout: ExportDocumentLayout = {}) {
+  const dayVisualsHtml: Record<string, string> = {};
+  const { privateIds, text: t } = exportPrivacy(snapshot, options);
+  const { days } = projectExportDays(snapshot.plan, options.dates);
+  const mapRequested = content.includeMap && options.includeMap !== false;
+  // Resolve every selected day before loading font/photo resources. A provider's
+  // browser capability does not authorize its use in an offline document.
+  const mapCapabilities = projectExportMapCapability(snapshot, options, mapRequested);
+  for (const { date, visits } of days) {
+    const capability = mapCapabilities.days.find((day) => day.date === date)!;
+    const publicVisits = visits.filter(({ event }) => !privateIds.has(event.id));
+    let visual = capability.available
+      ? renderGeographicMap(snapshot, options, date)
+      : `<aside class="map map-unavailable"><h3>当日访问顺序（无地图）</h3><p>${t(capability.message)}</p>${publicVisits.length ? `<ol class="route-visits">${publicVisits.map(({ event, label }) => `<li><strong>${escape(label)}</strong> ${t(event.locationName ?? event.title)}</li>`).join("")}</ol>` : ""}</aside>`;
     if (content.includePhotos) {
       const chosen = new Set<string>();
-      for (const event of events.filter((e) => e.date === date && !privateIds.has(e.id))) {
+      for (const { event } of visits.filter(({ event }) => !privateIds.has(event.id))) {
         const image = assetImages.find((a) => a.entryId === (event.attractionSelection?.catalogId ?? event.restaurantSelection?.catalogId) || a.entityName === event.locationName && a.city === snapshot.plan.requestSnapshot.destination?.replace(/市$/, ""));
         if (!image || chosen.has(image.id)) continue;
         chosen.add(image.id);
@@ -53,15 +62,13 @@ export async function renderLongImageHtml(snapshot: ExportSnapshot, options: Mob
       }
 
     }
-    html = html.replace(`<ol class="timeline">`, `<div class="visuals">${visual}</div><ol class="timeline" data-mapped="${date}">`);
+    dayVisualsHtml[date] = '<div class="visuals">' + visual + "</div>";
   }
-  html = html.replace(/<meta http-equiv="Content-Security-Policy"[^>]+>/, `<meta http-equiv="Content-Security-Policy" content="${escape(MOBILE_HTML_CSP)}; img-src data:; font-src data:">`).replace(/<nav[\s\S]*?<\/nav>/, "").replace(/<a class="back"[\s\S]*?<\/a>/g, "").replaceAll("<details>", "<details open>");
-  html = html.replaceAll("随身一页", "旅行长图").replace("可向下滚动或按日期跳转", "请按图片编号顺序阅读").replace(/<footer>[\s\S]*?<\/footer>/, "<footer><p>行程结束 · 请核对返家安排与随身物品。</p><p>静态旅行资料，仅对应生成时的计划。需要新资料时请回到应用重新生成。</p></footer>");
-  // Stable event identities are internal markup only; screenshots contain pixels.
-  let index = 0;
-  const selected = events.filter((e) => dates.includes(e.date));
-  html = html.replace(/<li class="event">/g, () => `<li class="event" data-event="${escape(selected[index++].id)}">`);
-  return html.replace("</style>", `\n${await fonts()}\n${LONG_CSS}\n.event{list-style:none}</style>`);
+  return renderMobileHtml(snapshot, options, {
+    includeMap: false, staticDocument: true, kind: "旅行长图", readHint: "请按图片编号顺序阅读。",
+    csp: MOBILE_HTML_CSP + "; img-src data:; font-src data:", dayVisualsHtml, ...layout,
+    styles: (await fonts()) + LONG_CSS + (layout.styles ?? ""),
+  });
 }
 
 const LONG_CSS = `body{width:720px;font-family:"Noto Sans SC",sans-serif;font-size:18px;line-height:1.65}header,main,footer{max-width:none;padding:24px 30px}header{padding-top:36px}main{padding-top:0;padding-bottom:0}.muted,.credit{font-size:14px}h1{font-size:34px}h2{font-size:25px}h3{font-size:21px}.event{padding:18px;margin:12px 0}.event p{margin:6px 0}.credit{line-height:1.55;overflow-wrap:anywhere;color:#626b65}figure{margin:20px 0}figure img{display:block;width:100%;max-height:300px;object-fit:contain;background:#e9eee3}svg{display:block;width:100%}.map{margin:16px 0}.sheet{width:720px;padding:24px 30px;background:#f7f5ed;display:flow-root}.sheet>header,.sheet>footer{padding:12px 0}.sheet>section{margin-bottom:24px}.part-label{font-size:16px;color:#49624e;border-bottom:1px solid #d6ddcd;padding-bottom:12px;margin-bottom:20px}.part-end{font-size:15px;border-top:1px solid #d6ddcd;margin-top:20px;padding-top:12px}details summary{min-height:0}section{margin-bottom:24px}`;

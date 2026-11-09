@@ -1,6 +1,6 @@
 import fs from "node:fs/promises";
 import path from "node:path";
-import { PrismaClient } from "@prisma/client";
+import { database as db } from "./database";
 import type { APIRequestContext, Page } from "@playwright/test";
 import { test, expect } from "./fixtures";
 import { assertTestDataPath } from "../../scripts/test-data-safety.mjs";
@@ -11,9 +11,7 @@ import { verificationEvidenceDirectory } from "../helpers/evidence-directory";
 import { attractionCatalog } from "../../lib/attraction-catalog";
 import { unknownWeatherRecord } from "../../lib/weather";
 process.env.SERENDIPITY_DATA_DIR = assertTestDataPath(path.resolve("test-data/e2e"));
-const db = new PrismaClient({ datasources: { db: { url: `file:${path.resolve("test-data/e2e/data/serendipity.db").replaceAll("\\", "/")}` } } });
 const evidence = verificationEvidenceDirectory("phase21-browser");
-test.afterAll(async () => db.$disconnect());
 async function seed(request: APIRequestContext, daysAhead = 2) {
   const response = await request.post("/api/trips", { data: { originalRequest: "阶段21提醒隔离演练：天气与闭馆来源为合成测试数据，未实际预订。" } }); expect(response.status()).toBe(201);
   const { trip } = await response.json();
@@ -67,10 +65,10 @@ test("double click, offline failure and two pages preserve acknowledged state an
   await page.unroute(`**/api/trips/${id}/advisories`);
   const second = await browser.newPage(); await open(second, id);
   await context.setOffline(true); await item(page, "opening:d1-activity").getByRole("button", { name: "恢复提醒", exact: true }).click(); await expect(panel(page).getByRole("alert")).toBeVisible(); await expect(item(page, "opening:d1-activity")).toContainText("已知事项");
-  await context.setOffline(false); await panel(page).getByRole("button", { name: "重新读取提醒", exact: true }).click(); await expect(panel(page).getByRole("status")).toContainText("已读取");
+  await context.setOffline(false); await panel(page).getByRole("button", { name: "核对已保存结果", exact: true }).click(); await expect(panel(page).getByRole("status")).toContainText("读取于");
   await item(page, "opening:d1-activity").getByRole("button", { name: "恢复提醒", exact: true }).click(); await saved(page);
   await item(second, "opening:d1-activity").getByRole("button", { name: "恢复提醒", exact: true }).click(); await expect(panel(second).getByRole("alert")).toContainText("其他页面");
-  await panel(second).getByRole("button", { name: "重新读取提醒", exact: true }).click(); await expect(item(second, "opening:d1-activity").getByRole("button", { name: "标记已知", exact: true })).toBeVisible(); await second.close();
+  await panel(second).getByRole("button", { name: "核对已保存结果", exact: true }).click(); await expect(item(second, "opening:d1-activity").getByRole("button", { name: "标记已知", exact: true })).toBeVisible(); await second.close();
 });
 
 test("expired/future/missing weather is honest and a failed refresh leaves the itinerary intact", async ({ page, request }) => {
@@ -79,7 +77,7 @@ test("expired/future/missing weather is honest and a failed refresh leaves the i
   await open(page, id); await expect(panel(page)).toContainText("天气资料已过期"); await expect(item(page, "rain:d2-activity")).toHaveCount(0); await expect(panel(page)).toContainText("缺少位置，天气未知");
   const before = await db.planVersion.findMany({ where: { tripId: id } });
   await page.route(`**/api/trips/${id}/advisories`, (r) => r.fulfill({ status: 503, json: { error: "模拟刷新失败" } }));
-  await panel(page).getByRole("button", { name: "刷新天气与提醒", exact: true }).click(); await expect(panel(page).getByRole("alert")).toContainText("模拟刷新失败");
+  await panel(page).getByRole("button", { name: "获取最新天气与提醒", exact: true }).click(); await expect(panel(page).getByRole("alert")).toContainText("模拟刷新失败");
   expect(await db.planVersion.findMany({ where: { tripId: id } })).toEqual(before);
   const future = await seed(request, 30); await open(page, future); await expect(panel(page).getByText("超出预报期限，暂无有效预报")).toHaveCount(2); await expect(item(page, "rain:d2-activity")).toHaveCount(0);
 });

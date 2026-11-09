@@ -12,32 +12,28 @@
 .editorial-cover {
   position: relative;
   z-index: 0;
-  /* The band is a fixed 220-260px window, not a box that grows with its copy.
-     `height` (not just min-height) is what enforces that: with only a
-     min-height, the /trips variant -- the one that carries a nav row, a kicker,
-     a title, a note *and* four tag pills -- pushed past the ceiling to 289px.
-     The inner padding below is tuned so that fullest variant still fits. */
-  height: clamp(220px, 24vw, 260px);
-  min-height: clamp(220px, 24vw, 260px);
-  display: flex;
-  align-items: flex-end;
+  /* A generous scenic band can grow with its copy on small screens. */
+  height: auto;
+  min-height: 256px;
+  display: block;
   isolation: isolate;
   overflow: hidden;
-  background: #0E1713;
-  color: #fff;
+  background: #14231C;
+  color: #FAF7F2;
   /* Square bottom edge: the work surface below must meet the band flat. */
   border: 0;
+  border-bottom: 1px solid rgb(216 186 135 / 28%);
   border-radius: 0;
   margin: 0;
 }
 /* The band owns the whole area, so nothing inside it may add a stray margin
    between the masthead row and the heading. */
 .editorial-cover :where(p, h1, ul, li) { margin-block: 0; }
-.editorial-cover :where(h1) { font-weight: 500; }
+.editorial-cover :where(h1) { font-weight: 600; }
 .editorial-cover :where(ul) { padding-inline-start: 0; list-style: none; }
 
 .editorial-cover-media { position: absolute; inset: 0; z-index: -1; }
-.editorial-cover-photo { object-fit: cover; filter: saturate(.86); }
+.editorial-cover-photo { object-fit: cover; filter: saturate(1.04) contrast(1.02); }
 
 /* Frosted dark vignette: dark enough at the left for white text to stay
    legible, light enough at the right to keep the landscape readable.
@@ -49,7 +45,7 @@
   position: absolute;
   inset: 0;
   z-index: -1;
-  background: linear-gradient(to right, rgb(14 23 19 / 85%), rgb(14 23 19 / 70%), rgb(14 23 19 / 55%));
+  background: linear-gradient(105deg, rgb(10 22 17 / 82%) 0%, rgb(16 32 25 / 48%) 55%, rgb(16 32 25 / 22%) 100%), linear-gradient(180deg, rgb(8 16 12 / 30%) 0%, transparent 50%, rgb(10 20 15 / 65%) 100%);
 }
 
 .editorial-cover-inner {
@@ -58,9 +54,8 @@
   width: 100%;
   max-width: var(--cover-max, 1260px);
   margin-inline: auto;
-  /* Tuned to hold the fullest variant (/trips: nav + kicker + title + note +
-     tags) inside the band's 260px ceiling. */
-  padding: 16px 40px 20px;
+  /* The 256px minimum grows with wrapped copy; all pages share this gutter. */
+  padding: 32px 40px 40px;
 }
 
 /* The masthead row inside the band. /trips passes its own CSS-module classes
@@ -91,7 +86,7 @@
 .editorial-cover [class*="wordmark"],
 .editorial-cover [class*="detailNavigation"] > a,
 .editorial-cover [class*="detailNavigation"] [class*="wordmark"] { color: #fff; }
-.editorial-cover [class*="brand"] > span + span { color: rgb(232 226 213 / 78%); }
+.editorial-cover [class*="brand"] > span + span { color: rgb(218 238 228 / 78%); }
 .editorial-cover [class*="navigationActions"] { gap: 6px; }
 /* The frosted-glass pills. Their 12px blur is applied with Tailwind's
    `backdrop-blur-md` utility on the elements themselves (see
@@ -124,11 +119,11 @@
    focus ring has to stay visible against the image. Declared before the
    specific button colours above so those keep precedence (equal specificity
    would otherwise let this ink win). */
-.editorial-cover :is(a, button):focus-visible { outline-color: #f3efe6; }
+.editorial-cover :is(a, button):focus-visible { outline-color: #EAF6F0; }
 
 .editorial-cover-heading { max-width: 760px; }
 .editorial-cover-kicker {
-  color: rgb(232 226 213 / 85%);
+  color: #E8D5B5;
   font-family: var(--font-mono);
   font-size: 10px;
   line-height: 1.7;
@@ -138,30 +133,36 @@
   margin-top: 10px;
   font-family: var(--font-serif);
   font-size: clamp(27px, 3.1vw, 40px);
+  font-weight: 600;
   line-height: 1.42;
   letter-spacing: .03em;
-  color: #fff;
-  filter: drop-shadow(0 4px 24px rgb(6 12 9 / 55%));
+  color: #FAF7F2;
+  text-shadow: 0 3px 20px rgb(8 18 12 / 40%);
 }
 .editorial-cover-note {
   margin-top: 9px;
   max-width: 620px;
-  color: rgb(238 234 224 / 86%);
+  color: rgb(228 242 234 / 86%);
+  font-family: var(--font-serif);
   font-size: 12.5px;
   line-height: 1.85;
+  letter-spacing: .05em;
 }
 .editorial-cover-quote {
   margin-top: 11px;
   max-width: 760px;
   overflow: hidden;
-  color: rgb(255 255 255 / 88%);
+  padding-left: 12px;
+  border-left: 2px solid rgb(216 186 135 / 65%);
+  color: rgb(250 247 242 / 94%);
   font-family: var(--font-serif);
+  font-style: italic;
   font-size: 14px;
   line-height: 1.8;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.editorial-cover-quote-label { margin-left: 8px; color: rgb(232 226 213 / 62%); font-family: var(--font-sans); font-size: 10px; }
+.editorial-cover-quote-label { margin-left: 8px; color: rgb(218 238 228 / 62%); font-family: var(--font-sans); font-size: 10px; }
 .editorial-cover-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 14px; }
 /* Frosted-glass pills, written here rather than borrowed from Tailwind so the
    cover never depends on a utility class surviving a purge. */
@@ -180,8 +181,8 @@
 .editorial-cover-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 15px; }
 
 /* /runtime and /settings pass --bleed for their nav-row layout. It no longer
-   overrides the band height: the base .editorial-cover rule above pins the
-   220-260px window for every variant, and app/gallery-workspace.css only
+   overrides the band height: the base .editorial-cover rule above owns the
+   minimum for every variant, and app/gallery-workspace.css only
    tightens the inner spacing for this modifier. A second height here would be a
    competing source of truth for the same box. */
 
@@ -203,17 +204,17 @@
   position: absolute;
   inset: 0 0 auto;
   z-index: 0;
-  height: clamp(220px, 26vw, 260px);
+  height: 256px;
   overflow: hidden;
   background: #0E1713;
   pointer-events: none;
 }
 .detail-cover-media { position: absolute; inset: 0; }
-.detail-cover-photo { object-fit: cover; filter: saturate(.86); }
+.detail-cover-photo { object-fit: cover; filter: saturate(1.04) contrast(1.02); }
 .detail-cover-scrim {
   position: absolute;
   inset: 0;
-  background: linear-gradient(to right, rgb(14 23 19 / 85%), rgb(14 23 19 / 70%), rgb(14 23 19 / 55%));
+  background: linear-gradient(105deg, rgb(10 22 17 / 82%) 0%, rgb(16 32 25 / 48%) 55%, rgb(16 32 25 / 22%) 100%), linear-gradient(180deg, rgb(8 16 12 / 30%) 0%, transparent 50%, rgb(10 20 15 / 65%) 100%);
   /* The blur is applied by a Tailwind utility on the element itself, for the
      same minifier reason documented on .editorial-cover-scrim. */
 }
@@ -241,12 +242,12 @@
   background: rgb(255 255 255 / 20%);
   color: #fff;
 }
-.detail-page [class*="detailNavigation"] :is(a, button):focus-visible { outline-color: #f3efe6; }
+.detail-page [class*="detailNavigation"] :is(a, button):focus-visible { outline-color: #EAF6F0; }
 /* The editor is stacked above the photograph so its transparent on-cover
    header reads as the foreground of the band. Its own shell keeps the ink. */
 .detail-page .detail-content { position: relative; z-index: 1; }
 @media (max-width: 680px) {
-  .detail-cover { height: 200px; }
+  .detail-cover { height: 256px; }
 }
 
 /* The warm-white work surface begins immediately under the band. Any radius a
@@ -262,58 +263,15 @@
 .editorial-cover + .runtime-container,
 .editorial-cover + .settings-layout { padding-top: 0; }
 
-/* The shared inner-page banner now carries its layout with the same Tailwind
-   classes as the page JSX. These resets keep the earlier legacy declarations in
-   this file from pinning it back to the old fixed-height cover. */
-.editorial-cover {
-  height: auto;
-  min-height: 0;
-  display: block;
-  align-items: initial;
-  background: #14231C;
-}
-.editorial-cover-inner {
-  position: static;
-  z-index: auto;
-  width: 100%;
-  max-width: none;
-  margin-inline: 0;
-  padding: 0;
-}
-
 @media (max-width: 680px) {
-  /* A phone gets a slightly shorter band, but it stays a fixed window so the
-     copy can never stretch it away from the design. */
-  .editorial-cover { height: 200px; min-height: 200px; }
-  .editorial-cover-inner { padding: 14px 21px 16px; }
-  .editorial-cover-scrim { background: linear-gradient(to bottom, rgb(14 23 19 / 62%), rgb(14 23 19 / 88%)); }
   .editorial-cover-heading { max-width: none; }
   .editorial-cover-note { font-size: 12px; }
   .editorial-cover-quote { font-size: 13px; }
   .editorial-cover [class*="albumBandInner"] { flex-wrap: wrap; gap: 10px; }
 }
-@media (max-width: 1000px) and (min-width: 681px) {
-  .editorial-cover-inner { padding: 20px 32px 24px; }
-}
-
-/* Keep the Tailwind layout classes authoritative on every breakpoint. */
-@media screen {
-  .editorial-cover {
-    height: auto;
-    min-height: 0;
-    display: block;
-    align-items: initial;
-    background: #14231C;
-  }
-  .editorial-cover-inner {
-    position: static;
-    z-index: auto;
-    width: 100%;
-    max-width: none;
-    margin-inline: 0;
-    padding: 0;
-  }
-  .editorial-cover h1 {
-    font-weight: 600;
-  }
+.trip-cover-inner { width: 100%; max-width: 1260px; margin-inline: auto; padding-inline: 40px; }
+@media (max-width: 760px) {
+  .editorial-cover { min-height: 176px; }
+  .editorial-cover .editorial-cover-inner { padding: 18px 20px 22px; }
+  .trip-cover-inner { padding-inline: 20px; }
 }

@@ -1,8 +1,10 @@
-import { normalizeRouteStopKey, renderGeographicMap } from "./export-map";
+import { renderGeographicMap } from "./export-map";
 import { getTripHardTimeConstraints } from "./trip-hard-constraints";
 import { exportPrivacy } from "./export-privacy";
 import { projectExportWeather } from "./export-advisories";
 import { projectPreparation } from "./export-preparation";
+import { projectExportDays, projectionRoleLabel, stayDepartureSummary, type ExportDayVisit } from "./export-projection";
+import { exportMapDayCapability } from "./export-capability";
 import { calculateBudgetSummary, costCategoryLabels, eventCostSummary, formatMoneyRange } from "./budget";
 import { evidenceFieldLabels, evidenceStatusLabels } from "./evidence";
 import { formatPlanDate, planEventEnd, sortPlanEvents, type PlanEvent } from "./plan";
@@ -10,7 +12,7 @@ import { formatBudgetTarget, formatRequestDateRange, formatTravelerCount } from 
 import { formatRedlineTime } from "./redlines";
 import { routeModeLabels } from "./routes";
 import { isActiveTicket } from "./tickets";
-import { ExportError, mobileExportOptionsSchema, type ExportSnapshot, type MobileExportOptions } from "./export-snapshot";
+import { mobileExportOptionsSchema, type ExportSnapshot, type MobileExportOptions } from "./export-snapshot";
 
 export const MOBILE_HTML_CSP = "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'";
 const escape = (v: string) => v.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
@@ -22,17 +24,21 @@ const eventCostLabel = (minCents: number | null, maxCents: number | null) => {
   return `¥${formatMoneyRange(minCents, maxCents).replace(/ 元$/, "")}`;
 };
 
-export function renderMobileHtml(snapshot: ExportSnapshot, rawOptions: MobileExportOptions, visuals: { includeMap?: boolean } = {}): string {
+export type ExportDocumentLayout = {
+  includeMap?: boolean; staticDocument?: boolean; compactTimeline?: boolean;
+  kind?: string; overviewTitle?: string; readHint?: string; pdfMode?: string;
+  styles?: string; csp?: string; dayVisualsHtml?: Record<string, string>;
+  headerHtml?: string; overviewCategoriesHtml?: string; beforePreparationHtml?: string; afterPreparationHtml?: string;
+};
+/** Layout HTML slots are produced only by our trusted format renderers; content still uses exportPrivacy. */
+export function renderMobileHtml(snapshot: ExportSnapshot, rawOptions: MobileExportOptions, visuals: ExportDocumentLayout = {}): string {
   const options = mobileExportOptionsSchema.parse(rawOptions), { plan } = snapshot;
-  const allEvents = sortPlanEvents(plan.events), allDates = [...new Set(allEvents.map((e) => e.date))];
-  const dates = options.dates === null ? allDates : allDates.filter((d) => options.dates!.includes(d));
-  if (!dates.length || options.dates?.some((d) => !allDates.includes(d))) throw new ExportError("所选日期不属于这份已保存计划，请重新读取后选择。");
+  const allEvents = sortPlanEvents(plan.events);
+  const { allDates, dates, days, selectedEvents: selected } = projectExportDays(plan, options.dates);
   const { text: t, privateIds } = exportPrivacy(snapshot, options);
   const p = (s: string, cls = "") => `<p${cls ? ` class="${cls}"` : ""}>${t(s)}</p>`;
   const list = (items: string[]) => items.length ? `<ul>${items.map((i) => `<li>${t(i)}</li>`).join("")}</ul>` : "";
-  const selected = allEvents.filter((e) => dates.includes(e.date));
   const selectedEventIds = new Set(selected.map((event) => event.id));
-  const eventTime = (e: PlanEvent) => `${e.startTime}–${formatPlanDate(planEventEnd(e)) !== e.date ? `${formatPlanDate(planEventEnd(e))} ` : ""}${e.endTime}`;
   const hasPrivateAddress = privateIds.size > 0;
   const hasSeats = plan.tickets.some((ticket) => ticket.seat);
   const publicLabel = !options.includePrivateAddress && hasPrivateAddress && options.publicLandmark ? `附近公共地标：${options.publicLandmark}。该地标仅供辨认，未按它重新计算接驳或红线。` : "";
@@ -68,7 +74,8 @@ export function renderMobileHtml(snapshot: ExportSnapshot, rawOptions: MobileExp
       ${list(r.input.assumptions)}
       ${done.has(r.input.eventId) ? p("截至导出，此交通已手动标记完成。", "muted") : ""}</article>`;
   };
-  const renderEvent = (e: PlanEvent, index: number) => {
+  const renderEvent = (visit: ExportDayVisit) => {
+    const { event: e, role } = visit;
     const next = allEvents[allEvents.findIndex((event) => event.id === e.id) + 1];
     const record = progress.items.find((i) => i.eventId === e.id);
     const incoming = plan.routeLegs.filter((r) => r.toEventId === e.id);
@@ -91,54 +98,54 @@ export function renderMobileHtml(snapshot: ExportSnapshot, rawOptions: MobileExp
     const facts = snapshot.evidence.filter((f) => f.eventId === e.id);
     const accommodation = e.accommodationSelection;
     const cost = eventCostSummary(e.id, plan.costs, plan.requestSnapshot);
-    return `<li class="event"><div class="event-head"><span class="number">${e.dayNumber}.${index + 1}</span><p class="time">${t(eventTime(e))}</p></div>
+    return `<li class="event" data-event="${escape(e.id)}"><div class="event-head"><span class="number">${visit.label}</span><p class="time">${t(visit.timeLabel)}</p></div>
       <h3>${t(e.title)}</h3>${p(location, "location")}
+      ${role === "start" ? "" : p(`原始安排 ${e.date}；本日为${projectionRoleLabel[role]}资料，原费用仅计一次。`, "muted")}
       ${p(`${cost ? eventCostLabel(cost.minCents, cost.maxCents) : "以现场为准"}${e.locked ? " · 已锁定" : ""}`, "cost-line")}
       ${record?.completedAt ? p(`已手动完成 · ${formatRedlineTime(record.completedAt)}`, "record") : record?.arrivedAt ? p(`已手动到达 · ${formatRedlineTime(record.arrivedAt)}`, "record") : ""}
       ${e.note ? p(e.note) : ""}${routes}${ticketDetails}
       ${accommodation ? p(`住宿 ${accommodation.checkIn} 至 ${accommodation.checkOut}，${accommodation.roomCount} 间 / ${accommodation.nightCount} 晚；入住 ${accommodation.checkInFrom ?? "待确认"}，退房 ${accommodation.checkOutBy ?? "待确认"}；寄存${accommodation.luggageStorage === "available" ? "用户记录可用" : accommodation.luggageStorage === "unavailable" ? "不可用" : "待确认"}。${accommodation.conditionNote}`) : ""}
-      ${facts.length ? `<details><summary>来源与待核对资料（${facts.length}）</summary>${list(facts.map((f) => `${evidenceFieldLabels[f.field]} · ${evidenceStatusLabels[f.status]}：${f.value}。${f.source}；获取 ${formatRedlineTime(f.retrievedAt)}；适用 ${formatRedlineTime(f.applicableFrom)} 至 ${formatRedlineTime(f.applicableUntil)}。`))}</details>` : ""}
-      <p class="next">${t(next ? `下一步：${next.date === e.date ? "" : `${next.date} `}${next.startTime} ${next.title}${dates.includes(next.date) ? "" : "（该日未选入本文件）"}` : "下一步：本次行程结束，核对返家安排。")}</p></li>`;
+      ${e.type === "accommodation" && (role === "end" || role === "checkout") ? p(stayDepartureSummary(e)) : ""}
+      ${facts.length ? `<details${visuals.staticDocument ? " open" : ""}><summary>来源与待核对资料（${facts.length}）</summary>${list(facts.map((f) => `${evidenceFieldLabels[f.field]} · ${evidenceStatusLabels[f.status]}：${f.value}。${f.source}；获取 ${formatRedlineTime(f.retrievedAt)}；适用 ${formatRedlineTime(f.applicableFrom)} 至 ${formatRedlineTime(f.applicableUntil)}。`))}</details>` : ""}
+      ${visuals.compactTimeline && next ? "" : `<p class="next">${t(next ? `下一步：${next.date === e.date ? "" : `${next.date} `}${next.startTime} ${next.title}${dates.includes(next.date) ? "" : "（该日未选入本文件）"}` : "下一步：本次行程结束，核对返家安排。")}</p>`}</li>`;
   };
   const preparation = projectPreparation(snapshot, dates, selectedEventIds, allDates);
   const title = snapshot.tripTitle ?? `${plan.requestSnapshot.destination ?? "旅行"} · 随身一页`;
   const dayRoute = (date: string) => {
-    const seenStops = new Set<string>();
-    const stops = selected
-      .filter((event) => event.date === date)
-      .map((event) => !options.includePrivateAddress && privateIds.has(event.id)
-        ? "私人地点"
-        : event.locationName || event.title)
-      .filter((stop) => {
-        const key = normalizeRouteStopKey(stop);
-        if (seenStops.has(key)) return false;
-        seenStops.add(key);
-        return true;
-      });
+    const stops = days.find((day) => day.date === date)!.visits
+      .map(({ event }) => !options.includePrivateAddress && privateIds.has(event.id) ? "私人地点" : event.locationName || event.title);
     return `<div class="day-route"><p>当日动线</p><div>${stops.map((stop) => `<span>${t(stop)}</span>`).join('<span class="route-arrow" aria-hidden="true">→</span>')}</div></div>`;
   };
+  const renderDayMap = (date: string) => {
+    if (options.includeMap === false) return p("已选择不含地图；本日行程资料完整保留。", "map-unavailable");
+    const capability = exportMapDayCapability(snapshot, options, date, true);
+    return capability.available ? renderGeographicMap(snapshot, options, date) : `<aside class="map map-unavailable"><h3>当日访问顺序（无地图）</h3><p>${t(capability.message)}</p><ol class="route-visits">${days.find((day) => day.date === date)!.visits.filter(({ event }) => !privateIds.has(event.id)).map(({ event, label }) => `<li><strong>${escape(label)}</strong> ${t(event.locationName ?? event.title)}</li>`).join("")}</ol></aside>`;
+  };
   return `<!doctype html>
-<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="${escape(MOBILE_HTML_CSP)}"><meta name="referrer" content="no-referrer"><title>${t(title)}</title>
-<style>${MOBILE_CSS}</style></head><body><header id="top"><p class="eyebrow">SERENDIPITY / 随身旅行路书</p><h1>${t(title)}</h1>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="${escape(visuals.csp ?? MOBILE_HTML_CSP)}"><meta name="referrer" content="no-referrer"><title>${t(title)}</title>
+<style>${MOBILE_CSS}
+${visuals.styles ?? ""}</style></head><body${visuals.pdfMode ? ` data-pdf-mode="${escape(visuals.pdfMode)}"` : ""}><header id="top">${visuals.kind ? `<p class="document-kind">${t(visuals.kind)}</p>` : ""}<p class="eyebrow">SERENDIPITY / 随身旅行路书</p><h1>${t(title)}</h1>
 <div class="cover-meta"><span>${t(formatRequestDateRange(plan.requestSnapshot))}</span><span>${t(formatTravelerCount(plan.requestSnapshot))}</span><span>${t(formatBudgetTarget(plan.requestSnapshot))}</span><span>已知费用 ${t(formatMoneyRange(budget.totalMinCents, budget.totalMaxCents))}</span></div>
 ${hardTimes.map((constraint) => `<p class="deadline-pill">${t(`${constraint.date} ${constraint.label}`)}</p>`).join("")}
 <p class="cover-note">生成于 ${t(formatRedlineTime(snapshot.generatedAt))}（北京时间） · 离线静态资料，不会自动更新</p>
 ${!snapshot.requirementUpToDate ? p("计划待更新：最新需求尚未应用。本文件日期、人数和预算仍使用这份计划自己的需求依据。", "warning") : ""}
 ${privateNotice ? p(privateNotice) : ""}${publicLabel ? p(publicLabel) : ""}${seatNotice ? p(seatNotice, "muted") : ""}
-</header><nav aria-label="日期导航">${dates.map((d) => `<a href="#day-${d}">${t(`${d.slice(5)} · 第${allEvents.find((e) => e.date === d)!.dayNumber}天`)}</a>`).join("")}<a href="#redlines">红线</a><a href="#preparation">行前核对</a></nav>
-<main><section aria-label="出发前速读"><h2>出发前速读</h2>${executionNote ? p(executionNote) : ""}${p(`本文件含 ${dates.length} 天，可向下滚动或按日期跳转。`)}
+${visuals.headerHtml ?? ""}</header>${visuals.staticDocument ? "" : `<nav aria-label="日期导航">${days.map((day) => `<a href="#day-${day.date}">${t(`${day.date.slice(5)} · 第${day.dayNumber}天`)}</a>`).join("")}<a href="#redlines">红线</a><a href="#preparation">行前核对</a></nav>`}
+<main><section aria-label="${t(visuals.overviewTitle ?? "出发前速读")}"><h2>${t(visuals.overviewTitle ?? "出发前速读")}</h2>${executionNote ? p(executionNote) : ""}${p(`本文件含 ${dates.length} 天，${visuals.readHint ?? "可向下滚动或按日期跳转。"}`)}
 ${p(formatBudgetTarget(plan.requestSnapshot))}${p(`全程已知费用合计 ${formatMoneyRange(budget.totalMinCents, budget.totalMaxCents)}；另有 ${budget.unknownItemCount} 项金额待确认。${options.dates ? "此金额仍为全程口径，不是所选日期小计。" : ""}`)}
-${list(budget.categories.filter((category) => category.itemCount).map((category) => `${costCategoryLabels[category.category]}：${formatMoneyRange(category.minTotalCents, category.maxTotalCents)}${category.unknownItemCount ? `，${category.unknownItemCount} 项待确认` : ""}`))}
+${visuals.overviewCategoriesHtml ?? (list(budget.categories.filter((category) => category.itemCount).map((category) => `${costCategoryLabels[category.category]}：${formatMoneyRange(category.minTotalCents, category.maxTotalCents)}${category.unknownItemCount ? `，${category.unknownItemCount} 项待确认` : ""}`)))}
 </section>
 <section id="redlines"><h2>关键时间红线</h2>${hardTimes.map((constraint) => `<article class="redline"><h3>${t(constraint.label)}</h3>${p(`${constraint.date} ${constraint.time} · 用户明确时间，须严格遵守；请提前完成接驳与安检。`)}</article>`).join("")}${redlines.map(renderRedline).join("")}</section>
-${dates.map((d) => `<section id="day-${d}" class="day"><h2>第 ${allEvents.find((e) => e.date === d)!.dayNumber} 天 <span>${t(d)}</span></h2>${dayRoute(d)}${visuals.includeMap === false ? "" : renderGeographicMap(snapshot, options, d)}${projectExportWeather(snapshot, [d]).map((line) => p(line, "weather")).join("")}<ol class="timeline">${selected.filter((e) => e.date === d).map(renderEvent).join("")}</ol><a class="back" href="#top">回到日期导航 ↑</a></section>`).join("")}
-<section id="preparation"><h2>行前核对与准备清单</h2>${preparation.length ? `<ul>${preparation.map((entry) => `<li>${t(`${entry.checkbox ? entry.completed ? "☑ 已确认" : "☐ 待准备" : "提醒"} · ${entry.group} · ${entry.title}${entry.date ? `（${entry.date}）` : ""}${entry.note.length ? `：${entry.note.join("；")}` : ""}${entry.changeNote ? `；${entry.changeNote}` : ""}`)}</li>`).join("")}</ul>` : p("所选日期没有行前核对事项。")}${p("勾选仅代表导出时的人工确认记录；天气、班次、预约与营业情况请以官方渠道和本人票面复核。", "muted")}</section>
-</main><footer>${p("开放、预约、价格与交通请出发前以官方渠道和本人票面复核。")}${p("文件不会跟随旅行更新；需要新资料时请回到应用重新生成。", "muted")}<a class="back" href="#top">回到顶部 ↑</a></footer></body></html>`;
+${days.map(({date: d, dayNumber, visits}) => `<section id="day-${d}" class="day"><h2>第 ${dayNumber} 天 <span>${t(d)}</span></h2>${dayRoute(d)}${visuals.includeMap === false ? "" : renderDayMap(d)}${projectExportWeather(snapshot, [d]).map((line) => p(line, "weather")).join("")}${visuals.dayVisualsHtml?.[d] ?? ""}<ol class="timeline">${visits.map(renderEvent).join("")}</ol>${visuals.staticDocument ? "" : '<a class="back" href="#top">回到日期导航 ↑</a>'}</section>`).join("")}
+${visuals.beforePreparationHtml ?? ""}<section id="preparation"${visuals.staticDocument ? ' class="chapter"' : ""}><h2>行前核对与准备清单</h2>${preparation.length ? `<ul>${preparation.map((entry) => `<li>${t(`${entry.checkbox ? entry.completed ? "☑ 已确认" : "☐ 待准备" : "提醒"} · ${entry.group} · ${entry.title}${entry.date ? `（${entry.date}）` : ""}${entry.note.length ? `：${entry.note.join("；")}` : ""}${entry.changeNote ? `；${entry.changeNote}` : ""}`)}</li>`).join("")}</ul>` : p("所选日期没有行前核对事项。")}${p("勾选仅代表导出时的人工确认记录；天气、班次、预约与营业情况请以官方渠道和本人票面复核。", "muted")}</section>
+${visuals.afterPreparationHtml ?? ""}</main><footer>${p("开放、预约、价格与交通请出发前以官方渠道和本人票面复核。")}${p("文件不会跟随旅行更新；需要新资料时请回到应用重新生成。", "muted")}${visuals.staticDocument ? "" : '<a class="back" href="#top">回到顶部 ↑</a>'}</footer></body></html>`;
 }
 
 const MOBILE_CSS = `
 *{box-sizing:border-box}
+
 html{scroll-padding-top:190px}
+.route-visits{list-style:none;padding-left:0}.route-visits li{margin:6px 0}.route-visits strong{margin-right:.4em}
 body{margin:0;background:#f7f5ed;color:#2c342f;font:17px/1.7 system-ui,-apple-system,"Segoe UI","Microsoft YaHei",sans-serif;overflow-wrap:anywhere}
 header,main,footer{max-width:760px;margin:auto;padding:24px 18px}
 header{padding:30px 22px 26px;color:#f7f4e9;background:#14231C;border-bottom:4px solid #D89B62}

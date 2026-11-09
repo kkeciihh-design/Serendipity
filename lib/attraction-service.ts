@@ -1,15 +1,19 @@
 import { businessOperation, capturedGeneration, assertCapturedGeneration } from "./business-guard";
 import crypto from "node:crypto";
+import { invalidateActivityConditions } from "./activity-conditions";
 import { getAttractionCatalogEntry } from "./attraction-catalog";
 import { attractionExclusionReasons, attractionProtectionReasons, attractionVisitMinutes, buildAttractionCard, buildAttractionRecommendations, catalogEntryForEvent, confirmedBudgetLimit, type AttractionReplacementPreview } from "./attractions";
 import { calculateBudgetSummary, derivePlanCosts, hasProtectedCostFact, validatePlanCosts } from "./budget";
 import { listEvidenceFacts } from "./evidence-service";
 import { executionProtectedIds } from "./execution";
 import { preparePlanForStorage, validatePlan, type PlanEvent } from "./plan";
-import { getPlanExecutionCapture, getPlanVersion, PlanConflictError, PlanValidationError, savePlanAttractionEdit, type PlanVersionRecord } from "./plan-service";
+import { assertPlanEditRevision, getPlanExecutionCapture, planMutationFingerprint, getPlanVersion, PlanConflictError, PlanValidationError, savePlanAttractionEdit, type PlanVersionRecord } from "./plan-service";
 import { placeIdentity, placeSchema } from "./places";
 import { buildPlanRedlines } from "./redline-service";
-import { occupiedEnd, replacementRoutes } from "./recommendation-service";
+import { addSavedCandidatePhotos, occupiedEnd, replacementRoutes, readSourceCandidate, searchSourceCandidates } from "./recommendation-service";
+import { attractionFromPlace, sameCandidatePlace } from "./candidate-source";
+import { candidateMatchesEventContext, eventDestinationContext } from "./destination-context";
+import { resolvedPlace } from "./place-resolution";
 
 type PreparedEdit = Parameters<typeof savePlanAttractionEdit>[0];
 type PreviewEntry = { dataGeneration: string; tripId: string; version: number; eventId: string; candidateId: string; expires: number; result: AttractionReplacementPreview; edit: PreparedEdit };
@@ -28,29 +32,53 @@ function getActivity(plan: PlanVersionRecord, eventId: string) {
 }
 
 export const getPlanAttractions = businessOperation(async function getPlanAttractions(tripId: string, version: number, eventId: string) {
-  const [plan, facts] = await Promise.all([getPlanVersion(tripId, version), listEvidenceFacts(tripId)]);
+  const plan = await getPlanVersion(tripId, version);
+  const facts = await listEvidenceFacts(tripId, [plan.id], plan.editRevision);
   getActivity(plan, eventId);
-  return buildAttractionRecommendations(plan, eventId, facts);
+  const result = buildAttractionRecommendations(plan, eventId, facts);
+  await addSavedCandidatePhotos([...(result.current ? [result.current] : []), ...result.candidates]);
+  return result;
 });
 
-export const previewAttractionReplacement = businessOperation(async function previewAttractionReplacement(tripId: string, version: number, eventId: string, candidateId: string, signal?: AbortSignal): Promise<AttractionReplacementPreview> {
+export const searchPlanAttractions = businessOperation(async function searchPlanAttractions(tripId: string, version: number, eventId: string, input: { keywords: string; city?: string; expectedEditRevision?: number }, signal?: AbortSignal) {
+  assertActive(signal);
+  const plan = await getPlanVersion(tripId, version), event = getActivity(plan, eventId);
+  assertPlanEditRevision(plan, input.expectedEditRevision);
+  const protection = attractionProtectionReasons(plan, event);
+  if (protection.length) throw new PlanConflictError(protection[0]);
+  const found = await searchSourceCandidates(plan, event, "attraction", input, signal);
+  assertActive(signal);
+  const result = buildAttractionRecommendations(plan, eventId, await listEvidenceFacts(tripId, [plan.id], plan.editRevision), found.map(({ candidate, selectionToken }) => ({
+    ...buildAttractionCard(attractionFromPlace(candidate, event), plan, event, false), selectionToken,
+  })));
+  await addSavedCandidatePhotos([...(result.current ? [result.current] : []), ...result.candidates]);
+  assertActive(signal);
+  return result;
+});
+
+export const previewAttractionReplacement = businessOperation(async function previewAttractionReplacement(tripId: string, version: number, eventId: string, candidateId: string, signal?: AbortSignal, selectionToken?: string, expectedEditRevision?: number): Promise<AttractionReplacementPreview> {
   assertActive(signal);
   const plan = await getPlanVersion(tripId, version);
   const before = getActivity(plan, eventId);
-  const execution = await getPlanExecutionCapture(tripId, version);
+  assertPlanEditRevision(plan, expectedEditRevision);
+  const execution = await getPlanExecutionCapture(tripId, version, plan.editRevision);
   if (executionProtectedIds(execution.progress).has(eventId)) throw new PlanConflictError("当前、已到达或已完成的景点不能替换，实际进度已保留。");
   const protection = attractionProtectionReasons(plan, before);
   if (protection.length) throw new PlanConflictError(protection[0]);
-  const entry = getAttractionCatalogEntry(candidateId);
-  if (!entry || entry.city.replace(/市$/, "") !== (plan.requestSnapshot.destination ?? "").replace(/市$/, "")) throw new PlanValidationError("候选不属于本计划目的地。");
-  if (catalogEntryForEvent(plan, before)?.id === entry.id) throw new PlanValidationError("当前已是这个景点，可直接选择保留。");
+  const dynamic = candidateId.startsWith("source:");
+  const entry = dynamic ? attractionFromPlace(await readSourceCandidate(plan, before, "attraction", candidateId, selectionToken), before) : getAttractionCatalogEntry(candidateId);
+  if (!entry || (entry.location ? !candidateMatchesEventContext(plan, before, entry.location) : entry.city.replace(/市$/, "") !== (eventDestinationContext(plan, before).city ?? "").replace(/市$/, ""))) throw new PlanValidationError("候选不属于本安排的目的地区域。");
+  const currentEntry = catalogEntryForEvent(plan, before);
+  if (currentEntry?.id === entry.id || sameCandidatePlace(currentEntry?.location, entry.location)) throw new PlanValidationError("当前已是这个景点，可直接选择保留。");
   const conflicts = attractionExclusionReasons(entry, plan, before);
   if (conflicts.length) throw new PlanValidationError(conflicts[0]);
   const selectedAt = new Date().toISOString();
   const precision = entry.location?.category === "place:island" ? "area_reference" as const : "poi" as const;
-  const place = entry.location ? placeSchema.parse({ ...entry.location, id: placeIdentity(entry.location, precision), precision,
+  const place = entry.location ? dynamic ? resolvedPlace(entry.location, precision) : placeSchema.parse({ ...entry.location, id: placeIdentity(entry.location, precision), precision,
     confirmation: "user_confirmed", confirmedAt: selectedAt, source: entry.location.provider === "amap" ? "高德地图地点搜索" : "OpenStreetMap / Nominatim" }) : null;
-  const event: PlanEvent = { ...before, title: entry.name, locationName: entry.name, placeId: place?.id ?? null,
+  const event: PlanEvent = { ...before, ...invalidateActivityConditions(), title: entry.name, locationName: entry.name, placeId: place?.id ?? null,
+    longitude: null, latitude: null, coordinateSystem: undefined,
+    generatedCosts: undefined, destinationContext: before.destinationContext ? { ...before.destinationContext, targetName: entry.name } : undefined,
     ...occupiedEnd(before, attractionVisitMinutes(entry, plan)), costDraftCents: entry.ticket.minCents, costStatus: "pending_confirmation",
     status: "suggested", locked: false, attractionSelection: { catalogId: entry.id, action: "replace", selectedAt },
     note: `景点资料待出行前核验；${entry.reservation.required === true ? "需要预约，尚未确认预约成功" : entry.reservation.required === false ? "预约规则以官方当日说明为准" : "预约要求待确认"}。` };
@@ -59,6 +87,7 @@ export const previewAttractionReplacement = businessOperation(async function pre
   if (place && !places.some((item) => item.id === place.id)) places.push(place);
   const oldActivityCost = plan.costs.find((cost) => cost.linkedEventId === eventId && !cost.id.startsWith("route-"));
   const ticketCost = { ...(oldActivityCost ?? derivePlanCosts([event])[0]), unit: "per_person" as const,
+    generation: undefined, estimateBasis: undefined,
     unitAmountCents: entry.ticket.minCents, unitAmountMaxCents: entry.ticket.maxCents, quantity: null,
     certainty: "pending_confirmation" as const, paymentStatus: "not_paid" as const, source: "ai_draft" as const,
     note: `新景点门票参考：${entry.ticket.text}；适用人群、日期与范围待确认。`.slice(0, 240) };
@@ -72,7 +101,7 @@ export const previewAttractionReplacement = businessOperation(async function pre
   const pendingItems = plan.pendingItems.filter((item) => item.id !== pendingId);
   // Never silently discard an unrelated pending item to make room.
   if (pendingItems.length < 24) pendingItems.push(pending);
-  proposed = { ...proposed, routeLegs: updated.routeLegs, costs: updated.costs, pendingItems };
+  proposed = { ...proposed, events: updated.events, routeLegs: updated.routeLegs, costs: updated.costs, pendingItems };
   const validation = validatePlan({ events: proposed.events, pendingItems }, plan.requestSnapshot, proposed.costs, plan.validationResults.scope);
   conflicts.push(...validation.errors, ...validatePlanCosts(proposed.costs, proposed.events));
   for (const route of proposed.routeLegs) {
@@ -80,7 +109,7 @@ export const previewAttractionReplacement = businessOperation(async function pre
   }
   const afterBudget = calculateBudgetSummary(proposed.costs, plan.requestSnapshot);
   const hardBudget = confirmedBudgetLimit(plan);
-  if (hardBudget !== null && afterBudget.totalMinCents > hardBudget) conflicts.push("替换后的已知费用下限超过本计划明确的总预算上限。");
+  if (hardBudget !== null && afterBudget.totalMaxCents !== null && afterBudget.totalMaxCents > hardBudget) conflicts.push("替换后的已知费用上界超过本计划明确的总预算上限。");
   const walkingConstraint = plan.requestSnapshot.constraints.join("；").match(/(?:每日|每天)?步行(?:距离)?(?:上限|不超过|最多)\s*(\d+(?:\.\d+)?)\s*(公里|千米|km|米)/i);
   const warnings = [...updated.warnings, ...validation.warnings];
   if (walkingConstraint) {
@@ -99,10 +128,11 @@ export const previewAttractionReplacement = businessOperation(async function pre
     }
   }
   const card = buildAttractionCard(entry, proposed, event, true);
+  await addSavedCandidatePhotos([card]);
   warnings.push(...card.warnings);
   const current = await getPlanVersion(tripId, version);
   if (!current.isCurrent) throw new PlanConflictError("查询期间计划已变化，请重新预览。");
-  if ((await getPlanExecutionCapture(tripId, version)).revision !== execution.revision) throw new PlanConflictError("旅行执行进度或位置已经变化，请重新预览。");
+  if ((await getPlanExecutionCapture(tripId, version, plan.editRevision)).revision !== execution.revision) throw new PlanConflictError("旅行执行进度或位置已经变化，请重新预览。");
   assertActive(signal);
   const now = Date.now();
   for (const [key, value] of previews) if (value.expires <= now) previews.delete(key);
@@ -115,7 +145,7 @@ export const previewAttractionReplacement = businessOperation(async function pre
     conflicts: [...new Set(conflicts)], warnings: [...new Set(warnings)], canApply: conflicts.length === 0,
     beforeBudget: calculateBudgetSummary(plan.costs, plan.requestSnapshot), afterBudget, card };
   previews.set(previewToken, { dataGeneration: capturedGeneration(), tripId, version, eventId, candidateId, expires, result, edit: {
-    tripId, expectedPlanVersion: version, expectedExecutionRevision: execution.revision, eventId, action: "replace", event: proposed.events.find((item) => item.id === eventId)!,
+    tripId, expectedPlanVersion: version, expectedEditRevision: plan.editRevision, expectedInputFingerprint: planMutationFingerprint(plan), expectedExecutionRevision: execution.revision, eventId, action: "replace", event: proposed.events.find((item) => item.id === eventId)!,
     places, costs: proposed.costs, routeLegs: proposed.routeLegs, pendingItems, warnings: result.warnings,
   } });
   return result;
@@ -138,20 +168,21 @@ export const applyAttractionReplacement = businessOperation(async function apply
   return saved;
 });
 
-export const keepPlanAttraction = businessOperation(async function keepPlanAttraction(tripId: string, version: number, eventId: string, candidateId?: string, signal?: AbortSignal) {
+export const keepPlanAttraction = businessOperation(async function keepPlanAttraction(tripId: string, version: number, eventId: string, candidateId?: string, signal?: AbortSignal, expectedEditRevision?: number) {
   assertActive(signal);
   const plan = await getPlanVersion(tripId, version);
   const event = getActivity(plan, eventId);
   assertActive(signal);
   if (!plan.isCurrent) throw new PlanConflictError("历史版本只读，请回到当前计划操作。");
-  const execution = await getPlanExecutionCapture(tripId, version);
+  assertPlanEditRevision(plan, expectedEditRevision);
+  const execution = await getPlanExecutionCapture(tripId, version, plan.editRevision);
   const entry = catalogEntryForEvent(plan, event);
   if (candidateId && candidateId !== entry?.id) throw new PlanValidationError("保留只适用于当前景点；选择其他景点请先预览替换。");
-  const currentCard = entry ? buildAttractionCard(entry, plan, event, true, await listEvidenceFacts(tripId)) : null;
+  const currentCard = entry ? buildAttractionCard(entry, plan, event, true, await listEvidenceFacts(tripId, [plan.id], plan.editRevision)) : null;
   if (currentCard?.eligibility === "excluded") throw new PlanValidationError(currentCard.warnings[0] ?? "当前景点存在已确认冲突，请选择其他候选。");
   assertActive(signal);
   if (event.attractionSelection?.action === "keep" && event.attractionSelection.catalogId === (entry?.id ?? null)) return plan;
-  return savePlanAttractionEdit({ tripId, expectedPlanVersion: version, expectedExecutionRevision: execution.revision, eventId, action: "keep",
+  return savePlanAttractionEdit({ tripId, expectedPlanVersion: version, expectedEditRevision: plan.editRevision, expectedInputFingerprint: planMutationFingerprint(plan), expectedExecutionRevision: execution.revision, eventId, action: "keep",
     event: { ...event, attractionSelection: { catalogId: entry?.id ?? null, action: "keep", selectedAt: new Date().toISOString() } },
     places: plan.places, routeLegs: plan.routeLegs, costs: plan.costs, pendingItems: plan.pendingItems,
     warnings: ["已记录保留景点的选择；这不代表完成预约、购票或来源核验。"], abortSignal: signal });

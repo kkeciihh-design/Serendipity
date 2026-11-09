@@ -1,5 +1,5 @@
 import path from "node:path";
-import { PrismaClient } from "@prisma/client";
+import { database as db } from "./database";
 import { expect, test } from "./fixtures";
 import { assertTestDataPath } from "../../scripts/test-data-safety.mjs";
 import { derivePlanCosts } from "../../lib/budget";
@@ -10,8 +10,6 @@ import { planFixture, requestFixture } from "../helpers/plan-fixtures";
 test.beforeEach(async ({ page }) => useUnavailableAI(page));
 
 process.env.SERENDIPITY_DATA_DIR = assertTestDataPath(path.resolve("test-data/e2e"));
-const db = new PrismaClient({ datasources: { db: { url: `file:${path.resolve("test-data/e2e/data/serendipity.db").replaceAll("\\", "/")}` } } });
-test.afterAll(async () => db.$disconnect());
 
 const evidenceDirectory = "test-results/phase10r-responsive";
 
@@ -56,7 +54,7 @@ test("列表删除可取消，只移除所选旅行且总数立即更新并跨�
   await expect(dialog).toHaveCount(0);
   await expect(deleteButton).toBeFocused();
   expect((await request.get(`/api/trips/${trip.id}`)).status()).toBe(200);
-  await expect(page.getByTestId("trip-collection-count")).toHaveText(`${String(beforeCount).padStart(2, "0")}趟旅行，等待出发`);
+  await expect(page.getByTestId("trip-collection-count")).toHaveText(`共 ${String(beforeCount).padStart(2, "0")} 趟旅行，等待出发`);
 
   await deleteButton.click();
   await page.keyboard.press("Escape");
@@ -66,13 +64,13 @@ test("列表删除可取消，只移除所选旅行且总数立即更新并跨�
   await dialog.getByRole("button", { name: "确认删除", exact: true }).click();
   await expect(dialog).toHaveCount(0);
   await expect(card).toHaveCount(0);
-  await expect(page.getByTestId("trip-collection-count")).toHaveText(`${String(beforeCount - 1).padStart(2, "0")}趟旅行，等待出发`);
+  await expect(page.getByTestId("trip-collection-count")).toHaveText(`共 ${String(beforeCount - 1).padStart(2, "0")} 趟旅行，等待出发`);
   await expect(page.locator(`article[data-trip-id="${retainedTrip.id}"]`)).toBeVisible();
   expect((await request.get(`/api/trips/${trip.id}`)).status()).toBe(404);
   expect((await request.get(`/api/trips/${retainedTrip.id}`)).status()).toBe(200);
   await page.reload();
   await expect(card).toHaveCount(0);
-  await expect(page.getByTestId("trip-collection-count")).toHaveText(`${String(beforeCount - 1).padStart(2, "0")}趟旅行，等待出发`);
+  await expect(page.getByTestId("trip-collection-count")).toHaveText(`共 ${String(beforeCount - 1).padStart(2, "0")} 趟旅行，等待出发`);
 });
 
 test("列表删除失败时保留旅行与总数，可在同一确认框重试", async ({ page, request }) => {
@@ -93,13 +91,13 @@ test("列表删除失败时保留旅行与总数，可在同一确认框重试",
   await dialog.getByRole("button", { name: "确认删除", exact: true }).click();
   await expect(dialog.getByRole("alert")).toHaveText("删除失败，数据库暂时不可写，请稍后重试。");
   await expect(card).toBeAttached();
-  await expect(page.getByTestId("trip-collection-count")).toHaveText(`${String(beforeCount).padStart(2, "0")}趟旅行，等待出发`);
+  await expect(page.getByTestId("trip-collection-count")).toHaveText(`共 ${String(beforeCount).padStart(2, "0")} 趟旅行，等待出发`);
   expect((await request.get(`/api/trips/${trip.id}`)).status()).toBe(200);
   shouldFail = false;
   await dialog.getByRole("button", { name: "确认删除", exact: true }).click();
   await expect(dialog).toHaveCount(0);
   await expect(card).toHaveCount(0);
-  await expect(page.getByTestId("trip-collection-count")).toHaveText(`${String(beforeCount - 1).padStart(2, "0")}趟旅行，等待出发`);
+  await expect(page.getByTestId("trip-collection-count")).toHaveText(`共 ${String(beforeCount - 1).padStart(2, "0")} 趟旅行，等待出发`);
 });
 
 test("旅行可保存、打开、修改并跨刷新保留", async ({ page }) => {
@@ -143,7 +141,7 @@ test("旅行可保存、打开、修改并跨刷新保留", async ({ page }) => 
   await page.getByRole("button", { name: "保存标题" }).click();
   await expect(page.getByText("标题已保存；这不会改变需求修订或确认状态。")).toBeVisible();
 
-  await page.getByRole("button", { name: "保存需求修订" }).click();
+  await page.getByRole("button", { name: "保存需求" }).click();
   await expect(
     page.getByText(/需求修订 2 已保存，需要重新确认/),
   ).toBeVisible();
@@ -178,16 +176,10 @@ test("确认删除只删除当前旅行", async ({ page }) => {
     .click();
 
   await page.getByRole("button", { name: /^修改旅行标题/ }).click();
-  await page.getByRole("button", { name: "删除旅行" }).click();
+  await page.getByTestId("trip-editor-delete").click();
   await expect(page.getByRole("alertdialog")).toBeVisible();
 
-  const confirmInput = page.getByLabel("输入旅行名称确认删除");
-  await confirmInput.fill("青岛三日海岸线");
-  await expect(
-    page.getByRole("button", { name: "确认删除" }),
-  ).toBeDisabled();
-
-  await confirmInput.fill("成都三日美食与周边");
+  await expect(page.getByRole("button", { name: "保留旅行", exact: true })).toBeFocused();
   await page.getByRole("button", { name: "确认删除" }).click();
 
   await expect(page).toHaveURL(/\/trips$/);

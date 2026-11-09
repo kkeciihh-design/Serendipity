@@ -25,7 +25,7 @@ export async function printPdf(html: string, signal?: AbortSignal): Promise<PdfM
       if (!(await document.fonts.load('12px "Noto Sans SC"', text)).length || !document.fonts.check('12px "Noto Sans SC"', text)) throw new Error("FONT_MISSING");
       await Promise.all([...document.images].map(async (img) => { await img.decode(); if (!img.naturalWidth) throw new Error("IMAGE_MISSING"); }));
       if (!document.querySelector(".event") || !document.querySelector("#preparation")) throw new Error("EMPTY_DOCUMENT");
-      if (document.body.dataset.pdfMode === "complete" && [...document.querySelectorAll(".day")].some((day) => !day.querySelector("svg,.map-unavailable"))) throw new Error("MAP_MISSING");
+      if (document.body.dataset.pdfMode === "complete" && [...document.querySelectorAll(".day")].some((day) => !day.querySelector(".map svg,.map-unavailable"))) throw new Error("MAP_MISSING");
     });
     const metadata = await page.evaluate((maxPages) => {
       const footer = document.querySelector<HTMLElement>("body>footer")!;

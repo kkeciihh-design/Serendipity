@@ -1,6 +1,6 @@
 import path from "node:path";
 import sharp from "sharp";
-import { PrismaClient } from "@prisma/client";
+import { database as prisma } from "./database";
 import type { APIRequestContext, Locator, Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
 import { planFixture, requestFixture } from "../helpers/plan-fixtures";
@@ -14,10 +14,9 @@ import { assertTestDataPath } from "../../scripts/test-data-safety.mjs";
 const directory = path.resolve("test-data/e2e");
 assertTestDataPath(directory);
 process.env.SERENDIPITY_DATA_DIR = directory;
-const prisma = new PrismaClient({ datasources: { db: { url: `file:${path.join(directory, "data/serendipity.db").replaceAll("\\", "/")}` } } });
 const ids: string[] = [];
 const source: TicketImportSource = { engine: "tesseract-local", documentKind: "ticket", imageFingerprint: "a".repeat(64), cropFingerprint: "b".repeat(64), recognizedAt: "2026-10-15T08:00:00.000Z" };
-test.afterAll(async () => { await prisma.trip.deleteMany({ where: { id: { in: ids } } }); await prisma.$disconnect(); });
+test.afterAll(async () => { await prisma.trip.deleteMany({ where: { id: { in: ids } } }); });
 
 async function seed(request: APIRequestContext, paidGroup = false) {
   const response = await request.post("/api/trips", { data: { originalRequest: "审查修复合成票据：两人同行费用核对，无实际票务操作。" } });

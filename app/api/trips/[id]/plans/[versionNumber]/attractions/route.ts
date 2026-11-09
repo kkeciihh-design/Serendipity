@@ -7,6 +7,7 @@ import {
   getPlanAttractions,
   keepPlanAttraction,
   previewAttractionReplacement,
+  searchPlanAttractions,
 } from "@/lib/attraction-service";
 import { listEvidenceFacts } from "@/lib/evidence-service";
 import { PlanConflictError, PlanNotFoundError, PlanValidationError } from "@/lib/plan-service";
@@ -16,9 +17,10 @@ export const dynamic = "force-dynamic";
 type Context = { params: Promise<{ id: string; versionNumber: string }> };
 const eventIdSchema = z.string().trim().min(1).max(80);
 const actionSchema = z.discriminatedUnion("action", [
-  z.object({ action: z.literal("preview"), eventId: eventIdSchema, candidateId: z.string().min(1).max(120) }).strict(),
-  z.object({ action: z.literal("apply"), eventId: eventIdSchema, candidateId: z.string().min(1).max(120), previewToken: z.string().min(1).max(256) }).strict(),
-  z.object({ action: z.literal("keep"), eventId: eventIdSchema, candidateId: z.string().min(1).max(120).optional() }).strict(),
+  z.object({ action: z.literal("search"), eventId: eventIdSchema, expectedEditRevision: z.number().int().nonnegative().optional(), keywords: z.string().trim().min(1).max(120), city: z.string().trim().min(1).max(100).optional() }).strict(),
+  z.object({ action: z.literal("preview"), eventId: eventIdSchema, expectedEditRevision: z.number().int().nonnegative().optional(), candidateId: z.string().min(1).max(120), selectionToken: z.string().min(1).max(6000).optional() }).strict(),
+  z.object({ action: z.literal("apply"), eventId: eventIdSchema, expectedEditRevision: z.number().int().nonnegative().optional(), candidateId: z.string().min(1).max(120), previewToken: z.string().min(1).max(256) }).strict(),
+  z.object({ action: z.literal("keep"), eventId: eventIdSchema, expectedEditRevision: z.number().int().nonnegative().optional(), candidateId: z.string().min(1).max(120).optional() }).strict(),
 ]);
 function json(payload: unknown, status = 200) {
   return Response.json(payload, { status, headers: { "Cache-Control": "no-store" } });
@@ -51,11 +53,12 @@ export const POST = businessRoute(async function POST(request: Request, context:
   try {
     const { id, version } = await parameters(context);
     const body = actionSchema.parse(await request.json());
-    if (body.action === "preview") return json({ preview: await previewAttractionReplacement(id, version, body.eventId, body.candidateId, request.signal) });
+    if (body.action === "search") return json({ recommendations: await searchPlanAttractions(id, version, body.eventId, body, request.signal) });
+    if (body.action === "preview") return json({ preview: await previewAttractionReplacement(id, version, body.eventId, body.candidateId, request.signal, body.selectionToken, body.expectedEditRevision) });
     const plan = body.action === "apply"
       ? await applyAttractionReplacement(id, version, body.eventId, body.candidateId, body.previewToken, request.signal)
-      : await keepPlanAttraction(id, version, body.eventId, body.candidateId, request.signal);
-    const evidenceFacts = (await listEvidenceFacts(id)).filter((fact) => fact.planVersionId === plan.id);
+      : await keepPlanAttraction(id, version, body.eventId, body.candidateId, request.signal, body.expectedEditRevision);
+    const evidenceFacts = await listEvidenceFacts(id, [plan.id], plan.editRevision);
     return json({ plan: { ...plan, evidenceFacts } });
   } catch (error) {
     if (error instanceof RestoreGuardError) throw error; return apiError(error); }

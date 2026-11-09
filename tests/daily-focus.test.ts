@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { DAILY_FOCUS_MAX_DISTANCE_KM, FOCUSED_MAX_ZOOM, focusedMaxZoom, haversineKm, markerSpreadOffsets, remoteOriginLabel, splitDailyFocus } from "@/lib/daily-focus";
-import type { MapMarker } from "@/lib/map-link";
+import type { GeographicMapMarker, MapMarker } from "@/lib/map-link";
 
-function marker(name: string, latitude: number, longitude: number, title = name): MapMarker {
+function marker(name: string, latitude: number, longitude: number, title = name): GeographicMapMarker {
   return {
     placeId: name,
     name,
@@ -57,6 +57,13 @@ describe("splitDailyFocus", () => {
   it("never invents a filter for a single node", () => {
     expect(splitDailyFocus([shenzhenNorth])).toEqual({ focus: [shenzhenNorth], remote: [], fellBack: false });
     expect(splitDailyFocus([])).toEqual({ focus: [], remote: [], fellBack: false });
+  });
+
+  it("keeps unlocated and non-geographic nodes out of the camera", () => {
+    const unlocated: MapMarker = { ...marker("未定位安排", 0, 0), latitude: null, longitude: null, geographic: false };
+    const sequenceOnly: MapMarker = { ...marker("旧顺序节点", 0, 0), geographic: false };
+    expect(splitDailyFocus([unlocated, sequenceOnly])).toEqual({ focus: [], remote: [], fellBack: false });
+    expect(splitDailyFocus([unlocated, ...quanzhouDay, sequenceOnly]).focus).toEqual(quanzhouDay);
   });
 
   it("ignores an origin just inside the threshold", () => {

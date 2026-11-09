@@ -4,6 +4,7 @@ import type { PlaceCandidate } from "../lib/places";
 import { nextPlanDate, validatePlan } from "../lib/plan";
 import { planFixture, requestFixture } from "./helpers/plan-fixtures";
 import { isolatedDatabase } from "./helpers/test-database";
+import { parseTransitDraft } from "../lib/transit-draft";
 
 let database: ReturnType<typeof isolatedDatabase>;
 let trips: typeof import("../lib/trips");
@@ -14,6 +15,8 @@ let settings: typeof import("../lib/settings");
 let mapSettings: typeof import("../lib/map-settings");
 
 beforeAll(async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-11-06T04:00:00Z"));
   database = isolatedDatabase("unit-manual-route");
   trips = await import("../lib/trips");
   requests = await import("../lib/trip-request-service");
@@ -27,6 +30,7 @@ afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); clearRouteCache()
 afterAll(async () => {
   await Promise.all([trips?.closeTripStore(), requests?.closeTripRequestStore(), plans?.closePlanStore(), settings?.closeSettingsStore(), mapSettings?.closeMapSettingsStore()]);
   database?.cleanup();
+  vi.useRealTimers();
 });
 
 function candidate(id: string): PlaceCandidate {
@@ -38,6 +42,10 @@ function candidate(id: string): PlaceCandidate {
 }
 
 async function fixture() {
+  // Automatic propagation now runs when a second valid endpoint is saved.
+  // This suite exercises manual records, so seed against an explicit offline
+  // synthetic provider; no real endpoint or inherited key is contacted.
+  vi.stubGlobal("fetch", vi.fn(async () => { throw new Error("Synthetic route source unavailable while creating manual fixture"); }));
   const trip = await trips.createTrip({ originalRequest: "隔离测试：两天长沙行程" });
   const request = requestFixture();
   const draft = await requests.saveRequestDraft(trip.id, { expectedRequestRevision: 1, request });
@@ -63,6 +71,16 @@ function input(overrides: Record<string, unknown> = {}) {
 }
 
 describe("manual route persistence", () => {
+  it("M4 new route content version inherits the complete effective note and lock revision", async () => {
+    const base = await fixture();
+    const note = await plans.savePlanEventEdit({ tripId: base.tripId, expectedPlanVersion: base.versionNumber, expectedEditRevision: 0,
+      edit: { eventId: "d1-rest", timeEdit: "preserve", note: "路线保存须保留此修订", locked: true, status: "suggested", remove: false } });
+    const saved = await routes.saveManualPlanRoute(base.tripId, base.versionNumber, { ...input(), expectedEditRevision: note.editRevision });
+    expect(saved).toMatchObject({ versionNumber: base.versionNumber + 1, editRevision: 0 });
+    expect(saved.events).toEqual(note.events);
+    expect((await plans.getPlanVersion(base.tripId, base.versionNumber)).events).toEqual(base.events);
+    expect((await plans.getPlanVersion(base.tripId, base.versionNumber, note.editRevision)).events).toEqual(note.events);
+  });
   it("saves a new version offline, binds server date, and rejects stale or cancelled writes", async () => {
     const current = await fixture();
     const fetchMock = vi.fn(() => { throw new Error("Manual records must not request a service"); });
@@ -74,7 +92,7 @@ describe("manual route persistence", () => {
     expect(saved.costs.find((cost) => cost.id.startsWith("route-"))).toMatchObject({ unit: "per_person", unitAmountCents: 600, certainty: "pending_confirmation" });
     expect(readCachedRoute(saved.routeLegs[0].cacheKey)).toBeNull();
     expect((await plans.getPlanVersion(current.tripId, saved.versionNumber)).routeLegs).toEqual(saved.routeLegs);
-    expect((await plans.getPlanVersion(current.tripId, current.versionNumber)).routeLegs).toEqual([]);
+    expect((await plans.getPlanVersion(current.tripId, current.versionNumber)).routeLegs).toEqual(current.routeLegs);
     await expect(routes.saveManualPlanRoute(current.tripId, current.versionNumber, input())).rejects.toThrow("计划已变化");
     await expect(routes.saveManualPlanRoute(current.tripId, saved.versionNumber, input(), AbortSignal.abort())).rejects.toThrow("已取消");
     expect((await plans.listPlanVersions(current.tripId))[0].versionNumber).toBe(saved.versionNumber);
@@ -137,6 +155,10 @@ describe("manual route persistence", () => {
     for (const [eventId, poiId] of [["d1-breakfast", "1"], ["d1-activity", "2"]]) {
       current = await plans.savePlanPlaceEdit({ tripId: current.tripId, expectedPlanVersion: current.versionNumber, eventId, candidate: candidate(poiId), precision: "poi" });
     }
+    // M3 creates the newly valid adjacent edge after the second place edit.
+    // Its synthetic source failure is distinct from the manual-save contract.
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    fetchMock.mockClear();
     await expect(routes.saveManualPlanRoute(current.tripId, current.versionNumber, input({ acknowledged: false }))).rejects.toThrow();
     current = await routes.saveManualPlanRoute(current.tripId, current.versionNumber, input({
       instructions: "新日期测试数据：重新查阅的虚构公交参考",
@@ -173,7 +195,8 @@ describe("manual route persistence", () => {
     expect(current.routeLegs[0]).toMatchObject({ durationSeconds: null, arrivalTime: null, cost: { minCents: null }, manualReference: { requiresReconfirmation: false } });
     current = await routes.saveManualPlanRoute(current.tripId, current.versionNumber, { ...input({ availability: "no_service", durationMinutes: null, fareCents: null, instructions: "该时刻无运营" }), departureTime: "23:50" });
     expect(current.routeLegs[0]).toMatchObject({ status: "unavailable", durationSeconds: null, arrivalTime: null, conflict: null });
-    expect(current.costs.filter((cost) => cost.id.startsWith("route-"))).toEqual([]);
+    expect(current.costs.filter((cost) => cost.id.startsWith("route-"))).toHaveLength(1);
+    expect(current.costs.find((cost) => cost.id.startsWith("route-"))).toMatchObject({ unitAmountCents: null, certainty: "pending_confirmation" });
   });
 
   it("keeps automatic walking results and their cache separate from manual references", async () => {
@@ -193,6 +216,33 @@ describe("manual route persistence", () => {
     const next = await routes.searchAndSavePlanRoute(current.tripId, current.versionNumber, { fromEventId: "d1-breakfast", toEventId: "d1-activity", mode: "walking", departureTime: "08:45" });
     expect(next.routeLegs[0].cacheKey).toBe(current.routeLegs[0].cacheKey);
     expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("M3-12/15 saves and rereads source evidence, replaces total/unknown/no-service once without changing history", async () => {
+    let current = await fixture();
+    const draft = parseTransitDraft("合成分享，非真实公交：地铁2号线，45分钟，整组总价18元");
+    const draftSource = { version: 1, rawText: draft.rawText, fieldEvidence: draft.fieldEvidence };
+    current = await routes.saveManualPlanRoute(current.tripId, current.versionNumber, input({
+      instructions: draft.instructions, durationMinutes: draft.durationMinutes, fareCents: draft.fareCents, fareBasis: draft.fareBasis, draftSource,
+    }));
+    const sourceVersion = current;
+    let reread = await plans.getPlanVersion(current.tripId, current.versionNumber);
+    expect(reread.routeLegs[0].manualReference).toMatchObject({ fareBasis: "total", fareCents: 1800, draftSource });
+    expect(reread.costs.filter((cost) => cost.id.startsWith("route-"))).toHaveLength(1);
+    expect(reread.costs.find((cost) => cost.id.startsWith("route-"))).toMatchObject({ unit: "one_time", unitAmountCents: 1800, certainty: "pending_confirmation", paymentStatus: "not_paid" });
+    for (const availability of ["unknown", "no_service", "available", "available"]) {
+      current = await routes.saveManualPlanRoute(current.tripId, current.versionNumber, input({ availability,
+        durationMinutes: availability === "available" ? 45 : null, fareCents: null, instructions: availability === "no_service" ? "合成来源明确无运营" : "合成来源：票价未知，待核对", draftSource,
+      }));
+      reread = await plans.getPlanVersion(current.tripId, current.versionNumber);
+      expect(reread.routeLegs).toHaveLength(1);
+      expect(reread.routeLegs[0].manualReference).toMatchObject({ availability, fareCents: null, draftSource });
+      expect(reread.routeLegs[0].status).toBe(availability === "no_service" ? "unavailable" : "pending_confirmation");
+      expect(reread.costs.filter((cost) => cost.id.startsWith("route-"))).toHaveLength(1);
+      expect(reread.costs.find((cost) => cost.id.startsWith("route-"))).toMatchObject({ unitAmountCents: null, certainty: "pending_confirmation" });
+    }
+    expect((await plans.getPlanVersion(current.tripId, sourceVersion.versionNumber)).routeLegs).toEqual(sourceVersion.routeLegs);
+    expect((await plans.getPlanVersion(current.tripId, sourceVersion.versionNumber)).costs).toEqual(sourceVersion.costs);
   });
 
   it("permits only one concurrent write against the same plan version", async () => {
@@ -228,5 +278,30 @@ describe("manual route persistence", () => {
     current = await routes.searchAndSavePlanRoute(current.tripId, current.versionNumber, { fromEventId: "d1-breakfast", toEventId: "d1-activity", mode: "public_transit", departureTime: "08:45" });
     expect(current.routeLegs[0]).toMatchObject({ status: "pending_confirmation", futureQueryCapability: false, candidateRecheck: { attempts: 1, status: "not_applicable" } });
     expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(["permission_denied", "no_result"])("M3-16 preserves the plan and allows a manual draft after synthetic Amap %s", async (failure) => {
+    let current = await fixture();
+    const before = current;
+    const record = await settings.getSettingsRecord();
+    vi.spyOn(settings, "getSettingsRecord").mockResolvedValue({ ...record, mapProvider: "amap" });
+    vi.spyOn(mapSettings, "getMapConfiguration").mockResolvedValue({ browserKey: "synthetic-browser", webServiceKey: "synthetic-service", securityCode: "synthetic-security" });
+    const fetchMock = vi.fn(async () => Response.json(failure === "permission_denied" ? { status: "0", info: "INSUFFICIENT_PRIVILEGES" } : { status: "1", route: { transits: [] } }));
+    vi.stubGlobal("fetch", fetchMock);
+    const operation = routes.searchAndSavePlanRoute(current.tripId, current.versionNumber, { fromEventId: "d1-breakfast", toEventId: "d1-activity", mode: "public_transit", departureTime: "08:45" });
+    if (failure === "permission_denied") {
+      await expect(operation).rejects.toThrow("高德路线查询失败");
+      expect((await plans.getPlanVersion(current.tripId, current.versionNumber)).events).toEqual(before.events);
+      expect((await plans.listPlanVersions(current.tripId))[0].versionNumber).toBe(before.versionNumber);
+    } else {
+      current = await operation;
+      expect(current.routeLegs[0]).toMatchObject({ status: "unavailable", futureQueryCapability: false, durationSeconds: null, cost: { minCents: null } });
+    }
+    const requestCount = fetchMock.mock.calls.length;
+    current = await routes.saveManualPlanRoute(current.tripId, current.versionNumber, input({ sourceName: "合成人工来源", instructions: "已转为人工记录：真实线路仍需外部核对", durationMinutes: null, fareCents: null, availability: "unknown" }));
+    const reread = await plans.getPlanVersion(current.tripId, current.versionNumber);
+    expect(reread.events).toEqual(before.events);
+    expect(reread.routeLegs[0]).toMatchObject({ futureQueryCapability: false, manualReference: { availability: "unknown", fareCents: null } });
+    expect(fetchMock).toHaveBeenCalledTimes(requestCount);
   });
 });

@@ -5,8 +5,13 @@ import { effectiveEvidenceStatus, evidenceFieldLabels, reservationRequirement, t
 import { formatPlanDate, planEventDurationSeconds, planEventEnd, planEventStart, sortPlanEvents, type PlanEvent } from "./plan";
 import type { PlanVersionRecord } from "./plan-service";
 import type { RouteLeg } from "./routes";
+import { candidateMatchesEventContext, eventDestinationContext } from "./destination-context";
+import { attractionFromPlace, candidateCatalogConflict, candidateKindMatches, candidateSearchContext, sameCandidatePlace, type CandidateSearchContext } from "./candidate-source";
+import type { SavedPlacePhoto } from "./destination-photo";
 
 export type AttractionCard = AttractionCatalogEntry & {
+  selectionToken?: string;
+  sourcePhoto?: SavedPlacePhoto;
   eventId: string; dayNumber: number; date: string; isCurrent: boolean;
   reasons: string[]; warnings: string[]; eligibility: "pending" | "excluded";
   incomingRoute: RouteLeg | null; outgoingRoute: RouteLeg | null;
@@ -14,6 +19,7 @@ export type AttractionCard = AttractionCatalogEntry & {
 };
 
 export type AttractionRecommendations = {
+  searchContext: CandidateSearchContext;
   planVersionId: string; versionNumber: number; eventId: string; eventName: string;
   current: AttractionCard | null; candidates: AttractionCard[];
   excluded: { id: string; name: string; reasons: string[] }[];
@@ -32,8 +38,11 @@ export function attractionProtectionReasons(plan: PlanVersionRecord, event: Plan
   if (event.type !== "activity") reasons.push("只有景点活动可以使用此替换入口。");
   if (event.locked || event.status === "confirmed") reasons.push("这项安排已锁定或确认，保留固定安排；如需修改请先在时间轴明确解除。");
   if (plan.tickets.some((ticket) => ticket.eventId === event.id && ticket.status === "active")) reasons.push("这项安排受有效票据约束，不能通过景点替换改写。");
-  if (plan.costs.some((cost) => cost.linkedEventId === event.id && !cost.id.startsWith("route-") && hasProtectedCostFact(cost))) {
+  if (plan.costs.some((cost) => (cost.linkedEventId === event.id || cost.generation?.input.coverage.eventIds.includes(event.id)) && !cost.id.startsWith("route-") && hasProtectedCostFact(cost))) {
     reasons.push("这项活动已有确认或付款金额，替换会改变费用对象；请先核对原费用，原金额不会自动归零。");
+  }
+  if (plan.costs.some((cost) => !cost.id.startsWith("route-") && cost.generation?.input.coverage.eventIds.includes(event.id) && cost.generation.input.coverage.eventIds.some((id) => id !== event.id))) {
+    reasons.push("这项活动属于覆盖多项安排的共享费用，请先拆分费用覆盖范围，再单独替换；原共享金额不能重复计入新活动。");
   }
   return reasons;
 }
@@ -41,13 +50,14 @@ export function attractionProtectionReasons(plan: PlanVersionRecord, event: Plan
 function normalized(value: string) { return value.normalize("NFKC").replace(/\s|（区域参考点）/g, ""); }
 
 export function catalogEntryForEvent(plan: PlanVersionRecord, event: PlanEvent) {
-  const city = plan.requestSnapshot.destination ?? "";
+  const city = eventDestinationContext(plan, event).city ?? "";
   const place = plan.places.find((item) => item.id === event.placeId);
   // Confirmed POI identity wins over a stale title or previous card selection.
   if (place) {
-    if (place.city.replace(/市$/, "") !== city.replace(/市$/, "")) return null;
+    if (!candidateMatchesEventContext(plan, event, place)) return null;
+    if (candidateCatalogConflict(place, "attraction")) return null;
     return getAttractionCatalog(city).find((entry) => entry.location?.provider === place.provider && entry.location.poiId === place.poiId) ??
-      findAttractionCatalogEntry(normalized(place.name), city);
+      (candidateKindMatches(place, "attraction") ? attractionFromPlace(place, event) : null);
   }
   return findAttractionCatalogEntry(normalized(event.locationName || event.title), city);
 }
@@ -75,7 +85,7 @@ export function attractionExclusionReasons(entry: AttractionCatalogEntry, plan: 
   if ((/不去|不要|避开/).test(constraints) && [entry.name, ...entry.aliases, ...entry.interestTags].some((name) => constraints.includes(`不去${name}`) || constraints.includes(`不要${name}`) || constraints.includes(`避开${name}`))) {
     reasons.push("不符合本计划中明确保留的出行限制。");
   }
-  if (plan.events.some((other) => other.id !== event.id && other.date === event.date && catalogEntryForEvent(plan, other)?.id === entry.id)) {
+  if (plan.events.some((other) => other.id !== event.id && other.date === event.date && (catalogEntryForEvent(plan, other)?.id === entry.id || sameCandidatePlace(catalogEntryForEvent(plan, other)?.location, entry.location)))) {
     reasons.push("当天已安排同一景点，避免重复到访。");
   }
   const limit = confirmedBudgetLimit(plan);
@@ -161,18 +171,19 @@ export function buildAttractionCard(entry: AttractionCatalogEntry, plan: PlanVer
   return card;
 }
 
-export function buildAttractionRecommendations(plan: PlanVersionRecord, eventId: string, facts: EvidenceFactClient[] = []): AttractionRecommendations {
+export function buildAttractionRecommendations(plan: PlanVersionRecord, eventId: string, facts: EvidenceFactClient[] = [], discovered: AttractionCard[] = []): AttractionRecommendations {
   const event = plan.events.find((item) => item.id === eventId);
   if (!event || event.type !== "activity") throw new Error("没有找到对应景点活动。");
   const currentEntry = catalogEntryForEvent(plan, event);
-  const entries = getAttractionCatalog(plan.requestSnapshot.destination ?? "");
+  const entries = getAttractionCatalog(eventDestinationContext(plan, event).city ?? "");
   const excluded: AttractionRecommendations["excluded"] = [];
-  const candidates = entries.filter((entry) => entry.id !== currentEntry?.id).map((entry) => buildAttractionCard(entry, plan, event, false))
+  const candidates = [...discovered, ...entries.filter((entry) => entry.id !== currentEntry?.id).map((entry) => buildAttractionCard(entry, plan, event, false))]
+    .filter((card, index, all) => card.id !== currentEntry?.id && !sameCandidatePlace(card.location, currentEntry?.location) && all.findIndex((other) => sameCandidatePlace(other.location, card.location) || other.id === card.id) === index)
     .filter((card) => { if (card.eligibility !== "excluded") return true; excluded.push({ id: card.id, name: card.name, reasons: card.warnings }); return false; });
   const score = (card: AttractionCard) => plan.requestSnapshot.interests.filter((interest) => card.interestTags.some((tag) => tag.includes(interest) || interest.includes(tag))).length;
   candidates.sort((left, right) => score(right) - score(left) || attractionVisitMinutes(left, plan) - attractionVisitMinutes(right, plan));
   const protectionReasons = attractionProtectionReasons(plan, event);
-  return { planVersionId: plan.id, versionNumber: plan.versionNumber, eventId, eventName: event.locationName ?? event.title,
+  return { searchContext: candidateSearchContext(plan, event), planVersionId: plan.id, versionNumber: plan.versionNumber, eventId, eventName: event.locationName ?? event.title,
     current: currentEntry ? buildAttractionCard(currentEntry, plan, event, true, facts) : null,
     candidates: candidates.slice(0, 3), excluded, canReplace: protectionReasons.length === 0, readOnly: !plan.isCurrent, protectionReasons,
     notices: ["推荐采用此版本需求快照；资料未知时保留待确认，不代表可直接出行。",

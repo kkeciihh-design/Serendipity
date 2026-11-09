@@ -32,16 +32,23 @@ describe("controlled long image rendering", () => {
     }
     await fs.writeFile(path.join(directory, `${days}days.json`), JSON.stringify({ generatedAt: s.generatedAt, events: s.plan.events.map((e) => ({ id: e.id, title: e.title, date: e.date })), parts: manifest.parts.map(({ base64, ...p }) => { void base64; return p; }) }, null, 2));
   }, 90_000);
-  it("rejects unauthorized map sources; no private marker or route geometry escapes", async () => {
+  it("degrades unauthorized or invalid maps without losing events or leaking private geometry", async () => {
     const s = await longImageFixture();
     const day = s.plan.events[0].date;
     const map = renderGeographicMap(s, options, day);
     expect(map).toContain("1."); expect(map).not.toContain(String(s.plan.places[0].longitude)); expect(map).not.toContain(PRIVATE_ADDRESS);
     s.plan.places[0].provider = "amap";
-    expect(() => renderGeographicMap(s, options, day)).toThrow("许可");
-    expect(await renderLongImageHtml(s, options, { includeMap: false, includePhotos: false })).toContain("未选择位置示意图");
+    const restricted = renderGeographicMap(s, options, day);
+    expect(restricted).not.toContain("<svg"); expect(restricted).toContain("许可尚未确认");
+    expect(restricted).toContain("route-visits");
+    const withoutMap = await renderLongImageHtml(s, options, { includeMap: false, includePhotos: false });
+    expect(withoutMap).toContain("已选择不含地图"); expect(withoutMap).not.toContain("<svg");
+    for (const event of s.plan.events) expect(withoutMap).toContain(`data-event="${event.id}"`);
+    expect(s.plan.places[0].provider).toBe("amap");
     s.plan.places[0].provider = "osm"; s.plan.places[0].longitude = NaN;
-    expect(() => renderGeographicMap(s, options, day)).toThrow("坐标");
+    const invalid = renderGeographicMap(s, options, day);
+    expect(invalid).not.toContain("<svg"); expect(invalid).toContain("保存坐标不可用");
+    expect(invalid).toContain("route-visits"); expect(invalid).not.toContain(PRIVATE_ADDRESS);
   });
   it("missing or corrupt licensed photos fail clearly and can be excluded", async () => {
     const s = await longImageFixture();

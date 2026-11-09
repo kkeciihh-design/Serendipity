@@ -12,6 +12,7 @@ import { applyReplanProposal, protectedEvent, type ReplanProposal } from "../lib
 import type { PlanVersionRecord } from "../lib/plan-service";
 import type { AICompletionResult } from "../lib/ai-adapter";
 import type { RequestSnapshot } from "../lib/trip-request";
+import type { refreshReplanRoutes } from "../lib/replan-service";
 vi.mock("../lib/settings", () => ({ storedAIConfiguration: async () => ({ provider: "openai-chat-completions", baseUrl: "http://127.0.0.1:9999", model: "isolated-test", apiKey: "test-only", basePrompt: "", systemPrompt: "" }) }));
 let database: ReturnType<typeof isolatedDatabase>, db: PrismaClient;
 let trips: typeof import("../lib/trips"), requests: typeof import("../lib/trip-request-service"), plans: typeof import("../lib/plan-service"), service: typeof import("../lib/replan-service"), checklist: typeof import("../lib/checklist-service");
@@ -21,6 +22,12 @@ const edit = (eventId = "d2-activity", fields: ReplanProposal["edits"][number]["
 const completion = (value = edit()) => async (): Promise<AICompletionResult> => ({ ok: true, content: JSON.stringify(value) });
 const input = (p: PlanVersionRecord) => ({ tripId: p.tripId, reason: "下雨了", expectedPlanVersion: p.versionNumber, expectedRequestRevision: p.requestRevision });
 const at = (p: PlanVersionRecord, time: string) => new Date(`${p.requestSnapshot.startDate}T${time}+08:00`).toISOString();
+// These review probes change only their declared fixture field; no provider runs.
+function syntheticRouteReview(plan: PlanVersionRecord, warnings: string[] = []): Awaited<ReturnType<typeof refreshReplanRoutes>> {
+  return { plan: { ...plan, routeImpact: { routeLegs: plan.routeLegs, unchangedRoutes: plan.routeLegs,
+    changedRoutes: [], removedRoutes: [], changes: [], affectedEventIds: [],
+    inputFingerprint: "synthetic-no-route-refresh", warnings } }, warnings };
+}
 async function fixture(t31 = false, requestOverrides: Partial<RequestSnapshot> = {}) {
   const trip = await trips.createTrip({ originalRequest: "阶段22隔离重规划演练" });
   const request = await requests.saveRequestDraft(trip.id, { expectedRequestRevision: 1, request: requestFixture(2, requestOverrides) });
@@ -52,13 +59,15 @@ describe("阶段22：候选、时间与原子提交", () => {
       if (calls === 1) return completion({ requirementChange: null, edits: ["d2-activity", "rain-in", "rain-out"].map((eventId) => ({ eventId, remove: true, fields: {} })) })();
       expect(args.userPrompt).toContain("替换目标未完成");
       return completion({ requirementChange: null, edits: [
-        { eventId: "d2-activity", remove: false, fields: { title: "泉州海外交通史博物馆", locationName: "泉州海外交通史博物馆", costDraftCents: 0 } },
+        { eventId: "d2-activity", remove: false, fields: { title: "泉州海外交通史博物馆", locationName: "泉州海外交通史博物馆", costDraftCents: 0,
+          exposure: "indoor", exposureSource: { kind: "model_suggested", quote: "合成资料：本次只在具体室内展厅参观，须用户核对。" } } },
         { eventId: "rain-in", remove: false, fields: { title: "打车至海外交通史博物馆", locationName: "泉州海外交通史博物馆" } },
         { eventId: "rain-out", remove: false, fields: { title: "博物馆返回西街" } },
       ] })();
     } });
     expect(calls).toBe(2);
     expect(candidate.summary.added).toContain("泉州海外交通史博物馆");
+    expect(candidate.goalReview?.status).toBe("needs_confirmation");
     expect(candidate.plan.events.find((event) => event.id === activity.id)?.latitude).toBeNull();
     expect((await plans.listPlanVersions(p.tripId))).toHaveLength(1);
   });
@@ -137,7 +146,7 @@ describe("阶段22：候选、时间与原子提交", () => {
     const p = await fixture(), c = await service.previewReplan(input(p), { completion: completion() });
     const result = await service.applyReplan(p.tripId, c.id, c.revision, undefined, { routes: async (_base, proposed) => {
       const plan = structuredClone(proposed); plan.costs.find((cost) => cost.linkedEventId === "d2-activity")!.unitAmountCents = 9900;
-      return { plan, warnings: ["复核费用已改变"] };
+      return syntheticRouteReview(plan, ["复核费用已改变"]);
     } });
     expect(result.outcome).toBe("review_required"); expect((await plans.listPlanVersions(p.tripId)).length).toBe(1);
     await evidence("fare-recheck", { outcome: result.outcome, planCount: (await plans.listPlanVersions(p.tripId)).length,
@@ -161,7 +170,11 @@ describe("阶段22：候选、时间与原子提交", () => {
   });
   it("uses the latest confirmed request's hard limit instead of the base plan's old budget", async () => {
     const p = await fixture(), request = await requests.saveRequestDraft(p.tripId, { expectedRequestRevision: p.requestRevision,
-      request: { ...p.requestSnapshot, budgetAmountCents: 100000, constraints: ["总预算不超过1000元"] } });
+      request: { ...p.requestSnapshot, budgetAmountCents: 100000, constraints: ["总预算不超过1000元"], budgetPolicy: {
+        version: 1, currency: "CNY", coordination: "sync_target",
+        target: { amountCents: 100000, scope: "total", source: { kind: "user_confirmed", quote: "合成用户修改目标1000元" } },
+        hardLimit: { amountCents: 100000, scope: "total", source: { kind: "user_confirmed", quote: "合成用户同步硬上限1000元" } },
+      } } });
     await requests.confirmRequest(p.tripId, { expectedRequestRevision: request.requestRevision });
     await expect(service.previewReplan({ ...input(p), expectedRequestRevision: request.requestRevision }, {
       completion: completion(edit("d2-activity", { costDraftCents: 200000 })),
@@ -180,7 +193,7 @@ describe("阶段22：候选、时间与原子提交", () => {
     const candidateBefore = await db.replanCandidate.findUniqueOrThrow({ where: { id: c.id } });
     await expect(service.applyReplan(p.tripId, c.id, c.revision, undefined, { routes: async (_base, proposed) => {
       const plan = structuredClone(proposed); plan.costs.find((cost) => cost.linkedEventId === "d2-activity")!.unitAmountCents = 200000;
-      return { plan, warnings: [] };
+      return syntheticRouteReview(plan);
     } })).rejects.toThrow("明确预算上限");
     expect(await state(p)).toEqual(before);
     expect(await db.replanCandidate.findUniqueOrThrow({ where: { id: c.id } })).toEqual(candidateBefore);
@@ -191,7 +204,7 @@ describe("阶段22：候选、时间与原子提交", () => {
       // A separate client write succeeds: the external-work callback holds no SQLite transaction.
       await db.trip.update({ where: { id: p.tripId }, data: { title: "事务外查询探针" } });
       const plan = structuredClone(proposed); plan.events.find((e) => e.id === "d2-activity")!.endTime = "11:50";
-      return { plan, warnings: [] };
+      return syntheticRouteReview(plan);
     } });
     expect(result.outcome).toBe("review_required"); expect((await plans.listPlanVersions(p.tripId)).length).toBe(1);
     await evidence("material-recheck", { outcome: result.outcome, planCount: (await plans.listPlanVersions(p.tripId)).length,

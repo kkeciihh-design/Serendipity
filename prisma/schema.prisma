@@ -151,9 +151,29 @@ model PlanVersion {
   updatedAt           DateTime       @updatedAt
   currentForTrip      Trip[]         @relation("CurrentPlanVersion")
   evidenceFacts       EvidenceFact[]
+  editRevisions       PlanEditRevision[]
 
   @@unique([tripId, versionNumber])
   @@map("PlanVersion")
+}
+
+// Append-only complete snapshots for note/lock edits. The unique successor is
+// the CAS: the content row is never updated when adding an edit revision.
+model PlanEditRevision {
+  id                String @id @default(uuid())
+  planVersionId     String
+  planVersion       PlanVersion @relation(fields: [planVersionId], references: [id], onDelete: Cascade)
+  revision          Int
+  schemaVersion     Int @default(1)
+  operation         String
+  requestIdentity   String
+  beforeFingerprint String
+  afterFingerprint  String
+  beforeSnapshot    String
+  snapshot          String
+  createdAt         DateTime @default(now())
+
+  @@unique([planVersionId, revision])
 }
 
 model EvidenceFact {
@@ -167,6 +187,10 @@ model EvidenceFact {
   field             String
   status            String
   evaluationVersion Int         @default(0)
+  targetSignature   String?
+  editRevision      Int         @default(0)
+  evidenceRevision  Int         @default(0)
+  sourceTrace       String?
   sourceTitle       String
   sourceUrl         String
   sourcePublisher   String
@@ -186,7 +210,7 @@ model EvidenceFact {
   createdAt         DateTime    @default(now())
   updatedAt         DateTime    @updatedAt
 
-  @@unique([planVersionId, targetType, targetId, field])
+  @@unique([planVersionId, targetType, targetId, field, evidenceRevision])
   @@index([tripId, planVersionId])
   @@map("EvidenceFact")
 }

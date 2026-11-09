@@ -27,7 +27,7 @@ export const checklistItemSchema = z.object({
 });
 export type ChecklistItem = z.infer<typeof checklistItemSchema>;
 export type ChecklistView = {
-  tripId: string; revision: number; planVersion: number; updatedAt: string | null; basis: string;
+  tripId: string; revision: number; planVersion: number; editRevision?: number; updatedAt: string | null; basis: string;
   items: ChecklistItem[];
 };
 const itemId = z.string().min(1).max(200);
@@ -42,6 +42,7 @@ export const checklistActionSchema = z.discriminatedUnion("action", [
 export type ChecklistAction = z.infer<typeof checklistActionSchema>;
 export const checklistWriteSchema = z.object({
   expectedPlanVersion: z.number().int().positive(),
+  expectedEditRevision: z.number().int().nonnegative().optional(),
   expectedRevision: z.number().int().min(0),
   expectedBasis: z.string().regex(/^[a-f0-9]{64}$/),
   change: checklistActionSchema,

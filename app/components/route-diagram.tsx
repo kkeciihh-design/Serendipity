@@ -6,16 +6,24 @@ import { toWgs84 } from "@/lib/places";
 import styles from "./route-diagram.module.css";
 
 function diagramPoints(markers: MapMarker[]) {
-  const points = markers.map((marker) => toWgs84(marker, marker.coordinateSystem));
-  const latitudes = points.map((point) => point.latitude);
-  const longitudes = points.map((point) => point.longitude);
-  const west = Math.min(...longitudes); const east = Math.max(...longitudes);
-  const south = Math.min(...latitudes); const north = Math.max(...latitudes);
+  const geographic = markers.map((marker) => marker.latitude != null && marker.longitude != null
+    ? toWgs84({ latitude: marker.latitude, longitude: marker.longitude }, marker.coordinateSystem)
+    : null);
+  const valid = geographic.filter((point): point is NonNullable<typeof point> => point !== null);
+  const latitudes = valid.map((point) => point.latitude);
+  const longitudes = valid.map((point) => point.longitude);
+  const west = valid.length ? Math.min(...longitudes) : 0; const east = valid.length ? Math.max(...longitudes) : 1;
+  const south = valid.length ? Math.min(...latitudes) : 0; const north = valid.length ? Math.max(...latitudes) : 1;
   const width = Math.max(east - west, .003); const height = Math.max(north - south, .003);
-  const positions = points.map((point) => ({
+  const positions = geographic.map((point, index) => point ? {
     x: west === east ? 180 : 40 + (point.longitude - west) / width * 280,
     y: south === north ? 130 : 47 + (north - point.latitude) / height * 163,
-  }));
+  } : {
+    // A non-geographic event gets a deterministic sequence position. This is
+    // presentation space only and never leaves the client diagram.
+    x: markers.length === 1 ? 180 : 40 + index / (markers.length - 1) * 280,
+    y: index % 2 === 0 ? 83 : 194,
+  });
   // Keep adjacent numbered pins readable at a small card size. This is a route
   // illustration rather than a scale map, so modest collision offsets are OK.
   for (let pass = 0; pass < 40; pass++) {

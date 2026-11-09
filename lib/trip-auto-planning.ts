@@ -2,11 +2,14 @@ import {
   explicitTripDays,
   normalizeRequestSnapshot,
   requestToday,
+  resolveRelativeDates,
   validateRequestSnapshot,
   type RequestSnapshot,
 } from "./trip-request";
 import type { TripRequestRecord } from "./trip-request-service";
 import type { PlanVersionRecord } from "./plan-service";
+import { chineseNumber } from "./request-time-facts";
+import { preserveExplicitTransportTimes } from "./trip-hard-constraints";
 
 export const AUTO_PLANNING_STAGES = [
   { id: "saving", label: "正在保存旅行想法..." },
@@ -53,13 +56,13 @@ export function completeAutoPlanningRequest(
   extracted: RequestSnapshot,
   now = new Date(),
 ): RequestSnapshot {
-  const snapshot = normalizeRequestSnapshot({
+  const snapshot = resolveRelativeDates(originalRequest, normalizeRequestSnapshot({
     ...extracted,
     fieldSources: { ...extracted.fieldSources },
-  });
-  const chineseNights: Record<string, number> = { 一: 1, 二: 2, 两: 2, 三: 3 };
-  const nights = originalRequest.match(/(\d{1,2}|[一二两三])\s*(?:晚|夜)/)?.[1];
-  const statedDays = explicitTripDays(originalRequest) ?? (nights ? (chineseNights[nights] ?? Number(nights)) + 1 : null);
+  }), now);
+  if (snapshot.factDiagnostics?.some((item) => item.code === "ambiguous_date")) return snapshot;
+  const nights = originalRequest.match(/(\d{1,2}|[一二两三四五六七八九十]{1,3})\s*(?:晚|夜)/)?.[1];
+  const statedDays = explicitTripDays(originalRequest) ?? (nights ? chineseNumber(nights) + 1 : null);
   const days = statedDays ?? 2;
 
   if (!snapshot.startDate && !snapshot.endDate) {
@@ -79,7 +82,7 @@ export function completeAutoPlanningRequest(
     snapshot.budgetScope = null;
     snapshot.fieldSources.budgetScope = "unspecified";
   }
-  return snapshot;
+  return preserveExplicitTransportTimes(snapshot, originalRequest);
 }
 
 export class AutoPlanningError extends Error {
@@ -174,6 +177,7 @@ export async function generatePlanWithRetry(input: {
   tripId: string;
   expectedRequestRevision: number;
   expectedPlanVersion: number | null;
+  expectedEditRevision?: number;
   fetcher: PlanningFetch;
   signal?: AbortSignal;
 }): Promise<{ plan: PlanVersionRecord }> {
@@ -181,6 +185,7 @@ export async function generatePlanWithRetry(input: {
   const generate = () => planningRequest<{ plan: PlanVersionRecord }>(context, `/api/trips/${input.tripId}/plans/generate`, "POST", {
     expectedRequestRevision: input.expectedRequestRevision,
     expectedPlanVersion: input.expectedPlanVersion,
+    expectedEditRevision: input.expectedEditRevision ?? 0,
   });
   const completedPlan = async () => {
     input.signal?.throwIfAborted();
@@ -262,6 +267,9 @@ export async function createTripWithPlan(input: {
 
     changeStage("preparing");
     const request = completeAutoPlanningRequest(input.originalRequest, record.extractedRequest, input.now);
+    if (request.fieldSources.travelerCount === "default_assumption" && request.factDiagnostics?.some((item) => item.code === "group_count_assumption")) {
+      throw new AutoPlanningError("旅行想法已保存，请先核对同行总人数；当前多人数量只是估算。", tripId, true);
+    }
     const errors = validateRequestSnapshot(request, input.now ?? new Date(), "confirmation");
     if (errors.length) {
       throw new AutoPlanningError(`旅行想法已保存，AI 整理的需求还需要核对：${errors[0]}`, tripId, true);

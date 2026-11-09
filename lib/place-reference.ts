@@ -54,7 +54,7 @@ export function calibrateSuggestedCoordinates(events: PlanEvent[], destination: 
 
 function canonicalName(name: string) {
   return name.replace(/洛迦寺/g, "洛伽寺").replace(/蟳埔渔村/g, "蟳埔村")
-    .replace(/（[^）]*）|\([^)]*\)/g, "").replace(/\s+/g, "");
+    .replace(/[（(]区域参考点[）)]/g, "").replace(/\(/g, "（").replace(/\)/g, "）").replace(/\s+/g, "");
 }
 function destinationName(value: string) {
   return canonicalName(value).split(/→|->|—|–|至|前往|返回|回到/).at(-1) ?? "";
@@ -67,12 +67,12 @@ export function synchronizeConfirmedPlace(events: PlanEvent[], selected: PlanEve
   return events.map((event) => {
     const directlySelected = event.id === selected.id;
     const endpoint = destinationName(event.locationName || event.title);
-    const sameDestination = names.some((name) => name.length >= 2 && (endpoint === name || endpoint.endsWith(name)));
+    const sameDestination = names.some((name) => name.length >= 2 && endpoint === name);
     const related = place && event.date === selected.date && sameDestination &&
-      !event.locked && event.status !== "confirmed" && !event.ticketManaged &&
+      !event.locked && event.status !== "confirmed" && event.costStatus !== "user_confirmed" && !event.ticketManaged &&
       !event.accommodationSelection && (!event.placeId || event.placeId === selected.placeId);
     if (!directlySelected && !related) return event;
-    return { ...event, placeId: place?.id ?? null,
+    return { ...event, placeId: place?.id ?? null, placeResolution: undefined,
       ...(place ? { latitude: place.latitude, longitude: place.longitude, coordinateSystem: place.coordinateSystem,
         locationName: `${place.name.slice(0, 150)}${place.precision === "area_reference" ? "（区域参考点）" : ""}` } : { latitude: null, longitude: null }) };
   });

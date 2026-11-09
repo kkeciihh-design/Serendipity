@@ -15,6 +15,8 @@ export type RouteStatus = z.infer<typeof routeStatusSchema>;
 
 const routeDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 const routeTime = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
+const unsafeReferenceText = /(?:javascript:|data:image\/|<\s*(?:script|iframe|object|embed)\b)/i;
+const forbiddenReferenceKey = /^(?:__proto__|prototype|constructor|dataGeneration|activeRestoreId|apiKey|apiKeyCiphertext|passwordHash|passwordSalt|sessionToken|imageBase64|rawImage)$/i;
 
 const routeSourceUrl = z.string().trim().max(2_000).refine((value) => {
   try {
@@ -24,7 +26,7 @@ const routeSourceUrl = z.string().trim().max(2_000).refine((value) => {
 }, "来源链接必须是没有账号密码的 HTTP 或 HTTPS 地址。");
 
 export const manualRouteReferenceSchema = z.object({
-  availability: z.enum(["available", "no_service"]),
+  availability: z.enum(["available", "no_service", "unknown"]),
   instructions: z.string().trim().min(1, "请填写线路、上下车和换乘说明，或无运营的查询结果。").max(2_000)
     .refine((value) => {
       const lines = value.split(/\r?\n/).filter((line) => line.trim());
@@ -32,6 +34,10 @@ export const manualRouteReferenceSchema = z.object({
     }, "路线说明最多 40 行，每行不超过 240 字。"),
   durationMinutes: z.number().int().min(1).max(1_440).nullable(),
   fareCents: z.number().int().min(0).max(1_000_000).nullable(),
+  fareBasis: z.enum(["per_person", "total"]).optional(),
+  draftSource: z.object({ version: z.literal(1), rawText: z.string().max(4_000),
+    fieldEvidence: z.record(z.string().max(80).refine((key) => !forbiddenReferenceKey.test(key)), z.string().max(1_000)).refine((value) => Object.keys(value).length <= 20),
+  }).optional(),
   sourceName: z.string().trim().min(1, "请填写查询来源。").max(120),
   sourceUrl: routeSourceUrl.nullable(),
   checkedAt: z.iso.datetime(),
@@ -47,8 +53,11 @@ export const manualRouteEditSchema = z.object({
   departureTime: routeTime,
   manualReference: manualRouteReferenceSchema.omit({ date: true, departureTime: true, requiresReconfirmation: true }).extend({
     acknowledged: z.literal(true, { error: "请确认该记录仅供人工参考，出行前需重新核实。" }),
-  }).refine((value) => value.availability !== "no_service" || (value.durationMinutes === null && value.fareCents === null),
-    "无运营记录不能包含预计耗时或票价。")
+  }).refine((value) => value.availability === "available" || (value.durationMinutes === null && value.fareCents === null),
+    "无运营或信息不足记录不能包含预计耗时或票价。")
+    .refine((value) => ![value.instructions, value.sourceName, value.sourceUrl ?? "", value.draftSource?.rawText ?? "",
+      ...Object.values(value.draftSource?.fieldEvidence ?? {})].some((text) => unsafeReferenceText.test(text)),
+    "分享文本包含代码或不安全链接，请移除后重新解析，或清空分享原文后手动填写参考。")
     .refine((value) => Date.parse(value.checkedAt) <= Date.now() + 5 * 60_000, "查询时间不能晚于当前时间。"),
 });
 export type ManualRouteEditInput = z.infer<typeof manualRouteEditSchema>;
@@ -86,6 +95,18 @@ export const routeLegSchema = z.object({
   fromEventId: z.string().trim().min(1).max(80),
   toEventId: z.string().trim().min(1).max(80),
   transportEventIds: z.array(z.string().trim().min(1).max(80)).max(64).optional(),
+  // Historical financial references never establish current itinerary coverage.
+  protectedCostIds: z.array(z.string().trim().min(1).max(180)).max(128).optional(),
+  coverage: z.object({
+    version: z.literal(1),
+    visitEventIds: z.array(z.string().min(1).max(80)).length(2),
+    transportEventIds: z.array(z.string().min(1).max(80)).max(64),
+    transportLegIds: z.array(z.string().min(1).max(100)).max(64),
+    fromPlaceId: z.string().max(240).nullable(), toPlaceId: z.string().max(240).nullable(),
+  }).optional(),
+  inputFingerprint: z.string().min(16).max(128).optional(),
+  sourceStatus: z.enum(["valid_reference", "no_service", "unknown"]).optional(),
+  applicability: z.enum(["applicable", "reconfirmation_required", "unproven"]).optional(),
   date: routeDate,
   departureTime: routeTime,
   validFromTime: routeTime,
@@ -131,12 +152,16 @@ export function routeCacheKey(input: {
   from: Coordinate;
   to: Coordinate;
   provider?: string;
+  coordinateSystem?: string;
+  inputFingerprint?: string;
 }) {
   const identity = JSON.stringify({
     date: input.date,
     departureTime: input.departureTime,
     mode: input.mode,
     provider: input.provider ?? "unspecified",
+    coordinateSystem: input.coordinateSystem ?? "unspecified",
+    inputFingerprint: input.inputFingerprint,
     from: {
       longitude: Number(input.from.longitude.toFixed(6)),
       latitude: Number(input.from.latitude.toFixed(6)),
@@ -180,7 +205,8 @@ export const routeStatusLabels: Record<RouteStatus, string> = {
   unavailable: "暂无可用路线",
 };
 
-export function routeCostPricingUnit(mode: RouteMode) {
+export function routeCostPricingUnit(mode: RouteMode, fareBasis?: "per_person" | "total") {
+  if (fareBasis === "total") return "one_time" as const;
   return mode === "public_transit" ? "per_person" as const : "one_time" as const;
 }
 
@@ -334,7 +360,9 @@ export function manualReferenceRoute(input: {
     arrivalDate: arrival?.date ?? null,
     arrivalTime: arrival?.time ?? null,
     mode: "public_transit",
-    status: reference.availability === "available" ? "pending_confirmation" : "unavailable",
+    status: reference.availability === "no_service" ? "unavailable" : "pending_confirmation",
+    sourceStatus: reference.availability === "available" ? "valid_reference" : reference.availability === "no_service" ? "no_service" : "unknown",
+    applicability: "applicable",
     distanceMeters: null,
     durationSeconds,
     includedTimes: durationSeconds === null ? [] : ["walking", "waiting", "riding", "transfer"],
@@ -353,11 +381,11 @@ export function manualReferenceRoute(input: {
     },
     scheduleBasis: reference.availability === "available"
       ? "人工查询参考，仅适用于记录的日期和出发时刻；总耗时已包含步行、候车、乘车和换乘，预计到达仅作参考，出行前需重新核实。"
-      : "人工查询记录：该日期和出发时刻未找到运营路线，需另选方式或重新核实。",
+      : reference.availability === "no_service" ? "人工查询记录：该日期和出发时刻未找到运营路线，需另选方式或重新核实。" : "人工来源信息不足，尚不能判断是否有服务、预计耗时或票价；请重新核实。",
     cost: {
       minCents: reference.fareCents,
       maxCents: reference.fareCents,
-      basis: reference.fareCents === null ? "人工参考，票价未知" : "人工记录的每人全程票价（含换乘），待确认",
+      basis: reference.fareCents === null ? "人工参考，票价未知" : reference.fareBasis === "total" ? "人工记录的整组全程总价（含换乘），待确认" : "人工记录的每人全程票价（含换乘），待确认",
       source: reference.sourceName,
     },
     cacheKey,
@@ -376,6 +404,8 @@ export function invalidateRouteReference(route: RouteLeg, date: string, departur
     validFromTime: departureTime,
     validUntilTime: departureTime,
     status: "pending_confirmation",
+    sourceStatus: "unknown",
+    applicability: "reconfirmation_required",
     distanceMeters: null,
     durationSeconds: null,
     arrivalDate: null,

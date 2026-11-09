@@ -9,14 +9,46 @@ vi.mock("../lib/settings", () => ({ storedAIConfiguration: vi.fn(async () => nul
 vi.mock("../lib/ai-adapter", () => ({ completeText: vi.fn() }));
 import { storedAIConfiguration } from "../lib/settings";
 import { completeText } from "../lib/ai-adapter";
-import { findCommonsPhoto, findCommonsPhotos, generateDestination, listCustomGallery, normalizeGalleryFieldnote, readGalleryPhoto, regenerateDestination, removeDestination, updateDestination, findGalleryDestination } from "../lib/gallery-service";
+import { findCommonsPhoto, findStrictCommonsPhotos, generateDestination, listCustomGallery, normalizeGalleryFieldnote, readGalleryPhoto, regenerateDestination, removeDestination, updateDestination, findGalleryDestination, unseenGalleryPhotos } from "../lib/gallery-service";
 
 const directories: string[] = [];
 afterEach(async () => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); vi.mocked(storedAIConfiguration).mockReset().mockResolvedValue(null); vi.mocked(completeText).mockReset(); await Promise.all(directories.splice(0).map(dir=>rm(dir,{recursive:true,force:true}))); });
 async function isolate() { const directory = await mkdtemp(path.join(os.tmpdir(), "serendipity-gallery-")); directories.push(directory); vi.stubEnv("SERENDIPITY_DATA_DIR", directory); return directory; }
 const offline = () => vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("offline")));
+async function mockCommons(pages: unknown) {
+  await isolate();
+  const bitmap = await sharp({ create: { width: 1600, height: 900, channels: 3, background: "#5499b9" } }).webp().toBuffer();
+  const fetcher = vi.fn(async (url: URL | string) => new URL(String(url)).hostname === "commons.wikimedia.org"
+    ? Response.json({ query: { pages } })
+    : new Response(new Uint8Array(bitmap), { headers: { "Content-Type": "image/webp" } }));
+  vi.stubGlobal("fetch", fetcher);
+  return fetcher;
+}
 
 describe("landscape templates and local gallery", () => {
+  it("regenerates built-in fieldnotes while retaining the original or explicitly chosen photo", async () => {
+    const directory = await isolate(); offline();
+    const base = destinationGallery[0];
+    expect((await regenerateDestination(base.id)).photo).toEqual(base.photo);
+    expect(await readdir(path.join(directory, "gallery"))).not.toContain("jiuzhaigou.override.webp");
+    const upload = await sharp({create:{width:400,height:240,channels:3,background:"#147f87"}}).png().toBuffer();
+    const chosen = await updateDestination(base.id, {photo:`data:image/png;base64,${upload.toString("base64")}`});
+    const bytes = await readGalleryPhoto(base.id);
+    expect((await regenerateDestination(base.id)).photo).toEqual(chosen.photo);
+    expect(await readGalleryPhoto(base.id)).toEqual(bytes);
+  });
+  it("deduplicates Commons thumbnails across widths, query strings and hosts", () => {
+    const photo = {...destinationGallery[0].photo,src:"https://upload.wikimedia.org/wikipedia/commons/a/ab/Five_Flower_Lake.jpg"};
+    expect(unseenGalleryPhotos([photo], ["https://thumb.wikimedia.org/wikipedia/commons/thumb/a/ab/Five_Flower_Lake.jpg/960px-Five_Flower_Lake.jpg?utm_source=commons"])).toEqual([]);
+  });
+  it("rejects human and botanical metadata while preserving the Five Flower Lake landmark", async () => {
+    const page = (index: number, description: string, artist = "Nature photographer") => ({index,title:`File:Jiuzhaigou Five Flower Lake ${index}.jpg`,imageinfo:[{url:`https://upload.wikimedia.org/wikipedia/commons/a/ab/Water-${index}.jpg`,width:2400,height:1400,descriptionurl:`https://commons.wikimedia.org/wiki/File:Water-${index}.jpg`,extmetadata:{LicenseShortName:{value:"CC BY-SA 4.0"},LicenseUrl:{value:"https://creativecommons.org/licenses/by-sa/4.0/"},ImageDescription:{value:description},Artist:{value:artist}}}]});
+    const pages=[page(1,"Five Flower Lake turquoise reflection"),page(2,"Jiuzhaigou leaves specimen"),page(3,"Jiuzhaigou lake woman posing"),page(4,"Jiuzhaigou waterfall","zhyin1986"),page(5,"Jiuzhaigou lake","lienFluan Lee")];
+    await mockCommons(Object.fromEntries(pages.map(p=>[p.index,p])));
+    const photos=await findStrictCommonsPhotos("九寨沟");
+    expect(photos.map(p=>p.src)).toEqual(["https://upload.wikimedia.org/wikipedia/commons/a/ab/Water-1.jpg"]);
+    expect(await findStrictCommonsPhotos("九寨沟", {seenCandidateUrls:photos.map(p=>p.src)})).toEqual([]);
+  });
   it("skips atmosphere entries during photography rotation, including wraparound", () => {
     const photo = destinationGallery[0], next = destinationGallery[1];
     const atmosphere = { ...photo, id: "atmosphere", photoKind: "atmosphere" as const };
@@ -82,12 +114,14 @@ describe("landscape templates and local gallery", () => {
   it("filters the full Commons metadata and accepts four wide, geographically related photographs", async () => {
     const page = (index:number, title:string, width=2400, height=1400, description="Mount Hua mountain landscape quality", categories="Mount Hua") => ({index,title:`File:${title}`,imageinfo:[{url:`https://upload.wikimedia.org/${index}.jpg`,width,height,descriptionurl:`https://commons.wikimedia.org/wiki/File:${encodeURIComponent(title)}`,extmetadata:{LicenseShortName:{value:"CC BY-SA 4.0"},LicenseUrl:{value:"https://creativecommons.org/licenses/by-sa/4.0/"},ImageDescription:{value:description},Categories:{value:categories}}}]});
     const pages = [page(1,"Huashan Road Shanghai.jpg"),page(2,"Huashan mountain portrait.jpg",1000,1600),page(3,"Mount Hua tiny.jpg",1200,800),page(4,"Mount Hua car.jpg"),page(5,"Mount Hua hidden.jpg",2400,1400,"Mountain ".repeat(90)+"hospital"),page(6,"Unrelated.jpg",2400,1400,"Alpine landscape","Alps"),page(20,"CNS Mount Hua frigate.jpg"),page(21,"Mount Hua Hotel.jpg"),page(22,"Mount Hua satellite.jpg"),page(23,"Mount Hua.png",2400,1400,"Mount Hua landscape", "SentinelHub|Mount Hua"),...Array.from({length:4},(_,i)=>page(i+7,`Mount Hua panorama ${i}.jpg`))];
-    const fetcher = vi.fn().mockResolvedValue(Response.json({query:{pages:Object.fromEntries(pages.map((p,i)=>[i,p]))}})); vi.stubGlobal("fetch",fetcher);
-    const photos = await findCommonsPhotos("华山");
+    const fetcher = await mockCommons(Object.fromEntries(pages.map((p,i)=>[i,p])));
+    const photos = await findStrictCommonsPhotos("华山");
     expect(photos).toHaveLength(4); expect(photos.every((photo)=>photo.source.includes("panorama"))).toBe(true);
     const query = new URL(String(fetcher.mock.calls[0][0])).searchParams.get("gsrsearch");
-    expect(query).toContain('"Mount Hua"'); expect(query).not.toContain('(\"'); expect(query).not.toContain("-map");
-    await findCommonsPhotos("华山",{offset:24}); expect(new URL(String(fetcher.mock.calls.at(-1)?.[0])).searchParams.get("gsroffset")).toBe("24");
+    expect(query).toContain('Mount Hua cliff'); expect(query).not.toContain('("'); expect(query).not.toContain("-map");
+    await findStrictCommonsPhotos("华山",{offset:24});
+    const queries = fetcher.mock.calls.map(call => new URL(String(call[0]))).filter(url => url.hostname === "commons.wikimedia.org");
+    expect(queries.at(-1)?.searchParams.get("gsroffset")).toBe("24");
   });
   it("ships eight distinct licensed scenes with complete fieldnotes", () => {
     expect(destinationGallery.length).toBeGreaterThanOrEqual(8);
@@ -97,8 +131,8 @@ describe("landscape templates and local gallery", () => {
   it("prefers a wide Mount Sanqing photograph over a narrower summit closeup", async () => {
     const page = (index:number,title:string,height:number,categories:string) => ({index,title:`File:${title}`,imageinfo:[{url:`https://upload.wikimedia.org/${index}.jpg`,width:3000,height,descriptionurl:`https://commons.wikimedia.org/wiki/File:${encodeURIComponent(title)}`,extmetadata:{LicenseShortName:{value:"CC BY-SA 3.0"},Categories:{value:categories}}}]});
     const pages = [page(1,"Sanqing Shan summit.jpg",2000,"Mount Sanqing|Yujing summit"),page(2,"19212-SanQingShan.jpg",1734,"Mount Sanqing")];
-    vi.stubGlobal("fetch",vi.fn().mockResolvedValue(Response.json({query:{pages:Object.fromEntries(pages.map((entry,index)=>[index,entry]))}})));
-    const photos = await findCommonsPhotos("三清山",{limit:1});
+    await mockCommons(Object.fromEntries(pages.map((entry,index)=>[index,entry])));
+    const photos = await findStrictCommonsPhotos("三清山",{limit:1});
     expect(photos[0].source).toContain("19212-SanQingShan");
   });
   it("keeps unknown geography honest and rejects executable visual parameters", () => {
@@ -114,7 +148,7 @@ describe("landscape templates and local gallery", () => {
   }, 20000);
   it("creates a durable offline scene, serves its photo, and removes only its own assets", async () => {
     const directory=await isolate(); offline();
-    const place=await generateDestination({name:"长白山天池",preference:"雪峰"});
+    const place=await generateDestination({name:"尚未命名的雪峰湖潭",preference:"雪峰"});
     expect(place.generation).toBe("local"); expect(place.photoKind).toBe("atmosphere"); expect(place.photo.alt).toContain("非实景摄影");
     expect((await listCustomGallery())[0]).toEqual(place); expect((await sharp((await readGalleryPhoto(place.id))!).metadata()).format).toBe("webp");
     await expect(removeDestination("../data")).rejects.toThrow(); await expect(removeDestination("jiuzhaigou")).rejects.toThrow();
@@ -137,7 +171,7 @@ describe("landscape templates and local gallery", () => {
   it("rejects unlicensed images and non-Commons download targets", async () => {
     for (const [license,url] of [["All rights reserved","https://upload.wikimedia.org/image.jpg"],["CC BY-SA 4.0","http://127.0.0.1/secret"]]) {
       const stub=vi.fn().mockResolvedValue(Response.json({query:{pages:{1:{index:1,imageinfo:[{url,width:1600,height:900,descriptionurl:"https://commons.wikimedia.org/wiki/File:Test",extmetadata:{LicenseShortName:{value:license}}}]}}}}));
-      vi.stubGlobal("fetch",stub);expect(await findCommonsPhoto("天池")).toBeNull();expect(stub).toHaveBeenCalledTimes(1);
+      vi.stubGlobal("fetch",stub);expect(await findCommonsPhoto("天池")).toBeNull();expect(stub).toHaveBeenCalledTimes(2);
     }
   });
 });

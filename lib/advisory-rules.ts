@@ -1,5 +1,8 @@
 import { createHash } from "node:crypto";
-import { advisoryItemSchema, type AdvisoryItem } from "./advisories";
+import { advisoryItemSchema, type AdvisoryItem, type ContingencyView } from "./advisories";
+import { projectActivityExposure, activityExposureIsGrounded } from "./activity-conditions";
+import { weatherFactSignature } from "./weather-basis";
+import type { ReplanGoal } from "./replan-goal";
 import type { ChecklistItem } from "./checklist";
 import { effectiveEvidenceStatus, type EvidenceFactClient } from "./evidence";
 import { catalogEntryForEvent } from "./attractions";
@@ -19,12 +22,43 @@ export function weatherTarget(plan: PlanVersionRecord, event: PlanEvent) {
   return { latitude, longitude, locationName: place.name, date: event.date, id: `${latitude.toFixed(4)},${longitude.toFixed(4)}:${event.date}` };
 }
 
+function weatherGoal(eventIds: string[], record: WeatherRecord, advisoryId: string, quote: string): ReplanGoal {
+  return { version: 1, kind: "indoor_replacement", targetDate: record.date, eventIds, quote: quote.slice(0, 600),
+    weatherBasis: { advisoryId, sourceSignature: weatherFactSignature(record) } };
+}
+
+/** Conditional intent is projected against current forecasts, never written back to the plan. */
+export function projectContingencies(plan: PlanVersionRecord, weather: WeatherRecord[], now = new Date()): ContingencyView[] {
+  return (plan.requestSnapshot.contingencies ?? []).flatMap(condition => {
+    const base = { id: condition.id, conditionId: condition.id, targetDate: condition.targetDate, eventIds: condition.eventIds, quote: condition.quote };
+    if (condition.status === "disabled") return [{ ...base, state: "disabled" as const, reason: "这条条件意图已停用。" }];
+    if (condition.trigger !== "rain" || condition.action !== "indoor_replacement" || !condition.targetDate) return [{ ...base, state: "pending" as const, reason: "触发条件、目标日期或动作尚不明确，请先核对需求。" }];
+    const events = plan.events.filter(event => event.type === "activity" && event.date === condition.targetDate && (!condition.eventIds.length || condition.eventIds.includes(event.id)));
+    if (!events.length || condition.eventIds.some(id => !events.some(event => event.id === id))) return [{ ...base, state: "pending" as const, reason: "目标活动尚未确定或已变化，请重新关联活动。" }];
+    const groups = new Map<string, PlanEvent[]>();
+    for (const event of events) {
+      const key = weatherTarget(plan, event)?.id ?? `unlocated:${event.id}`;
+      groups.set(key, [...(groups.get(key) ?? []), event]);
+    }
+    return [...groups].map(([key, group]): ContingencyView => {
+      const scoped = { ...base, id: `${condition.id}:${key}`, eventIds: group.map(event => event.id), weatherRecordId: key };
+      const record = weather.find(item => item.id === key), status = record ? effectiveWeatherStatus(record, now) : "unknown";
+      if (!record || status !== "fresh") return { ...scoped, state: status === "stale" ? "stale" : status === "failed" ? "failed" : "pending", reason: record ? weatherSummary({ ...record, status }) : "尚无目标活动所在地与日期的有效天气资料。" };
+      if (record.precipitationSumMm === null && record.precipitationProbabilityMax === null && record.weatherCode === null) return { ...scoped, state: "pending", reason: "降水字段未知，无法确定条件是否触发。" };
+      if (!isRainyWeather({ ...record, status })) return { ...scoped, state: "not_triggered", reason: "当前预报未达到降水提醒条件；仍需留意后续变化。" };
+      return { ...scoped, state: "ready", reason: `${record.date} ${record.locationName}地区：${weatherSummary(record)}。可以查看室内替换预览。`,
+        goal: weatherGoal(scoped.eventIds, record, `condition:${condition.id}`, condition.quote) };
+    });
+  });
+}
+
 export function projectAdvisories(input: {
   plan: PlanVersionRecord; checklist: ChecklistItem[]; facts: EvidenceFactClient[];
   weather: WeatherRecord[]; previous: AdvisoryItem[]; now?: Date;
 }) {
   const { plan, checklist, facts, previous } = input, now = input.now ?? new Date();
   const items: AdvisoryItem[] = [];
+  const unknownExposureGroups = new Map<string, { record: WeatherRecord; events: PlanEvent[] }>();
   const add = (event: PlanEvent, key: string, fields: Pick<AdvisoryItem, "category" | "title" | "reason" | "recommendation"> & Partial<AdvisoryItem>) => {
     const linked = checklist.find((c) => !c.deleted && !c.orphaned && c.eventIds.includes(event.id) &&
       (fields.category === "reservation" ? c.group === "reservation" : fields.category === "accommodation" ? c.group === "accommodation" : c.group === "transport"));
@@ -100,14 +134,32 @@ export function projectAdvisories(input: {
         retrievedAt: queue?.observedAt ?? null, sourceLabel: "本餐门店与排队资料" });
     }
     const target = weatherTarget(plan, event), record = target && input.weather.find((w) => w.id === target.id);
-    const outdoor = event.type === "activity" && /户外|公园|登山|爬山|徒步|橘子洲|海滩|步道|露营|岳麓书院/.test(`${event.title} ${event.locationName} ${event.note ?? ""}`) && !/纯室内/.test(event.note ?? "");
-    if (record && outdoor) {
+    const exposure = projectActivityExposure(event);
+    const uncertainIndoor = exposure.value === "indoor" && exposure.source.kind !== "rule_derived" &&
+      !activityExposureIsGrounded(event, facts);
+    const outdoor = exposure.value === "outdoor" || exposure.value === "mixed";
+    if (record && event.type === "activity") {
       const status = effectiveWeatherStatus(record, now);
-      if (status === "fresh" && isRainyWeather({ ...record, status })) add(event, "rain", { category: "weather", title: "降水预报可能影响户外活动", validity: "valid",
-        reason: `${event.date} ${record.locationName}地区：${weatherSummary({ ...record, status })}。`, recommendation: "备好雨具，确认场地开放和地面情况；必要时可改为室内备选。",
-        sourceLabel: "Open-Meteo · 地区逐日预报", sourceUrl: WEATHER_SOURCE_URL, retrievedAt: record.retrievedAt, applicableFrom: record.applicableFrom, applicableUntil: record.applicableUntil });
+      if (status === "fresh" && isRainyWeather({ ...record, status })) {
+        if (outdoor && exposure.status !== "conflict") add(event, "rain", { category: "weather", title: "降水预报可能影响户外活动", validity: "valid",
+          reason: `${event.date} ${record.locationName}地区：${weatherSummary({ ...record, status })}。${exposure.reason}`, recommendation: "备好雨具，确认场地开放和地面情况；必要时可查看室内替换预览。",
+          sourceLabel: "Open-Meteo · 地区逐日预报", sourceUrl: WEATHER_SOURCE_URL, retrievedAt: record.retrievedAt, applicableFrom: record.applicableFrom, applicableUntil: record.applicableUntil,
+          replanGoal: weatherGoal([event.id], record, `rain:${event.id}`, `${event.date} 将${event.title}改为室内活动`) });
+        else if (exposure.value === "unknown" || exposure.status === "conflict" || uncertainIndoor) {
+          const group = unknownExposureGroups.get(record.id) ?? { record, events: [] };
+          group.events.push(event); unknownExposureGroups.set(record.id, group);
+        }
+      }
     }
   }
+  for (const { record, events } of unknownExposureGroups.values()) add(events[0], "rain-applicability", {
+    category: "weather", severity: "info", validity: "unknown", title: "地区有降水预报，活动适用性待确认",
+    targetName: `${record.locationName}地区`, eventIds: events.map(event => event.id),
+    reason: `${weatherSummary(record)}。${events.length}项活动的环境未知、仅为模型建议或与备注冲突。`,
+    recommendation: "核对具体参观路段、露天排队与室内空间；未知环境不能当作不受雨影响。",
+    sourceLabel: "Open-Meteo · 地区逐日预报", sourceUrl: WEATHER_SOURCE_URL, retrievedAt: record.retrievedAt,
+    applicableFrom: record.applicableFrom, applicableUntil: record.applicableUntil,
+  });
   for (const route of plan.routeLegs) {
     if (!route.conflict && route.status !== "unavailable" && !route.manualReference?.requiresReconfirmation) continue;
     const event = plan.events.find((e) => e.id === route.toEventId); if (!event) continue;

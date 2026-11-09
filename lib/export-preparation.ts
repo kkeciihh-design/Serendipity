@@ -2,6 +2,7 @@ import { checklistGroups } from "./checklist";
 import type { ChecklistItem } from "./checklist";
 import type { ExportSnapshot } from "./export-snapshot";
 import { sanitizeTravelerText } from "./content-sanitizer";
+import { projectExportDays, stayDepartureSummary } from "./export-projection";
 
 export type PreparationEntry = {
   checkbox: boolean;
@@ -168,6 +169,26 @@ export function projectPreparation(
   }));
   entries.forEach((entry, index) => appendUnique(entry.note, checklist[index].note));
   const entryBySource = new Map(entries.map((entry, index) => [checklist[index].id, entry]));
+
+  // A checkout summary is a read projection, not a new stored checklist item.
+  // Enrich the existing signed row so completion/manual entries are untouched.
+  for (const day of projectExportDays(snapshot.plan, dates).days) {
+    for (const { event, role } of day.visits) {
+      if (event.type !== "accommodation" || !["end", "checkout"].includes(role)) continue;
+      const target = checklist.find((item) => item.group === "accommodation" && item.eventIds.includes(event.id));
+      const entry = target ? entryBySource.get(target.id) : undefined;
+      const summary = `${day.date} 离店 / 寄存：${stayDepartureSummary(event)}`;
+      if (entry) {
+        appendUnique(entry.note, summary);
+        if (event.note) appendUnique(entry.note, event.note);
+      } else {
+        const note: string[] = [];
+        appendUnique(note, summary);
+        if (event.note) appendUnique(note, event.note);
+        entries.push({ checkbox: false, completed: false, group: "住宿", title: `${event.locationName || event.title}离店 / 寄存`, date: day.date, note, changeNote: null });
+      }
+    }
+  }
 
   for (const advisory of snapshot.advisories?.items ?? []) {
     if (!dates.includes(advisory.date)) continue;

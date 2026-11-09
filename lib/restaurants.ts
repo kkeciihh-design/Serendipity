@@ -5,8 +5,11 @@ import { effectiveEvidenceStatus, type EvidenceFactClient } from "./evidence";
 import { planEventEnd, planEventStart, sortPlanEvents, type PlanEvent } from "./plan";
 import type { PlanVersionRecord } from "./plan-service";
 import { toWgs84 } from "./places";
-import { getRestaurantCatalog, normalizedRestaurantName, restaurantCityMatches, restaurantImages, type RestaurantCatalogEntry } from "./restaurant-catalog";
+import { getRestaurantCatalog, normalizedRestaurantName, restaurantImages, type RestaurantCatalogEntry } from "./restaurant-catalog";
 import type { RouteLeg } from "./routes";
+import { candidateMatchesEventContext, eventDestinationContext } from "./destination-context";
+import { candidateCatalogConflict, candidateKindMatches, candidateSearchContext, restaurantFromPlace, sameCandidatePlace, type CandidateSearchContext } from "./candidate-source";
+import type { SavedPlacePhoto } from "./destination-photo";
 
 export const mealPricingSchema = z.object({
   dinerCount: z.number().int().min(1).max(100),
@@ -15,6 +18,8 @@ export const mealPricingSchema = z.object({
 }).strict().refine((value) => value.maxCents === null || (value.minCents !== null && value.maxCents >= value.minCents), "人均区间上限不能低于下限，金额未知时不能只填写上限。");
 export type MealPricing = z.infer<typeof mealPricingSchema>;
 export type RestaurantCard = RestaurantCatalogEntry & {
+  selectionToken?: string;
+  sourcePhoto?: SavedPlacePhoto;
   eventId: string; dayNumber: number; date: string; isCurrent: boolean;
   reasons: string[]; warnings: string[]; eligibility: "pending" | "excluded";
   previousStop: string | null; nextStop: string | null; incomingRoute: RouteLeg | null; outgoingRoute: RouteLeg | null;
@@ -23,6 +28,7 @@ export type RestaurantCard = RestaurantCatalogEntry & {
   geographicDistanceMeters: number | null;
 };
 export type RestaurantRecommendations = {
+  searchContext: CandidateSearchContext;
   planVersionId: string; versionNumber: number; eventId: string; eventName: string;
   current: RestaurantCard | null; candidates: RestaurantCard[]; excluded: { id: string; name: string; reasons: string[] }[];
   pricing: MealPricing; currentMealTotal: { minCents: number | null; maxCents: number | null };
@@ -44,14 +50,15 @@ export function currentMealPricing(plan: PlanVersionRecord, eventId: string): Me
 }
 export function restaurantForEvent(plan: PlanVersionRecord, event: PlanEvent) {
   if (event.type !== "meal") return null;
-  const entries = getRestaurantCatalog(plan.requestSnapshot.destination ?? "");
+  const entries = getRestaurantCatalog(eventDestinationContext(plan, event).city ?? "");
   const place = plan.places.find((item) => item.id === event.placeId);
-  if (place && !restaurantCityMatches(place.city, plan.requestSnapshot.destination ?? "")) return null;
+  if (place && !candidateMatchesEventContext(plan, event, place)) return null;
+  if (place && candidateCatalogConflict(place, "restaurant")) return null;
   // A confirmed POI must match the branch, not just the brand or stale selection.
-  if (place) return entries.find((entry) => entry.location
-    ? entry.location.provider === place.provider && entry.location.poiId === place.poiId &&
+  if (place) return entries.find((entry) => entry.location &&
+      entry.location.provider === place.provider && entry.location.poiId === place.poiId &&
       Math.abs(entry.location.longitude - place.longitude) < 0.002 && Math.abs(entry.location.latitude - place.latitude) < 0.002
-    : [entry.name, ...entry.aliases].some((name) => normalizedRestaurantName(name) === normalizedRestaurantName(place.name))) ?? null;
+    ) ?? (candidateKindMatches(place, "restaurant") ? restaurantFromPlace(place, event) : null);
   return entries.find((entry) => [entry.name, ...entry.aliases].some((name) => normalizedRestaurantName(name) === normalizedRestaurantName(event.locationName || event.title))) ?? null;
 }
 export function restaurantProtectionReasons(plan: PlanVersionRecord, event: PlanEvent) {
@@ -60,7 +67,8 @@ export function restaurantProtectionReasons(plan: PlanVersionRecord, event: Plan
   if (event.type !== "meal") reasons.push("此入口只用于用餐安排。");
   if (event.locked || event.status === "confirmed") reasons.push("这餐已锁定或确认，请先在时间轴明确解除后再修改推荐。");
   if (plan.tickets.some((ticket) => ticket.eventId === event.id && ticket.status === "active")) reasons.push("这项安排受有效票据约束，不能通过餐厅推荐修改。");
-  if (plan.costs.some((cost) => cost.linkedEventId === event.id && !cost.id.startsWith("route-") && hasProtectedCostFact(cost))) reasons.push("这餐已有已确认、已支付或退款中的费用，请在预算中核对真实金额；推荐不能覆盖这些事实。");
+  if (plan.costs.some((cost) => (cost.linkedEventId === event.id || cost.generation?.input.coverage.eventIds.includes(event.id)) && !cost.id.startsWith("route-") && hasProtectedCostFact(cost))) reasons.push("这餐已有已确认、已支付或退款中的费用，请在预算中核对真实金额；推荐不能覆盖这些事实。");
+  if (plan.costs.some((cost) => !cost.id.startsWith("route-") && cost.generation?.input.coverage.eventIds.includes(event.id) && cost.generation.input.coverage.eventIds.some((id) => id !== event.id))) reasons.push("这餐属于覆盖多项安排的共享费用，请先拆分费用覆盖范围，再单独修改；原共享金额不能重复计入新用餐安排。");
   return reasons;
 }
 export function diningMinutes(entry: RestaurantCatalogEntry, plan: PlanVersionRecord) {
@@ -155,26 +163,28 @@ export function buildRestaurantCard(entry: RestaurantCatalogEntry, plan: PlanVer
   }
   return card;
 }
-export function buildRestaurantRecommendations(plan: PlanVersionRecord, eventId: string, facts: EvidenceFactClient[] = []): RestaurantRecommendations {
+export function buildRestaurantRecommendations(plan: PlanVersionRecord, eventId: string, facts: EvidenceFactClient[] = [], discovered: RestaurantCard[] = []): RestaurantRecommendations {
   const event = plan.events.find((item) => item.id === eventId);
   if (!event || event.type !== "meal") throw new Error("没有找到对应用餐安排。");
   const current = restaurantForEvent(plan, event), pricing = currentMealPricing(plan, eventId);
   const excluded: RestaurantRecommendations["excluded"] = [];
-  const candidates = getRestaurantCatalog(plan.requestSnapshot.destination ?? "").filter((entry) => entry.id !== current?.id).map((entry) => buildRestaurantCard(entry, plan, event, false)).filter((card) => {
+  const entries = getRestaurantCatalog(eventDestinationContext(plan, event).city ?? "");
+  const candidates = [...discovered, ...entries.filter((entry) => entry.id !== current?.id).map((entry) => buildRestaurantCard(entry, plan, event, false))]
+    .filter((card, index, all) => card.id !== current?.id && !sameCandidatePlace(card.location, current?.location) && all.findIndex((other) => sameCandidatePlace(other.location, card.location) || other.id === card.id) === index).filter((card) => {
     if (card.eligibility !== "excluded") return true;
     excluded.push({ id: card.id, name: card.name, reasons: card.warnings }); return false;
   });
   const score = (card: RestaurantCard) => (card.service === "individual" && pricing.dinerCount === 1 ? 4 : card.service === "small_plates" ? 2 : 0) + (mealFitsOpening(card, event) === false ? -10 : 0) + (card.budgetFit === "over_known" ? -3 : card.budgetFit === "within_known" ? 1 : 0);
   candidates.sort((a, b) => score(b) - score(a) || (a.geographicDistanceMeters ?? Number.MAX_SAFE_INTEGER) - (b.geographicDistanceMeters ?? Number.MAX_SAFE_INTEGER));
   const cost = mealCost(plan, eventId), protectionReasons = restaurantProtectionReasons(plan, event);
-  return { planVersionId: plan.id, versionNumber: plan.versionNumber, eventId, eventName: event.locationName ?? event.title,
+  return { searchContext: candidateSearchContext(plan, event), planVersionId: plan.id, versionNumber: plan.versionNumber, eventId, eventName: event.locationName ?? event.title,
     current: current ? buildRestaurantCard(current, plan, event, true, facts) : null, candidates: candidates.slice(0, 3), excluded, pricing,
     currentMealTotal: cost ? costItemLineTotals(cost, budgetFactorsFromSnapshot(plan.requestSnapshot)) : { minCents: null, maxCents: null },
     canEdit: protectionReasons.length === 0, readOnly: !plan.isCurrent, protectionReasons,
     notices: ["本餐人数只改变这一餐的费用；整趟人数与预算目标仍来自本计划需求快照。",
       "人均为参考或估算，选择餐厅不会完成订餐、排队或来源核验。",
       ...(!plan.requirementUpToDate ? ["最新需求尚未应用，此处沿用本计划原人数、预算和日期。"] : []),
-      ...(!getRestaurantCatalog(plan.requestSnapshot.destination ?? "").length ? ["这个城市暂无已整理的餐厅候选；可继续记录本餐人数、估算并使用地图与来源入口。"] : [])] };
+      ...(!entries.length && !discovered.length ? ["这个城市暂无已整理的餐厅候选；可主动搜索具体门店，或继续记录本餐人数与估算。"] : [])] };
 }
 
 export function priceMealCost(cost: PlanCostItem, pricing: MealPricing): PlanCostItem {

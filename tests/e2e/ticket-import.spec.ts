@@ -2,7 +2,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import sharp from "sharp";
 import { execFileSync } from "node:child_process";
-import { PrismaClient } from "@prisma/client";
+import { database as prisma } from "./database";
 import type { APIRequestContext, Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
 import { planFixture, requestFixture } from "../helpers/plan-fixtures";
@@ -12,7 +12,6 @@ import type { Ticket } from "../../lib/tickets";
 import { verificationEvidenceDirectory } from "../helpers/evidence-directory";
 
 process.env.SERENDIPITY_DATA_DIR = path.resolve("test-data/e2e");
-const prisma = new PrismaClient({ datasources: { db: { url: `file:${path.resolve("test-data/e2e/data/serendipity.db").replaceAll("\\", "/")}` } } });
 const ids: string[] = [];
 const evidence = verificationEvidenceDirectory("phase16");
 const samples = path.resolve("test-data/phase16-samples");
@@ -22,7 +21,7 @@ test.beforeAll(async () => {
   try { await fs.access(path.join(samples, "normal.png")); }
   catch { execFileSync(process.execPath, ["scripts/create-phase16-samples.mjs"], { windowsHide: true }); }
 });
-test.afterAll(async () => { await prisma.trip.deleteMany({ where: { id: { in: ids } } }); await prisma.$disconnect(); });
+test.afterAll(async () => { await prisma.trip.deleteMany({ where: { id: { in: ids } } }); });
 
 async function seed(request: APIRequestContext) {
   const response = await request.post("/api/trips", { data: { originalRequest: "阶段16匿名合成票图演练：深圳到长沙，两人同行，不是实际购票。" } });
@@ -42,6 +41,7 @@ async function open(page: Page, id: string) { await page.goto(`/trips/${id}`); a
 const panel = (page: Page) => page.getByRole("region", { name: "去程交通", exact: true }).getByRole("region", { name: "截图导入", exact: true });
 async function choose(page: Page, name = "normal.png") {
   const importer = panel(page);
+  await expect(importer.getByRole("button", { name: /^(导入高铁票截图|关闭并清除票图)$/ })).toBeVisible();
   if (await importer.getByRole("button", { name: "导入高铁票截图", exact: true }).count()) await importer.getByRole("button", { name: "导入高铁票截图", exact: true }).click();
   await importer.locator('input[type="file"]').setInputFiles(path.join(samples, name));
   await expect(importer.getByRole("img", { name: "本机票图裁剪预览" })).toBeVisible();
@@ -95,7 +95,7 @@ test("real OCR crop, correction, retry, confirmation, cleanup and reopen persist
     await page.setViewportSize({ width, height: 1000 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await page.screenshot({ path: path.join(evidence, `import-review-${width}.png`), fullPage: true });
-    await importer.screenshot({ path: path.join(evidence, `crop-panel-${width}.png`) });
+    await editor.screenshot({ path: path.join(evidence, `crop-panel-${width}.png`) });
   }
   await page.route("**/tickets", (route) => route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ error: "合成提交失败" }) }));
   expect((await confirm(page)).status()).toBe(503);

@@ -1,10 +1,10 @@
-import { execFileSync } from "node:child_process";
-import fs from "node:fs";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { CollectedEvidence } from "../lib/evidence-source";
+import { isolatedDatabase } from "./helpers/test-database";
 
-const testDataDirectory = path.resolve("test-data", "unit-evidence");
+let database: ReturnType<typeof isolatedDatabase>;
+let testDataDirectory: string;
 let trips: typeof import("../lib/trips");
 let evidenceService: typeof import("../lib/evidence-service");
 let planService: typeof import("../lib/plan-service");
@@ -52,29 +52,8 @@ function collectedResult(input: {
 }
 
 beforeAll(async () => {
-  fs.rmSync(testDataDirectory, { recursive: true, force: true });
-  fs.mkdirSync(path.join(testDataDirectory, "data"), { recursive: true });
-  process.env.SERENDIPITY_DATA_DIR = testDataDirectory;
-
-  execFileSync(
-    process.execPath,
-    [
-      path.resolve("node_modules", "prisma", "build", "index.js"),
-      "migrate",
-      "deploy",
-    ],
-    {
-      cwd: process.cwd(),
-      env: {
-        ...process.env,
-        RUST_LOG: "info",
-        DATABASE_URL: `file:${path
-          .join(testDataDirectory, "data", "serendipity.db")
-          .replaceAll("\\", "/")}`,
-      },
-      stdio: "pipe",
-    },
-  );
+  database = isolatedDatabase("unit-evidence");
+  testDataDirectory = database.directory;
 
   trips = await import("../lib/trips");
   evidenceService = await import("../lib/evidence-service");
@@ -84,11 +63,8 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  await trips.closeTripStore();
-  await evidenceService.closeEvidenceStore();
-  await planService.closePlanStore();
-  await (await import("../lib/settings")).closeSettingsStore();
-  fs.rmSync(testDataDirectory, { recursive: true, force: true });
+  await Promise.all([trips?.closeTripStore(), evidenceService?.closeEvidenceStore(), planService?.closePlanStore(), settingsService?.closeSettingsStore()]);
+  database?.cleanup();
 });
 
 describe("evidence persistence and conflict handling", () => {

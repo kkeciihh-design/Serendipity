@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { isValidTripDate, MAX_TRIP_DAYS } from "./trip-range";
 import type { PlanVersionRecord } from "./plan-service";
 import type { ChecklistView } from "./checklist";
 import type { ExecutionView } from "./execution";
@@ -8,18 +9,21 @@ import { imageContentSchema, type ImageContentOptions, type ImagePart } from "./
 import { pdfContentSchema, type PdfContentOptions, type PdfMetadata } from "./pdf";
 import type { AdvisoryItem } from "./advisories";
 import type { WeatherRecord } from "./weather";
+import type { ExportMapCapability } from "./export-capability";
 
 export class ExportError extends Error {
   constructor(message: string, public status = 400) { super(message); this.name = "ExportError"; }
 }
 export const mobileExportOptionsSchema = z.object({
-  dates: z.array(z.string().regex(/^\d{4}-\d{2}-\d{2}$/)).min(1).max(4).nullable().default(null),
+  dates: z.array(z.string().refine(isValidTripDate, "所选日期不存在。")).min(1).max(MAX_TRIP_DAYS).nullable().default(null),
+  includeMap: z.boolean().default(true),
   includePrivateAddress: z.boolean().default(false),
   includeSeats: z.boolean().default(false),
   publicLandmark: z.string().trim().max(100).default(""),
 }).strict();
 export const mobileExportWriteSchema = z.object({
   expectedPlanVersion: z.number().int().positive(),
+  expectedEditRevision: z.number().int().nonnegative().optional(),
   options: mobileExportOptionsSchema,
 }).strict();
 export const exportFormatSchema = z.enum(["mobile-html", "plain-text", "markdown", "long-image", "pdf"]);
@@ -42,11 +46,13 @@ export type ExportSnapshot = {
   evidence: { eventId: string; field: EvidenceField; status: EvidenceEffectiveStatus; value: string;
     source: string; retrievedAt: string; applicableFrom: string | null; applicableUntil: string | null }[];
   redlines: RedlineResult[];
+  mapCapability?: ExportMapCapability;
 };
 export type ExportFileSummary = {
+  mapCapability?: ExportMapCapability;
   pdfContent?: PdfContentOptions; pdf?: PdfMetadata;
   imageContent?: ImageContentOptions; parts?: ImagePart[];
   format: ExportFormat;
-  id: string; planVersion: number; requestRevision: number; checklistRevision: number; executionRevision: number;
+  id: string; planVersion: number; editRevision?: number; requestRevision: number; checklistRevision: number; executionRevision: number;
   requirementUpToDate: boolean; generatedAt: string; options: MobileExportOptions; filename: string; sha256: string;
 };

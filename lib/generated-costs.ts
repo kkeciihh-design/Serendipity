@@ -1,6 +1,7 @@
 import { derivePlanCosts, type PlanCostItem } from "./budget";
 import type { PlanEvent } from "./plan";
 import type { RequestSnapshot } from "./trip-request";
+import { structuredGeneratedCosts } from "./generated-cost-contract";
 
 const money = "(\\d+(?:\\.\\d{1,2})?)\\s*(?:[-—–~～至到]\\s*(\\d+(?:\\.\\d{1,2})?))?\\s*元";
 const cents = (value: string) => Math.round(Number(value) * 100);
@@ -67,9 +68,11 @@ function sameTransferLeg(main: PlanEvent, local: PlanEvent, description: string)
 
 /** Reconcile explicit estimates only on fresh AI drafts; never rewrite paid/user costs. */
 export function deriveGeneratedPlanCosts(events: PlanEvent[], snapshot: RequestSnapshot): PlanCostItem[] {
-  const costs = derivePlanCosts(events);
+  const hasStructuredEstimate = (event: PlanEvent) => event.generatedCosts !== undefined && !event.locked && event.status !== "confirmed" && event.costStatus !== "user_confirmed";
+  const costs = derivePlanCosts(events.filter((event) => !hasStructuredEstimate(event))).map((cost): PlanCostItem => ({ ...cost, estimateBasis: "legacy_amount" }));
   const narrativeTransfers: { anchors: string; at: number }[] = [];
   for (const event of events) {
+    if (hasStructuredEstimate(event)) continue;
     const cost = costs.find((item) => item.linkedEventId === event.id)!;
     const note = event.note ?? "";
     if (event.costStatus === "user_confirmed" || event.locked || event.status === "confirmed") continue;
@@ -82,6 +85,7 @@ export function deriveGeneratedPlanCosts(events: PlanEvent[], snapshot: RequestS
         cost.nightCount = 1;
         cost.roomCount = Math.ceil((snapshot.travelerCount ?? 1) / 2);
         cost.note = "按正文每间每晚参考价格计算，当晚计一次。";
+        cost.estimateBasis = "legacy_narrative";
       }
     } else if (event.type === "local_transport") {
       const rate = taxiRate(note, event);
@@ -90,6 +94,7 @@ export function deriveGeneratedPlanCosts(events: PlanEvent[], snapshot: RequestS
         cost.unitAmountCents = rate.min;
         cost.unitAmountMaxCents = rate.max;
         cost.note = rate.perPerson ? "正文所列每人接驳参考费用，按出行人数计算。" : "正文所列整车参考费用。";
+        cost.estimateBasis = "legacy_narrative";
       }
     }
     if (event.type !== "local_transport") {
@@ -104,12 +109,17 @@ export function deriveGeneratedPlanCosts(events: PlanEvent[], snapshot: RequestS
       narrativeTransfers.push({ anchors: identity, at });
       const transferCost: PlanCostItem = { ...cost, id: `cost-transfer-${event.id}`.slice(0, 96), category: "local_transport", unit: transfer.perPerson ? "per_person" : "one_time", quantity: null,
         unitAmountCents: transfer.min, unitAmountMaxCents: transfer.max,
-        transferSide: event.type === "departure_transport" ? "egress" : "access", note: `正文接驳费用：${transfer.clause}`.slice(0, 240) };
+        transferSide: event.type === "departure_transport" ? "egress" : "access", estimateBasis: "legacy_narrative", note: `正文接驳费用：${transfer.clause}`.slice(0, 240) };
       delete transferCost.roomCount;
       delete transferCost.nightCount;
       delete transferCost.dinerCount;
       costs.push(transferCost);
     }
   }
-  return costs;
+  const explicitCompatibility = costs.map((cost) => {
+    const event = events.find((item) => item.id === cost.linkedEventId);
+    if (event?.locked || event?.status === "confirmed" || event?.costStatus === "user_confirmed") return cost;
+    return { ...cost, note: `${cost.note ?? "旧格式模型金额，单位按原合计兼容读取。"} 旧格式兼容估算，计价依据待核对。`.slice(0, 240) };
+  });
+  return [...explicitCompatibility, ...structuredGeneratedCosts(events, snapshot)];
 }

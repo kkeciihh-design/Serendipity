@@ -7,7 +7,7 @@ import { planFixture, requestFixture } from "./helpers/plan-fixtures";
 
 function fixture(days = 3): PlanVersionRecord {
   const snapshot = requestFixture(days), content = preparePlanForStorage(planFixture(snapshot));
-  return { id: "p", tripId: "t", versionNumber: 1, requestRevision: 1, requestSnapshot: snapshot, ...content, costs: derivePlanCosts(content.events), places: [], tickets: [], routeLegs: [], validationResults: validatePlan(content, snapshot), isCurrent: true, requirementUpToDate: true, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() };
+  return { id: "p", tripId: "t", versionNumber: 1, editRevision: 0, requestRevision: 1, requestSnapshot: snapshot, ...content, costs: derivePlanCosts(content.events), places: [], tickets: [], routeLegs: [], validationResults: validatePlan(content, snapshot), isCurrent: true, requirementUpToDate: true, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() };
 }
 const input = (p: PlanVersionRecord): StayInput => ({ areaId: "today", kind: "area", hotelToken: null, routeMode: "public_transit", checkIn: p.requestSnapshot.startDate!, checkOut: p.requestSnapshot.endDate!, roomCount: 3, minCents: 18050, maxCents: 22050, morningDepartureTime: "07:00", checkInFrom: "14:00", checkOutBy: "12:00", luggageStorage: "unknown", conditionNote: "", acknowledged: true });
 function selectStay(p: PlanVersionRecord, morningDepartureTime = "09:00") {

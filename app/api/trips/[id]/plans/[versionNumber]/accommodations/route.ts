@@ -12,8 +12,8 @@ export const dynamic = "force-dynamic";
 type Context = { params: Promise<{ id: string; versionNumber: string }> };
 const idSchema = z.string().trim().min(1).max(80);
 const actionSchema = z.discriminatedUnion("action", [
-  z.object({ action: z.literal("preview"), eventId: idSchema, stay: stayInputSchema }).strict(),
-  z.object({ action: z.literal("apply"), eventId: idSchema, previewToken: z.string().min(1).max(256) }).strict(),
+  z.object({ action: z.literal("preview"), eventId: idSchema, expectedEditRevision: z.number().int().nonnegative().optional(), stay: stayInputSchema }).strict(),
+  z.object({ action: z.literal("apply"), eventId: idSchema, expectedEditRevision: z.number().int().nonnegative().optional(), previewToken: z.string().min(1).max(256) }).strict(),
 ]);
 const json = (payload: unknown, status = 200) => Response.json(payload, { status, headers: { "Cache-Control": "no-store" } });
 function failure(error: unknown) {
@@ -39,9 +39,9 @@ export const POST = businessRoute(async function POST(request: Request, context:
   const denied = appWriteAccessError(request); if (denied) return denied;
   try {
     const { id, version } = await parameters(context), body = actionSchema.parse(await request.json());
-    if (body.action === "preview") return json({ preview: await previewAccommodation(id, version, body.eventId, body.stay, request.signal) });
+    if (body.action === "preview") return json({ preview: await previewAccommodation(id, version, body.eventId, body.stay, request.signal, body.expectedEditRevision) });
     const plan = await applyAccommodation(id, version, body.eventId, body.previewToken, request.signal);
-    return json({ plan: { ...plan, evidenceFacts: (await listEvidenceFacts(id)).filter((f) => f.planVersionId === plan.id) } });
+    return json({ plan: { ...plan, evidenceFacts: await listEvidenceFacts(id, [plan.id], plan.editRevision) } });
   } catch (error) {
     if (error instanceof RestoreGuardError) throw error; return failure(error); }
 });

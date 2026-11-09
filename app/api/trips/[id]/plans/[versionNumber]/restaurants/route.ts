@@ -4,7 +4,7 @@ import { z } from "zod";
 import { appWriteAccessError, hasAppAccess, unauthorizedResponse } from "@/lib/access";
 import { listEvidenceFacts } from "@/lib/evidence-service";
 import { PlanConflictError, PlanNotFoundError, PlanValidationError } from "@/lib/plan-service";
-import { applyRestaurantEdit, getPlanRestaurants, previewRestaurantEdit } from "@/lib/restaurant-service";
+import { applyRestaurantEdit, getPlanRestaurants, previewRestaurantEdit, searchPlanRestaurants } from "@/lib/restaurant-service";
 import { mealPricingSchema } from "@/lib/restaurants";
 
 export const runtime = "nodejs";
@@ -12,8 +12,9 @@ export const dynamic = "force-dynamic";
 type Context = { params: Promise<{ id: string; versionNumber: string }> };
 const eventIdSchema = z.string().trim().min(1).max(80);
 const actionSchema = z.discriminatedUnion("action", [
-  z.object({ action: z.literal("preview"), eventId: eventIdSchema, candidateId: z.string().min(1).max(120).nullable(), pricing: mealPricingSchema }).strict(),
-  z.object({ action: z.literal("apply"), eventId: eventIdSchema, previewToken: z.string().min(1).max(256) }).strict(),
+  z.object({ action: z.literal("search"), eventId: eventIdSchema, expectedEditRevision: z.number().int().nonnegative().optional(), keywords: z.string().trim().min(1).max(120), city: z.string().trim().min(1).max(100).optional() }).strict(),
+  z.object({ action: z.literal("preview"), eventId: eventIdSchema, expectedEditRevision: z.number().int().nonnegative().optional(), candidateId: z.string().min(1).max(120).nullable(), pricing: mealPricingSchema, selectionToken: z.string().min(1).max(6000).optional() }).strict(),
+  z.object({ action: z.literal("apply"), eventId: eventIdSchema, expectedEditRevision: z.number().int().nonnegative().optional(), previewToken: z.string().min(1).max(256) }).strict(),
 ]);
 const json = (payload: unknown, status = 200) => Response.json(payload, { status, headers: { "Cache-Control": "no-store" } });
 function apiError(error: unknown) {
@@ -42,9 +43,10 @@ export const POST = businessRoute(async function POST(request: Request, context:
   if (accessError) return accessError;
   try {
     const { id, version } = await parameters(context), body = actionSchema.parse(await request.json());
-    if (body.action === "preview") return json({ preview: await previewRestaurantEdit(id, version, body.eventId, body.candidateId, body.pricing, request.signal) });
+    if (body.action === "search") return json({ recommendations: await searchPlanRestaurants(id, version, body.eventId, body, request.signal) });
+    if (body.action === "preview") return json({ preview: await previewRestaurantEdit(id, version, body.eventId, body.candidateId, body.pricing, request.signal, body.selectionToken, body.expectedEditRevision) });
     const plan = await applyRestaurantEdit(id, version, body.eventId, body.previewToken, request.signal);
-    const evidenceFacts = (await listEvidenceFacts(id)).filter((fact) => fact.planVersionId === plan.id);
+    const evidenceFacts = await listEvidenceFacts(id, [plan.id], plan.editRevision);
     return json({ plan: { ...plan, evidenceFacts } });
   } catch (error) {
     if (error instanceof RestoreGuardError) throw error; return apiError(error); }

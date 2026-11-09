@@ -6,7 +6,12 @@ import { validateTripHardTimes } from "./trip-hard-constraints";
 import { validateArrivalLunch, validateVisitHours } from "./planning-quality";
 import { deriveGeneratedPlanCosts } from "./generated-costs";
 import { confirmedRequestBudgetLimit } from "./budget-limit";
+import { budgetPolicyIssues } from "./budget-policy";
 import { sanitizeTravelerText } from "./content-sanitizer";
+import { MAX_PLAN_EVENTS, MAX_TRIP_DAYS, MAX_TRIP_NIGHTS, MIN_TRIP_DAYS, tripRangeDates } from "./trip-range";
+import { generatedCostSchema } from "./generated-cost-contract";
+import { eventDestinationSchema } from "./destination-context";
+import { exposureSchema, activitySourceSchema, activityEffortSchema, normalizeModelActivityConditions, checkActivityEffort, effortConstraintsFromText } from "./activity-conditions";
 
 export const planEventTypeSchema = z.enum([
   "departure_transport",
@@ -47,7 +52,7 @@ const planTime = z
 
 export const planEventSchema = z.object({
   id: z.string().trim().min(1).max(80),
-  dayNumber: z.number().int().min(1).max(4),
+  dayNumber: z.number().int().min(1).max(MAX_TRIP_DAYS),
   date: planDate,
   endDate: planDate.nullable().optional(),
   startTime: planTime,
@@ -62,9 +67,23 @@ export const planEventSchema = z.object({
   order: z.number().int().min(1).nullable().optional(),
   status: planEventStatusSchema.optional(),
   locked: z.boolean().optional(),
+  lastProtectionRelease: z.object({ at: z.iso.datetime(), reason: z.literal("user_release_and_edit"), previousLocked: z.boolean(), previousStatus: planEventStatusSchema }).optional(),
   ticketManaged: z.boolean().optional(),
   ticketAccessForEventId: z.string().min(1).max(80).optional(),
   ticketTimingPending: z.boolean().optional(),
+  // Applicability belongs to the plan snapshot; changing a visit never rewrites ticket facts.
+  invalidatedAccessOrigins: z.array(z.object({
+    version: z.literal(1), ticketId: z.string().min(1).max(80), originName: z.string().min(1).max(160),
+    referenceFingerprint: z.string().max(4096).optional(), originEventId: z.string().min(1).max(80).optional(),
+    originPlaceId: z.string().min(1).max(120).optional(), reason: z.string().min(1).max(300),
+  })).max(128).optional(),
+  transportLegId: z.string().trim().min(1).max(100).optional(),
+  destinationContext: eventDestinationSchema.optional(),
+  exposure: exposureSchema.optional(),
+  exposureSource: activitySourceSchema.optional(),
+  effort: activityEffortSchema.optional(),
+  placeResolution: z.object({ state: z.enum(["unresolved", "ambiguous"]), reason: z.string().max(300) }).optional(),
+  generatedCosts: z.array(generatedCostSchema).max(16).optional(),
   accommodationSelection: z.object({
     stayId: z.string().min(1).max(80),
     areaId: z.string().min(1).max(120),
@@ -72,12 +91,13 @@ export const planEventSchema = z.object({
     kind: z.enum(["area", "hotel"]),
     checkIn: planDate, checkOut: planDate,
     roomCount: z.number().int().min(1).max(100),
-    nightCount: z.number().int().min(1).max(3),
+    nightCount: z.number().int().min(1).max(MAX_TRIP_NIGHTS),
     morningDepartureTime: planTime,
     checkInFrom: planTime.nullable(), checkOutBy: planTime.nullable(),
     luggageStorage: z.enum(["unknown", "available", "unavailable"]),
     conditionNote: z.string().trim().max(240),
     selectedAt: z.iso.datetime(),
+    geographyBasis: z.object({ kind: z.enum(["segment", "nearby_transfer"]), city: z.string().max(100), district: z.string().max(100), reason: z.string().max(500) }).optional(),
     invalidatedAccessOrigins: z.array(z.object({ ticketId: z.string().min(1).max(120), originName: z.string().min(1).max(160) })).max(64).optional(),
   }).optional(),
   attractionSelection: z.object({
@@ -123,20 +143,21 @@ export const planPendingItemSchema = z.object({
 export type PlanPendingItem = z.infer<typeof planPendingItemSchema>;
 
 export const planContentSchema = z.object({
-  events: z.array(planEventSchema).min(1).max(64),
+  events: z.array(planEventSchema).min(1).max(MAX_PLAN_EVENTS, `单份计划最多支持 ${MAX_PLAN_EVENTS} 个活动，请分段规划；不会截断保存。`),
   pendingItems: z.array(planPendingItemSchema).max(24),
 });
 
 export type PlanContent = z.infer<typeof planContentSchema>;
 
 // The model DTO has no user confirmation, lock or payment authority. Unknown
-// fields (including event/root costs and payment fields) are stripped by Zod.
-const aiEventSchema = planEventSchema.omit({ status: true, locked: true, order: true, placeId: true, ticketManaged: true, ticketAccessForEventId: true, ticketTimingPending: true, attractionSelection: true, restaurantSelection: true, accommodationSelection: true }).extend({
+// fields (including root costs and payment fields) are stripped by Zod. The
+// versioned generatedCosts DTO contains estimates only.
+const aiEventSchema = planEventSchema.omit({ status: true, locked: true, lastProtectionRelease: true, order: true, placeId: true, placeResolution: true, ticketManaged: true, ticketAccessForEventId: true, ticketTimingPending: true, invalidatedAccessOrigins: true, attractionSelection: true, restaurantSelection: true, accommodationSelection: true }).extend({
   costStatus: planCostStatusSchema.transform((status) =>
     status === "user_confirmed" ? "pending_confirmation" as const : status),
-});
+}).transform(event => ({ ...event, ...normalizeModelActivityConditions(event) }));
 export const aiPlanOutputSchema = z.object({
-  events: z.array(aiEventSchema).min(1).max(64),
+  events: z.array(aiEventSchema).min(1).max(MAX_PLAN_EVENTS, `单份计划最多支持 ${MAX_PLAN_EVENTS} 个活动，请分段规划；不会截断保存。`),
   pendingItems: z.array(planPendingItemSchema).max(24),
 });
 export type AIPlanOutput = z.infer<typeof aiPlanOutputSchema>;
@@ -146,6 +167,11 @@ export const planValidationResultsSchema = z.object({
   status: z.enum(["valid", "needs_review", "invalid"]),
   errors: z.array(z.string()),
   warnings: z.array(z.string()),
+  protectionReleases: z.array(z.object({
+    eventId: z.string(), sourceContentVersionId: z.string(), sourceEditRevision: z.number().int().nonnegative(),
+    at: z.iso.datetime(), reason: z.literal("user_release_and_edit"), previousLocked: z.boolean(),
+    previousStatus: planEventStatusSchema, removed: z.boolean(),
+  })).optional(),
 });
 
 export type PlanValidationResults = z.infer<
@@ -157,6 +183,7 @@ export type PlanCapture = {
   tripId: string;
   expectedRequestRevision: number;
   expectedPlanVersion: number | null;
+  expectedEditRevision?: number;
   expectedChecklistRevision: number;
   expectedExecutionRevision: number;
   requestSnapshot: RequestSnapshot;
@@ -265,14 +292,8 @@ export function tripDates(snapshot: RequestSnapshot) {
     throw new Error("生成计划前必须有确认的出发和返回日期。");
   }
 
-  const dates: string[] = [];
-  const start = parseDate(snapshot.startDate);
-  const end = parseDate(snapshot.endDate);
-  const cursor = new Date(start);
-  while (cursor <= end) {
-    dates.push(formatDate(cursor));
-    cursor.setTime(cursor.getTime() + 86_400_000);
-  }
+  const dates = tripRangeDates(snapshot.startDate, snapshot.endDate);
+  if (!dates.length) throw new Error(`旅行范围须为有效且顺序正确的 ${MIN_TRIP_DAYS} 到 ${MAX_TRIP_DAYS} 天日期，不会自动裁短。`);
   return dates;
 }
 
@@ -293,7 +314,7 @@ export function validatePlan(
   costs?: PlanCostItem[],
   scope?: "remaining",
 ): PlanValidationResults {
-  const errors: string[] = [];
+  const errors: string[] = [...budgetPolicyIssues(snapshot)];
   const warnings: string[] = [];
   const dates = tripDates(snapshot);
 
@@ -326,7 +347,7 @@ export function validatePlan(
     eventIds.add(event.id);
 
     if (!dates[event.dayNumber - 1]) {
-      errors.push(`第 ${event.dayNumber} 天超出 2 到 4 天行程范围。`);
+      errors.push(`第 ${event.dayNumber} 天超出已确认的 ${dates.length} 天行程范围。`);
     } else if (dates[event.dayNumber - 1] !== event.date) {
       errors.push(
         `第 ${event.dayNumber} 天的日期必须等于 ${dates[event.dayNumber - 1]}。`,
@@ -427,13 +448,24 @@ export function validatePlan(
       (event) =>
         event.type === "accommodation" && event.dayNumber === dayNumber,
     );
-    if (accommodation.length !== 1) {
-      errors.push(`第 ${dayNumber} 天必须有一个住宿区域安排。`);
+    const midnight = Date.parse(`${dates[dayNumber]}T00:00:00+08:00`);
+    const overnightTransport = plan.events.filter((event) =>
+      ["departure_transport", "local_transport", "return_transport"].includes(event.type) &&
+      !event.ticketTimingPending && planEventStart(event).getTime() < midnight && planEventEnd(event).getTime() > midnight,
+    );
+    if (accommodation.length + overnightTransport.length !== 1) {
+      errors.push(`第 ${dayNumber} 天必须有一个住宿区域或跨夜交通安排，不能重复安排当晚住宿。`);
     }
   }
 
   warnings.push(...budgetWarnings(costs ?? derivePlanCosts(plan.events), snapshot));
   errors.push(...validateTripHardTimes(plan.events, snapshot));
+  const effortConstraints = effortConstraintsFromText(snapshot.constraints.join("；"));
+  if (Object.keys(effortConstraints).length) for (const event of plan.events.filter(item => item.type === "activity")) {
+    const result = checkActivityEffort(event, effortConstraints);
+    if (result.status === "conflict") errors.push(`${event.title}的已知体力条件与出行限制冲突（${result.conflicts.join("、")}）。`);
+    else if (result.status === "unknown") warnings.push(`${event.title}的台阶、爬升或步行资料不足，不能确认满足体力限制。`);
+  }
   errors.push(...validateVisitHours(plan.events, snapshot));
 
   return {
@@ -655,6 +687,7 @@ export function normalizeAIPlanDraft(value: unknown, snapshot?: RequestSnapshot)
       suggestedDurationSeconds: duration ?? (minutes !== null ? Math.round(minutes * 60) : 3600),
       costDraftCents, costStatus,
       note: normalizeGeneratedChineseText([...new Set(details.filter((text): text is string => Boolean(text)))].join("\n")) || null,
+      ...normalizeModelActivityConditions(event),
       ...modelCoordinates(event),
     };
   });

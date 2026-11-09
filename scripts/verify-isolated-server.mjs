@@ -2,7 +2,14 @@ import path from "node:path";
 import { randomUUID } from "node:crypto";
 import { PrismaClient } from "@prisma/client";
 import { assertTestDataPath, assertTestDataTree } from "./test-data-safety.mjs";
-/* global AbortSignal, URL */
+
+// Revalidate immediately before each UI mutation. Never cache a verified URL:
+// a restarted server can use a different database at the same address.
+export async function withVerifiedIsolatedServer(base, dataDirectory, operation) {
+  const database = await openVerifiedIsolatedDatabase(base, dataDirectory);
+  try { return await operation(); }
+  finally { await database.$disconnect(); }
+}
 
 // The browser may only write after its server has read a fresh marker from the
 // explicitly isolated database. A fixed port and a fixed DB path are not proof.

@@ -1,8 +1,6 @@
-import { execFileSync } from "node:child_process";
-import fs from "node:fs";
-import path from "node:path";
 import { writeVerificationEvidence } from "./helpers/evidence-directory";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { isolatedDatabase } from "./helpers/test-database";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import {
   emptyRequestSnapshot,
   normalizeRequestSnapshot,
@@ -10,7 +8,9 @@ import {
 } from "../lib/trip-request";
 import { tripDates, validatePlan, type PlanEvent } from "../lib/plan";
 
-const testDataDirectory = path.resolve("test-data", "unit-plan-version");
+const previousDirectory = process.env.SERENDIPITY_DATA_DIR;
+const previousDatabaseUrl = process.env.DATABASE_URL;
+let database: ReturnType<typeof isolatedDatabase>;
 let trips: typeof import("../lib/trips");
 let requestService: typeof import("../lib/trip-request-service");
 let planService: typeof import("../lib/plan-service");
@@ -200,29 +200,9 @@ async function changeAndConfirm(
 }
 
 beforeAll(async () => {
-  fs.rmSync(testDataDirectory, { recursive: true, force: true });
-  fs.mkdirSync(path.join(testDataDirectory, "data"), { recursive: true });
-  process.env.SERENDIPITY_DATA_DIR = testDataDirectory;
-
-  execFileSync(
-    process.execPath,
-    [
-      path.resolve("node_modules", "prisma", "build", "index.js"),
-      "migrate",
-      "deploy",
-    ],
-    {
-      cwd: process.cwd(),
-      env: {
-        ...process.env,
-        RUST_LOG: "info",
-        DATABASE_URL: `file:${path
-          .join(testDataDirectory, "data", "serendipity.db")
-          .replaceAll("\\", "/")}`,
-      },
-      stdio: "pipe",
-    },
-  );
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-11-06T04:00:00Z"));
+  database = isolatedDatabase("unit-plan-version");
 
   trips = await import("../lib/trips");
   requestService = await import("../lib/trip-request-service");
@@ -232,13 +212,21 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  await Promise.all([
-    trips.closeTripStore(),
-    requestService.closeTripRequestStore(),
-    planService.closePlanStore(),
-    settings.closeSettingsStore(),
-  ]);
-  fs.rmSync(testDataDirectory, { recursive: true, force: true });
+  try {
+    await Promise.all([
+      trips?.closeTripStore(),
+      requestService?.closeTripRequestStore(),
+      planService?.closePlanStore(),
+      settings?.closeSettingsStore(),
+    ]);
+  } finally {
+    database?.cleanup();
+    vi.useRealTimers();
+    if (previousDirectory === undefined) delete process.env.SERENDIPITY_DATA_DIR;
+    else process.env.SERENDIPITY_DATA_DIR = previousDirectory;
+    if (previousDatabaseUrl === undefined) delete process.env.DATABASE_URL;
+    else process.env.DATABASE_URL = previousDatabaseUrl;
+  }
 });
 
 describe("plan versions", () => {
@@ -485,7 +473,7 @@ describe("plan versions", () => {
     expect((await planService.listPlanVersions(trip.id)).length).toBe(1);
   });
 
-  it("edits current plans into new versions while preserving ids, snapshots, and locks", async () => {
+  it("separates lightweight revisions from content versions while preserving ids, snapshots, and protection", async () => {
     const original = "阶段08验收：两天长沙每日时间轴。";
     const trip = await trips.createTrip({ originalRequest: original });
     const snapshot = snapshotWith();
@@ -532,6 +520,7 @@ describe("plan versions", () => {
     const locked = await planService.savePlanEventEdit({
       tripId: trip.id,
       expectedPlanVersion: first.versionNumber,
+      expectedEditRevision: first.editRevision,
       edit: {
         eventId: "d1-optional-activity",
         startTime: "15:00",
@@ -542,7 +531,9 @@ describe("plan versions", () => {
         remove: false,
       },
     });
+    // Confirmation is a new fact even when time and amount stay the same.
     expect(locked.versionNumber).toBe(2);
+    expect(locked.editRevision).toBe(0);
     expect(locked.requestRevision).toBe(first.requestRevision);
     expect(locked.requestSnapshot.destination).toBe("长沙");
     expect(locked.events.map((event) => event.id)).toEqual(firstIds);
@@ -558,6 +549,7 @@ describe("plan versions", () => {
       planService.savePlanEventEdit({
         tripId: trip.id,
         expectedPlanVersion: locked.versionNumber,
+        expectedEditRevision: locked.editRevision,
         edit: {
           eventId: "d1-optional-activity",
           startTime: "15:00",
@@ -568,11 +560,12 @@ describe("plan versions", () => {
           remove: true,
         },
       }),
-    ).rejects.toMatchObject({ name: "PlanConflictError" });
+    ).rejects.toThrow(/解除保护/);
 
     const unlocked = await planService.savePlanEventEdit({
       tripId: trip.id,
       expectedPlanVersion: locked.versionNumber,
+      expectedEditRevision: locked.editRevision,
       edit: {
         eventId: "d1-optional-activity",
         startTime: "15:00",
@@ -583,7 +576,9 @@ describe("plan versions", () => {
         remove: false,
       },
     });
-    expect(unlocked.versionNumber).toBe(3);
+    expect(unlocked.id).toBe(locked.id);
+    expect(unlocked.versionNumber).toBe(2);
+    expect(unlocked.editRevision).toBe(1);
     expect(
       unlocked.events.find((event) => event.id === "d1-optional-activity"),
     ).toMatchObject({
@@ -592,9 +587,47 @@ describe("plan versions", () => {
       locked: false,
     });
 
-    const removed = await planService.savePlanEventEdit({
+    await expect(planService.savePlanEventEdit({
+      tripId: trip.id,
+      expectedPlanVersion: locked.versionNumber,
+      expectedEditRevision: locked.editRevision,
+      edit: {
+        eventId: "d1-optional-activity", timeEdit: "preserve",
+        note: "过期页面的备注", locked: false, status: "confirmed", remove: false,
+      },
+    })).rejects.toMatchObject({ name: "PlanConflictError" });
+    const noted = await planService.savePlanEventEdit({
       tripId: trip.id,
       expectedPlanVersion: unlocked.versionNumber,
+      expectedEditRevision: unlocked.editRevision,
+      edit: {
+        eventId: "d1-optional-activity", timeEdit: "preserve",
+        note: "展览门票已买，提前到场", locked: false, status: "confirmed", remove: false,
+      },
+    });
+    expect(noted.id).toBe(locked.id);
+    expect(noted.editRevision).toBe(2);
+    expect(noted.costs).toEqual(unlocked.costs);
+    expect(noted.routeLegs).toEqual(unlocked.routeLegs);
+    expect((await planService.getPlanVersion(trip.id, locked.versionNumber, 0)).events
+      .find((event) => event.id === "d1-optional-activity")).toMatchObject({
+      note: "展览门票已买", locked: true, status: "confirmed",
+    });
+    await expect(planService.savePlanEventEdit({
+      tripId: trip.id,
+      expectedPlanVersion: noted.versionNumber,
+      expectedEditRevision: noted.editRevision,
+      edit: {
+        eventId: "d1-optional-activity", timeEdit: "preserve",
+        note: "展览门票已买，提前到场", locked: false, status: "confirmed", remove: true,
+      },
+    })).rejects.toThrow(/解除保护/);
+    expect((await planService.getPlanVersion(trip.id, noted.versionNumber)).editRevision).toBe(noted.editRevision);
+
+    const removed = await planService.savePlanEventEdit({
+      tripId: trip.id,
+      expectedPlanVersion: noted.versionNumber,
+      expectedEditRevision: noted.editRevision,
       edit: {
         eventId: "d1-optional-activity",
         startTime: "15:00",
@@ -603,9 +636,11 @@ describe("plan versions", () => {
         locked: false,
         status: "confirmed",
         remove: true,
+        releaseProtection: true,
       },
     });
-    expect(removed.versionNumber).toBe(4);
+    expect(removed.versionNumber).toBe(3);
+    expect(removed.editRevision).toBe(0);
     expect(removed.events.map((event) => event.id)).toEqual(
       firstIds.filter((id) => id !== "d1-optional-activity"),
     );
@@ -619,6 +654,7 @@ describe("plan versions", () => {
     const staleEdited = await planService.savePlanEventEdit({
       tripId: trip.id,
       expectedPlanVersion: removed.versionNumber,
+      expectedEditRevision: removed.editRevision,
       edit: {
         eventId: "d1-activity",
         startTime: "23:00",
@@ -629,7 +665,8 @@ describe("plan versions", () => {
         remove: false,
       },
     });
-    expect(staleEdited.versionNumber).toBe(5);
+    expect(staleEdited.versionNumber).toBe(4);
+    expect(staleEdited.editRevision).toBe(0);
     expect(staleEdited.requestRevision).toBe(2);
     expect(staleEdited.requestSnapshot.destination).toBe("长沙");
     expect(staleEdited.requirementUpToDate).toBe(false);
@@ -644,8 +681,16 @@ describe("plan versions", () => {
 
     const history = await planService.listPlanVersions(trip.id);
     expect(history.map((plan) => plan.versionNumber)).toEqual([
-      5, 4, 3, 2, 1,
+      4, 3, 2, 1,
     ]);
+    expect(history.find((plan) => plan.versionNumber === 2)!.events
+      .find((event) => event.id === "d1-optional-activity")).toMatchObject({
+      note: "展览门票已买", locked: true, status: "confirmed",
+    });
+    expect((await planService.getPlanVersion(trip.id, 2, 2)).events
+      .find((event) => event.id === "d1-optional-activity")).toMatchObject({
+      note: "展览门票已买，提前到场", locked: false, status: "confirmed",
+    });
     expect(history[0].requestSnapshot.destination).toBe("长沙");
     expect(history[0].isCurrent).toBe(true);
   });

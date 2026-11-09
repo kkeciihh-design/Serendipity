@@ -8,6 +8,9 @@
     "start": "node scripts/ensure-database.mjs && node scripts/serve.mjs start",
     "start:test": "node scripts/start-test-server.mjs",
     "db:migrate": "node scripts/ensure-database.mjs",
+    "export:review": "node scripts/export-for-review.mjs",
+    "export:check": "node scripts/export-for-review.mjs --check-ui",
+    "test:export-ui": "node --test scripts/export-review-ui.test.mjs",
     "postinstall": "prisma generate",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
@@ -20,17 +23,23 @@
     "@tesseract.js-data/chi_sim": "^1.0.0",
     "leaflet": "^1.9.4",
     "lucide-react": "^1.53.0",
-    "next": "16.4.0",
+    "next": "16.4.3",
     "playwright": "^1.64.0",
     "prisma": "^6.12.0",
     "react": "19.3.0",
     "react-dom": "19.3.0",
     "sharp": "^0.35.5",
     "tesseract.js": "^7.0.0",
-    "zod": "^4.6.5"
+    "zod": "^4.6.7"
+  },
+  "overrides": {
+    "eslint-plugin-jsx-a11y": {
+      "eslint": "$eslint"
+    }
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
+    "@next/eslint-plugin-next": "16.4.3",
     "@playwright/test": "^1.64.0",
     "@tailwindcss/postcss": "4.3.3",
     "@types/leaflet": "^1.9.22",
@@ -38,6 +47,8 @@
     "@types/react": "19.3.0",
     "@types/react-dom": "19.3.0",
     "eslint": "10.12.0",
+    "eslint-plugin-jsx-a11y": "^6.10.2",
+    "eslint-plugin-react-hooks": "^7.1.1",
     "tailwindcss": "4.3.3",
     "typescript": "5.9.3",
     "typescript-eslint": "8.71.1",

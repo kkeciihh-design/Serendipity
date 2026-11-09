@@ -1,6 +1,6 @@
 import fs from "node:fs/promises";
 import path from "node:path";
-import { PrismaClient } from "@prisma/client";
+import { database as db } from "./database";
 import type { Page, APIRequestContext } from "@playwright/test";
 import { test, expect } from "./fixtures";
 import { planFixture, requestFixture } from "../helpers/plan-fixtures";
@@ -9,7 +9,6 @@ import { derivePlanCosts } from "../../lib/budget";
 import { readTravelBackup, previewRestore, restoreTravelBackup } from "../../scripts/restore-core.mjs";
 import { verificationEvidenceDirectory } from "../helpers/evidence-directory";
 const database = path.resolve("test-data/e2e/data/serendipity.db");
-const db = new PrismaClient({ datasources: { db: { url: `file:${database.replaceAll("\\", "/")}` } } });
 const output = verificationEvidenceDirectory("phase28-browser");
 const password = "phase28-isolated-password";
 test.beforeAll(() => fs.mkdir(output, { recursive: true }));
@@ -17,7 +16,6 @@ test.afterAll(async () => {
   // This suite owns the isolated admin account; later settings tests exercise
   // first-time password setup. Never run against a non-test database.
   await db.appSettings.deleteMany();
-  await db.$disconnect();
 });
 async function login(page: Page) {
   await page.goto("/settings");
@@ -26,7 +24,11 @@ async function login(page: Page) {
   } else if (await page.getByRole("button", { name: "进入设置" }).count()) {
     await page.getByLabel("个人密码", { exact: true }).fill(password); await page.getByRole("button", { name: "进入设置" }).click();
   }
-  await expect(page.getByRole("heading", { name: "留一份旅行备份" })).toBeVisible();
+  const heading = page.getByRole("heading", { name: "留一份旅行备份" });
+  if (!await heading.isVisible() || !await page.locator("#data-management").isVisible()) {
+    await page.getByRole("tab", { name: /数据备份与安全/ }).click();
+  }
+  await expect(heading).toBeVisible();
 }
 async function seed(request: APIRequestContext) {
   const response = await request.post("/api/trips", { data: { originalRequest: "阶段28长沙两天合成旅行" } }); expect(response.status()).toBe(201);
@@ -39,6 +41,15 @@ async function seed(request: APIRequestContext) {
 test("backup endpoint requires admin session and CSRF; malformed files never establish a barrier", async ({ page, request }) => {
   expect((await request.get("/api/settings/backup")).status()).toBe(401);
   await login(page);
+  for (const [hash, tab] of [["travel-backup", "数据备份与安全"], ["gallery", "山河壁纸画廊"], ["sources", "地图、天气与联网源"], ["data-management", "数据备份与安全"]]) {
+    await page.goto(`/settings#${hash}`);
+    await expect(page.getByRole("tab", { name: new RegExp(tab) })).toHaveAttribute("aria-selected", "true");
+  }
+  for (const hash of ["sources", "gallery", "travel-backup", "data-management"]) {
+    await page.evaluate(value => { window.location.hash = value; }, hash);
+    await expect(page.getByRole("tab", { name: /数据备份与安全/ })).toHaveAttribute("aria-selected", ["travel-backup", "data-management"].includes(hash) ? "true" : "false");
+  }
+  await expect(page.locator("#data-management")).toBeVisible();
   expect((await page.request.post("/api/settings/backup", { data: { action: "resume" } })).status()).toBe(401);
   const before = await (await request.get("/api/data-management/status")).json();
   await page.getByLabel("选择旅行备份").setInputFiles({ name: "broken.json", mimeType: "application/json", buffer: Buffer.from("broken") });

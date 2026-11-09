@@ -3,7 +3,7 @@ import crypto from "node:crypto";
 import { z } from "zod";
 import { getMapConfiguration } from "./map-settings";
 import { getSettingsRecord } from "./settings";
-import { getPlanVersion, PlanConflictError, PlanValidationError, savePlanRouteEdit, type PlanVersionRecord } from "./plan-service";
+import { capturePlanRouteState, PlanConflictError, PlanValidationError, savePlanRouteEdit, type PlanVersionRecord } from "./plan-service";
 import { toGcj02, toWgs84 } from "./places";
 import {
   arrivalForRoute,
@@ -24,12 +24,16 @@ import {
 import { planEventEnd, type PlanEvent } from "./plan";
 import { cityRouteOriginIssue } from "./route-origin";
 import { isRoutePair, routeDayEvents } from "./route-day";
+import { eventPlaceResolution } from "./place-resolution";
+import { bindRouteInputs, routeInputFingerprint } from "./route-impact";
 
 export const routeQuerySchema = z.object({
+  expectedEditRevision: z.number().int().nonnegative().optional(),
   fromEventId: z.string().min(1).max(80),
   toEventId: z.string().min(1).max(80),
   mode: routeModeSchema,
   departureTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).optional(),
+  forceRefresh: z.boolean().optional(),
 });
 
 export class RouteServiceError extends Error {
@@ -39,7 +43,7 @@ export class RouteServiceError extends Error {
   }
 }
 
-export async function fetchRouteJson(url: URL, signal?: AbortSignal) {
+async function fetchRouteJsonUnshared(url: URL, signal?: AbortSignal) {
   const allowed = url.protocol === "https:" &&
     ["routing.openstreetmap.de", "restapi.amap.com"].includes(url.hostname) &&
     !url.port && !url.username && !url.password;
@@ -79,12 +83,49 @@ export async function fetchRouteJson(url: URL, signal?: AbortSignal) {
   }
 }
 
+const inFlightRoutes = new Map<string, { controller: AbortController; promise: Promise<unknown>; subscribers: number }>();
+
+/** Same provider request is shared, but each caller retains independent cancellation. */
+export async function fetchRouteJson(url: URL, signal?: AbortSignal) {
+  if (signal?.aborted) throw new PlanConflictError("本次路线查询已取消。");
+  const key = url.href;
+  let entry = inFlightRoutes.get(key);
+  if (!entry) {
+    const controller = new AbortController();
+    entry = { controller, promise: fetchRouteJsonUnshared(url, controller.signal), subscribers: 0 };
+    inFlightRoutes.set(key, entry);
+    const current = entry;
+    void entry.promise.then(() => { if (inFlightRoutes.get(key) === current) inFlightRoutes.delete(key); },
+      () => { if (inFlightRoutes.get(key) === current) inFlightRoutes.delete(key); });
+  }
+  const shared = entry;
+  shared.subscribers += 1;
+  return new Promise<unknown>((resolve, reject) => {
+    let done = false;
+    const finish = (operation: () => void) => {
+      if (done) return;
+      done = true;
+      signal?.removeEventListener("abort", abort);
+      shared.subscribers -= 1;
+      if (shared.subscribers === 0) {
+        shared.controller.abort();
+        if (inFlightRoutes.get(key) === shared) inFlightRoutes.delete(key);
+      }
+      operation();
+    };
+    const abort = () => finish(() => reject(new PlanConflictError("本次路线查询已取消。")));
+    signal?.addEventListener("abort", abort, { once: true });
+    shared.promise.then((result) => finish(() => resolve(result)), (error) => finish(() => reject(error)));
+    if (signal?.aborted) abort();
+  });
+}
+
 function assertAdjacentRoutePair(dayEvents: PlanEvent[], from: PlanEvent, to: PlanEvent) {
   const originIssue = cityRouteOriginIssue(from);
   if (originIssue) throw new PlanValidationError(originIssue);
   if (from.date !== to.date) throw new PlanValidationError("城市路线只能连接同一天的两个地点。");
   if (!isRoutePair(dayEvents, from.id, to.id)) {
-    throw new PlanValidationError("只能按日程顺序查询当天相邻两个已确认地点的路线。");
+    throw new PlanValidationError("只能按完整日程顺序查询当天相邻两个地点的路线，不能跳过未定位的活动。");
   }
 }
 
@@ -119,6 +160,8 @@ function unavailableRoute(input: {
     arrivalTime: null,
     mode: input.mode,
     status: "unavailable",
+    sourceStatus: "unknown",
+    applicability: "applicable",
     distanceMeters: null,
     durationSeconds: null,
     includedTimes: [],
@@ -149,10 +192,12 @@ function routeIdentity(input: {
 }
 
 export const searchAndSavePlanRoute = businessOperation(async function searchAndSavePlanRoute(tripId: string, version: number, input: unknown, signal?: AbortSignal) {
-  const plan = await getPlanVersion(tripId, version);
-  if (!plan.isCurrent) throw new PlanConflictError("计划已变化，请刷新后重新查询路线。");
+  const parsed = routeQuerySchema.parse(input);
+  const captured = await capturePlanRouteState(tripId, version, parsed.expectedEditRevision);
+  const plan = captured.plan;
   const route = await queryPlanRoute(plan, input, signal);
-  return savePlanRouteEdit({ tripId, expectedPlanVersion: version, route, abortSignal: signal });
+  return savePlanRouteEdit({ tripId, expectedPlanVersion: version, expectedEditRevision: captured.plan.editRevision, route, abortSignal: signal,
+    expectedExecutionRevision: captured.expectedExecutionRevision, expectedInputFingerprint: captured.inputFingerprint });
 });
 
 // Read-only route adapter: replacement previews query their complete proposed
@@ -169,7 +214,8 @@ export async function queryPlanRoute(plan: Pick<PlanVersionRecord, "tripId" | "e
   assertAdjacentRoutePair(dayEvents, from, to);
   const fromPlace = plan.places.find((place) => place.id === from.placeId);
   const toPlace = plan.places.find((place) => place.id === to.placeId);
-  if (!fromPlace || !toPlace) throw new PlanValidationError("两个安排都必须先确认地点。");
+  if (!fromPlace || !toPlace) throw new PlanValidationError("两个安排都必须先确认地点或选择来源地点。");
+  if (![from, to].every((event) => eventPlaceResolution(event, plan.places).suitableForRouteEstimate)) throw new PlanValidationError("区域或歧义地点不适合作为精确路线端点，请先选择具体地点。");
   if ([from, to].some((event) => event.accommodationSelection?.kind === "area")) throw new PlanValidationError("住宿区域尚未确定具体酒店，请在住宿推荐确认酒店后查询精确路线。");
   const departureTime = parsed.data.departureTime ?? from.endTime;
   if (planEventEnd(from).getTime() > Date.parse(`${from.date}T${departureTime}:00+08:00`)) throw new PlanValidationError("出发时刻不能早于上一项结束时间。");
@@ -177,18 +223,22 @@ export async function queryPlanRoute(plan: Pick<PlanVersionRecord, "tripId" | "e
   const mode = parsed.data.mode;
   const settings = await getSettingsRecord();
   const provider = settings.mapProvider;
+  const inputFingerprint = routeInputFingerprint(plan, { fromEventId: from.id, toEventId: to.id, mode, departureTime, date: from.date });
   const cacheKey = routeCacheKey({
     date: from.date,
     departureTime,
     mode,
     provider,
+    coordinateSystem: `${fromPlace.coordinateSystem}:${toPlace.coordinateSystem}`,
+    inputFingerprint,
     from: { longitude: fromPlace.longitude, latitude: fromPlace.latitude },
     to: { longitude: toPlace.longitude, latitude: toPlace.latitude },
   });
   const id = routeIdentity({ tripId, fromEventId: from.id, toEventId: to.id, date: from.date, departureTime, mode, cacheKey });
-  const cached = readCachedRoute(cacheKey);
+  const cached = parsed.data.forceRefresh ? null : readCachedRoute(cacheKey);
   if (cached && cached.fromEventId === from.id && cached.toEventId === to.id) {
-    return cached;
+    if (signal?.aborted) throw new PlanConflictError("本次路线查询已取消。");
+    return bindRouteInputs(cached, plan);
   }
 
   const common = { id, fromEventId: from.id, toEventId: to.id, date: from.date, departureTime, mode, cacheKey };
@@ -220,6 +270,8 @@ export async function queryPlanRoute(plan: Pick<PlanVersionRecord, "tripId" | "e
           arrivalDate: parsedRoute.available ? arrival.date : null,
           arrivalTime: parsedRoute.available ? arrival.time : null,
           status: !parsedRoute.available ? "unavailable" : mode === "public_transit" ? "pending_confirmation" : mode === "driving" ? "estimated" : "verified",
+          sourceStatus: parsedRoute.available ? "valid_reference" : "unknown",
+          applicability: "applicable",
           distanceMeters: parsedRoute.available ? parsedRoute.distanceMeters : null,
           durationSeconds: parsedRoute.available ? parsedRoute.durationSeconds : null,
           includedTimes: parsedRoute.includedTimes,
@@ -266,6 +318,8 @@ export async function queryPlanRoute(plan: Pick<PlanVersionRecord, "tripId" | "e
       arrivalDate: arrival.date,
       arrivalTime: arrival.time,
       status: mode === "walking" ? "verified" : "estimated",
+      sourceStatus: "valid_reference",
+      applicability: "applicable",
       distanceMeters: parsedRoute.distanceMeters,
       durationSeconds: parsedRoute.durationSeconds,
       includedTimes: mode === "walking" ? ["walking"] : ["driving"],
@@ -292,17 +346,21 @@ export async function queryPlanRoute(plan: Pick<PlanVersionRecord, "tripId" | "e
       conflict: null,
     };
   }
-  route = routeLegSchema.parse(route);
+  if ([fromPlace, toPlace].some((place) => place.confirmation === "source_resolved") && route.status !== "unavailable") {
+    route = { ...route, status: route.status === "verified" ? "estimated" : route.status,
+      scheduleBasis: `${route.scheduleBasis}；端点来自来源解析，具体入口尚未经用户核对。`.slice(0, 240) };
+  }
+  route = routeLegSchema.parse(bindRouteInputs(route, plan));
   if (signal?.aborted) throw new PlanConflictError("本次路线查询已取消。");
   writeCachedRoute(cacheKey, route);
   return route;
 }
 
 export const saveManualPlanRoute = businessOperation(async function saveManualPlanRoute(tripId: string, version: number, input: unknown, signal?: AbortSignal) {
-  const parsed = manualRouteEditSchema.safeParse(input);
+  const parsed = manualRouteEditSchema.extend({ expectedEditRevision: z.number().int().nonnegative().optional() }).safeParse(input);
   if (!parsed.success) throw new PlanValidationError(parsed.error.issues[0]?.message ?? "人工路线记录格式不正确。");
-  const plan = await getPlanVersion(tripId, version);
-  if (!plan.isCurrent) throw new PlanConflictError("计划已变化，请刷新后重新记录路线。");
+  const captured = await capturePlanRouteState(tripId, version, parsed.data.expectedEditRevision);
+  const plan = captured.plan;
   const to = plan.events.find((event) => event.id === parsed.data.toEventId);
   const dayEvents = to ? routeDayEvents(plan.events, to.date) : [];
   const from = dayEvents.find((event) => event.id === parsed.data.fromEventId);
@@ -312,9 +370,11 @@ export const saveManualPlanRoute = businessOperation(async function saveManualPl
   if (!plan.places.some((place) => place.id === from.placeId) || !plan.places.some((place) => place.id === to.placeId)) {
     throw new PlanValidationError("两个安排都必须先确认地点。");
   }
+  if (![from, to].every((event) => eventPlaceResolution(event, plan.places).suitableForRouteEstimate)) throw new PlanValidationError("请先核对具体入口，区域参考点不能保存精确接驳。");
   if (planEventEnd(from).getTime() > Date.parse(`${from.date}T${parsed.data.departureTime}:00+08:00`)) {
     throw new PlanValidationError("出发时刻不能早于上一项结束时间。");
   }
-  const route = manualReferenceRoute({ tripId, date: from.date, edit: parsed.data });
-  return savePlanRouteEdit({ tripId, expectedPlanVersion: version, route, abortSignal: signal });
+  const route = bindRouteInputs(manualReferenceRoute({ tripId, date: from.date, edit: parsed.data }), plan);
+  return savePlanRouteEdit({ tripId, expectedPlanVersion: version, expectedEditRevision: captured.plan.editRevision, route, abortSignal: signal,
+    expectedExecutionRevision: captured.expectedExecutionRevision, expectedInputFingerprint: captured.inputFingerprint });
 });

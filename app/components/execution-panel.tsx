@@ -53,7 +53,7 @@ export function ExecutionPanel({ tripId }: { tripId: string }) {
     const sequence = ++serial.current, sent = Date.now();
     try {
       const response = await businessFetch(`/api/trips/${tripId}/execution`, { method: "POST", headers: { "Content-Type": "application/json" }, signal: AbortSignal.timeout(15_000),
-        body: JSON.stringify({ expectedPlanVersion: data.plan.versionNumber, expectedRevision: data.execution.revision, change }) });
+        body: JSON.stringify({ expectedPlanVersion: data.plan.versionNumber, expectedEditRevision: data.plan.editRevision ?? 0, expectedRevision: data.execution.revision, change }) });
       const payload = await response.json();
       if (sequence !== serial.current) return;
       if (!response.ok) throw new Error(payload.error || "保存失败，请重新读取核对。");
@@ -85,21 +85,21 @@ export function ExecutionPanel({ tripId }: { tripId: string }) {
   const next = summary?.next;
   const route = plan?.routeLegs?.find((r) => r.fromEventId === current?.id && r.toEventId === next?.id);
   return <>
-    {getTripHardTimeConstraints(plan?.requestSnapshot).map((constraint) => <p key={`${constraint.kind}-${constraint.time}`} data-testid="execution-hard-time" className="mt-3 rounded-lg border border-clay bg-clay-soft px-4 py-3 text-sm font-semibold text-clay">{constraint.date} · {constraint.label}</p>)}
-    <div className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-white p-4">
+    {getTripHardTimeConstraints(plan?.requestSnapshot).map((constraint) => <p key={`${constraint.kind}-${constraint.time}`} data-testid="execution-hard-time" className="mt-3 rounded-lg border border-clay bg-clay-soft px-4 py-3 text-sm font-semibold text-clay-ink">{constraint.date} · {constraint.label}</p>)}
+    <div className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-sand bg-white p-4 shadow-[0_10px_30px_-15px_rgba(24,34,29,0.07)]">
       <div><p className="flex items-center gap-2 text-sm text-graphite"><Clock3 className="size-4" />当前时间</p><p data-testid="execution-clock" className="mt-1 text-xl font-semibold tabular-nums">{now === null ? "校时中…" : new Intl.DateTimeFormat("zh-CN", { timeZone: "Asia/Shanghai", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false }).format(now)}</p></div>
       <button className={button} disabled={busy} onClick={() => void refresh()}>重新读取</button>
       <p className="w-full text-xs leading-5 text-graphite">{clockMessage}</p>
     </div>
-    {error && <p role="alert" className="mt-3 rounded-lg bg-clay-soft p-4 text-sm text-clay">{error}</p>}
+    {error && <p role="alert" className="mt-3 rounded-lg bg-clay-soft p-4 text-sm text-clay-ink">{error}</p>}
     {message && <p role="status" className="mt-3 text-sm text-sage">{message}</p>}
     {!data && !error && <p className="mt-6">正在读取旅行进度…</p>}
     {state && plan && summary && <>
       <div className="mt-5 flex items-center justify-between gap-2 text-sm"><strong>{summary.status === "ended" ? "旅行已结束 · 全部完成" : summary.status === "active" ? "旅行进行中" : "尚未开始旅行"}</strong><span>已完成 {summary.completedCount} / {plan.events.length}</span></div>
       <progress aria-label="旅行完成进度" className="mt-2 h-2 w-full accent-sage" value={summary.completedCount} max={plan.events.length || 1} />
       {state.startedAt && summary.earlierIncompleteCount > 0 && <p className="mt-2 text-xs leading-5 text-graphite">还有 {summary.earlierIncompleteCount} 个更早步骤未记录完成，可在下方手动选择补记。</p>}
-      {summary.scheduleEnded && summary.status !== "ended" && <p className="mt-3 text-sm text-clay">计划日期已结束，尚有步骤未记录完成；时间流逝不会替你完成活动。</p>}
-      {!plan.requirementUpToDate && <p className="mt-3 text-sm text-clay">需求已变化，当前仍按已保存的计划记录进度；请核对剩余安排。</p>}
+      {summary.scheduleEnded && summary.status !== "ended" && <p className="mt-3 text-sm text-clay-ink">计划日期已结束，尚有步骤未记录完成；时间流逝不会替你完成活动。</p>}
+      {!plan.requirementUpToDate && <p className="mt-3 text-sm text-clay-ink">需求已变化，当前仍按已保存的计划记录进度；请核对剩余安排。</p>}
       {summary.status === "ended" ? <section className="mt-4 rounded-2xl bg-sage p-6 text-white"><Check className="size-7" /><h2 className="mt-3 text-2xl font-semibold">这一程，已走完</h2><p className="mt-2 text-sm">完成于 {formatRedlineTime(state.endedAt)}。到达、完成与位置记录已保留，可随时退出查看。</p></section> : current && <section aria-label="当前步骤" className="mt-4 rounded-2xl bg-sage p-5 text-white sm:p-7">
         <p className="text-xs font-semibold tracking-widest">{state.startedAt ? "现在这一步 · 手动进度" : "从这里开始 · 时间表建议"}</p>
         <h2 className="mt-3 break-words text-2xl font-semibold">{current.title}</h2>
@@ -113,7 +113,7 @@ export function ExecutionPanel({ tripId }: { tripId: string }) {
         </>}</div>
       </section>}
       {state.startedAt && !state.endedAt && <label className="mt-4 block text-sm font-semibold">手动选择当前步骤<select aria-label="手动选择当前步骤" className="mt-2 min-h-12 w-full min-w-0 rounded-lg border border-sand bg-white p-3 font-normal" value={current?.id ?? ""} disabled={busy || needsRead} onChange={(e) => void save({ action: "select", eventId: e.target.value })}>{orderedExecutionEvents(plan.events).map((e) => <option key={e.id} value={e.id}>{done.has(e.id) ? "✓ " : ""}第{e.dayNumber}天 {e.startTime} {e.title}</option>)}</select></label>}
-      {next && summary.status !== "ended" && <section aria-label="下一步" className="mt-5 rounded-xl border border-sand bg-white p-5"><p className="flex items-center gap-2 text-sm text-sage"><ArrowRight className="size-4" />接下来</p><h2 className="mt-2 break-words text-lg font-semibold">{next.title}</h2><p className="mt-1 text-sm text-graphite">{next.date} {next.startTime} · {next.locationName}</p>
+      {next && summary.status !== "ended" && <section aria-label="下一步" className="mt-5 rounded-2xl border border-sand bg-white p-5 shadow-[0_10px_30px_-15px_rgba(24,34,29,0.07)]"><p className="flex items-center gap-2 text-sm text-sage"><ArrowRight className="size-4" />接下来</p><h2 className="mt-2 break-words text-lg font-semibold">{next.title}</h2><p className="mt-1 text-sm text-graphite">{next.date} {next.startTime} · {next.locationName}</p>
         <p className="mt-3 text-sm leading-6">{route ? `${routeModeLabels[route.mode]} · ${route.durationSeconds === null ? "耗时待确认" : `参考约 ${Math.ceil(route.durationSeconds / 60)} 分钟`} · ${route.status === "verified" ? "按原查询时刻的路线参考" : "估算 / 待确认"}` : "这两步之间暂无可用的交通指引，请打开地图核对路线。"}</p>
         {route && <p className="mt-1 text-xs text-graphite">路线依据 {route.date} {route.departureTime} 从前一步出发；不代表已按本次定位重查。</p>}
         <Link className={`${button} mt-3`} href={`/trips/${tripId}?view=map#plan-views`}>查看地图与交通</Link></section>}
@@ -129,7 +129,7 @@ export function ExecutionPanel({ tripId }: { tripId: string }) {
         <Link className={`${button} mt-3`} href={`/trips/${tripId}#time-redlines`}>查看红线依据</Link>
       </section>
       <Link className={`${primary} mt-4 w-full`} href={`/trips/${tripId}?view=replan#plan-views`}>迟到了或计划有变 · AI 重新规划</Link>
-      <section aria-label="当前位置来源" className="mt-5 rounded-xl border border-sand bg-white p-5">
+      <section aria-label="当前位置来源" className="mt-5 rounded-2xl border border-sand bg-white p-5 shadow-[0_10px_30px_-15px_rgba(24,34,29,0.07)]">
         <h2 className="font-semibold">当前位置 / 最近位置记录</h2>
         <p className="mt-2 break-words text-sm leading-6">{location?.source === "manual" ? `手动记录：${location.label}` : location?.source === "geolocation" ? `浏览器本次定位（WGS84）：${location.latitude.toFixed(5)}, ${location.longitude.toFixed(5)}，精度约 ${Math.round(location.accuracy)} 米` : summary.estimatedLocation ? `预计位置：${summary.estimatedLocation}（按时间表推测，未经定位确认）` : "位置未知：可手动填写，也可选择获取本次定位。"}</p>
         {location && <p className="mt-2 text-xs text-graphite">记录于 {formatRedlineTime(location.recordedAt)}，不是持续实时位置。{now !== null && now - Date.parse(location.recordedAt) > 300_000 ? "此记录已超过 5 分钟，请核对。" : ""}</p>}

@@ -6,8 +6,10 @@ export default defineConfig({
   test: {
     // Database/OCR suites and real-clock deadline tests compete for CPU and
     // disk on desktop machines. Bound concurrency instead of relaxing timeouts.
-    maxWorkers: 4,
+    maxWorkers: 1,
     include: ["tests/**/*.test.ts"],
-    exclude: ["tests/e2e/**", "node_modules/**"],
+    // Golden infrastructure/browser checks require its allocation receipt and
+    // are run explicitly through run-golden.mjs, never an unguarded suite glob.
+    exclude: ["tests/e2e/**", "tests/golden/**", "node_modules/**"],
   },
 });

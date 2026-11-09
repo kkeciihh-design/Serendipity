@@ -1,6 +1,9 @@
 import { z } from "zod";
 import { sortPlanEvents, type PlanEvent } from "./plan";
 import type { RequestSnapshot } from "./trip-request";
+import { generatedCostProvenanceSchema } from "./generated-cost-contract";
+import { MAX_TRIP_NIGHTS, tripNightCount } from "./trip-range";
+import { budgetAmountTotal, readBudgetPolicy } from "./budget-policy";
 
 export const costCategorySchema = z.enum([
   "transport",
@@ -103,12 +106,14 @@ export const planCostItemSchema = z.object({
   transferSide: z.enum(["access", "egress"]).optional(),
   // Absent on legacy snapshots: retain their original whole-trip night basis.
   // New daily accommodation rows explicitly cover one night.
-  nightCount: z.number().int().min(1).max(4).optional(),
+  nightCount: z.number().int().min(1).max(MAX_TRIP_NIGHTS).optional(),
   certainty: costCertaintySchema,
   paymentStatus: costPaymentStatusSchema,
   source: z.enum(["ai_draft", "user_confirmed"]),
   eventRemoved: z.boolean(),
   note: z.string().trim().max(240).nullable(),
+  estimateBasis: z.enum(["structured_v1", "legacy_amount", "legacy_narrative"]).optional(),
+  generation: generatedCostProvenanceSchema.optional(),
 });
 
 export type PlanCostItem = z.infer<typeof planCostItemSchema>;
@@ -237,12 +242,7 @@ export function budgetFactorsFromSnapshot(
 }
 
 export function budgetTargetCentsFromSnapshot(snapshot: RequestSnapshot) {
-  if (snapshot.budgetAmountCents === null) {
-    return null;
-  }
-  return snapshot.budgetScope === "per_person"
-    ? snapshot.budgetAmountCents * (snapshot.travelerCount ?? 1)
-    : snapshot.budgetAmountCents;
+  return budgetAmountTotal(readBudgetPolicy(snapshot).target, snapshot.travelerCount);
 }
 
 export function costItemQuantity(
@@ -378,7 +378,7 @@ export function calculateBudgetSummary(
     unknownItemCount,
     categories,
     budgetTargetCents,
-    budgetScope: snapshot.budgetScope,
+    budgetScope: readBudgetPolicy(snapshot).target?.scope ?? null,
     overspendStatus: overspendStatusFor({
       totalMinCents,
       totalMaxCents,
@@ -454,6 +454,12 @@ export function hasProtectedCostFact(cost: PlanCostItem) {
   return cost.certainty === "user_confirmed" || cost.source === "user_confirmed" || cost.paymentStatus !== "not_paid";
 }
 
+/** A primary fare may use the legacy event ID or a versioned estimate ID. */
+export function isBaseTransportCost(cost: PlanCostItem, eventId: string) {
+  return cost.category === "transport" && !cost.eventRemoved && cost.linkedEventId === eventId &&
+    (cost.id === `cost-${eventId}` || Boolean(cost.generation?.input.coverage.eventIds.includes(eventId)));
+}
+
 export function validatePlanCosts(
   costs: PlanCostItem[],
   events: PlanEvent[],
@@ -464,6 +470,7 @@ export function validatePlanCosts(
   const routeLinkedEventIds = new Set<string>();
   const narrativeTransferEventIds = new Set<string>();
   const costIds = new Set<string>();
+  const generatedCoverageIds = new Set<string>();
 
   for (const cost of costs) {
     if (cost.roomCount !== undefined && (cost.category !== "accommodation" || cost.unit !== "per_room_per_night" || !Number.isInteger(cost.roomCount) || cost.roomCount < 1 || cost.roomCount > 100)) errors.push("房数只适用于按房每晚的住宿费用。");
@@ -487,6 +494,12 @@ export function validatePlanCosts(
     } else if (cost.id === `cost-transfer-${cost.linkedEventId}` && cost.category === "local_transport") {
       if (narrativeTransferEventIds.has(cost.linkedEventId)) errors.push(`费用 ${cost.id} 与事件 ${cost.linkedEventId} 的正文接驳重复关联。`);
       narrativeTransferEventIds.add(cost.linkedEventId);
+    } else if (cost.generation) {
+      const coverage = cost.generation.input.coverage;
+      const key = `${cost.category}:${coverage.segmentId ?? coverage.id}`;
+      if (!hasProtectedCostFact(cost) && generatedCoverageIds.has(key)) errors.push(`费用 ${cost.id} 的覆盖范围重复。`);
+      if (!hasProtectedCostFact(cost)) generatedCoverageIds.add(key);
+      if (!cost.eventRemoved && (!coverage.eventIds.includes(cost.linkedEventId) || coverage.eventIds.some((id) => !eventIds.has(id)))) errors.push(`费用 ${cost.id} 的覆盖关联不存在。`);
     } else if (ticketCost) {
       // Several travelers can hold separate tickets for the same main transport
       // event. Each stable ticket keeps its own fare/payment history.
@@ -503,8 +516,8 @@ export function validatePlanCosts(
     if (cost.unit === "per_ticket" && (cost.quantity ?? 0) < 1) {
       errors.push(`费用 ${cost.id} 的票数必须至少为 1。`);
     }
-    if (cost.nightCount !== undefined && (!Number.isInteger(cost.nightCount) || cost.nightCount < 1 || cost.nightCount > 4)) {
-      errors.push(`费用 ${cost.id} 的计费晚数必须是 1 到 4 的整数。`);
+    if (cost.nightCount !== undefined && (!Number.isInteger(cost.nightCount) || cost.nightCount < 1 || cost.nightCount > MAX_TRIP_NIGHTS)) {
+      errors.push(`费用 ${cost.id} 的计费晚数必须是 1 到 ${MAX_TRIP_NIGHTS} 的整数。`);
     }
     if (
       cost.unitAmountCents === null &&
@@ -545,22 +558,21 @@ export function applyPlanCostEdit(
   costs: PlanCostItem[],
   input: PlanCostEditInput,
   events: PlanEvent[] = [],
+  snapshot?: RequestSnapshot,
 ): PlanCostItem[] {
   const target = costs.find((cost) => cost.id === input.costId);
   if (!target) {
     throw new CostEditValidationError("没有找到要确认的费用项目。");
   }
-  if (input.nightCount !== undefined && (!Number.isInteger(input.nightCount) || input.nightCount < 1 || input.nightCount > 4)) {
-    throw new CostEditValidationError("计费晚数必须是 1 到 4 的整数。");
+  const maxNights = snapshot ? tripNightCount(snapshot.startDate, snapshot.endDate) : MAX_TRIP_NIGHTS;
+  if (input.nightCount !== undefined && (!Number.isInteger(input.nightCount) || input.nightCount < 1 || input.nightCount > maxNights)) {
+    throw new CostEditValidationError(`计费晚数必须是 1 到 ${maxNights} 的整数，且不能超出旅行范围。`);
   }
   const nightly = (unit: CostPricingUnit) => unit === "per_room_per_night" || unit === "per_night";
   const nightCount = input.nightCount ?? target.nightCount ?? (
     nightly(input.unit) && !nightly(target.unit) && events.some((event) => event.id === target.linkedEventId && event.type === "accommodation")
       ? 1 : undefined
   );
-  if (!planCostEditHasChanges(target, { ...input, ...(nightCount !== undefined ? { nightCount } : {}) })) {
-    throw new CostEditValidationError("本次没有需要保存的费用修改。");
-  }
   if (
     input.unitAmountCents === null &&
     input.unitAmountMaxCents !== null
@@ -577,6 +589,7 @@ export function applyPlanCostEdit(
   if (input.unit === "per_ticket" && input.quantity !== null && input.quantity < 1) {
     throw new CostEditValidationError("按票计价时票数必须至少为 1。");
   }
+  if (!planCostEditHasChanges(target, { ...input, ...(nightCount !== undefined ? { nightCount } : {}) })) return costs;
 
   return costs.map((cost) =>
     cost.id === input.costId

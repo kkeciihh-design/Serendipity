@@ -68,6 +68,9 @@ export async function searchAmapPlaces(webServiceKey: string, city: string, keyw
       address: text(poi.address), adcode: poi.adcode, category: text(poi.type),
       longitude: Number(location[0]), latitude: Number(location[1]),
       coordinateSystem: "GCJ-02", retrievedAt: new Date().toISOString(),
+      rawName: poi.name,
+      administrative: { province: text(poi.pname), city: text(poi.cityname), district: text(poi.adname), sourceId: poi.id,
+        sourceUrl: `https://www.amap.com/place/${encodeURIComponent(String(poi.id))}` },
     });
     if (parsed.success && !results.some((item) => item.poiId === parsed.data.poiId)) results.push(parsed.data);
   }

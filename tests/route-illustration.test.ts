@@ -11,12 +11,12 @@ function events(destination = "九寨沟") {
 }
 
 describe("generated daily route illustrations", () => {
-  it("keeps both visit numbers visible when checking in and returning to the same suggested hotel", () => {
+  it("keeps repeated suggested visits separate until a stable Place identity exists", () => {
     const source = events().slice(0, 2).map((event) => ({ ...event, locationName: "湖滨酒店", latitude: 30.2555, longitude: 120.1616, coordinateSystem: "WGS84" as const }));
     const markers = buildDailyRouteMarkers(source, [], "杭州");
-    expect(markers).toHaveLength(1);
-    expect(markers[0].events.map((event) => event.visitNumber)).toEqual([1, 2]);
-    expect(new Set(markers[0].events.map((event) => event.id))).toEqual(new Set(source.map((event) => event.id)));
+    expect(markers).toHaveLength(2);
+    expect(markers.flatMap((marker) => marker.events).map((event) => event.visitNumber)).toEqual([1, 2]);
+    expect(new Set(markers.flatMap((marker) => marker.events).map((event) => event.id))).toEqual(new Set(source.map((event) => event.id)));
   });
   it.each(["九寨沟", "霞浦", "杭州", "成都", "青岛"])("draws every %s event without requiring a confirmed Place", (destination) => {
     const source = events(destination);
@@ -24,10 +24,9 @@ describe("generated daily route illustrations", () => {
     const links = buildDailyRouteLinks(source, markers);
     expect(markers.flatMap((marker) => marker.events)).toHaveLength(source.length);
     expect(links).toHaveLength(source.length - 1);
-    expect(markers.every((marker) => marker.illustrative && marker.geographic)).toBe(true);
-    const reference = destinationReferenceCoordinate(destination)!;
-    expect(markers.every((marker) => Math.abs(marker.latitude - reference.latitude) < .1 && Math.abs(marker.longitude - reference.longitude) < .1)).toBe(true);
-    expect(new Set(markers.map((marker) => `${marker.latitude},${marker.longitude}`)).size).toBe(source.length);
+    expect(markers.every((marker) => marker.illustrative)).toBe(true);
+    expect(markers.some((marker) => marker.geographic === false)).toBe(true);
+    expect(new Set(markers.map((marker) => marker.placeId)).size).toBe(source.length);
     expect(markers.every((marker) => mapMarkerSchema.safeParse(marker).success)).toBe(true);
     expect(links.every((link) => mapRouteSchema.safeParse(link).success && link.illustrative && link.status === "estimated")).toBe(true);
     expect(source.every((event) => !event.placeId)).toBe(true);
@@ -67,6 +66,36 @@ describe("generated daily route illustrations", () => {
     expect(links[1].illustrative).toBe(true);
     expect(links[1].fromEventId).toBe(source[1].id);
     expect(links[1].toEventId).toBe(source[2].id);
+  });
+
+  it.each([null, "b"])("preserves an M3 waypoint route across a transfer whose place is %s", (transferPlaceId) => {
+    const base = events()[0];
+    const source = [
+      { ...base, id: "A", startTime: "09:00", endTime: "09:15", type: "activity" as const, placeId: "a" },
+      { ...base, id: "T", startTime: "09:15", endTime: "09:45", type: "local_transport" as const, placeId: transferPlaceId },
+      { ...base, id: "B", startTime: "10:00", endTime: "10:30", type: "activity" as const, placeId: "b" },
+      { ...base, id: "C", startTime: "11:00", endTime: "11:30", type: "activity" as const, placeId: null },
+    ];
+    const places: Place[] = ["a", "b"].map((id, index) => ({
+      id, provider: "osm", poiId: `node:${id}`, name: id, city: "合成市", district: "", address: "公开地点", adcode: "", category: "amenity", coordinateSystem: "WGS84",
+      latitude: 30, longitude: 120 + index / 100, precision: "poi", confirmation: "user_confirmed", confirmedAt: "2026-11-06T04:00:00.000Z", retrievedAt: "2026-11-06T04:00:00.000Z", source: "OpenStreetMap / Nominatim",
+    }));
+    const route = {
+      id: "m3-road", fromEventId: "A", toEventId: "B", mode: "walking", status: "verified", coordinateSystem: "WGS84",
+      polyline: [{ latitude: 30, longitude: 120 }, { latitude: 30.004, longitude: 120.005 }, { latitude: 30, longitude: 120.01 }],
+    } as RouteLeg;
+    const markers = buildDailyRouteMarkers(source, places), links = buildDailyRouteLinks(source, markers, [route]);
+    expect(markers.flatMap((marker) => marker.events).map((event) => event.id).sort()).toEqual(["A", "B", "C", "T"]);
+    expect(links).toHaveLength(2);
+    expect(links[0]).toMatchObject({ id: route.id, fromEventId: "A", toEventId: "B", polyline: route.polyline });
+    expect(links[0].illustrative).toBeUndefined();
+    expect(links[1]).toMatchObject({ fromEventId: "B", toEventId: "C", illustrative: true, polyline: [] });
+
+    // An unresolved activity is a real waypoint. A direct route must not hide it.
+    source[1] = { ...source[1], type: "activity", placeId: null };
+    const activityLinks = buildDailyRouteLinks(source, buildDailyRouteMarkers(source, places), [route]);
+    expect(activityLinks.some((link) => link.id === route.id)).toBe(false);
+    expect(activityLinks.map((link) => [link.fromEventId, link.toEventId])).toEqual([["A", "T"], ["T", "B"], ["B", "C"]]);
   });
 
   it("marks a wholly unknown destination as diagram-only rather than placing it on a real map", () => {

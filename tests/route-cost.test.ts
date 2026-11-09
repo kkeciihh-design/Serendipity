@@ -3,13 +3,13 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { validatePlanCosts, type PlanCostItem } from "../lib/budget";
 import type { PlanEvent } from "../lib/plan";
 import type { RouteLeg } from "../lib/routes";
-import { assertTestDataPath } from "../scripts/test-data-safety.mjs";
+import { isolatedTestRoot } from "../scripts/test-data-safety.mjs";
 
 let plans: typeof import("../lib/plan-service");
 let applyRouteCost: typeof plans.applyRouteCost;
 let updateRoutesAfterEventChange: typeof plans.updateRoutesAfterEventChange;
 beforeAll(async () => {
-  process.env.SERENDIPITY_DATA_DIR = assertTestDataPath(path.resolve("test-data", "unit-route-cost"));
+  process.env.SERENDIPITY_DATA_DIR = path.join(isolatedTestRoot(), "unit-route-cost");
   plans = await import("../lib/plan-service");
   ({ applyRouteCost, updateRoutesAfterEventChange } = plans);
 });
@@ -145,7 +145,7 @@ describe("route costs", () => {
   it("removes a nonadjacent route draft but preserves paid facts without blocking the new pair", () => {
     const events = [event("from", "activity"), { ...event("middle", "activity"), startTime: "09:00", endTime: "09:30" }, { ...event("to", "meal"), startTime: "10:00", endTime: "11:00" }];
     const oldRoute = route("public_transit", 600);
-    const original = applyRouteCost(oldRoute, events, []);
+    const original = applyRouteCost(oldRoute, events.filter(event => event.id !== "middle"), []);
     expect(updateRoutesAfterEventChange([oldRoute], events, original, "middle")).toEqual({ routeLegs: [], costs: [] });
     for (const protectedCost of [{ ...original[0], paymentStatus: "paid" as const }, { ...original[0], source: "user_confirmed" as const }]) {
       const changed = updateRoutesAfterEventChange([oldRoute], events, [protectedCost], "middle");

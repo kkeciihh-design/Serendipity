@@ -2,9 +2,10 @@
 
 import { useEffect, useRef, useState } from "react";
 import "leaflet/dist/leaflet.css";
-import { mapMarkerSchema, mapRouteSchema, markerLabel, routeArrowRotation, type MapMarker, type MapRoute } from "@/lib/map-link";
+import { mapMarkerSchema, mapRouteSchema, markerLabel, routeArrowRotation, isGeographicMapMarker, type GeographicMapMarker, type MapMarker, type MapRoute } from "@/lib/map-link";
 import { FOCUSED_MAX_ZOOM, focusedMaxZoom, markerSpreadOffsets, remoteOriginLabel, splitDailyFocus } from "@/lib/daily-focus";
 import { toGcj02, toWgs84 } from "@/lib/places";
+import { MAX_PLAN_EVENTS } from "@/lib/trip-range";
 import { z } from "zod";
 
 type AMapInstance = {
@@ -20,11 +21,31 @@ type AMapApi = {
 };
 declare global { interface Window { AMap?: AMapApi; _AMapSecurityConfig?: { serviceHost: string } } }
 
+export function mapMarkerPresentation(marker: MapMarker) {
+  const status = marker.illustrative ? "ai-suggested" : marker.confirmation === "user_confirmed" ? "user-confirmed" : marker.confirmation === "source_resolved" ? "source-resolved" : "unconfirmed";
+  const statusLabel = status === "ai-suggested" ? "AI 建议坐标 · 尚未核验（动线示意）"
+    : status === "user-confirmed" ? "用户已确认"
+    : status === "source-resolved" ? "来源已解析 · 入口待核对" : "地点确认状态待核对";
+  return {
+    title: `${marker.name} · ${statusLabel}${marker.precision === "area_reference" ? " · 区域参考点" : ""}`,
+    className: `serendipity-map-pin serendipity-map-pin-${status}${marker.precision === "area_reference" ? " serendipity-map-pin-area" : ""}`,
+  };
+}
+
+const markerStatusStyles = `
+  .map-frame-root .serendipity-map-pin-source-resolved { border-style: dashed; }
+  .map-frame-root .serendipity-map-pin-ai-suggested { border-style: dashed; }
+  .map-frame-root .serendipity-map-pin-source-resolved:not([data-selected="true"]):not([data-highlighted="true"]) { background: #99652a; color: #fff; }
+  .map-frame-root .serendipity-map-pin-ai-suggested:not([data-selected="true"]):not([data-highlighted="true"]) { background: #74618d; color: #fff; }
+  .map-frame-root .serendipity-map-pin-unconfirmed:not([data-selected="true"]):not([data-highlighted="true"]) { background: #636b67; color: #fff; }
+  .map-frame-root .serendipity-map-pin-area { border-radius: 8px; }
+`;
+
 function createPopup(marker: MapMarker, selectEvent: (eventId: string) => void, hoverEvent: (eventId: string | null) => void) {
   const popup = document.createElement("div");
   popup.className = "serendipity-map-popup";
   const title = document.createElement("strong");
-  title.textContent = `${marker.name}${marker.illustrative ? " · 建议位置（动线示意）" : marker.precision === "area_reference" ? " · 区域参考点" : ""}`;
+  title.textContent = mapMarkerPresentation(marker).title;
   popup.append(title);
   for (const event of marker.events) {
     const button = document.createElement("button");
@@ -55,8 +76,8 @@ export function MapFrame() {
   useEffect(() => {
     const controller = new AbortController();
     let disposeMap: (() => void) | undefined;
-    let updateMarkers: ((markers: MapMarker[], routes: MapRoute[], focusEventId: string | null) => void) | undefined;
-    let pending: { markers: MapMarker[]; routes: MapRoute[]; focusEventId: string | null } = { markers: [], routes: [], focusEventId: null };
+    let updateMarkers: ((markers: GeographicMapMarker[], routes: MapRoute[], focusEventId: string | null) => void) | undefined;
+    let pending: { markers: GeographicMapMarker[]; routes: MapRoute[]; focusEventId: string | null } = { markers: [], routes: [], focusEventId: null };
     let highlightedEventId: string | null = null;
     let updateHighlight: (() => void) | undefined;
     let script: HTMLScriptElement | undefined;
@@ -87,13 +108,15 @@ export function MapFrame() {
       }
       if (event.data?.type !== "serendipity-markers") return;
       const result = z.object({
-        markers: z.array(mapMarkerSchema).max(64),
-        routes: z.array(mapRouteSchema).max(64),
+        markers: z.array(mapMarkerSchema).max(MAX_PLAN_EVENTS),
+        routes: z.array(mapRouteSchema).max(MAX_PLAN_EVENTS),
         focusEventId: z.string().nullable(),
         highlightedEventId: z.string().max(80).nullable().optional(),
       }).safeParse(event.data);
       if (!result.success) return;
-      pending = { markers: result.data.markers, routes: result.data.routes, focusEventId: result.data.focusEventId };
+      const markers = result.data.markers.filter(isGeographicMapMarker);
+      const eventIds = new Set(markers.flatMap((marker) => marker.events.map((event) => event.id)));
+      pending = { markers, routes: result.data.routes.filter((route) => eventIds.has(route.fromEventId) && eventIds.has(route.toEventId)), focusEventId: result.data.focusEventId };
       highlightedEventId = result.data.highlightedEventId ?? null;
       // The excluded origin is still worth naming above the focused city view.
       const { remote } = splitDailyFocus(result.data.markers);
@@ -167,14 +190,17 @@ export function MapFrame() {
           const coordinates: [number, number][] = [];
           const createdMarkers: L.Marker[] = [];
           for (const markerData of mapMarkers) {
+            if (markerData.latitude == null || markerData.longitude == null) continue;
             const position = toWgs84(markerData, markerData.coordinateSystem);
             const point: [number, number] = [position.latitude, position.longitude];
             coordinates.push(point);
+            const presentation = mapMarkerPresentation(markerData);
             const marker = L.marker(point, {
-              title: markerData.name,
+              title: presentation.title,
+              alt: presentation.title,
               keyboard: true,
               icon: L.divIcon({
-                className: `serendipity-map-pin${markerData.precision === "area_reference" ? " serendipity-map-pin-area" : ""}`,
+                className: presentation.className,
                 html: markerLabel(markerData),
                 iconSize: markerData.events.length > 1 ? [42, 30] : [30, 30],
                 iconAnchor: [markerData.events.length > 1 ? 21 : 15, 15],
@@ -274,12 +300,16 @@ export function MapFrame() {
             pin.innerHTML = `<span style="transform: rotate(${routeArrowRotation(route.polyline)}deg)">➤</span>`;
             markers.push(new sdk.Marker({ position: [arrow.longitude, arrow.latitude], content: pin }));
           }
-          const pins: { element: HTMLElement; marker: MapMarker; instance: unknown }[] = [];
+          const pins: { element: HTMLElement; marker: GeographicMapMarker; instance: unknown }[] = [];
           const markerInstances = mapMarkers.map((markerData) => {
+            if (markerData.latitude == null || markerData.longitude == null) return null;
             const coordinate = toGcj02(markerData, markerData.coordinateSystem);
+            const presentation = mapMarkerPresentation(markerData);
             const pin = document.createElement("div");
-            pin.className = `serendipity-map-pin${markerData.precision === "area_reference" ? " serendipity-map-pin-area" : ""}`;
+            pin.className = presentation.className;
             pin.textContent = markerLabel(markerData);
+            pin.title = presentation.title;
+            pin.setAttribute("aria-label", `${markerLabel(markerData)} ${presentation.title}`);
             pin.addEventListener("mouseenter", () => hoverEvent(markerData.events[0].id));
             pin.addEventListener("mouseleave", () => hoverEvent(null));
             pin.addEventListener("focus", () => hoverEvent(markerData.events[0].id));
@@ -287,7 +317,6 @@ export function MapFrame() {
             if (compact && markerData.events.length === 1) {
               pin.tabIndex = 0;
               pin.setAttribute("role", "button");
-              pin.setAttribute("aria-label", `${markerLabel(markerData)} ${markerData.name}`);
               pin.addEventListener("click", (event) => { if (event.target === pin) selectEvent(markerData.events[0].id); });
               pin.addEventListener("keydown", (event) => {
                 if (event.target === pin && (event.key === "Enter" || event.key === " ")) {
@@ -300,23 +329,28 @@ export function MapFrame() {
               button.type = "button";
               button.className = "serendipity-map-popup-event serendipity-map-popup-event-inline";
               button.textContent = `${event.visitLabel ?? event.visitNumber}. ${event.title}`;
+              button.title = presentation.title;
+              button.setAttribute("aria-label", `${button.textContent} · ${presentation.title}`);
               button.addEventListener("click", () => selectEvent(event.id));
               button.addEventListener("mouseenter", () => hoverEvent(event.id));
               button.addEventListener("mouseleave", () => hoverEvent(null));
               pin.append(button);
             }
-            const instance = new sdk.Marker({ position: [coordinate.longitude, coordinate.latitude], title: markerData.name, content: pin });
+            const instance = new sdk.Marker({ position: [coordinate.longitude, coordinate.latitude], title: presentation.title, content: pin });
             pins.push({ element: pin, marker: markerData, instance });
             return instance;
           });
-          markers = [...markers, ...markerInstances];
+          markers = [...markers, ...markerInstances.filter((value): value is NonNullable<typeof value> => value !== null)];
           map.add(markers);
           updateHighlight = () => pins.forEach(({ element, marker }) => {
             element.dataset.selected = String(marker.events.some((event) => event.id === focusEventId));
             element.dataset.highlighted = String(marker.events.some((event) => event.id === highlightedEventId));
           });
           updateHighlight();
-          if (markers.length && !focusEventId) {
+          const selectedPin = pins.find((pin) => pin.marker.events.some((event) => event.id === focusEventId));
+          if (selectedPin && !compact) {
+            map.setFitView([selectedPin.instance], false, [50, 50, 50, 50], 16);
+          } else if (markers.length) {
             // Same camera rule as the OSM branch: the far origin is drawn but
             // never lengthens the fitted bounds.
             const { focus: focusMarkers } = splitDailyFocus(mapMarkers);
@@ -339,6 +373,7 @@ export function MapFrame() {
     return () => { controller.abort(); window.clearTimeout(timer); window.removeEventListener("message", receive); disposeMap?.(); script?.remove(); };
   }, []);
   return <main className="map-frame-root">
+    <style>{markerStatusStyles}</style>
     <div ref={container} className="map-frame-canvas" aria-label="可缩放和拖动的行程地图" />
     {arrivalNote ? <p className="map-frame-arrival" data-testid="map-arrival-note"><span aria-hidden="true">🚄</span>{arrivalNote}</p> : null}
     {message ? <p className="map-frame-message" role="status">{message}</p> : null}

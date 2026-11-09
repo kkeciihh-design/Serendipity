@@ -60,7 +60,8 @@ describe("evidence reliability", () => {
       "Search summary says the museum is open. No page body was read.",
     );
     expect(matched.matched).toBe(true);
-    expect(matched.value).toBe("9:00—17:00");
+    expect(matched.value).toBe("09:00–17:00");
+    expect(matched.quote).toContain("9:00—17:00");
     expect(unmatched.matched).toBe(false);
   });
 
@@ -151,7 +152,7 @@ describe("evidence reliability", () => {
     });
 
     expect(result.status).toBe("verified");
-    expect(result.extractedValue).toBe("9:00—17:00");
+    expect(result.extractedValue).toBe("09:00–17:00");
     expect(result.sourcePublisher).toBe("www.example.com");
   });
 
@@ -194,7 +195,7 @@ describe("evidence reliability", () => {
     });
 
     expect(result.status).toBe("conflict");
-    expect(result.conflictReason).toContain("9:00—17:00");
-    expect(result.conflictReason).toContain("10:00—18:00");
+    expect(result.conflictReason).toContain("09:00–17:00");
+    expect(result.conflictReason).toContain("10:00–18:00");
   });
 });

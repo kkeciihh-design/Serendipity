@@ -102,7 +102,7 @@ test("settings APIs are protected before password setup", async ({
 test("configures a personal password and a working AI connection", async ({
   page,
 }) => {
-  await page.goto("/settings");
+  await page.goto("/settings?locked=1");
   await page.getByLabel("个人密码").first().fill("e2e-password-123");
   await page.getByLabel("确认个人密码").fill("e2e-password-123");
   await page.getByRole("button", { name: "设置密码" }).click();
@@ -110,11 +110,11 @@ test("configures a personal password and a working AI connection", async ({
 
   await page.getByLabel("上游格式").selectOption("openai-chat-completions");
   await page.getByLabel("Base URL").fill(aiBaseUrl);
-  await page.getByLabel("模型").fill("e2e-model");
+  await page.getByLabel("模型", { exact: true }).fill("e2e-model");
   await page.locator("#ai-api-key").fill("wrong-key");
-  await page.getByRole("button", { name: "测试连接" }).click();
+  await page.getByRole("button", { name: "保存配置" }).click();
   await expect(page.getByText("服务拒绝了这个 API Key，请核对密钥权限。")).toBeVisible();
-  await expect(page.getByRole("button", { name: "保存配置" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "保存配置" })).toBeEnabled();
 
   await page.locator("#ai-api-key").fill(testApiKey);
   await page.getByRole("button", { name: "获取模型" }).click();
@@ -122,15 +122,31 @@ test("configures a personal password and a working AI connection", async ({
   await page.getByLabel("选择模型").selectOption("e2e-model");
   await expect(page.locator("#ai-model")).toHaveValue("e2e-model");
 
-  await page.getByRole("button", { name: "测试连接" }).click();
-  await expect(page.getByText(/连接测试通过/)).toBeVisible();
   await page.getByRole("button", { name: "保存配置" }).click();
-  await expect(page.getByText("AI 配置已保存，重启应用后仍可使用。")).toBeVisible();
-  await expect(page.getByText("已配置，末尾 alue")).toBeVisible();
+  await expect(page.getByText("AI 已配置就绪。", { exact: true })).toBeVisible();
+  await expect(page.getByText(/已配置就绪/, { exact: false }).first()).toBeVisible();
+  await expect(page.getByRole("heading", { name: "来源搜索" })).toHaveCount(0);
+  await page.getByRole("tab", { name: "02 地图、天气与联网源" }).click();
   await expect(page.getByRole("heading", { name: "来源搜索" })).toBeVisible();
+  await expect(page.locator(".builtin-source .source-ready")).toHaveCount(5);
   await expect(
     page.getByRole("button", { name: "保存搜索配置" }),
-  ).toBeDisabled();
+  ).toBeEnabled();
+
+  const searchOperations: string[] = [];
+  await page.route("**/api/settings/search/test", async route => {
+    searchOperations.push("test");
+    await route.fulfill({ json: { ok: true, testToken: "e2e-search-token", resultCount: 2 } });
+  });
+  const safeSettings = await (await page.request.get("/api/settings")).json();
+  await page.route("**/api/settings/search", async route => {
+    searchOperations.push("save");
+    expect(route.request().postDataJSON().testToken).toBe("e2e-search-token");
+    await route.fulfill({ json: { ...safeSettings, search: { ...safeSettings.search, status: "connected" } } });
+  });
+  await page.getByRole("button", { name: "保存搜索配置" }).click();
+  await expect(page.getByText("搜索已配置就绪。", { exact: true })).toBeVisible();
+  expect(searchOperations).toEqual(["test", "save"]);
 
   const pageHtml = await page.content();
   expect(pageHtml).not.toContain(testApiKey);
@@ -154,26 +170,28 @@ test("prompts save, restore defaults, and leave trips unchanged", async ({
     trip: { id: string; originalRequest: string };
   };
 
-  await page.goto("/settings");
+  await page.goto("/settings?locked=1");
   await page.getByLabel("个人密码").fill("e2e-password-123");
   await page.getByRole("button", { name: "进入设置" }).click();
-  await expect(page.getByRole("heading", { name: "Prompt 高级选项" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "规划风格提示词" })).toBeVisible();
 
-  await page.getByLabel("基础 Prompt").fill("测试基础 Prompt");
-  await page.getByLabel("系统 Prompt").fill("测试系统 Prompt");
-  await page.getByRole("button", { name: "保存 Prompt" }).click();
-  await expect(page.getByText("Prompt 已保存，不会改写已有旅行。")).toBeVisible();
-  await expect(page.getByText("版本 2")).toBeVisible();
+  await page.getByLabel("旅行偏好", { exact: true }).fill("测试基础 Prompt");
+  await page.getByLabel("规划准则", { exact: true }).fill("测试系统 Prompt");
+  await page.getByRole("button", { name: "保存偏好" }).click();
+  await expect(page.getByText("旅行偏好已保存。")).toBeVisible();
+  await expect(page.getByTestId("prompt-readiness")).toHaveText("● 自定义已生效");
+  await expect(page.getByTestId("prompt-readiness")).toHaveAttribute("data-revision", "2");
 
   await page.getByRole("button", { name: "恢复默认" }).click();
-  await expect(page.getByLabel("基础 Prompt")).toHaveValue(DEFAULT_BASE_PROMPT);
+  await expect(page.getByLabel("旅行偏好", { exact: true })).toHaveValue(DEFAULT_BASE_PROMPT);
   await page.getByRole("button", { name: "撤销恢复" }).click();
-  await expect(page.getByLabel("基础 Prompt")).toHaveValue("测试基础 Prompt");
+  await expect(page.getByLabel("旅行偏好", { exact: true })).toHaveValue("测试基础 Prompt");
 
   await page.getByRole("button", { name: "恢复默认" }).click();
-  await page.getByRole("button", { name: "保存 Prompt" }).click();
-  await expect(page.getByText("Prompt 已保存，不会改写已有旅行。")).toBeVisible();
-  await expect(page.getByText("版本 3")).toBeVisible();
+  await page.getByRole("button", { name: "保存偏好" }).click();
+  await expect(page.getByText("旅行偏好已保存。")).toBeVisible();
+  await expect(page.getByTestId("prompt-readiness")).toHaveText("● 默认准则就绪");
+  await expect(page.getByTestId("prompt-readiness")).toHaveAttribute("data-revision", "3");
 
   const unchangedTripResponse = await request.get(`/api/trips/${trip.id}`);
   const unchangedTrip = (await unchangedTripResponse.json()) as {
@@ -185,9 +203,10 @@ test("prompts save, restore defaults, and leave trips unchanged", async ({
 });
 
 test("logout requires the correct password again", async ({ page }) => {
-  await page.goto("/settings");
+  await page.goto("/settings?locked=1");
   await page.getByLabel("个人密码").fill("e2e-password-123");
   await page.getByRole("button", { name: "进入设置" }).click();
+  await page.getByRole("tab", { name: "04 数据备份与安全" }).click();
   await page.getByRole("button", { name: "退出设置" }).click();
   await expect(page.getByRole("heading", { name: "验证个人密码" })).toBeVisible();
 
@@ -200,5 +219,27 @@ test("logout requires the correct password again", async ({ page }) => {
 
   await page.getByLabel("个人密码").fill("e2e-password-123");
   await page.getByRole("button", { name: "进入设置" }).click();
+  await expect(page.getByRole("tab", { name: "04 数据备份与安全" })).toHaveAttribute("aria-selected", "true");
+});
+
+test("a fresh local visit opens all settings tabs with native page scrolling", async ({ page }) => {
+  await page.goto("/settings");
   await expect(page.getByRole("heading", { name: "AI 基本连接" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "进入设置" })).toHaveCount(0);
+  await expect(page.locator('.settings-sidebar [role="tab"]')).toHaveCount(4);
+  expect((await page.request.get("/api/settings")).status()).toBe(200);
+  const panel = page.locator('.settings-main[role="tabpanel"]');
+  await expect(panel).toHaveCSS("max-height", "none");
+  await expect(panel).toHaveCSS("overflow-y", "visible");
+  await expect(panel).toHaveCSS("padding-right", "0px");
+  await page.getByRole("tab", { name: "03 山河壁纸画廊" }).click();
+  await page.getByRole("button", { name: "编辑画面：九寨沟", exact: true }).click();
+  await expect(page.locator(".settings-gallery .studio-collection")).toBeHidden();
+  await page.getByRole("button", { name: "关闭调校", exact: true }).click();
+  await expect(page.locator(".settings-gallery .studio-collection")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page.getByRole("tab", { name: "04 数据备份与安全" }).click();
+  await page.getByRole("button", { name: "退出设置" }).click();
+  await expect(page.getByRole("heading", { name: "验证个人密码" })).toBeVisible();
+  expect((await page.request.get("/api/settings")).status()).toBe(401);
 });

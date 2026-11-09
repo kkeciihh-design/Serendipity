@@ -42,11 +42,36 @@ async function fixture() {
   const capture = await plans.getPlanGenerationContext(trip.id, draft.requestRevision), content = planFixture(capture.requestSnapshot);
   return plans.savePlanVersion({ capture, plan: content, validationResults: validatePlan(content, capture.requestSnapshot) });
 }
-const edit = (tripId: string, version: number, note = `edit-${version}`) => plans.savePlanEventEdit({ tripId, expectedPlanVersion: version, edit: { eventId: "d2-activity", timeEdit: "preserve", note, status: "suggested", locked: false, remove: false } });
+// These restore guards exercise content-version rollback. A meaningful time
+// change advances V; note-only edits now have their independent E revision.
+const edit = (tripId: string, version: number, note = `edit-${version}`) => plans.savePlanEventEdit({ tripId, expectedPlanVersion: version, expectedEditRevision: 0, edit: { eventId: "d2-activity", timeEdit: "start_duration", startTime: `10:${String(version * 5).padStart(2, "0")}`, durationMinutes: 90, note, status: "suggested", locked: false, remove: false } });
 const proposal = () => Promise.resolve({ ok: true as const, content: JSON.stringify({ requirementChange: null, edits: [{ eventId: "d2-activity", remove: false, fields: { note: "下雨改室内" } }] }) });
 function deferred() { let resolve!: () => void; const promise = new Promise<void>((r) => { resolve = r; }); return { promise, resolve }; }
 
 describe("阶段28：旅行备份、恢复屏障和持久换代", () => {
+  it("recovers a hot rollback journal before reading instance metadata or a backup", () => {
+    const previousDirectory = process.env.SERENDIPITY_DATA_DIR;
+    const target = isolatedDatabase("hot-journal-read");
+    process.env.SERENDIPITY_DATA_DIR = previousDirectory;
+    const targetFile = path.join(target.directory, "data/serendipity.db");
+    const original = readInstanceState(targetFile), backup = readTravelBackup(targetFile);
+    const native = new DatabaseSync(targetFile);
+    native.exec("CREATE TABLE RecoveryProbe (id INTEGER PRIMARY KEY, payload BLOB); BEGIN;");
+    const insert = native.prepare("INSERT INTO RecoveryProbe(payload) VALUES(?)");
+    for (let index = 0; index < 100; index++) insert.run(Buffer.alloc(8192, 65));
+    native.exec("COMMIT"); native.close();
+    try {
+      for (const reader of [readInstanceState, readTravelBackup]) {
+        const code = `import {DatabaseSync} from 'node:sqlite'; const db=new DatabaseSync(process.argv[1]); db.exec("PRAGMA cache_size=5; BEGIN IMMEDIATE; UPDATE InstanceState SET dataGeneration='uncommitted'; UPDATE RecoveryProbe SET payload=randomblob(8192)"); process.exit(86);`;
+        const child = spawnSync(process.execPath, ["--input-type=module", "-e", code, targetFile], { encoding: "utf8", windowsHide: true });
+        expect(child.status, child.stderr).toBe(86);
+        expect(fs.existsSync(`${targetFile}-journal`)).toBe(true);
+        expect(() => reader(targetFile)).not.toThrow();
+        expect(readInstanceState(targetFile)).toEqual(original);
+        expect(backupHash(readTravelBackup(targetFile))).toBe(backupHash(backup));
+      }
+    } finally { target.cleanup(); }
+  }, 30_000);
   it("round-trips rich travel data into an independent database, keeps settings, and can reopen/recalculate/export", async () => {
     let p = await fixture();
     p = await plans.savePlanTicketEdit({ tripId: p.tripId, expectedPlanVersion: 1, action: { action: "activate", acknowledged: true, ticket: ticketFixture(p.requestSnapshot.startDate!) } });
@@ -138,7 +163,8 @@ describe("阶段28：旅行备份、恢复屏障和持久换代", () => {
     expect(current().activeRestoreId).toBeNull(); await evidence("barrier-order", { order, priorCommit: "rejected", finalBarrier: null });
   });
   it.each(["safety-write", "disk-full", "replace"])("%s failure protects exact original and rotates before reopening", async (failure) => {
-    await fixture(); const original = snapshot(), incoming = { ...original, tables: { ...original.tables, Trip: original.tables.Trip.map((t) => ({ ...t, title: "恢复目标" })) } };
+    await fixture(); const original = snapshot(), incoming = structuredClone(original);
+    incoming.tables.Trip = original.tables.Trip.map((t) => ({ ...t, title: "恢复目标" }));
     const generation = current().dataGeneration;
     const hooks = failure === "replace" ? { afterReplace: () => { throw new Error("injected replacement error"); } } : { beforeSafetyWrite: () => { throw Object.assign(new Error(failure), { code: failure === "disk-full" ? "ENOSPC" : "EACCES" }); } };
     await expect(restore(incoming, hooks)).rejects.toThrow("已保护或回退");
@@ -205,7 +231,10 @@ describe("阶段28：旅行备份、恢复屏障和持久换代", () => {
     const code = `import fs from 'node:fs'; import {previewRestore,restoreTravelBackup} from './scripts/restore-core.mjs'; const [db,file,point]=process.argv.slice(1); const b=JSON.parse(fs.readFileSync(file,'utf8')); await restoreTravelBackup(db,b,previewRestore(db,b),{[point]:()=>process.exit(86)});`;
     const child = spawnSync(process.execPath, ["--input-type=module", "-e", code, filename, source, point], { cwd: process.cwd(), encoding: "utf8", windowsHide: true });
     expect(child.status, child.stderr).toBe(86); expect(current().activeRestoreId).toBeTruthy(); expect(current().dataGeneration).toBe(generation);
-    const restart = spawnSync(process.execPath, ["scripts/ensure-database.mjs"], { env: { ...process.env, SERENDIPITY_DATA_DIR: database.directory }, encoding: "utf8", windowsHide: true });
+    // Golden databases already contain checked-in migrations. Exercise the
+    // actual recovery entry in a fresh process without invoking startup's CLI
+    // migration/retry path, which is outside this isolated restore scenario.
+    const restart = spawnSync(process.execPath, ["scripts/technical-restore.mjs", database.directory, "--resume"], { env: { ...process.env, SERENDIPITY_DATA_DIR: database.directory }, encoding: "utf8", windowsHide: true });
     expect(restart.status, restart.stderr).toBe(0); expect(current().dataGeneration).not.toBe(generation); expect(current().activeRestoreId).toBeNull(); expect(backupHash(snapshot())).toBe(backupHash(backup));
     const restartedGeneration = current().dataGeneration; resumeInterruptedRestore(filename); expect(current().dataGeneration).toBe(restartedGeneration);
     await evidence(`interruption-${point}`, { childExit: child.status, startupExit: restart.status, originalGeneration: generation, recoveredGeneration: restartedGeneration, originalDataPreserved: true, ordinaryRestartPreserved: true });
@@ -218,7 +247,7 @@ describe("阶段28：旅行备份、恢复屏障和持久换代", () => {
       { ...original, tables: { ...original.tables, PlanVersion: original.tables.PlanVersion.map((p) => ({ ...p, events: '[{}]' })) } }];
     for (const value of invalid) expect(() => validateTravelBackup(value)).toThrow();
     expect(current().dataGeneration).toBe(generation); expect(current().activeRestoreId).toBeNull();
-    const empty = validateTravelBackup({ format: "serendipity-travel", version: 1, createdAt: new Date().toISOString(), tables: Object.fromEntries(Object.keys(original.tables).map((t) => [t, []])) });
+    const empty = validateTravelBackup({ format: "serendipity-travel", version: 2, createdAt: new Date().toISOString(), tables: Object.fromEntries(Object.keys(original.tables).map((t) => [t, []])) });
     expect(previewRestore(filename, empty).incoming.trips).toBe(0); await restore(empty); expect(await db.trip.count()).toBe(0);
     expect((await db.appSettings.findUniqueOrThrow({ where: { id: "singleton" } })).apiKeyCiphertext).toBe("private-secret");
   });

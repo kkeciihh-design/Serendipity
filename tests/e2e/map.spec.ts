@@ -1,13 +1,12 @@
 import path from "node:path";
-import { PrismaClient } from "@prisma/client";
+import { database as prisma } from "./database";
 import { expect, test } from "./fixtures";
 import type { APIRequestContext, Page } from "@playwright/test";
 import { planFixture, requestFixture } from "../helpers/plan-fixtures";
 import { derivePlanCosts } from "../../lib/budget";
+import { selectPlanView } from "./workspace-helpers";
 
 process.env.SERENDIPITY_DATA_DIR = path.resolve("test-data/e2e");
-const prisma = new PrismaClient({ datasources: { db: { url: `file:${path.resolve("test-data/e2e/data/serendipity.db").replaceAll("\\", "/")}` } } });
-test.afterAll(async () => prisma.$disconnect());
 
 async function seed(request: APIRequestContext, linked = false) {
   const response = await request.post("/api/trips", { data: { originalRequest: "地图浏览器测试：深圳站和深圳北站" } });
@@ -85,7 +84,7 @@ test("chooses a specific station, persists a new version and keeps history read 
 test("mobile day selection, area references and empty results remain usable", async ({ page, request }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   const trip = await seed(request); await controlledMap(page, trip.id, true);
-  await page.goto(`/trips/${trip.id}`); await page.getByRole("tab", { name: "地图", exact: true }).click();
+  await page.goto(`/trips/${trip.id}`); await selectPlanView(page, "map");
   await page.getByRole("button", { name: "定位：住宿区域", exact: true }).click();
   await page.getByLabel("地点名称或公共地标").fill("未知住宿区域");
   await page.getByRole("button", { name: "搜索地点", exact: true }).click();
@@ -181,7 +180,7 @@ test("map numbers and timeline selections stay linked across edits and days", as
   await expect(page.locator("#timeline-event-d2-extra > div")).toHaveAttribute("data-selected", "true");
   await expect(page.getByRole("heading", { name: /编辑：可选加项/ })).toBeVisible();
   await page.getByRole("button", { name: "移除安排" }).click();
-  await page.getByRole("button", { name: "保存修改" }).click();
+  await page.getByRole("button", { name: "确认移除安排" }).click();
   await expect(page.getByTestId("plan-version-select")).toHaveText("版本 V3");
   await expect(page.getByRole("heading", { name: /编辑：可选加项/ })).toHaveCount(0);
   await expect(page.locator("#plan-event-edit-title")).toHaveCount(0);
@@ -201,7 +200,7 @@ test("mobile map summary jumps to the matching day and event", async ({ page, re
   await page.setViewportSize({ width: 390, height: 844 });
   const trip = await seed(request, true);
   await page.goto(`/trips/${trip.id}`);
-  await page.getByRole("tab", { name: "地图", exact: true }).click();
+  await selectPlanView(page, "map");
   await page.getByRole("button", { name: "查看日程：③早餐" }).click();
   await expect(page.getByRole("button", { name: /^第 1 天｜/ })).toHaveAttribute("aria-pressed", "true");
   await expect(page.locator("#timeline-event-d1-breakfast > div")).toHaveAttribute("data-selected", "true");

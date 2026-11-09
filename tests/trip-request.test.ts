@@ -41,7 +41,7 @@ describe("trip request parsing", () => {
     expect(snapshot.fieldSources.budgetScope).toBe("default_assumption");
   });
 
-  it("rejects past dates and trips longer than four days", () => {
+  it("rejects past dates and resource overflow while accepting five and ten days", () => {
     const past = normalizeRequestSnapshot({
       ...emptyRequestSnapshot(),
       destination: "长沙",
@@ -58,9 +58,9 @@ describe("trip request parsing", () => {
     expect(validateRequestSnapshot(past, fixedNow, "draft")).toContain(
       "出发日期已经过去，请修改为未来日期。",
     );
-    expect(validateRequestSnapshot(tooLong, fixedNow, "draft")).toContain(
-      "当前行程为 5 天；本阶段仅支持 2 到 4 天，请缩短或修改日期。",
-    );
+    expect(validateRequestSnapshot(tooLong, fixedNow, "draft")).toEqual([]);
+    expect(validateRequestSnapshot({ ...tooLong, endDate: "2026-11-10" }, fixedNow, "draft")).toEqual([]);
+    expect(validateRequestSnapshot({ ...tooLong, endDate: "2026-12-01" }, fixedNow, "draft")[0]).toContain("最多支持 30 天");
   });
 
   it("requires destination and dates only for confirmation", () => {

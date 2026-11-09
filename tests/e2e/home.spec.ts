@@ -30,7 +30,7 @@ test("首页以首屏输入舱开始，保留导航、可访问说明与图片�
   await expect(page.getByRole("heading", { level: 1, name: headline, exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { level: 2, name: "一趟好旅行，当有清晰的脉络", exact: true })).toBeVisible();
   await expect(page.getByText("个人旅行规划工作室", { exact: true })).toBeVisible();
-  await expect(page.getByText("写下你想去的地方、同行的人与偏爱的节奏——路线推演、预算精算与时刻接驳，皆在你的本机妥帖排布。", { exact: true })).toBeVisible();
+  await expect(page.getByText("偶然刷到一帧心动的山海、古镇或街巷？只管用一句话写下你想去的地方、同行的人与偏爱的节奏——路线推演、预算精算与时刻接驳，为每一程妥帖排布。", { exact: true })).toBeVisible();
 
   for (const [name, href] of [
     ["我的旅行", "/trips"],
@@ -62,21 +62,21 @@ test("首页以首屏输入舱开始，保留导航、可访问说明与图片�
   await expect(page.getByText(sampleDisclaimer, { exact: true })).toBeVisible();
   const license = page.getByRole("link", { name: "查看图片许可", exact: true });
   await expect(license).toBeVisible();
-  await expect(license).toHaveAttribute("href", "https://commons.wikimedia.org/wiki/File:1_jiuzhaigou_valley_wu_hua_hai_2011b.jpg");
+  await expect(license).toHaveAttribute("href", "https://commons.wikimedia.org/wiki/File:%E4%B9%9D%E5%AF%A8%E6%B2%9F%E4%BA%94%E8%8A%B1%E6%B5%B7%E5%85%A8%E6%99%AF_Jiuzhaigou_Five_Flower_Lake_Panorama.jpg");
 });
 
 test("顶部导航继续打开旅行列表、运行状态与设置", async ({ page }) => {
   const destinations = [
     { name: "我的旅行", path: "/trips", heading: "我的旅行" },
     { name: "运行状态", path: "/runtime", heading: "运行状态与数据" },
-    { name: "个人设置", path: "/settings", heading: "AI 服务与旅行工作台" },
+    { name: "个人设置", path: "/settings", heading: "个人设置" },
   ];
   for (const destination of destinations) {
     await page.goto("/");
     await page.getByRole("link", { name: destination.name, exact: true }).click();
     await expect(page).toHaveURL(new RegExp(destination.path + "$"));
     await expect(page.getByRole("heading", { level: 1, name: destination.heading, exact: true })).toBeVisible();
-    await page.getByRole("link", { name: "返回首页", exact: true }).click();
+    await page.getByRole("link", { name: /^(←\s*)?返回首页$/ }).click();
     await expect(page.getByTestId("hero-composer")).toBeVisible();
   }
 });

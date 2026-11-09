@@ -2,14 +2,17 @@
 
 import Image from "next/image";
 import Link from "next/link";
+import dynamic from "next/dynamic";
 import { useEffect, useRef, useState } from "react";
-import { ArrowDown, ArrowUpRight, Camera, ExternalLink, Feather, MapPin, Settings, Shuffle } from "lucide-react";
+import { ArrowDown, ArrowUpRight, Camera, ExternalLink, Feather, MapPin, Plus, Settings, Shuffle } from "lucide-react";
 import { destinationGallery, mergeGallery, nextGalleryDestination, samplePhotography, type GalleryDestination, type GalleryOverride } from "@/lib/destination-gallery";
-import { GalleryStudio, GALLERY_EVENT } from "./gallery-studio";
+import { GALLERY_EVENT } from "@/lib/gallery-events";
 import { sampleTrips } from "@/lib/home-samples";
 import { SampleTripCard } from "./sample-trip-card";
 import { TripDraftForm, type TripDraftFormHandle } from "./trip-draft-form";
 import { LandscapeSketch } from "./landscape-sketch";
+
+const GalleryStudio = dynamic(() => import("./gallery-studio").then(module => module.GalleryStudio), { loading: () => <span role="status">正在打开画廊…</span> });
 
 export type HomeAesthetic = "photo" | "sketch";
 const STORAGE_KEY = "serendipity:home-gallery:v1";
@@ -18,11 +21,7 @@ type GalleryResponse = { places?: GalleryDestination[]; overrides?: Record<strin
 const defaultPreference: GalleryPreference = { mode: "photo", destinationId: "jiuzhaigou" };
 const ROTATION_KEY = "serendipity:gallery-rotation:v1";
 const ROTATION_INTERVALS = [30000, 60000, 300000] as const;
-const ROTATION_INTERVAL_LABELS: Record<number, string> = {
-  30000: "30秒",
-  60000: "1分钟",
-  300000: "5分钟",
-};
+const ROTATION_INTERVAL_LABELS: Record<number, string> = { 30000: "30秒", 60000: "1分钟", 300000: "5分钟" };
 
 export function HomeGallery() {
   // SSR and the first client render must match, even with saved preferences.
@@ -37,6 +36,7 @@ export function HomeGallery() {
   const { mode } = preference;
   const destinationIndex = Math.max(0, places.findIndex((place) => place.id === preference.destinationId && (mode !== "photo" || place.photoKind !== "atmosphere")));
   const destination = places[destinationIndex];
+  const fieldNote = destination.note;
 
   useEffect(() => {
     const query = new URLSearchParams(window.location.search);
@@ -64,7 +64,7 @@ export function HomeGallery() {
       if (interacted.current) return;
       const queryMode = query.get("mode");
       const mode = queryMode === "sketch" || queryMode === "photo" ? queryMode : selected.mode;
-      const initialId = query.get("gallery") ?? (mode === "photo" ? "jiuzhaigou" : selected.destinationId);
+      const initialId = query.get("gallery") ?? selected.destinationId;
       const index = Math.max(0, all.findIndex(place => place.id === initialId && (mode !== "photo" || place.photoKind !== "atmosphere")));
       const next = { ...selected, mode, destinationId: all[index].id }; setPreference(next);
       try { localStorage.setItem(STORAGE_KEY, JSON.stringify(next)); } catch { /* Preference remains available in memory. */ }
@@ -79,7 +79,7 @@ export function HomeGallery() {
 
   const choose = (next: GalleryPreference) => {
     interacted.current = true;
-    if (next.mode === "photo" && (mode !== "photo" || places.find(place => place.id === next.destinationId)?.photoKind === "atmosphere")) next = { ...next, destinationId: defaultPreference.destinationId };
+    if (next.mode === "photo" && places.find(place => place.id === next.destinationId)?.photoKind === "atmosphere") next = { ...next, destinationId: defaultPreference.destinationId };
     if (next.mode !== mode) setPrevious(null);
     else if (next.destinationId !== destination.id) setPrevious(destination);
     setPreference(next);
@@ -96,7 +96,7 @@ export function HomeGallery() {
       try { localStorage.setItem(STORAGE_KEY, JSON.stringify(next)); } catch { /* Preference remains available in memory. */ }
     }, rotation.interval);
     return ()=>clearInterval(timer);
-  }, [rotation, deterministic, studioOpen, places, preference]);
+  }, [rotation, deterministic, studioOpen, places, preference, mode]);
   const updateRotation = (next: typeof rotation) => { setRotation(next); try { localStorage.setItem(ROTATION_KEY, JSON.stringify(next)); } catch { /* Preference remains available in memory. */ } };
   const rotationInterval = ROTATION_INTERVALS.includes(rotation.interval as typeof ROTATION_INTERVALS[number])
     ? rotation.interval
@@ -134,32 +134,30 @@ export function HomeGallery() {
           </header>
 
           <div className="home-cover-story home-container">
+            <div className="home-cover-introduction">
             <p className="home-cover-kicker" aria-hidden="true">
-              <span /> A LITTLE WONDER, A JOURNEY OF YOUR OWN <span />
+              <span /> A LITTLE WONDER · 循心而往，自在成程 <span />
             </p>
             <h1 id="home-title" className="home-cover-title" aria-label="从一句向往出发，把心之所向写成笃定的旅程">
               <span>从一句向往出发</span>
               <span>把心之所向写成笃定的旅程</span>
             </h1>
             <p className="home-cover-description">
-              写下你想去的地方、同行的人与偏爱的节奏——路线推演、预算精算与时刻接驳，皆在你的本机妥帖排布。
+              写下心动的山海、同行的人与偏爱的节奏，让散落的灵感自然生长为妥帖的旅途。
             </p>
+            </div>
             <TripDraftForm ref={formRef} />
           </div>
 
           <div className="home-gallery-colophon home-container">
             <aside className="home-nameplate" data-testid="destination-nameplate" aria-label="景点风物志铭牌">
               <div className="home-place-heading" aria-live="polite" aria-atomic="true">
-                <p className="home-fieldnote-label"><span>山河风物志{destination.photoKind === "atmosphere" && mode === "photo" ? " · 光影意象" : ""}</span><span>{String(destinationIndex + 1).padStart(2, "0")} / {String(places.length).padStart(2, "0")}</span></p>
-                <h2 className="text-xl"><MapPin aria-hidden="true" size={15} strokeWidth={1.4} />{destination.name}<span>{destination.region} · {destination.season}</span></h2>
-                <p className="home-place-note text-[14px] leading-relaxed">{destination.note}</p>
-              </div>
-              <div className="home-place-bottom">
-                <button type="button" className="text-[13px]" onClick={() => formRef.current?.fillInspiration(destination.prompt)}>以此地开启规划<ArrowUpRight aria-hidden="true" size={13} /></button>
-                <span className="home-place-coordinates text-[13px]">{destination.coordinates}</span>
+                <div className="home-place-title"><h2><MapPin aria-hidden="true" size={14} strokeWidth={1.4} />{destination.name}</h2><span className="home-place-region" title={`${destination.region} · ${destination.season}`}>{destination.region} · {destination.season.split(" · ")[0]}</span><span className="home-fieldnote-label" aria-label="画境编号">{String(destinationIndex + 1).padStart(2, "0")} / {String(places.length).padStart(2, "0")}</span><button type="button" onClick={() => formRef.current?.fillInspiration(destination.prompt)}>以此地开启规划<ArrowUpRight aria-hidden="true" size={13} /></button></div>
+                <p className="home-place-note" title={destination.note}>{fieldNote}</p>
+                <span className="sr-only">{destination.coordinates}</span>
               </div>
             </aside>
-            <a className={`home-browse-link px-3.5 py-1.5 rounded-full backdrop-blur-sm ${mode === "sketch" ? "bg-white/75 text-[#2C3831] border border-[#18221D]/10" : "bg-black/35 text-white/90"}`} href="#sample-trips">翻阅旅程样本 <ArrowDown aria-hidden="true" size={13} strokeWidth={1.5} /></a>
+            <a className="home-browse-link" href="#sample-trips">翻阅旅程样本 <ArrowDown aria-hidden="true" size={13} strokeWidth={1.5} /></a>
             {/* One compact horizontal row pinned to the bottom-right edge. Every
                 label is a short word so the dock stays narrow and the bamboo
                 raft in the middle of the sketch is never covered. */}
@@ -186,7 +184,8 @@ export function HomeGallery() {
                   <option value={300000}>5分钟</option>
                 </select>
               </div>
-              <GalleryStudio places={places} onChanged={refreshGallery} onOpenChange={setStudioOpen} onApply={(place, mode)=>{ setPlaces(current=>current.some(p=>p.id===place.id) ? current : [...current, place]); choose({ ...preference, mode, destinationId: place.id }); }}/>
+              <button type="button" data-review="open-studio" className="home-next-landscape home-studio-trigger" aria-label="灵感造景：一句向往，自成画境" aria-haspopup="dialog" title="灵感造景" onClick={() => setStudioOpen(true)}><Plus size={13}/>造景</button>
+              {studioOpen && <GalleryStudio places={places} dialogOnly onOpenChange={setStudioOpen} onApply={(place, mode)=>{ setPlaces(current=>current.some(p=>p.id===place.id) ? current : [...current, place]); choose({ ...preference, mode, destinationId: place.id }); }}/>}
             </div>
           </div>
         </div>

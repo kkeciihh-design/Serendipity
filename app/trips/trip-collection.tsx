@@ -7,6 +7,7 @@ import { ArrowRight, ArrowUpRight, BrushCleaning, CalendarDays, MapPinned, Trash
 import { useEffect, useRef, useState } from "react";
 import { businessFetch } from "@/lib/business-fetch";
 import { coverPhotoForDestination } from "@/lib/cover-destination";
+import type { GalleryPhoto } from "@/lib/destination-gallery";
 import styles from "./trips.module.css";
 
 type TripCard = {
@@ -16,6 +17,7 @@ type TripCard = {
   tripTitle: string;
   originalQuote: string;
   destination: string;
+  coverPhoto?: GalleryPhoto;
   days: number | null;
   dates: string;
   status: string;
@@ -45,6 +47,7 @@ export function TripCollection({ trips }: { trips: TripCard[] }) {
     if (!deletingTrip) return;
     const dialog = dialogRef.current;
     if (!dialog) return;
+    const heading = headingRef.current;
     const opener = document.activeElement as HTMLElement | null;
     dialog.showModal();
     // React's autoFocus runs while the newly mounted dialog is still closed.
@@ -53,7 +56,7 @@ export function TripCollection({ trips }: { trips: TripCard[] }) {
     return () => {
       dialog.close();
       if (opener?.isConnected) opener.focus({ preventScroll: true });
-      else headingRef.current?.focus({ preventScroll: true });
+      else heading?.focus({ preventScroll: true });
     };
   }, [deletingTrip]);
 
@@ -61,13 +64,14 @@ export function TripCollection({ trips }: { trips: TripCard[] }) {
     if (!isCleanupOpen) return;
     const dialog = cleanupDialogRef.current;
     if (!dialog) return;
+    const heading = headingRef.current;
     const opener = document.activeElement as HTMLElement | null;
     dialog.showModal();
     cleanupCancelButtonRef.current?.focus({ preventScroll: true });
     return () => {
       dialog.close();
       if (opener?.isConnected) opener.focus({ preventScroll: true });
-      else headingRef.current?.focus({ preventScroll: true });
+      else heading?.focus({ preventScroll: true });
     };
   }, [isCleanupOpen]);
 
@@ -140,13 +144,22 @@ export function TripCollection({ trips }: { trips: TripCard[] }) {
 
   return (
     <>
-      {/* Keep the focus target and live count available to assistive tech and
-          regression checks without printing a second small line on the page. */}
-      <div className="sr-only">
-        <h1 ref={headingRef} id="trips-title" tabIndex={-1} className="sr-only">我的旅行</h1>
-        <p className={styles.collectionCount} data-testid="trip-collection-count" aria-live="polite">共 <span>{String(visibleTrips.length).padStart(2, "0")}</span> 趟旅行，等待出发</p>
-      </div>
     <section className={styles.collection} aria-labelledby="trips-title">
+      <div className={styles.collectionHead}>
+        <div className={styles.collectionHeading}>
+          <h1 ref={headingRef} id="trips-title" tabIndex={-1} aria-label="我的旅行" className={styles.title}><span>TRAVEL ARCHIVE</span><span>· 旅行收藏夹</span></h1>
+          <p className={styles.collectionCount} data-testid="trip-collection-count" aria-live="polite">共 <span>{String(visibleTrips.length).padStart(2, "0")}</span> 趟旅行，等待出发</p>
+        </div>
+        {visibleTrips.length > 0 ? <button
+          type="button"
+          className={styles.cleanupButton}
+          aria-label="清理重复与空白草稿"
+          disabled={isCleaning}
+          onClick={() => { setError(null); setIsCleanupOpen(true); }}
+        >
+          <BrushCleaning aria-hidden="true" size={14} />整理重复草稿
+        </button> : null}
+      </div>
       <p className="sr-only" role="status">{announcement}</p>
 
       {visibleTrips.length === 0 ? (
@@ -158,21 +171,11 @@ export function TripCollection({ trips }: { trips: TripCard[] }) {
         </div>
       ) : (
         <>
-        <div className={styles.collectionToolbar}>
-          <button
-            type="button"
-            className={styles.cleanupButton}
-            disabled={isCleaning}
-            onClick={() => { setError(null); setIsCleanupOpen(true); }}
-          >
-            <BrushCleaning aria-hidden="true" size={14} />清理重复与空白草稿
-          </button>
-        </div>
         <ul className={styles.tripGrid}>
           {visibleTrips.map((trip, index) => {
             // Resolved once per card: the same landscape drives both the image
             // and its object-position.
-            const cover = coverPhotoForDestination(trip.destination, trip.originalQuote);
+            const cover = trip.coverPhoto ?? coverPhotoForDestination(trip.destination, trip.originalQuote);
             return (
             <li key={trip.id}>
               <article className={styles.tripCard} data-trip-id={trip.id}>
@@ -180,13 +183,13 @@ export function TripCollection({ trips }: { trips: TripCard[] }) {
                   {/* Row 1: the destination's own photograph, exactly as the home
                       page's sample cards open. The frosted pills sit on the top
                       edge and the three-stop preview axis sits on the bottom
-                      edge, both inside the same 136px band. */}
+                      edge, both inside the same 168px band. */}
                   <div className={styles.cardPhoto}>
                     <Image fill sizes="(max-width: 680px) 100vw, (max-width: 1000px) 50vw, 400px" src={cover.src} alt="" className={styles.cardPhotoImage} style={{ objectPosition: cover.position }} />
                     <div className={styles.cardTopline}>
                       <span className={styles.destinationLine}>
                         <span className={styles.folio}>JOURNEY {String(index + 1).padStart(2, "0")}</span>
-                        {trip.stops.length >= 3 ? <><span aria-hidden="true">·</span><span className={styles.destinationName}>{trip.destination}</span></> : null}
+                        {trip.stops.length >= 3 && !(trip.tripTitle || trip.title).includes(trip.destination) ? <><span aria-hidden="true">·</span><span className={styles.destinationName}>{trip.destination}</span></> : null}
                       </span>
                       <span className={styles.cardPills}>
                         {trip.days ? <span className={styles.dayPill}>{trip.days} 天</span> : null}
@@ -211,6 +214,7 @@ export function TripCollection({ trips }: { trips: TripCard[] }) {
                   </div>
                 </Link>
                 <div className={styles.cardBottom}>
+                  {cover.identity ? <p className="text-xs text-stone-500">照片：<a href={cover.source} target="_blank" rel="noreferrer" className="underline">{cover.author}</a> · <a href={cover.licenseUrl} target="_blank" rel="noreferrer" className="underline">{cover.license}</a><span title={cover.modification}> · 已缩放裁切</span></p> : cover.src.endsWith("/neutral-cover.svg") ? <p className="text-xs text-stone-500">中性旅行意象 · 非目的地实景</p> : null}
                   <div className={styles.cardBottomMeta}>
                     <span className={styles.tripFacts}><CalendarDays aria-hidden="true" size={13} />{trip.dates}</span>
                     <button type="button" className={styles.deleteButton} aria-label={`删除旅行：${trip.title}`} onClick={() => { setError(null); setDeletingTrip(trip); }}><Trash2 aria-hidden="true" size={13} />删除</button>

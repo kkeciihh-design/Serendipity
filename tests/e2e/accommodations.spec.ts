@@ -1,6 +1,6 @@
 import fs from "node:fs/promises";
 import path from "node:path";
-import { PrismaClient } from "@prisma/client";
+import { database as db } from "./database";
 import type { APIRequestContext, Page } from "@playwright/test";
 import { test, expect } from "./fixtures";
 import { assertTestDataPath } from "../../scripts/test-data-safety.mjs";
@@ -10,9 +10,7 @@ import { planFixture, requestFixture } from "../helpers/plan-fixtures";
 import { verificationEvidenceDirectory } from "../helpers/evidence-directory";
 
 process.env.SERENDIPITY_DATA_DIR = assertTestDataPath(path.resolve("test-data/e2e"));
-const db = new PrismaClient({ datasources: { db: { url: `file:${path.resolve("test-data/e2e/data/serendipity.db").replaceAll("\\", "/")}` } } });
 const evidence = verificationEvidenceDirectory("phase19-browser");
-test.afterAll(async () => db.$disconnect());
 async function seed(request: APIRequestContext, days = 3) {
   const response = await request.post("/api/trips", { data: { originalRequest: "阶段19住宿隔离演练：长沙旅行，费用和时间为合成数据。" } }); expect(response.status()).toBe(201);
   const { trip } = await response.json(), snapshot = requestFixture(days);

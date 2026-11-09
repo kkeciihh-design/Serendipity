@@ -2,7 +2,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { createHash } from "node:crypto";
-import { PrismaClient } from "@prisma/client";
+import { database as db } from "./database";
 import sharp from "sharp";
 import { test, expect } from "./fixtures";
 import { exportFixture, PRIVATE_ADDRESS } from "../helpers/export-fixtures";
@@ -14,8 +14,6 @@ import { renderGeographicMap, renderLongImageHtml } from "../../lib/long-image-h
 import { renderPdfHtml } from "../../lib/pdf-html";
 import type { AdvisoryView } from "../../lib/advisories";
 
-const db = new PrismaClient({ datasources: { db: { url: `file:${path.resolve("test-data/e2e/data/serendipity.db").replaceAll("\\", "/")}` } } });
-test.afterAll(async () => { await db.$disconnect(); });
 
 for (const publicName of [restaurantCatalog.find((entry) => entry.id === "xinyuloudong-wanjiali")!.name, "我家酸菜鱼（五一广场店）"]) {
 test(`R30-01/05/06 + M1: actual five-format exports preserve ${publicName} and saved advice while excluding residential details`, async ({ request, browser }) => {
@@ -78,7 +76,11 @@ test(`R30-01/05/06 + M1: actual five-format exports preserve ${publicName} and s
   const choices = mobileExportOptionsSchema.parse({ dates: [date] });
   const forbidden = [PRIVATE_ADDRESS, privateName, privateAddress, privateNote, "08车06A"];
   const inspect = (document: string) => {
-    for (const text of [restaurant.name, advisory.title, advisory.recommendation, sourceTitle, "用户标记已知于", "导出时适用", "标记已知不表示风险解除", "私人地址细节已隐藏"]) expect(document).toContain(text);
+    // Advice now shares the preparation chapter with the checklist. Its
+    // recommendation can be split into notes, while audit metadata stays in
+    // the saved snapshot and evidence remains alongside the event.
+    for (const text of [restaurant.name, advisory.title, sourceTitle, "行前核对与准备清单", "勾选仅代表导出时的人工确认记录", "私人地址细节已隐藏"]) expect(document).toContain(text);
+    expect(document.replace(/；+/g, "；")).toContain("建议按场馆实际开放情况调整行程（标记“已知”仅作备忘）。");
     for (const text of forbidden) expect(document).not.toContain(text);
     expect(document.split(advisory.title)).toHaveLength(2);
     expect(document).toContain("00:00"); expect(document).toContain("23:59");
@@ -94,7 +96,13 @@ test(`R30-01/05/06 + M1: actual five-format exports preserve ${publicName} and s
     const row = await db.exportFile.findUniqueOrThrow({ where: { id: file.id } });
     const snapshot: ExportSnapshot = JSON.parse(row.snapshot);
     expect(snapshot.plan.id).toBe(savedPlan.id);
-    expect(snapshot.advisories!.items.find((item) => item.id === advisory.id)).toMatchObject({ acknowledged: true, title: advisory.title, sourceLabel: sourceTitle });
+    const savedAdvisory = snapshot.advisories!.items.find((item) => item.id === advisory.id)!;
+    expect(savedAdvisory).toMatchObject({
+      acknowledged: true, title: advisory.title, recommendation: advisory.recommendation,
+      sourceLabel: sourceTitle, retrievedAt: advisory.retrievedAt,
+      applicableFrom: advisory.applicableFrom, applicableUntil: advisory.applicableUntil, validity: advisory.validity,
+    });
+    expect(savedAdvisory.acknowledgedAt).toMatch(/^\d{4}-\d{2}-\d{2}T/);
     if (format === "long-image" || format === "pdf") {
       // Persist the renderer input from the actual captured export. Binary
       // downloads and renderer metadata are checked below; these source files
@@ -102,7 +110,10 @@ test(`R30-01/05/06 + M1: actual five-format exports preserve ${publicName} and s
       const source = format === "long-image" ? await renderLongImageHtml(snapshot, choices, { includeMap: true, includePhotos: false }) :
         await renderPdfHtml(snapshot, choices, { mode: "complete", includePhotos: false });
       inspect(source);
-      expect(source.match(/<circle /g)).toHaveLength(2);
+      // The offline route diagram includes suggested stops and a compass.
+      // Only green route markers represent the two confirmed public places.
+      expect(source.match(/<circle class="route-stop"[^>]*fill="#355b42"/g)).toHaveLength(2);
+      expect(source.match(/<circle class="route-stop"/g)).toHaveLength(5);
       const publicSnapshot = structuredClone(snapshot);
       publicSnapshot.plan.events.find((event) => event.id === "d1-rest")!.placeId = null;
       expect(renderGeographicMap(snapshot, choices, date)).toBe(renderGeographicMap(publicSnapshot, choices, date));
@@ -138,11 +149,11 @@ test(`R30-01/05/06 + M1: actual five-format exports preserve ${publicName} and s
     await offline.setOffline(true);
     const page = await offline.newPage();
     await page.goto(pathToFileURL(path.join(output, "review.html")).href);
-    await expect(page.locator("#advisories")).toContainText(advisory.title);
-    await expect(page.locator("#advisories")).toContainText("用户标记已知于");
+    await expect(page.locator("#preparation")).toContainText(advisory.title);
+    await expect(page.locator("#preparation")).toContainText("建议按场馆实际开放情况调整行程（标记“已知”仅作备忘）。");
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await page.screenshot({ path: path.join(output, "mobile-full.png"), fullPage: true });
-    await page.locator("#advisories").screenshot({ path: path.join(output, "mobile-advisories.png") });
+    await page.locator("#preparation").screenshot({ path: path.join(output, "mobile-advisories.png") });
   } finally { await offline.close(); }
   await fs.writeFile(path.join(output, "results.json"), JSON.stringify({ tripId: trip.id, date, publicRestaurant: restaurant.name,
     expectedPublicMapMarkers: 2, acknowledgedAdvisory: advisory.id, files,

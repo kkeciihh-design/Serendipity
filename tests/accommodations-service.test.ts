@@ -17,9 +17,9 @@ import { isolatedDatabase } from "./helpers/test-database";
 
 let database: ReturnType<typeof isolatedDatabase>, db: PrismaClient;
 let trips: typeof import("../lib/trips"), requests: typeof import("../lib/trip-request-service"), plans: typeof import("../lib/plan-service"), service: typeof import("../lib/accommodation-service"), settings: typeof import("../lib/settings"), evidence: typeof import("../lib/evidence-service"), execution: typeof import("../lib/execution-service");
-beforeAll(async () => { database = isolatedDatabase("unit-accommodations"); db = new PrismaClient({ datasources: { db: { url: database.databaseUrl } } }); trips = await import("../lib/trips"); requests = await import("../lib/trip-request-service"); plans = await import("../lib/plan-service"); service = await import("../lib/accommodation-service"); settings = await import("../lib/settings"); evidence = await import("../lib/evidence-service"); execution = await import("../lib/execution-service"); });
+beforeAll(async () => { vi.useFakeTimers({ toFake: ["Date"] }); vi.setSystemTime(new Date("2026-11-06T04:00:00Z")); database = isolatedDatabase("unit-accommodations"); db = new PrismaClient({ datasources: { db: { url: database.databaseUrl } } }); trips = await import("../lib/trips"); requests = await import("../lib/trip-request-service"); plans = await import("../lib/plan-service"); service = await import("../lib/accommodation-service"); settings = await import("../lib/settings"); evidence = await import("../lib/evidence-service"); execution = await import("../lib/execution-service"); });
 afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); clearRouteCache(); });
-afterAll(async () => { await Promise.all([trips?.closeTripStore(), requests?.closeTripRequestStore(), plans?.closePlanStore(), settings?.closeSettingsStore(), evidence?.closeEvidenceStore(), execution?.closeExecutionStore(), db?.$disconnect()]); database?.cleanup(); });
+afterAll(async () => { await Promise.all([trips?.closeTripStore(), requests?.closeTripRequestStore(), plans?.closePlanStore(), settings?.closeSettingsStore(), evidence?.closeEvidenceStore(), execution?.closeExecutionStore(), db?.$disconnect()]); database?.cleanup(); vi.useRealTimers(); });
 const candidate = (id: string, name = "测试酒店"): PlaceCandidate => ({ provider: "osm", poiId: id, name, city: "长沙", district: "", address: "隔离测试地址", adcode: "", category: "tourism:hotel", longitude: 112.97, latitude: 28.19, coordinateSystem: "WGS84", retrievedAt: new Date().toISOString() });
 async function fixture(days = 3, located = false, constraints?: string[]) {
   const trip = await trips.createTrip({ originalRequest: "隔离住宿测试" });
@@ -28,12 +28,21 @@ async function fixture(days = 3, located = false, constraints?: string[]) {
   const capture = await plans.getPlanGenerationContext(trip.id, draft.requestRevision), content = planFixture(capture.requestSnapshot);
   let p = await plans.savePlanVersion({ capture, plan: content, validationResults: validatePlan(content, capture.requestSnapshot) });
   if (located) for (const [eventId, id, name] of [["d1-activity", "11", "当天活动"], ["d2-activity", "12", "次日活动"], ["return", "13", "返程站"]]) p = await plans.savePlanPlaceEdit({ tripId: p.tripId, expectedPlanVersion: p.versionNumber, eventId, candidate: candidate(id, name), precision: "poi" });
+  if (located) {
+    // The synthetic fixture supplies the actual adjacent evening rest and next
+    // breakfast. An unlocated intermediate visit must never be skipped to route
+    // directly from/to the more distant main activity.
+    const events = p.events.map((event) => event.id === "d1-rest" ? { ...event, placeId: p.events.find((value) => value.id === "d1-activity")!.placeId } :
+      event.id === "d2-breakfast" ? { ...event, placeId: p.events.find((value) => value.id === "d2-activity")!.placeId } : event);
+    await db.planVersion.update({ where: { id: p.id }, data: { events: JSON.stringify(events) } });
+    p = await plans.getPlanVersion(p.tripId, p.versionNumber);
+  }
   return p;
 }
 type Plan = Awaited<ReturnType<typeof fixture>>;
 const values = (p: Plan, overrides: Partial<StayInput> = {}): StayInput => ({ areaId: "today", kind: "area", hotelToken: null, routeMode: "walking", checkIn: p.requestSnapshot.startDate!, checkOut: p.requestSnapshot.endDate!, roomCount: 3, minCents: 18050, maxCents: 22050, morningDepartureTime: "07:00", checkInFrom: "14:00", checkOutBy: "12:00", luggageStorage: "unknown", conditionNote: "测试资料", acknowledged: true, ...overrides });
 const token = (p: Plan, hotel = candidate("77")) => createSignedPayload({ scope: "place-selection", dataGeneration: readInstanceState(getDatabasePath()).dataGeneration, tripId: p.tripId, version: p.versionNumber, eventId: "d1-hotel", candidate: hotel, exp: Date.now() + 60_000 });
-const preview = (p: Plan, overrides: Partial<StayInput> = {}) => service.previewAccommodation(p.tripId, p.versionNumber, "d1-hotel", values(p, overrides));
+const preview = (p: Plan, overrides: Partial<StayInput> = {}) => service.previewAccommodation(p.tripId, p.versionNumber, "d1-hotel", values(p, overrides), undefined, p.editRevision);
 const apply = (p: Plan, t: string) => service.applyAccommodation(p.tripId, p.versionNumber, "d1-hotel", t);
 function mockRoute(seconds = 600) { vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ code: "Ok", routes: [{ duration: seconds, distance: 800, geometry: "_p~iF~ps|U_ulLnnqC_mqNvxq`@", legs: [{ steps: [{ name: "测试道路", duration: seconds, distance: 800, maneuver: { type: "depart" } }] }] }] })))); }
 describe("住宿确认服务", () => {
@@ -107,8 +116,9 @@ describe("住宿确认服务", () => {
     expect(markers.flatMap((m) => m.events).find((e) => e.id === "d1-hotel")?.visitLabel).toBe("宿");
     expect(buildMapRoutes(saved.routeLegs, markers)).toHaveLength(1);
     expect(saved.costs.filter((c) => c.id.startsWith("route-")).length).toBe(2);
-    const changed = await plans.savePlanEventEdit({ tripId: saved.tripId, expectedPlanVersion: saved.versionNumber, edit: { eventId: "d2-activity", timeEdit: "start_duration", startTime: "11:00", durationMinutes: 60, note: null, status: "suggested", locked: false, remove: false } });
-    expect(changed.routeLegs.find((r) => r.fromEventId === "d1-hotel")?.durationSeconds).toBeNull();
+    const changed = await plans.savePlanEventEdit({ tripId: saved.tripId, expectedPlanVersion: saved.versionNumber, edit: { eventId: "d2-breakfast", timeEdit: "start_duration", startTime: "09:00", durationMinutes: 30, note: null, status: "suggested", locked: false, remove: false } });
+    expect(changed.routeLegs.find((r) => r.fromEventId === "d1-hotel")).toMatchObject({ toEventId: "d2-breakfast", durationSeconds: 600, sourceStatus: "valid_reference" });
+    expect((await plans.getPlanVersion(saved.tripId, saved.versionNumber)).routeLegs).toEqual(saved.routeLegs);
   });
   it("route failure keeps unknown costs, while long journeys block a late next-day arrival", async () => {
     const p = await fixture(2, true); vi.stubGlobal("fetch", vi.fn(async () => { throw new Error("offline"); }));

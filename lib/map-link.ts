@@ -2,6 +2,7 @@ import { z } from "zod";
 import { sortPlanEvents, type PlanEvent } from "./plan";
 import type { Place } from "./places";
 import type { RouteLeg, RouteMode, RouteStatus } from "./routes";
+import { MAX_PLAN_EVENTS } from "./trip-range";
 
 const circledNumbers = [
   "①", "②", "③", "④", "⑤", "⑥", "⑦", "⑧", "⑨", "⑩",
@@ -27,7 +28,7 @@ export function planEventVisitNumber(events: PlanEvent[], eventId: string) {
 
 export const mapMarkerEventSchema = z.object({
   id: z.string().min(1).max(80),
-  visitNumber: z.number().int().min(1).max(64),
+  visitNumber: z.number().int().min(1).max(MAX_PLAN_EVENTS + 1),
   visitLabel: z.literal("宿").optional(),
   title: z.string().min(1).max(240),
   timeRange: z.string().min(1).max(40),
@@ -40,11 +41,24 @@ export const mapMarkerSchema = z.object({
   address: z.string().max(300),
   precision: z.enum(["poi", "area_reference"]),
   coordinateSystem: z.enum(["GCJ-02", "WGS84"]),
-  latitude: z.number().min(-90).max(90),
-  longitude: z.number().min(-180).max(180),
+  // Unlocated events remain in the ordered diagram but must never be passed to
+  // a geographic basemap.  Null coordinates are therefore a first-class value
+  // rather than a fabricated anchor point.
+  latitude: z.number().finite().min(-90).max(90).nullable(),
+  longitude: z.number().finite().min(-180).max(180).nullable(),
   illustrative: z.boolean().optional(),
   geographic: z.boolean().optional(),
-  events: z.array(mapMarkerEventSchema).min(1).max(64),
+  confirmation: z.enum(["source_resolved", "user_confirmed"]).optional(),
+  events: z.array(mapMarkerEventSchema).min(1).max(MAX_PLAN_EVENTS),
+}).superRefine((marker, context) => {
+  const hasLatitude = marker.latitude !== null;
+  const hasLongitude = marker.longitude !== null;
+  if (hasLatitude !== hasLongitude) {
+    context.addIssue({ code: z.ZodIssueCode.custom, path: ["latitude"], message: "纬度和经度必须同时存在或同时缺失。" });
+  }
+  if (!hasLatitude && marker.geographic !== false) {
+    context.addIssue({ code: z.ZodIssueCode.custom, path: ["geographic"], message: "没有坐标的地点必须标记为非地理顺序节点。" });
+  }
 });
 
 export const mapRouteSchema = z.object({
@@ -65,6 +79,12 @@ export type MapRoute = z.infer<typeof mapRouteSchema>;
 
 export type MapMarkerEvent = z.infer<typeof mapMarkerEventSchema>;
 export type MapMarker = z.infer<typeof mapMarkerSchema>;
+export type GeographicMapMarker = MapMarker & { latitude: number; longitude: number };
+
+export function isGeographicMapMarker(marker: MapMarker): marker is GeographicMapMarker {
+  return marker.geographic !== false && typeof marker.latitude === "number" && Number.isFinite(marker.latitude) &&
+    typeof marker.longitude === "number" && Number.isFinite(marker.longitude);
+}
 
 export function buildMapMarkers(events: (PlanEvent & { routeCarryOver?: boolean })[], places: Place[]): MapMarker[] {
   const numbered = numberPlanEvents(events);
@@ -72,7 +92,8 @@ export function buildMapMarkers(events: (PlanEvent & { routeCarryOver?: boolean 
   for (const item of numbered) {
     const place = places.find((candidate) => candidate.id === item.event.placeId);
     if (!place) continue;
-    const marker = grouped.get(place.id) ?? {
+    const identity = `${place.provider}:${place.poiId}`;
+    const marker = grouped.get(identity) ?? {
       place,
       events: [],
     };
@@ -83,7 +104,7 @@ export function buildMapMarkers(events: (PlanEvent & { routeCarryOver?: boolean 
       title: item.event.title,
       timeRange: `${item.event.startTime}–${item.event.endTime}`,
     });
-    grouped.set(place.id, marker);
+    grouped.set(identity, marker);
   }
   return [...grouped.values()].map((marker) => ({
     placeId: marker.place.id,
@@ -94,6 +115,7 @@ export function buildMapMarkers(events: (PlanEvent & { routeCarryOver?: boolean 
     coordinateSystem: marker.place.coordinateSystem,
     latitude: marker.place.latitude,
     longitude: marker.place.longitude,
+    confirmation: marker.place.confirmation,
     events: marker.events,
   }));
 }
@@ -102,7 +124,7 @@ export function buildMapRoutes(routes: RouteLeg[], visibleMarkers?: MapMarker[])
   const visibleEvents = visibleMarkers ? new Set(visibleMarkers.flatMap((marker) => marker.events.map((event) => event.id))) : null;
   return routes
     .filter((route) => !visibleEvents || (visibleEvents.has(route.fromEventId) && visibleEvents.has(route.toEventId)))
-    .filter((route) => route.status !== "unavailable" && route.polyline.length > 1)
+    .filter((route) => (route.status === "verified" || route.status === "estimated") && !route.manualReference && route.polyline.length > 1)
     .map((route) => ({
       id: route.id,
       fromEventId: route.fromEventId,

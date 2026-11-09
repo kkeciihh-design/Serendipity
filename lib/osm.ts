@@ -52,6 +52,10 @@ export function parseOsmPlaces(payload: unknown, now = new Date().toISOString())
       longitude: typeof raw.lon === "string" && raw.lon.trim() ? Number(raw.lon) : NaN,
       latitude: typeof raw.lat === "string" && raw.lat.trim() ? Number(raw.lat) : NaN,
       coordinateSystem: "WGS84", retrievedAt: now,
+      rawName: name,
+      administrative: { province: address.state, city, district: address.city_district || address.suburb,
+        county: address.county, sourceId: `${raw.osm_type}:${raw.osm_id}`,
+        sourceUrl: `https://www.openstreetmap.org/${raw.osm_type}/${raw.osm_id}` },
     });
     if (parsed.success && /^(node|way|relation):\d+$/.test(parsed.data.poiId)) places.push(parsed.data);
   }
@@ -60,6 +64,7 @@ export function parseOsmPlaces(payload: unknown, now = new Date().toISOString())
 }
 
 export async function searchOsmPlaces(city: string, keywords: string, signal?: AbortSignal) {
+  if (signal?.aborted) throw new MapServiceError("地点查询已取消。");
   const query = osmSearchQuery(city, keywords);
   const directory = path.join(getDataDirectory(), "map-search-cache");
   const cacheFile = path.join(directory, `${crypto.createHash("sha256").update(`cn-v2:${query}`).digest("hex")}.json`);
@@ -71,14 +76,15 @@ export async function searchOsmPlaces(city: string, keywords: string, signal?: A
     return null;
   };
   const existing = await cached();
+  if (signal?.aborted) throw new MapServiceError("地点查询已取消。");
   if (existing) return existing;
   // Public Nominatim requires a single thread and at most one request/second.
   // Searches are submitted by the user, never on typing, page load or in bulk.
   const previous = state.serendipityOsmQueue ?? Promise.resolve();
   const task = previous.catch(() => undefined).then(async () => {
     const afterWait = await cached();
-    if (afterWait) return afterWait;
     if (signal?.aborted) throw new MapServiceError("地点查询已取消。");
+    if (afterWait) return afterWait;
     const delay = Math.max(0, 1100 - (Date.now() - (state.serendipityOsmLastRequest ?? 0)));
     if (delay) await new Promise((resolve) => setTimeout(resolve, delay));
     if (signal?.aborted) throw new MapServiceError("地点查询已取消。");
@@ -110,6 +116,7 @@ export async function searchOsmPlaces(city: string, keywords: string, signal?: A
     try { payload = JSON.parse(Buffer.concat(chunks).toString("utf8")); }
     catch { throw new MapServiceError("免费地点服务返回格式异常。"); }
     const places = rankOsmPlaces(parseOsmPlaces(payload), city, keywords);
+    if (signal?.aborted) throw new MapServiceError("地点查询已取消。");
     try {
       await fs.mkdir(directory, { recursive: true });
       // Cap this application-owned cache; filenames are hashes, never input paths.

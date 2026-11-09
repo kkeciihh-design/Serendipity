@@ -1,6 +1,9 @@
 import fs from "node:fs";
 import path from "node:path";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { NextRequest } from "next/server";
+
+vi.mock("../scripts/restore-core.mjs", () => ({ readInstanceState: () => ({ dataGeneration: "test-generation" }) }));
 
 const testDataDirectory = path.resolve("test-data", "unit-security");
 let security: typeof import("../lib/security");
@@ -37,5 +40,33 @@ describe("settings security", () => {
     expect(security.verifySessionToken(token)).toBe(true);
     expect(security.verifySessionToken(`${token}x`)).toBe(false);
     expect(security.verifySessionToken(security.createSessionToken(-1))).toBe(false);
+  });
+
+  it("initializes a local settings session and CSRF token, while retaining explicit locking and remote protection", async () => {
+    const { proxy } = await import("../proxy");
+    const previousPort = process.env.SERENDIPITY_LOCAL_PORT;
+    process.env.SERENDIPITY_LOCAL_PORT = "3003";
+    try {
+      const response = proxy(new NextRequest("http://127.0.0.1:3003/settings", { headers: { host: "127.0.0.1:3003" } }));
+      const session = response.cookies.get("serendipity_session")!;
+      const csrf = response.cookies.get("serendipity_csrf")!;
+      expect(security.verifySessionToken(session.value)).toBe(true);
+      expect(session.httpOnly).toBe(true);
+      expect(csrf.value).toMatch(/^[A-Za-z0-9_-]{43}$/);
+      // The server-rendered workspace receives the same tokens as the browser.
+      expect(response.headers.get("x-middleware-request-cookie")).toContain(csrf.value);
+      expect(response.headers.get("x-middleware-request-cookie")).toContain(session.value);
+
+      for (const url of ["http://127.0.0.1:3003/settings?locked=1", "http://remote.example/settings"]) {
+        const locked = proxy(new NextRequest(url, { headers: { host: new URL(url).host } }));
+        expect(locked.cookies.get("serendipity_session")).toBeUndefined();
+        expect(locked.cookies.get("serendipity_csrf")).toBeUndefined();
+      }
+      const otherPage = proxy(new NextRequest("http://127.0.0.1:3003/", { headers: { host: "127.0.0.1:3003" } }));
+      expect(otherPage.cookies.get("serendipity_session")).toBeUndefined();
+    } finally {
+      if (previousPort === undefined) delete process.env.SERENDIPITY_LOCAL_PORT;
+      else process.env.SERENDIPITY_LOCAL_PORT = previousPort;
+    }
   });
 });

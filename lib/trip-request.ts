@@ -1,5 +1,9 @@
 import { z } from "zod";
 import { asModelRecord, normalizeMoneyCents, parseModelJson } from "./ai-normalizer";
+import { MAX_TRIP_DAYS, MIN_TRIP_DAYS, tripDayCount } from "./trip-range";
+import { budgetPolicySchema, budgetPolicyIssues } from "./budget-policy";
+import { contingencySchema, normalizeModelContingencies } from "./activity-conditions";
+import { chineseNumber, isBookingClause, parseRequestDateFacts, requestClauses, requestFactDiagnosticSchema, requestTimeFactSchema, type RequestFactDiagnostic } from "./request-time-facts";
 
 export const REQUEST_FIELD_KEYS = [
   "destination",
@@ -77,10 +81,16 @@ export const requestSnapshotSchema = z.object({
     .max(2_000_000_000)
     .nullable(),
   budgetScope: z.enum(["total", "per_person"]).nullable(),
+  budgetPolicy: budgetPolicySchema.optional(),
   pace: z.enum(["relaxed", "balanced", "packed"]).nullable(),
   interests: boundedStringList(12, 40),
   accommodation: nullableText(160),
   constraints: boundedStringList(12, 120),
+  contingencies: z.array(contingencySchema).max(32).optional(),
+  // Optional for old snapshots: reading history must not manufacture new facts.
+  factVersion: z.literal(1).optional(),
+  timeFacts: z.array(requestTimeFactSchema).max(120).optional(),
+  factDiagnostics: z.array(requestFactDiagnosticSchema).max(30).optional(),
   fieldSources: z.record(
     z.enum(REQUEST_FIELD_KEYS),
     requestFieldSourceSchema,
@@ -231,35 +241,13 @@ function requestedWeekendMonth(text: string, today: string) {
   return `${targetYear}-${String(targetMonth).padStart(2, "0")}-01`;
 }
 
-function explicitDates(text: string, now: Date) {
-  const today = requestToday(now);
-  const dates: string[] = [];
-  // A single pass prevents a full Chinese date being counted again as month/day.
-  for (const match of text.matchAll(/(?<!\d)(?:(?:(\d{4})年)?(\d{1,2})月(\d{1,2})日|(\d{4})-(\d{1,2})-(\d{1,2}))(?!\d)/g)) {
-    const explicitYear = match[1] ?? match[4];
-    const month = (match[2] ?? match[5]).padStart(2, "0");
-    const day = (match[3] ?? match[6]).padStart(2, "0");
-    const previous = dates.at(-1);
-    let year = explicitYear ?? (previous ?? today).slice(0, 4);
-    let value = `${year}-${month}-${day}`;
-    if (!isValidRequestDate(value)) throw new Error(`原话中的日期“${match[0]}”不是有效的日历日期，请核对。`);
-    if (!explicitYear && (previous ? month < previous.slice(5, 7) : value < today)) {
-      year = String(Number(year) + 1).padStart(4, "0");
-      value = `${year}-${month}-${day}`;
-      if (!isValidRequestDate(value)) throw new Error(`原话中的日期“${match[0]}”不是有效的日历日期，请核对。`);
-    }
-    dates.push(value);
-  }
-  return dates;
-}
-
 export function explicitTripDays(text: string) {
-  const chinese: Record<string, number> = { 一: 1, 二: 2, 两: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9, 十: 10 };
   if (/[\d一二两三四五六七八九十]\s*(?:到|至|[-–—~～])\s*[\d一二两三四五六七八九十]\s*(?:天|日游)/.test(text)) return null;
-  const counts = [...text.matchAll(/(?<![\d一二两三四五六七八九十])(\d{1,3}|[一二两三四五六七八九十])\s*(?:天|日游)/g)]
+  const counts = [...text.matchAll(/(?<![\d一二两三四五六七八九十])(\d{1,3}|[一二两三四五六七八九十]{1,3})\s*(?:天|日游)/g)]
     .filter((match) => !/第\s*$/.test(text.slice(0, match.index)))
-    .map((match) => chinese[match[1]] ?? Number(match[1]));
-  const distinct = [...new Set(counts)];
+    .map((match) => chineseNumber(match[1]));
+  const totalDays = [...text.matchAll(/(?:共|总共|一共)\s*(\d{1,3}|[一二两三四五六七八九十]{1,3})\s*日(?!游)/g)].map((match) => chineseNumber(match[1]));
+  const distinct = [...new Set([...counts, ...totalDays])];
   return distinct.length === 1 && distinct[0] >= 1 ? distinct[0] : null;
 }
 
@@ -268,41 +256,47 @@ export function resolveRelativeDates(
   snapshot: RequestSnapshot,
   now: Date,
 ): RequestSnapshot {
-  const text = originalRequest;
-  const dates = explicitDates(text, now);
+  const text = requestClauses(originalRequest).filter((clause) => !isBookingClause(clause)).join("，");
+  const timeFacts = parseRequestDateFacts(originalRequest, requestToday(now));
+  const diagnostics: RequestFactDiagnostic[] = (snapshot.factDiagnostics ?? []).filter((item) => !["startDate", "endDate"].includes(item.field));
+  if (/(?:本|这)周.{0,4}(?:或|还是).{0,4}下周|(?:周|星期)[一二三四五六日天].{0,4}(?:或|还是).{0,4}(?:周|星期)[一二三四五六日天]/.test(text)) {
+    diagnostics.push({ field: "startDate", code: "ambiguous_date", message: "原话包含多个可选星期日期，请先确定本次出行日期。", quote: originalRequest.slice(0, 500) });
+    return { ...snapshot, startDate: null, endDate: null, factVersion: 1, timeFacts, factDiagnostics: diagnostics, fieldSources: { ...snapshot.fieldSources, startDate: "unspecified", endDate: "unspecified" } };
+  }
+  const dates = timeFacts.filter((fact) => fact.role === "trip_start" || fact.role === "trip_end");
+  const days = explicitTripDays(text);
+  const withFacts = (result: RequestSnapshot): RequestSnapshot => {
+    if (days !== null && result.startDate && result.endDate && tripDayCount(result.startDate, result.endDate) !== days) diagnostics.push({
+      field: "endDate", code: "duration_conflict", message: `原话明确 ${days} 天，但日期范围为 ${tripDayCount(result.startDate, result.endDate)} 天，请核对。`, quote: originalRequest.slice(0, 500),
+    });
+    return { ...result, factVersion: 1, timeFacts: [...timeFacts, ...(snapshot.timeFacts ?? []).filter((fact) => fact.time !== null)], factDiagnostics: diagnostics };
+  };
   const withDates = (startDate: string, endDate: string | null): RequestSnapshot => ({
     ...snapshot, startDate, endDate,
     fieldSources: { ...snapshot.fieldSources, startDate: "program_derived", endDate: endDate ? "program_derived" : "unspecified" },
   });
-  if (dates.length >= 2) {
-    return withDates(dates[0], dates[1]);
+  const start = dates.find((fact) => fact.role === "trip_start")?.date;
+  const end = dates.filter((fact) => fact.role === "trip_end").at(-1)?.date;
+  if (start || end) {
+    const resolvedStart = start ?? (end && days !== null ? addDateDays(end, -(days - 1)) : snapshot.startDate);
+    const resolvedEnd = end ?? (start && days !== null ? addDateDays(start, days - 1) : null);
+    for (const [field, value] of [["startDate", resolvedStart], ["endDate", resolvedEnd]] as const) {
+      if (value && snapshot[field] && value !== snapshot[field]) diagnostics.push({ field, code: "model_conflict_resolved", message: `模型日期 ${snapshot[field]} 与原话日期 ${value} 不同，按明确原话修正。`, quote: originalRequest.slice(0, 500) });
+    }
+    if (resolvedStart) return withFacts(withDates(resolvedStart, resolvedEnd));
+    return withFacts({ ...snapshot, endDate: resolvedEnd });
   }
-  const days = explicitTripDays(text);
-  const fromStart = (start: string) => withDates(start, days === null ? null : addDateDays(start, days - 1));
-  if (dates.length === 1) return fromStart(dates[0]);
   const today = requestToday(now);
-  if (/明天|明日/.test(text)) {
-    return fromStart(addDateDays(today, 1));
-  }
-  if (/后天/.test(text)) {
-    return fromStart(addDateDays(today, 2));
-  }
   if (/周末/.test(text)) {
     const targetMonth = requestedWeekendMonth(text, today);
     // A complete weekend begins on Saturday, even if the month opens on Sunday.
     const anchor = targetMonth ? (targetMonth.slice(0, 7) === today.slice(0, 7) ? today : targetMonth) : today;
     const weekOffset = !targetMonth && /下下周末/.test(text) ? 14 : !targetMonth && /下周末/.test(text) ? 7 : 0;
     const start = addDateDays(nextWeekend(anchor), weekOffset);
-    return withDates(start, addDateDays(start, (days ?? 2) - 1));
+    return withFacts(withDates(start, addDateDays(start, (days ?? 2) - 1)));
   }
 
-  return snapshot;
-}
-
-function inclusiveDays(start: string, end: string) {
-  const startTime = Date.parse(`${start}T00:00:00Z`);
-  const endTime = Date.parse(`${end}T00:00:00Z`);
-  return Math.round((endTime - startTime) / 86_400_000) + 1;
+  return withFacts(snapshot);
 }
 
 export function validateRequestSnapshot(
@@ -311,6 +305,7 @@ export function validateRequestSnapshot(
   mode: "draft" | "confirmation",
 ): string[] {
   const errors: string[] = [];
+  errors.push(...budgetPolicyIssues(snapshot));
   const today = requestToday(now);
   const startValid = snapshot.startDate !== null && isValidRequestDate(snapshot.startDate);
   const endValid = snapshot.endDate !== null && isValidRequestDate(snapshot.endDate);
@@ -328,14 +323,20 @@ export function validateRequestSnapshot(
     if (snapshot.startDate >= snapshot.endDate) {
       errors.push("返回日期必须晚于出发日期。");
     } else {
-      const days = inclusiveDays(snapshot.startDate, snapshot.endDate);
-      if (days < 2) {
-        errors.push("本阶段仅支持 2 到 4 天的旅行，请调整日期。");
+      const days = tripDayCount(snapshot.startDate, snapshot.endDate);
+      if (days < MIN_TRIP_DAYS) {
+        errors.push(`旅行至少需要 ${MIN_TRIP_DAYS} 天，请调整日期。`);
       }
-      if (days > 4) {
-        errors.push(`当前行程为 ${days} 天；本阶段仅支持 2 到 4 天，请缩短或修改日期。`);
+      if (days > MAX_TRIP_DAYS) {
+        errors.push(`当前行程为 ${days} 天；单份计划最多支持 ${MAX_TRIP_DAYS} 天，请分段规划。`);
       }
     }
+  }
+
+  errors.push(...(snapshot.factDiagnostics ?? []).filter((item) => item.code === "duration_conflict" || item.code === "ambiguous_date").map((item) => item.message));
+  if (mode === "confirmation") errors.push(...(snapshot.factDiagnostics ?? []).filter((item) => item.code === "unbound_transport").map((item) => item.message));
+  for (const fact of snapshot.timeFacts ?? []) {
+    if (fact.role !== "booking" && fact.date && snapshot.startDate && snapshot.endDate && (fact.date < snapshot.startDate || fact.date > snapshot.endDate)) errors.push(`时间事实 ${fact.date} 不在旅行日期范围内，请核对。`);
   }
 
   if (snapshot.budgetAmountCents !== null && !snapshot.budgetScope) {
@@ -378,7 +379,7 @@ export function remainingQuestions(
       case "endDate":
         return Boolean(snapshot.endDate);
       case "travelerCount":
-        return snapshot.travelerCount !== null;
+        return snapshot.travelerCount !== null && !(snapshot.fieldSources.travelerCount === "default_assumption" && snapshot.factDiagnostics?.some((item) => item.code === "group_count_assumption"));
       case "budgetAmountCents":
         return snapshot.budgetAmountCents !== null;
       case "budgetScope":
@@ -445,6 +446,7 @@ export function parseAIRequirementOutput(raw: string) {
     interests: modelStringList(request.interests, 12, 40),
     accommodation: modelText(request.accommodation ?? request.hotelPreference),
     constraints: modelStringList(request.constraints, 12, 120),
+    contingencies: normalizeModelContingencies(request.contingencies),
   };
   const sources = asModelRecord(request.fieldSources);
   const fieldSources = Object.fromEntries(REQUEST_FIELD_KEYS.map((key) => {

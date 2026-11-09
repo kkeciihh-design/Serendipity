@@ -69,6 +69,26 @@ const preview = (plan: Awaited<ReturnType<typeof fixture>>, candidateId: string 
 const apply = (plan: Awaited<ReturnType<typeof fixture>>, token: string) => service.applyRestaurantEdit(plan.tripId, plan.versionNumber, "d1-lunch", token);
 
 describe("restaurant preview and atomic persistence", () => {
+  it.each([0, 2])("M3-07 derives both new restaurant edges with %i prior routes and rereads them", async (priorCount) => {
+    let plan = await fixture({ routes: true });
+    if (!priorCount) {
+      await db.planVersion.update({ where: { id: plan.id }, data: { routeLegs: "[]", costs: JSON.stringify(plan.costs.filter(cost => !cost.id.startsWith("route-"))) } });
+      plan = await plans.getPlanVersion(plan.tripId, plan.versionNumber);
+    }
+    const fetchMock = vi.fn(async (_input: RequestInfo | URL) => routeResponse(720)); vi.stubGlobal("fetch", fetchMock);
+    const proposal = await preview(plan, "xinyuloudong-wanjiali");
+    expect(proposal.canApply).toBe(true); expect(fetchMock).toHaveBeenCalledTimes(2);
+    const saved = await apply(plan, proposal.previewToken);
+    await plans.closePlanStore();
+    const read = await plans.getPlanVersion(saved.tripId, saved.versionNumber);
+    expect(read.routeLegs.map(route => [route.fromEventId, route.toEventId])).toEqual([["d1-activity", "d1-lunch"], ["d1-lunch", "d1-rest"]]);
+    expect(read.routeLegs.every(route => route.durationSeconds === 720 && route.coverage?.visitEventIds.length === 2)).toBe(true);
+    const replacementId = read.events.find(event => event.id === "d1-lunch")!.placeId;
+    expect(read.routeLegs[0].coverage?.toPlaceId).toBe(replacementId);
+    expect(read.routeLegs[1].coverage?.fromPlaceId).toBe(replacementId);
+    const point = read.places.find(place => place.id === replacementId)!;
+    expect(fetchMock.mock.calls.every(call => String(call[0]).includes(point.longitude.toFixed(6)))).toBe(true);
+  });
   it("previews without writing and saves one meal's participants and range without changing other meals or routes", async () => {
     const plan = await fixture({ routes: true }), proposal = await preview(plan);
     expect(proposal.canApply).toBe(true); expect((await plans.listPlanVersions(plan.tripId))[0].id).toBe(plan.id);
@@ -165,11 +185,12 @@ describe("restaurant preview and atomic persistence", () => {
       ticket: ticketFixture(plan.requestSnapshot.endDate!, { eventId: "return", direction: "return", departureTime: "17:00", arrivalTime: "18:30", arrivalDate: plan.requestSnapshot.endDate!, accessMode: "walking", accessDurationMinutes: 20, chainOriginName: "午餐" }) } });
     expect((await buildPlanRedlines(plan))[0].suggestedAt).not.toBeNull();
     const proposal = await service.previewRestaurantEdit(plan.tripId, plan.versionNumber, "d2-lunch", "huogongdian-pozi", pricing);
-    expect(proposal.warnings.join(" ")).toContain("旧餐厅耗时不再适用");
+    expect(proposal.warnings.join(" ")).toContain("旧人工耗时不再适用");
     const saved = await service.applyRestaurantEdit(plan.tripId, plan.versionNumber, "d2-lunch", proposal.previewToken);
     expect(saved.tickets).toEqual(plan.tickets);
     const lines = await buildPlanRedlines(saved); expect(lines[0].suggestedAt).toBeNull(); expect(lines[0].input.route.durationSeconds).toBeNull();
+    expect(saved.events.find(event => event.id === "return")?.invalidatedAccessOrigins?.[0]).toMatchObject({ ticketId: plan.tickets[0].id, originEventId: "d2-lunch" });
     const resolved = { ...saved, tickets: saved.tickets.map((ticket) => ({ ...ticket, chainOriginName: "已重新确认的集合点" })) };
-    expect((await buildPlanRedlines(resolved))[0].input.blockers).not.toContain("原接驳起点的餐厅已替换，请更新门到门起点并重新核对接驳；旧餐厅耗时不再适用。");
+    expect((await buildPlanRedlines(resolved))[0].input.blockers).not.toContain("原接驳起点的餐厅已替换，请更新门到门起点并重新核对接驳；旧人工耗时不再适用。");
   });
 });

@@ -56,7 +56,7 @@ describe("shared export privacy and saved advisories", () => {
     expect(privacy.privateIds.has("d1-hotel")).toBe(true);
     for (const includePrivateAddress of [false, true]) {
       const map = renderGeographicMap(snapshot, { ...options, includePrivateAddress }, date);
-      expect(map.match(/class="route-stop"/g)).toHaveLength(4);
+      expect(map.match(/class="route-stop"/g)).toHaveLength(2);
       expect(map).not.toContain(privatePlace.name);
       expect(map).not.toContain("晚间休息别名");
     }
@@ -64,7 +64,7 @@ describe("shared export privacy and saved advisories", () => {
       await renderLongImageHtml(snapshot, { ...options, dates: [date] }, { includeMap: true, includePhotos: false }),
       await renderPdfHtml(snapshot, { ...options, dates: [date] }, { mode: "complete", includePhotos: false }),
     ]) {
-      expect(html.match(/class="route-stop"/g)).toHaveLength(4);
+      expect(html.match(/class="route-stop"/g)).toHaveLength(2);
       expect(html).not.toContain(privatePlace.name);
     }
     for (const document of await documents(snapshot)) {
@@ -102,7 +102,8 @@ describe("shared export privacy and saved advisories", () => {
     const map = renderGeographicMap(snapshot, options, event.date);
     expect(map).toContain(entry.name.replace(/[（(].*$/, ""));
     expect(map).not.toContain("<ul>");
-    expect(map.match(/class="route-stop"/g)).toHaveLength(5);
+    expect(map.match(/class="route-stop"/g)).toHaveLength(1);
+    expect(map).toContain("尚无自身地理依据");
   });
 
   it("known private journey endpoints still hide a matching street address under another place name", async () => {
@@ -126,7 +127,7 @@ describe("shared export privacy and saved advisories", () => {
     }
     const map = renderGeographicMap(snapshot, options, event.date);
     expect(map).toContain(name.replace(/[（(].*$/, ""));
-    expect(map.match(/class="route-stop"/g)).toHaveLength(5);
+    expect(map.match(/class="route-stop"/g)).toHaveLength(1);
     expect(JSON.stringify(snapshot)).toBe(original);
   });
 
@@ -171,7 +172,7 @@ describe("shared export privacy and saved advisories", () => {
     const privacy = exportPrivacy(snapshot, options), date = snapshot.plan.events[0].date;
     expect(privacy.privateIds.has("d1-lunch")).toBe(false);
     expect(privacy.privateIds.has("d1-rest")).toBe(true);
-    expect(renderGeographicMap(snapshot, options, date).match(/class="route-stop"/g)).toHaveLength(5);
+    expect(renderGeographicMap(snapshot, options, date).match(/class="route-stop"/g)).toHaveLength(1);
     for (const document of await documents(snapshot)) {
       expect(document).toContain(name);
       expect(document).not.toContain(homeName);
@@ -201,7 +202,7 @@ describe("shared export privacy and saved advisories", () => {
       expect(privacy.privateIds.has(event.id)).toBe(true);
       expect(privacy.privateIds.has("d1-hotel")).toBe(true);
       const map = renderGeographicMap(snapshot, options, date);
-      expect(map.match(/class="route-stop"/g)).toHaveLength(4);
+      expect(map.match(/class="route-stop"/g)).toHaveLength(2);
       expect(map).not.toContain(home.name);
     }
     for (const document of await documents(snapshot)) {
@@ -230,7 +231,7 @@ describe("shared export privacy and saved advisories", () => {
       event.note = note;
       expect(exportPrivacy(snapshot, options).privateIds.has(event.id)).toBe(false);
       const map = renderGeographicMap(snapshot, options, date);
-      expect(map.match(/class="route-stop"/g)).toHaveLength(5);
+      expect(map.match(/class="route-stop"/g)).toHaveLength(2);
       expect(map).toContain("合成公开场馆");
     }
     event.note = "我家：北京市海淀区安宁庄东路一号二单元三零二室";

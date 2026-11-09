@@ -20,7 +20,7 @@ const TripIntroduction = memo(function TripIntroduction({ trip, mode, titleId }:
   return <>
     <div className={styles.cover} data-testid="sample-trip-cover" data-aesthetic={mode}>
       <div className={styles.landscape} aria-hidden="true">
-        {mode === "photo" && photo ? <Image src={photo.src} alt="" fill sizes="(max-width: 800px) 100vw, 1040px" className={styles.photo} style={{ objectPosition: photo.position }} /> : <LandscapeSketch scene={trip.destinationLatin.toLowerCase()} className={styles.sketch} />}
+        {mode === "photo" && photo ? <Image src={photo.src} alt="" fill sizes="(max-width: 800px) 100vw, 1040px" className={styles.photo} style={{ objectPosition: photo.position }} /> : <LandscapeSketch name={trip.destination} scene={trip.destinationLatin.toLowerCase()} crop="card" className={styles.sketch} />}
       </div>
       <div className={styles.coverText}>
         <p className={styles.eyebrow}>{trip.destinationLatin}<span> / {trip.duration}</span></p>
@@ -83,24 +83,44 @@ export function SampleTripDialog({ trip, issue, mode, onClose, onStartPlanning }
   const tabsRef = useRef<HTMLDivElement>(null);
   const [section, setSection] = useState(0);
   const [dayIndex, setDayIndex] = useState(0);
+  const [compact, setCompact] = useState(() => typeof window !== "undefined" && window.matchMedia("(max-width: 520px)").matches);
   const day = trip.days[dayIndex];
+
+  useEffect(() => {
+    const query = window.matchMedia("(max-width: 520px)");
+    const update = () => setCompact(query.matches);
+    query.addEventListener("change", update);
+    return () => query.removeEventListener("change", update);
+  }, []);
 
   useEffect(() => {
     const dialog = dialogRef.current;
     if (!dialog) return;
     const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const body = document.body;
+    const root = document.documentElement;
+    const scrollPosition = { left: window.scrollX, top: window.scrollY, behavior: "instant" as const };
     const previousOverflow = body.style.overflow;
     const previousPadding = body.style.paddingRight;
+    const previousRootOverflow = root.style.overflow;
+    const previousAnchor = root.style.overflowAnchor;
     const scrollbarWidth = window.innerWidth - document.documentElement.clientWidth;
+    // The page stays at its original coordinates while fonts and gallery data
+    // settle behind the native modal; its own scroller remains independent.
+    root.style.overflowAnchor = "none";
+    root.style.overflow = "hidden";
     if (scrollbarWidth > 0) body.style.paddingRight = `${parseFloat(getComputedStyle(body).paddingRight) + scrollbarWidth}px`;
     body.style.overflow = "hidden";
     dialog.showModal();
+    window.scrollTo(scrollPosition);
     return () => {
       dialog.close();
       body.style.overflow = previousOverflow;
       body.style.paddingRight = previousPadding;
+      root.style.overflow = previousRootOverflow;
       opener?.focus({ preventScroll: true });
+      window.scrollTo(scrollPosition);
+      root.style.overflowAnchor = previousAnchor;
     };
   }, []);
 
@@ -117,6 +137,7 @@ export function SampleTripDialog({ trip, issue, mode, onClose, onStartPlanning }
   }
 
   return (
+    // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- Native dialog has onCancel and a close button; this handler manages its focus trap.
     <dialog
       ref={dialogRef}
       className={styles.mask}
@@ -127,7 +148,7 @@ export function SampleTripDialog({ trip, issue, mode, onClose, onStartPlanning }
       onKeyDown={keepFocusInDialog}
       onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}
     >
-      <div className={styles.dialog} onClick={(event) => event.stopPropagation()}>
+      <div className={styles.dialog}>
       <header className={styles.windowHeader}>
         <p><span className={styles.folio}>NO. {issue ?? "01"}</span><span className={styles.headerDivider} />精选旅程<span className={styles.headerLatin}> / THE TRAVEL NOTES</span></p>
         <button type="button" className={styles.close} aria-label="关闭完整规划" onClick={onClose}><X size={20} strokeWidth={1.5} aria-hidden="true" /></button>
@@ -136,7 +157,7 @@ export function SampleTripDialog({ trip, issue, mode, onClose, onStartPlanning }
       <div ref={scrollRef} className={styles.scrollArea}>
         <TripIntroduction trip={trip} mode={mode} titleId={`${id}-title`} />
 
-        <div ref={tabsRef} className={styles.sectionTabs} role="tablist" aria-label="规划内容" onKeyDown={moveTabFocus}>
+        <div data-review="sample-sections" ref={tabsRef} className={styles.sectionTabs} role="tablist" tabIndex={-1} aria-label="规划内容" onKeyDown={moveTabFocus}>
           {sections.map((label, index) => {
             const Icon = [Route, BedDouble, Wallet][index];
             return <button key={label} type="button" role="tab" id={`${id}-section-${index}`} aria-controls={`${id}-panel-${index}`} aria-selected={section === index} tabIndex={section === index ? 0 : -1} onClick={() => chooseSection(index)}><Icon size={15} strokeWidth={1.5} aria-hidden="true" />{label}</button>;
@@ -148,7 +169,7 @@ export function SampleTripDialog({ trip, issue, mode, onClose, onStartPlanning }
           {/* Keep tab targets mounted, but only build the currently visible content. */}
           <div role="tabpanel" id={`${id}-panel-0`} aria-labelledby={`${id}-section-0`} hidden={section !== 0} tabIndex={0}>
             {section === 0 ? <>
-            <div className={styles.dayTabs} role="tablist" aria-label="选择行程日期" onKeyDown={moveTabFocus}>
+            <div data-review="sample-days" className={styles.dayTabs} role="tablist" tabIndex={-1} aria-label="选择行程日期" onKeyDown={moveTabFocus}>
               {trip.days.map((item, index) => <button key={item.day} type="button" role="tab" id={`${id}-day-${index}`} aria-controls={`${id}-day-panel-${index}`} aria-label={`${item.day} ${item.title}`} aria-selected={dayIndex === index} tabIndex={dayIndex === index ? 0 : -1} onClick={() => setDayIndex(index)}>{item.day}<span>{String(index + 1).padStart(2, "0")}</span></button>)}
             </div>
             {trip.days.map((item, index) => <div key={item.day} role="tabpanel" id={`${id}-day-panel-${index}`} aria-labelledby={`${id}-day-${index}`} hidden={dayIndex !== index} tabIndex={0}>
@@ -157,12 +178,15 @@ export function SampleTripDialog({ trip, issue, mode, onClose, onStartPlanning }
                 <div><p className={styles.smallLabel}>THE ITINERARY / {item.day.toUpperCase()}</p><h3>{item.title}</h3></div>
                 <span className={styles.dayCount}>{String(index + 1).padStart(2, "0")}<small> / {String(trip.days.length).padStart(2, "0")}</small></span>
               </div>
-              <p className={styles.route}><MapPin size={15} aria-hidden="true" />{item.route}</p>
-              <p className={styles.rhythm}>{item.rhythm}</p>
+              <details className={styles.dayContext} open={!compact}>
+                <summary>今日动线与节奏</summary>
+                <p className={styles.route}><MapPin size={15} aria-hidden="true" />{item.route}</p>
+                <p className={styles.rhythm}>{item.rhythm}</p>
+              </details>
               <ol className={styles.timeline} aria-label={`${trip.destination}${item.day}分时安排`}>
                 {item.stops.map((stop) => <li key={`${stop.time}-${stop.title}`}>
                   <span className={styles.time}>{stop.time}</span>
-                  <div className={styles.stop}><h4>{stop.title}</h4><p>{stop.detail}</p>{stop.transfer ? <p className={styles.transfer}><ArrowRight size={12} aria-hidden="true" />{stop.transfer}</p> : null}</div>
+                  <div className={styles.stop}><h4>{stop.title}</h4><p>{stop.detail}</p>{stop.transfer ? <details className={styles.transferDetails} open={!compact}><summary><ArrowRight size={12} aria-hidden="true" />接驳与用时</summary><p className={styles.transfer}>{stop.transfer}</p></details> : null}</div>
                 </li>)}
               </ol>
               <div className={styles.dayNotes}>
@@ -171,7 +195,7 @@ export function SampleTripDialog({ trip, issue, mode, onClose, onStartPlanning }
               </div>
               </> : null}
             </div>)}
-            <div className={styles.dayFooter}>
+            <div data-review="sample-day-footer" className={styles.dayFooter}>
               <span>{day.day} · 留一点时间，给计划之外的相遇</span>
               <button type="button" onClick={() => { if (dayIndex < trip.days.length - 1) { setDayIndex(dayIndex + 1); scrollToContent(); } else chooseSection(1); }}>{dayIndex < trip.days.length - 1 ? `下一天 · ${trip.days[dayIndex + 1].day}` : "看看交通与住宿"}<ChevronRight size={15} aria-hidden="true" /></button>
             </div>
@@ -205,7 +229,7 @@ export function SampleTripDialog({ trip, issue, mode, onClose, onStartPlanning }
             </div>
             </> : null}
           </div>
-          <p id={`${id}-note`} className={styles.sampleNote}>内置参考样本 · 时段、交通耗时与费用均为规划估算；请按实际出发日期确认开放、预约、票价与班次。</p>
+          <p id={`${id}-note`} className={styles.sampleNote}>Serendipity 杂志精选提案 · 时段与预算供启程参考，出发前可根据当季开放与车次自由微调。</p>
         </div>
       </div>
       <footer className={styles.planningFooter}>

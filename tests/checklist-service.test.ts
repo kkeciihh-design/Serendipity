@@ -17,7 +17,7 @@ async function fixture() {
   const capture = await plans.getPlanGenerationContext(trip.id, request.requestRevision), content = planFixture(capture.requestSnapshot);
   return plans.savePlanVersion({ capture, plan: content, validationResults: validatePlan(content, capture.requestSnapshot) });
 }
-const write = (view: ChecklistView, change: ChecklistAction) => service.saveChecklist(view.tripId, { expectedPlanVersion: view.planVersion, expectedRevision: view.revision, expectedBasis: view.basis, change });
+const write = (view: ChecklistView, change: ChecklistAction) => service.saveChecklist(view.tripId, { expectedPlanVersion: view.planVersion, expectedEditRevision: view.editRevision, expectedRevision: view.revision, expectedBasis: view.basis, change });
 const custom = () => ({ action: "add" as const, id: crypto.randomUUID(), fields: { title: "带个人常用物品", group: "essentials" as const, note: "合成数据", date: null, eventId: null } });
 describe("清单独立持久化及计划事务", () => {
   it("persists toggle and cancellation across reopen without changing tickets, costs or plan versions", async () => {
@@ -81,8 +81,9 @@ describe("清单独立持久化及计划事务", () => {
     const p = await fixture(); const count = await db.planVersion.count({ where: { tripId: p.tripId } });
     await db.$executeRawUnsafe(`CREATE TRIGGER fail_checklist BEFORE UPDATE ON ChecklistState BEGIN SELECT RAISE(ABORT, 'injected failure'); END`);
     try {
-      await expect(plans.savePlanEventEdit({ tripId: p.tripId, expectedPlanVersion: 1, edit: { eventId: "d1-rest", timeEdit: "preserve", note: "改备注", locked: false, status: "suggested", remove: false } })).rejects.toThrow();
+      await expect(plans.savePlanEventEdit({ tripId: p.tripId, expectedPlanVersion: 1, edit: { eventId: "d1-activity", timeEdit: "preserve", note: "需要提前预约", locked: false, status: "suggested", remove: false } })).rejects.toThrow();
       expect(await db.planVersion.count({ where: { tripId: p.tripId } })).toBe(count);
+      expect(await db.planEditRevision.count({ where: { planVersionId: p.id } })).toBe(0);
       expect((await db.trip.findUniqueOrThrow({ where: { id: p.tripId } })).currentPlanVersionId).toBe(p.id);
     } finally { await db.$executeRawUnsafe("DROP TRIGGER fail_checklist"); }
   });

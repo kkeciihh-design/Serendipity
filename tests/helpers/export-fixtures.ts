@@ -15,7 +15,7 @@ export async function exportFixture(days = 2): Promise<ExportSnapshot> {
   content.events.find((e) => e.id === "d1-preparation")!.locationName = PRIVATE_ADDRESS;
   content.events.find((e) => e.id === "d1-activity")!.title = "长沙历史文化与自然科学综合博物馆超长展馆名称供四天移动阅读检查";
   const costs = derivePlanCosts(content.events);
-  const plan = { ...content, id: "test-plan", tripId: "test-trip", versionNumber: 1, requestRevision: 2, requestSnapshot: request,
+  const plan = { ...content, id: "test-plan", tripId: "test-trip", versionNumber: 1, editRevision: 0, requestRevision: 2, requestSnapshot: request,
     costs, places: [], routeLegs: [], tickets: [{ ...ticketFixture(request.startDate!, { chainOriginName: PRIVATE_ADDRESS, accessMode: "walking", accessDurationMinutes: 60,
       departureTime: "00:35", arrivalTime: "01:35", bufferMinutes: 5, seat: "08车06A" }), id: "test-ticket", status: "active" as const,
       confirmedAt: now, createdAt: now, updatedAt: now, cancelledAt: null, replacedAt: null,

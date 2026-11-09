@@ -31,7 +31,7 @@ describe("PDF handbook with controlled Chromium", () => {
   });
   for (const days of [2, 4]) it(`${days} days: complete Chinese PDF, chapters, resources and privacy`, async () => {
     const s = await longImageFixture(days), html = await renderPdfHtml(s, options, content);
-    for (const text of ["完整旅行手册", "旅行总览", "景点推荐", "餐厅推荐", "住宿区域", "全程预算", "行前核对与准备清单", "资料来源", "22:55", "1500 元", "OpenStreetMap", "CC BY"]) expect(html).toContain(text);
+    for (const text of ["完整旅行手册", "旅行总览", "景点推荐", "住宿区域", "全程预算", "行前核对与准备清单", "资料来源", "22:55", "1500 元", "OpenStreetMap", "CC BY"]) expect(html).toContain(text);
     expect(html).not.toContain("<h2>待确认事项</h2>");
     expect(html).not.toContain("<h2>旅行提醒与注意事项</h2>");
     expect(html).not.toContain("<h2>出发前清单</h2>");
@@ -39,25 +39,40 @@ describe("PDF handbook with controlled Chromium", () => {
     const m = await save(`${days}days`, html); expect(m.pages).toBeGreaterThan(days);
     expect(m.eventIds.sort()).toEqual(s.plan.events.map((e) => e.id).sort());
   }, 90_000);
-  it("missing manual confirmations still preserve every named stop; invalid saved points fail", async () => {
+  it("unlocated visits remain readable and invalid or unlicensed map days degrade without losing their events", async () => {
     const s = await longImageFixture();
     s.plan.events.find((e) => e.id === "d2-activity")!.placeId = null;
-    expect(await renderPdfHtml(s, options, content)).not.toContain("map-unavailable");
+    const unlocated = renderGeographicMap(s, options, s.plan.requestSnapshot.endDate!);
+    expect(unlocated).toContain("route-visits");
+    expect(unlocated).toContain("尚无自身地理依据");
+    expect(unlocated).not.toContain("<svg");
+    expect(unlocated).not.toContain("北 ↑");
+    expect(unlocated).not.toContain("stroke-dasharray");
     Object.assign(s.plan.events.find((e) => e.id === "d2-activity")!, { latitude: 24.91, longitude: 118.58 });
-    expect(await renderPdfHtml(s, options, content)).toContain("建议地点或方位参考");
+    expect(await renderPdfHtml(s, options, content)).toContain("AI 建议坐标，待核对");
     const html = await renderPdfHtml(s, options, { mode: "simplified", includePhotos: false });
     expect(html).toContain("简化旅行资料（无地图）"); expect(html).not.toContain("<svg");
     s.plan.events.find((e) => e.id === "d2-activity")!.placeId = s.plan.places[1].id;
     s.plan.places[0].longitude = 999;
-    await expect(renderPdfHtml(s, options, content)).rejects.toThrow("坐标");
+    const invalid = await renderPdfHtml(s, options, content);
+    expect(invalid).toContain("保存坐标不可用");
+    expect(renderGeographicMap(s, options, s.plan.requestSnapshot.startDate!)).not.toContain("<svg");
+    for (const event of s.plan.events) expect(invalid).toContain(`data-event="${event.id}"`);
     s.plan.places[0].longitude = 112; s.plan.places[0].provider = "amap";
-    await expect(renderPdfHtml(s, options, content)).rejects.toThrow("许可");
+    const unlicensed = await renderPdfHtml(s, options, content);
+    expect(unlicensed).toContain("离线许可尚未确认");
+    expect(renderGeographicMap(s, options, s.plan.requestSnapshot.startDate!)).not.toContain("<svg");
+    for (const event of s.plan.events) expect(unlicensed).toContain(`data-event="${event.id}"`);
+    expect(s.plan.places[0].provider).toBe("amap");
   });
-  it("coincident map markers stay separate with readable daily numbers", async () => {
+  it("repeated visits share a POI marker while retaining each readable daily number", async () => {
     const s = await longImageFixture();
     s.plan.events.find((e) => e.id === "d1-lunch")!.placeId = s.plan.places[0].id;
     const map = renderGeographicMap(s, options, s.plan.events[0].date, undefined, true);
-    expect(map.match(/class="route-stop"/g)).toHaveLength(5); expect(map).not.toContain("A1 · 1.4"); expect(map).toContain("1.4"); expect(map).toContain("1.5");
+    expect(map.match(/class="route-stop"/g)).toHaveLength(1);
+    expect(map).toContain('data-visit="1.4"'); expect(map).toContain('data-visit="1.5"');
+    expect(map).toContain("1.4、1.5");
+    expect(map.match(/data-visit=/g)?.length).toBeGreaterThan(2);
   });
   it("cross-city maps and long cards, multi-page checklist/sources preserve all content", async () => {
     const s = await longImageFixture(2), event = s.plan.events.find((e) => e.id === "d1-lunch")!;

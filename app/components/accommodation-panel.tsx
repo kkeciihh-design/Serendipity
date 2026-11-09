@@ -1,7 +1,7 @@
 "use client";
 import { businessFetch } from "@/lib/business-fetch";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { BedDouble, MapPin } from "lucide-react";
 import { formatMoneyRange } from "@/lib/budget";
 import { sanitizeTravelerText } from "@/lib/content-sanitizer";
@@ -19,13 +19,36 @@ function parseMoneyInput(value: string): number | null {
   return Number(yuan) * 100 + Number(cents.padEnd(2, "0"));
 }
 const button = "min-h-11 rounded-md border border-sage px-4 py-2 text-sm font-semibold text-sage disabled:opacity-50";
-export function AccommodationPanel({ tripId, plan, onSaved }: { tripId: string; plan: PlanVersionClient; onSaved: (plan: PlanVersionClient) => void }) {
+export function AccommodationPanel({ tripId, plan, onSaved, selectedEventId, selectedDayNumber, onEventChange }: {
+  tripId: string;
+  plan: PlanVersionClient;
+  onSaved: (plan: PlanVersionClient) => void;
+  selectedEventId?: string | null;
+  selectedDayNumber?: number;
+  onEventChange?: (eventId: string, dayNumber: number) => void;
+}) {
   const stays = plan.events.filter((e) => e.type === "accommodation");
-  const [eventId, setEventId] = useState(stays[0]?.id ?? "");
+  const requestedEventId = (stays.find(stay => stay.id === selectedEventId) ?? stays.find(stay => stay.dayNumber === selectedDayNumber) ?? stays[0])?.id ?? "";
+  const [eventId, setEventId] = useState(requestedEventId);
+  const [visited, setVisited] = useState<string[]>(requestedEventId ? [requestedEventId] : []);
+  useEffect(() => {
+    setEventId(requestedEventId);
+    setVisited(current => !requestedEventId || current.includes(requestedEventId) ? current : [...current, requestedEventId]);
+  }, [requestedEventId]);
+  function selectStay(id: string) {
+    const stay = stays.find(item => item.id === id);
+    if (!stay) return;
+    setEventId(id);
+    setVisited(current => current.includes(id) ? current : [...current, id]);
+    onEventChange?.(id, stay.dayNumber);
+  }
   if (!stays.length) return <p className="rounded-md bg-white p-6">此计划没有住宿安排。</p>;
-  return <section className="space-y-5" aria-label="住宿区域推荐"><div className="flex flex-wrap items-end justify-between gap-4"><div><h3 className="flex items-center gap-2 text-xl font-semibold"><BedDouble className="size-6 text-sage" />这趟旅行，住在哪里</h3><p className="mt-2 text-sm text-graphite">比较位置取舍，再确定酒店和入住资料。</p></div><label className="text-sm">查看哪晚的住宿<select className={field} value={eventId} onChange={(e) => setEventId(e.target.value)}>{stays.map((s) => <option key={s.id} value={s.id}>{s.date} · {s.locationName}</option>)}</select></label></div><StayEditor key={`${plan.id}:${eventId}`} {...{ tripId, plan, eventId, onSaved }} /></section>;
+  return <section className="space-y-5" aria-label="住宿区域推荐"><div className="flex flex-wrap items-end justify-between gap-4"><div><h3 className="flex items-center gap-2 text-xl font-semibold"><BedDouble className="size-6 text-sage" />这趟旅行，住在哪里</h3><p className="mt-2 text-sm text-graphite">比较位置取舍，再确定酒店和入住资料。</p></div><label className="text-sm">查看哪晚的住宿<select className={field} value={eventId} onChange={(e) => selectStay(e.target.value)}>{stays.map((s) => <option key={s.id} value={s.id}>{s.date} · {s.locationName}</option>)}</select></label></div>
+    {stays.filter(stay => stay.id === eventId || visited.includes(stay.id)).map(stay => <div key={`${plan.id}:${plan.editRevision ?? 0}:${stay.id}`} hidden={stay.id !== eventId} data-testid="accommodation-stay-editor" data-event-id={stay.id}><StayEditor {...{ tripId, plan, eventId: stay.id, onSaved }} /></div>)}
+  </section>;
 }
 function StayEditor({ tripId, plan, eventId, onSaved }: { tripId: string; plan: PlanVersionClient; eventId: string; onSaved: (plan: PlanVersionClient) => void }) {
+  const fieldGroupId = useId();
   const [data, setData] = useState<StayRecommendations | null>(null), [error, setError] = useState("");
   const [busy, setBusy] = useState<string | null>(null), [retry, setRetry] = useState(0), [showMap, setShowMap] = useState(false);
   const [areaId, setAreaId] = useState(""), [kind, setKind] = useState<"area" | "hotel">("area");
@@ -35,6 +58,7 @@ function StayEditor({ tripId, plan, eventId, onSaved }: { tripId: string; plan: 
   const [storage, setStorage] = useState<StayInput["luggageStorage"]>("unknown"), [note, setNote] = useState("");
   const [mode, setMode] = useState<StayInput["routeMode"]>("public_transit");
   const [keywords, setKeywords] = useState(""), [candidates, setCandidates] = useState<SignedPlaceCandidate[]>([]), [hotelToken, setHotelToken] = useState<string | null>(null);
+  const [searchCity, setSearchCity] = useState("");
   const [searchMessage, setSearchMessage] = useState(""), [preview, setPreview] = useState<StayPreview | null>(null);
   const control = useRef<AbortController | null>(null), previewRef = useRef<HTMLDivElement | null>(null);
   const hotelSearchRef = useRef<HTMLInputElement | null>(null);
@@ -45,17 +69,17 @@ function StayEditor({ tripId, plan, eventId, onSaved }: { tripId: string; plan: 
     businessFetch(`${endpoint}/accommodations?eventId=${encodeURIComponent(eventId)}`, { signal: AbortSignal.any([controller.signal, AbortSignal.timeout(30_000)]) }).then(async (r) => {
       const payload = await r.json(); if (!r.ok) throw new Error(payload.error); if (controller.signal.aborted) return;
       const d: StayRecommendations = payload.recommendations; setData(d); setAreaId(d.existing?.areaId ?? d.areas[0].id); setKind(d.existing?.kind ?? "area");
-      setCheckIn(d.checkIn); setCheckOut(d.checkOut); setRooms(String(d.roomCount));
+      setCheckIn(d.checkIn); setCheckOut(d.checkOut); setRooms(String(d.roomCount)); setKeywords(d.existing?.kind === "hotel" ? d.eventName : ""); setSearchCity(d.destinationContext.city ?? "");
       setMin(d.price.minCents === null ? "" : String(d.price.minCents / 100)); setMax(d.price.maxCents === null ? "" : String(d.price.maxCents / 100));
       setMorning(d.existing?.morningDepartureTime ?? "07:00"); setCheckInFrom(d.existing?.checkInFrom ?? ""); setCheckOutBy(d.existing?.checkOutBy ?? ""); setStorage(d.existing?.luggageStorage ?? "unknown"); setNote(d.existing?.conditionNote ?? ""); setError("");
     }).catch((e) => { if (!controller.signal.aborted) setError(e instanceof Error ? e.message : "住宿加载失败，请重试。"); });
     return () => { controller.abort(); control.current?.abort(); };
-  }, [endpoint, eventId, retry]);
+  }, [endpoint, eventId, retry, plan.editRevision]);
   useEffect(() => { if (preview) previewRef.current?.scrollIntoView({ block: "nearest", behavior: "smooth" }); }, [preview]);
-  async function request(body: unknown, path: string, task: string) {
+  async function request(body: Record<string, unknown>, path: string, task: string) {
     control.current?.abort(); const controller = new AbortController(); control.current = controller; setBusy(task); setError("");
     try {
-      const r = await businessFetch(`${endpoint}/${path}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal: AbortSignal.any([controller.signal, AbortSignal.timeout(task === "预览" ? 100_000 : 30_000)]) });
+      const r = await businessFetch(`${endpoint}/${path}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...body, expectedEditRevision: plan.editRevision ?? 0 }), signal: AbortSignal.any([controller.signal, AbortSignal.timeout(task === "预览" ? 100_000 : 30_000)]) });
       const p = await r.json(); if (!r.ok) throw new Error(p.error ?? "请求失败，请重试。");
       if (!controller.signal.aborted) return p;
     } catch (e) { if (!controller.signal.aborted) setError(e instanceof Error && !/Timeout|abort/i.test(e.message) ? e.message : task === "保存" ? "保存未及时返回，请刷新核对当前版本。" : "请求超时，请重试。"); }
@@ -63,7 +87,7 @@ function StayEditor({ tripId, plan, eventId, onSaved }: { tripId: string; plan: 
   }
   async function search() {
     setCandidates([]); setHotelToken(null); setSearchMessage("");
-    const p = await request({ eventId, city: plan.requestSnapshot.destination, keywords }, "places", "搜索");
+    const p = await request({ eventId, city: searchCity, keywords }, "places", "搜索");
     if (p) { setCandidates(p.candidates); setSearchMessage(p.candidates.length ? "请核对具体酒店、城市与完整地址。地图地点不代表酒店有房。" : "没有找到具体酒店资料，请换完整名称搜索；仍可先保存区域偏好。"); }
   }
   async function makePreview() {
@@ -74,17 +98,17 @@ function StayEditor({ tripId, plan, eventId, onSaved }: { tripId: string; plan: 
     } catch (e) { setError(e instanceof Error ? e.message : "请核对入住资料。"); }
   }
   async function save() { if (!preview) return; const p = await request({ action: "apply", eventId, previewToken: preview.previewToken }, "accommodations", "保存"); if (p) onSaved(p.plan); }
-  if (!data) return <div className="rounded-md bg-white p-6">{error ? <><p role="alert">{error}</p><button className={button} onClick={() => setRetry((n) => n + 1)}>重试住宿资料</button></> : <p role="status">正在比较住宿区域…</p>}</div>;
+  if (!data) return <div className="rounded-md bg-white p-6">{error ? <><p role="alert">{error}</p><button className={button} onClick={() => setRetry((n) => n + 1)}>重试住宿资料</button></> : <p role="status" data-review-loading>正在比较住宿区域…</p>}</div>;
   const disabled = !!busy || !!preview || data.protection.length > 0;
   const markers: MapMarker[] = data.areas.flatMap((a, i) => a.reference ? [{ ...a.reference, placeId: `area-${a.id}`, precision: "area_reference" as const, name: `${a.name}（区域参考点）`.slice(0, 160), events: [{ id: a.id, visitNumber: i + 1, title: a.name.slice(0, 120), timeRange: "区域参考 · 未确定酒店" }] }] : []);
   const totalNights = nightsBetween(checkIn, checkOut);
   const selectedArea = data.areas.find((area) => area.id === areaId) ?? data.areas[0];
   const stayNote = sanitizeTravelerText(plan.events.find((event) => event.id === eventId)?.note);
   return <div className="space-y-5">
-    <div className="rounded-md border border-sand bg-white p-4 text-sm leading-6"><p className="font-semibold text-sage">{data.existing ? `${data.existing.kind === "hotel" ? "已确认具体酒店地点" : "已选择区域偏好"} · ${data.eventName}` : "尚未确定住宿"}</p><p>{data.conclusion}</p>{data.protection.map((p) => <p key={p} className="text-clay">{p}</p>)}</div>
-    <fieldset disabled={disabled} className="grid gap-4 lg:grid-cols-3"><legend className="mb-3 font-semibold">比较 {data.areas.length} 个住宿区域</legend>{data.areas.map((a, i) => <label key={a.id} className={`cursor-pointer rounded-2xl border-2 p-5 shadow-sm transition ${areaId === a.id ? "border-[#1B362A] bg-[#F4F7F4]" : "border-[#18221D]/10 bg-white hover:border-[#1B362A]/30"}`}><div className="flex items-center justify-between gap-2"><span className="text-xs font-semibold text-sage">{i === 0 ? "优先比较" : "备选方向"} · {a.focus}</span><input type="radio" name="area" value={a.id} checked={areaId === a.id} onChange={() => setAreaId(a.id)} aria-label={`选择${a.name}`} /></div><h4 className="mt-3 text-lg font-semibold">{a.name}</h4><p className="mt-2 text-sm leading-6 text-graphite">{a.reasons[0]}</p><dl className="mt-3 space-y-2 text-sm">{a.distances.filter((d) => d.meters !== null).map((d) => <div key={d.label} className="flex items-start justify-between gap-3 border-b border-[#18221D]/5 pb-2 last:border-0"><dt className="min-w-0 text-graphite">{d.label} · {d.name}</dt><dd className="shrink-0 whitespace-nowrap rounded-full bg-[#EFECE6] px-2.5 py-1 text-xs font-medium text-[#4A5850]">约 {((d.meters ?? 0) / 1000).toFixed(1)} km</dd></div>)}</dl>{a.distances.some((d) => d.meters === null) ? <p className="mt-2 text-xs leading-5 text-graphite">衔接站点：{a.distances.filter((d) => d.meters === null).map((d) => d.name).join(" · ")}</p> : null}<p className="mt-2 text-xs text-graphite">{a.distances.some((d) => d.estimated && d.meters !== null) ? "建议坐标 / 区域基准的直线估算" : "区域直线参考距离"}</p><p className="mt-4 text-sm font-semibold">预算参考 {formatMoneyRange(a.price.minCents, a.price.maxCents)} / 房 / 晚</p><p className="mt-1 text-xs leading-5 text-graphite">{a.price.source}</p>{a.conflicts.map((c) => <p key={c} className="mt-2 text-sm text-clay">{c}</p>)}</label>)}</fieldset>
-    <div className="mt-5 grid items-start gap-5 lg:grid-cols-12" data-testid="accommodation-workbench">
-    <aside className="min-w-0 space-y-4 rounded-2xl border border-[#18221D]/10 bg-[#F9F8F3] p-5 lg:col-span-5" aria-label="当前行程的住宿依据">
+    <div className="rounded-md border border-sand bg-white p-4 text-sm leading-6"><p className="font-semibold text-sage">{data.existing ? `${data.existing.kind === "hotel" ? "已确认具体酒店地点" : "已选择区域偏好"} · ${data.eventName}` : "尚未确定住宿"}</p><p>{data.conclusion}</p>{data.protection.map((p) => <p key={p} className="text-clay-ink">{p}</p>)}</div>
+    <fieldset disabled={disabled} className="grid gap-4 lg:grid-cols-3"><legend className="mb-3 font-semibold">比较 {data.areas.length} 个住宿区域</legend>{data.areas.map((a, i) => <label key={a.id} className={`cursor-pointer rounded-2xl border p-5 shadow-[0_10px_30px_-15px_rgba(24,34,29,0.07)] transition ${areaId === a.id ? "border-[#1B362A] bg-[#E9F2EC]" : "border-sand bg-white hover:border-[#1B362A]/30"}`}><div className="flex items-center justify-between gap-2"><span className="text-xs font-semibold text-sage">{i === 0 ? "优先比较" : "备选方向"} · {a.focus}</span><input type="radio" name={`area-${fieldGroupId}`} value={a.id} checked={areaId === a.id} onChange={() => setAreaId(a.id)} aria-label={`选择${a.name}`} /></div><h4 className="mt-3 text-lg font-semibold">{a.name}</h4><p className="mt-2 text-sm leading-6 text-graphite">{a.reasons[0]}</p><dl className="mt-3 space-y-2 text-sm">{a.distances.filter((d) => d.meters !== null).map((d) => <div key={d.label} className="flex items-start justify-between gap-3 border-b border-[#18221D]/5 pb-2 last:border-0"><dt className="min-w-0 text-graphite">{d.label} · {d.name}</dt><dd className="shrink-0 whitespace-nowrap rounded-full bg-[#E6EFEA] px-2.5 py-1 text-xs font-medium text-[#4A5850]">约 {((d.meters ?? 0) / 1000).toFixed(1)} km</dd></div>)}</dl>{a.distances.some((d) => d.meters === null) ? <p className="mt-2 text-xs leading-5 text-graphite">衔接站点：{a.distances.filter((d) => d.meters === null).map((d) => d.name).join(" · ")}</p> : null}<p className="mt-2 text-xs text-graphite">{a.distances.some((d) => d.estimated && d.meters !== null) ? "建议坐标 / 区域基准的直线估算" : "区域直线参考距离"}</p><p className="mt-4 text-sm font-semibold">预算参考 {formatMoneyRange(a.price.minCents, a.price.maxCents)} / 房 / 晚</p><p className="mt-1 text-xs leading-5 text-graphite">{a.price.source}</p>{a.conflicts.map((c) => <p key={c} className="mt-2 text-sm text-clay-ink">{c}</p>)}</label>)}</fieldset>
+    <div className="plan-accommodation-workbench mt-5 grid items-start gap-5 lg:grid-cols-12" data-testid="accommodation-workbench">
+    <aside className="min-w-0 space-y-4 rounded-2xl border border-sand bg-[#F2ECE1] p-5 lg:col-span-5" aria-label="当前行程的住宿依据">
       <h4 className="text-lg font-semibold text-ink">当前行程的住宿依据</h4>
       <div className="text-sm leading-6"><p className="text-graphite">当前比较片区</p><p className="mt-1 font-semibold text-sage">{selectedArea.name}</p></div>
       {stayNote && <p className="text-sm leading-6 text-graphite">{stayNote}</p>}
@@ -95,12 +119,12 @@ function StayEditor({ tripId, plan, eventId, onSaved }: { tripId: string; plan: 
     <button className={button} onClick={() => setShowMap(!showMap)}><MapPin className="mr-2 inline size-4" />{showMap ? "收起区域参考地图" : "查看区域参考地图"}</button>
     {showMap && (markers.length ? <div className="space-y-2"><p className="text-sm text-graphite">圆形参考标记仅说明区域方位；不是酒店位置或区域边界。</p><MapCanvas markers={markers} focusEventId={areaId} onEventSelect={disabled ? undefined : setAreaId} /></div> : <p className="rounded-md bg-shell p-4 text-sm">相关地点尚未定位，暂不画区域中点；请先在地图确认活动与返程站。</p>)}
     </aside>
-    <fieldset disabled={disabled} className="min-w-0 space-y-4 rounded-2xl border border-[#18221D]/10 bg-white p-5 shadow-sm disabled:opacity-70 lg:col-span-7"><legend className="px-1 font-semibold">入住条件与费用</legend><div className="flex flex-wrap gap-4"><label><input type="radio" name="stay-kind" checked={kind === "area"} onChange={() => setKind("area")} /> 先保存区域偏好</label><label><input type="radio" name="stay-kind" checked={kind === "hotel"} onChange={() => setKind("hotel")} /> 确认具体酒店</label></div>
-      {kind === "hotel" && <div className="space-y-3 rounded-md bg-shell p-4"><label className="block text-sm">酒店完整名称<input ref={hotelSearchRef} className={field} value={keywords} onChange={(e) => setKeywords(e.target.value)} placeholder="输入具体门店名称" /></label><button type="button" disabled={!keywords.trim()} className={button} onClick={search}>搜索酒店地点</button>{data.existing?.kind === "hotel" && !hotelToken && <p className="text-sm">保留当前酒店：{data.eventName}；搜索并选择后才更换。</p>}<p role="status" className="text-sm">{searchMessage}</p>{candidates.map((c) => <label key={c.selectionToken} className="block rounded-md border border-sand bg-white p-3 text-sm"><input type="radio" name="hotel" checked={hotelToken === c.selectionToken} onChange={() => setHotelToken(c.selectionToken)} /> {c.name} · {c.city}<span className="mt-1 block text-graphite">{c.address} · {c.category}</span><span className="block text-xs text-graphite">{c.provider === "osm" ? "OpenStreetMap / Nominatim" : "高德地图"} · 获取于 {c.retrievedAt.slice(0, 10)} · 价格和房态未知</span></label>)}</div>}
+    <fieldset disabled={disabled} className="min-w-0 space-y-4 rounded-2xl border border-sand bg-white p-5 shadow-[0_10px_30px_-15px_rgba(24,34,29,0.07)] disabled:opacity-70 lg:col-span-7"><legend className="px-1 font-semibold">入住条件与费用</legend><div className="flex flex-wrap gap-4"><label><input type="radio" name={`stay-kind-${fieldGroupId}`} checked={kind === "area"} onChange={() => setKind("area")} /> 先保存区域偏好</label><label><input type="radio" name={`stay-kind-${fieldGroupId}`} checked={kind === "hotel"} onChange={() => setKind("hotel")} /> 确认具体酒店</label></div>
+      {kind === "hotel" && <div className="space-y-3 rounded-md bg-shell p-4"><label className="block text-sm">本次酒店所在城市 / 县域<input className={field} value={searchCity} onChange={(e) => { setSearchCity(e.target.value); setCandidates([]); setHotelToken(null); }} placeholder="先明确该晚所在城市" /></label><label className="block text-sm">酒店完整名称<input ref={hotelSearchRef} className={field} value={keywords} onChange={(e) => setKeywords(e.target.value)} placeholder="输入具体门店名称" /></label><button type="button" disabled={!keywords.trim() || !searchCity.trim()} className={button} onClick={search}>搜索酒店地点</button>{data.existing?.kind === "hotel" && !hotelToken && <p className="text-sm">保留当前酒店：{data.eventName}；搜索并选择后才更换。</p>}<p role="status" className="text-sm">{searchMessage}</p>{candidates.map((c) => <label key={c.selectionToken} className="block rounded-md border border-sand bg-white p-3 text-sm"><input type="radio" name={`hotel-${fieldGroupId}`} checked={hotelToken === c.selectionToken} onChange={() => setHotelToken(c.selectionToken)} /> {c.name} · {c.city}<span className="mt-1 block text-graphite">{c.address} · {c.category}</span><span className="block text-xs text-graphite">{c.provider === "osm" ? "OpenStreetMap / Nominatim" : "高德地图"} · 获取于 {c.retrievedAt.slice(0, 10)} · 价格和房态未知</span></label>)}</div>}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3"><label className="min-w-0 text-sm">入住日期<input type="date" className={field} value={checkIn} min={plan.requestSnapshot.startDate ?? undefined} max={plan.requestSnapshot.endDate ?? undefined} onChange={(e) => setCheckIn(e.target.value)} /></label><label className="min-w-0 text-sm">离店日期<input type="date" className={field} value={checkOut} onChange={(e) => setCheckOut(e.target.value)} /></label><label className="min-w-0 text-sm">房间数<input type="number" min="1" max="100" className={field} value={rooms} onChange={(e) => setRooms(e.target.value)} /></label></div>
       <p className="text-sm text-sage">本次 {Number.isFinite(totalNights) ? totalNights : "待填"} 晚 · {rooms || "待填"} 房，按实际入住晚数计费。</p>
       <div className="grid grid-cols-2 gap-3"><label className="min-w-0 text-sm">每房每晚下限（元）<input className={field} inputMode="decimal" value={min} onChange={(e) => setMin(e.target.value)} placeholder="未知" /></label><label className="min-w-0 text-sm">每房每晚上限（元，可空）<input className={field} inputMode="decimal" value={max} onChange={(e) => setMax(e.target.value)} placeholder="与下限相同" /></label></div>
-      <p className="text-xs leading-5 text-graphite">以上是手填预算，留空表示未知，0表示明确免费；确认地点不会将价格升级为酒店报价。</p>
+      <p className="text-xs leading-5 text-graphite">可填入心理价位作为预算参考（留空表示待定，0 表示免费）；实际房价请以预订平台为准。</p>
       <details className="rounded-md bg-shell p-3"><summary className="min-h-11 cursor-pointer py-2 text-sm font-semibold">入住时段、行李寄存与接驳（可选）</summary><div className="mt-3 space-y-4">
       <div className="grid gap-4 sm:grid-cols-3"><label className="text-sm">酒店可入住时间<input type="time" className={field} value={checkInFrom} onChange={(e) => setCheckInFrom(e.target.value)} /></label><label className="text-sm">酒店退房截止<input type="time" className={field} value={checkOutBy} onChange={(e) => setCheckOutBy(e.target.value)} /></label><label className="text-sm">每天早晨离店时刻<input type="time" className={field} value={morning} onChange={(e) => setMorning(e.target.value)} /></label></div>
       <div className="grid gap-4 sm:grid-cols-2"><label className="text-sm">行李寄存<select className={field} value={storage} onChange={(e) => setStorage(e.target.value as StayInput["luggageStorage"])}><option value="unknown">尚未确认</option><option value="available">已向酒店确认可寄存</option><option value="unavailable">酒店不可寄存</option></select></label><label className="text-sm">酒店接驳方式<select className={field} value={mode} onChange={(e) => setMode(e.target.value as StayInput["routeMode"])}><option value="public_transit">公共交通（资料不足时待确认）</option><option value="walking">步行</option><option value="driving">乘车路线参考（车费另确认）</option></select></label></div>
@@ -108,8 +132,8 @@ function StayEditor({ tripId, plan, eventId, onSaved }: { tripId: string; plan: 
       </div></details>
     </fieldset>
     </div>
-    {error && <p role="alert" className="rounded-md bg-clay-soft p-4 text-sm text-clay">{error}</p>}
-    {preview && <div ref={previewRef} aria-label="住宿调整预览" className="space-y-3 rounded-md border-2 border-sage bg-white p-5"><h4 className="text-lg font-semibold">住宿调整预览</h4>{preview.changes.map((c) => <p className="text-sm leading-6" key={c}>{c}</p>)}<div className="rounded-md bg-shell p-3 text-sm leading-6"><p>原全程预算：{formatMoneyRange(preview.beforeBudget.totalMinCents, preview.beforeBudget.totalMaxCents)}，另有{preview.beforeBudget.unknownItemCount}项未知</p><p>调整后预算：{formatMoneyRange(preview.afterBudget.totalMinCents, preview.afterBudget.totalMaxCents)}，另有{preview.afterBudget.unknownItemCount}项未知</p></div>{preview.routes.map((r, i) => <p key={i} className="text-sm leading-6">{r.date} · {r.label}：{r.durationSeconds === null ? "耗时待确认" : `预计${Math.ceil(r.durationSeconds / 60)}分钟`}</p>)}{preview.conflicts.map((c) => <p role="alert" key={c} className="text-sm text-clay">{c}</p>)}<details><summary className="min-h-11 cursor-pointer py-2 text-sm font-semibold">仍需确认（{preview.warnings.length}）</summary>{preview.warnings.map((w) => <p key={w} className="text-sm leading-6 text-graphite">{w}</p>)}</details></div>}
+    {error && <p role="alert" className="rounded-md bg-clay-soft p-4 text-sm text-clay-ink">{error}</p>}
+    {preview && <div ref={previewRef} aria-label="住宿调整预览" className="space-y-3 rounded-md border-2 border-sage bg-white p-5"><h4 className="text-lg font-semibold">住宿调整预览</h4>{preview.changes.map((c) => <p className="text-sm leading-6" key={c}>{c}</p>)}<div className="rounded-md bg-shell p-3 text-sm leading-6"><p>原全程预算：{formatMoneyRange(preview.beforeBudget.totalMinCents, preview.beforeBudget.totalMaxCents)}，另有{preview.beforeBudget.unknownItemCount}项未知</p><p>调整后预算：{formatMoneyRange(preview.afterBudget.totalMinCents, preview.afterBudget.totalMaxCents)}，另有{preview.afterBudget.unknownItemCount}项未知</p></div>{preview.routes.map((r, i) => <p key={i} className="text-sm leading-6">{r.date} · {r.label}：{r.durationSeconds === null ? "耗时待确认" : `预计${Math.ceil(r.durationSeconds / 60)}分钟`}</p>)}{preview.conflicts.map((c) => <p role="alert" key={c} className="text-sm text-clay-ink">{c}</p>)}<details><summary className="min-h-11 cursor-pointer py-2 text-sm font-semibold">仍需确认（{preview.warnings.length}）</summary>{preview.warnings.map((w) => <p key={w} className="text-sm leading-6 text-graphite">{w}</p>)}</details></div>}
     <div className="flex flex-wrap items-center gap-3">{preview ? <><button className={`${button} bg-sage text-white`} disabled={!!busy || !preview.canApply} onClick={save}>{busy === "保存" ? "保存中…" : "应用住宿选择"}</button><button className={button} disabled={busy === "保存"} onClick={() => setPreview(null)}>返回修改</button></> : <button className={`${button} bg-sage text-white`} disabled={disabled} onClick={makePreview}>{busy === "预览" ? "正在重算交通和预算…" : "预览住宿选择"}</button>}{busy && busy !== "保存" && <button className={button} onClick={() => { control.current?.abort(); setBusy(null); }}>取消本次查询</button>}</div>
     {!preview && <p className="text-xs leading-5 text-graphite">这里保存的是你的住宿选择；房态、预订和实际价格请以酒店或预订平台为准。</p>}
   </div>;

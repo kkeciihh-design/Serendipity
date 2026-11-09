@@ -1,7 +1,5 @@
-import { execFileSync } from "node:child_process";
-import fs from "node:fs";
-import path from "node:path";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { isolatedDatabase } from "./helpers/test-database";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import {
   emptyRequestSnapshot,
   normalizeRequestSnapshot,
@@ -10,7 +8,9 @@ import {
 import { tripDates, validatePlan, type PlanEvent } from "../lib/plan";
 import { calculateBudgetSummary } from "../lib/budget";
 
-const testDataDirectory = path.resolve("test-data", "unit-budget-version");
+const previousDirectory = process.env.SERENDIPITY_DATA_DIR;
+const previousDatabaseUrl = process.env.DATABASE_URL;
+let database: ReturnType<typeof isolatedDatabase>;
 let trips: typeof import("../lib/trips");
 let requestService: typeof import("../lib/trip-request-service");
 let planService: typeof import("../lib/plan-service");
@@ -205,29 +205,9 @@ async function changeAndConfirm(
 }
 
 beforeAll(async () => {
-  fs.rmSync(testDataDirectory, { recursive: true, force: true });
-  fs.mkdirSync(path.join(testDataDirectory, "data"), { recursive: true });
-  process.env.SERENDIPITY_DATA_DIR = testDataDirectory;
-
-  execFileSync(
-    process.execPath,
-    [
-      path.resolve("node_modules", "prisma", "build", "index.js"),
-      "migrate",
-      "deploy",
-    ],
-    {
-      cwd: process.cwd(),
-      env: {
-        ...process.env,
-        RUST_LOG: "info",
-        DATABASE_URL: `file:${path
-          .join(testDataDirectory, "data", "serendipity.db")
-          .replaceAll("\\", "/")}`,
-      },
-      stdio: "pipe",
-    },
-  );
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-11-06T04:00:00Z"));
+  database = isolatedDatabase("unit-budget-version");
 
   trips = await import("../lib/trips");
   requestService = await import("../lib/trip-request-service");
@@ -235,12 +215,20 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  await Promise.all([
-    trips.closeTripStore(),
-    requestService.closeTripRequestStore(),
-    planService.closePlanStore(),
-  ]);
-  fs.rmSync(testDataDirectory, { recursive: true, force: true });
+  try {
+    await Promise.all([
+      trips?.closeTripStore(),
+      requestService?.closeTripRequestStore(),
+      planService?.closePlanStore(),
+    ]);
+  } finally {
+    database?.cleanup();
+    vi.useRealTimers();
+    if (previousDirectory === undefined) delete process.env.SERENDIPITY_DATA_DIR;
+    else process.env.SERENDIPITY_DATA_DIR = previousDirectory;
+    if (previousDatabaseUrl === undefined) delete process.env.DATABASE_URL;
+    else process.env.DATABASE_URL = previousDatabaseUrl;
+  }
 });
 
 describe("budget version inheritance and snapshot recalculation", () => {
@@ -284,6 +272,7 @@ describe("budget version inheritance and snapshot recalculation", () => {
     const edited = await planService.savePlanCostEdit({
       tripId: trip.id,
       expectedPlanVersion: first.versionNumber,
+      expectedEditRevision: first.editRevision,
       edit: {
         costId: "cost-departure",
         unit: "per_person",
@@ -356,6 +345,7 @@ describe("budget version inheritance and snapshot recalculation", () => {
     const oldEdited = await planService.savePlanCostEdit({
       tripId: trip.id,
       expectedPlanVersion: first.versionNumber,
+      expectedEditRevision: first.editRevision,
       edit: {
         costId: "cost-departure",
         unit: "per_person",
@@ -407,6 +397,7 @@ describe("budget version inheritance and snapshot recalculation", () => {
     const newEdited = await planService.savePlanCostEdit({
       tripId: trip.id,
       expectedPlanVersion: oldEdited.versionNumber,
+      expectedEditRevision: oldEdited.editRevision,
       edit: {
         costId: "cost-departure",
         unit: "per_person",
@@ -441,6 +432,7 @@ describe("budget version inheritance and snapshot recalculation", () => {
       planService.savePlanCostEdit({
         tripId: trip.id,
         expectedPlanVersion: 2,
+        expectedEditRevision: oldEdited.editRevision,
         edit: {
           costId: "cost-departure",
           unit: "per_person",
@@ -477,6 +469,7 @@ describe("budget version inheritance and snapshot recalculation", () => {
     const paid = await planService.savePlanCostEdit({
       tripId: trip.id,
       expectedPlanVersion: first.versionNumber,
+      expectedEditRevision: first.editRevision,
       edit: {
         costId: "cost-d1-optional",
         unit: "one_time",
@@ -490,6 +483,7 @@ describe("budget version inheritance and snapshot recalculation", () => {
     const removed = await planService.savePlanEventEdit({
       tripId: trip.id,
       expectedPlanVersion: paid.versionNumber,
+      expectedEditRevision: paid.editRevision,
       edit: {
         eventId: "d1-optional",
         startTime: "15:00",

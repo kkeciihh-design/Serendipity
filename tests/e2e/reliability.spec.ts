@@ -1,12 +1,10 @@
-import path from "node:path";
-import { PrismaClient } from "@prisma/client";
+import { database as prisma } from "./database";
 import { test, expect } from "./fixtures";
 import { openAdjustments, openRequirements } from "./workspace-helpers";
 import { requestFixture, planFixture } from "../helpers/plan-fixtures";
 import { derivePlanCosts, calculateBudgetSummary } from "../../lib/budget";
 import { validatePlan } from "../../lib/plan";
 
-const prisma = new PrismaClient({ datasources: { db: { url: `file:${path.resolve("test-data/e2e/data/serendipity.db").replaceAll("\\", "/")}` } } });
 const ownedTrips: string[] = [];
 
 async function seed(days = 2) {
@@ -35,11 +33,7 @@ async function seed(days = 2) {
 test.afterAll(async () => {
   // Page fixtures have closed by this point, so a pending router refresh cannot
   // race deletion of its synthetic trip and produce a spurious server error.
-  try {
-    for (const id of ownedTrips.splice(0)) await prisma.trip.delete({ where: { id } });
-  } finally {
-    await prisma.$disconnect();
-  }
+  for (const id of ownedTrips.splice(0)) await prisma.trip.delete({ where: { id } });
 });
 
 test("saving from the explicit current-version URL follows the new version and preserves history", async ({ page }) => {
@@ -50,7 +44,11 @@ test("saving from the explicit current-version URL follows the new version and p
   await timeline.getByRole("textbox", { name: "备注" }).fill("新版本中的备注");
   await timeline.getByRole("button", { name: "保存修改", exact: true }).click();
   await expect(page.getByTestId("plan-version-select")).toHaveText("版本 V2");
-  await expect(page).toHaveURL(new RegExp(`/trips/${trip.id}$`));
+  await expect(page).toHaveURL(url => url.pathname === `/trips/${trip.id}`
+    && !url.searchParams.has("planVersion")
+    && url.searchParams.get("view") === "timeline"
+    && url.searchParams.get("day") === "1"
+    && url.searchParams.get("event") === "d1-activity");
   await expect(timeline.getByRole("textbox", { name: "备注" })).toHaveValue("新版本中的备注");
   await page.reload();
   await expect(page.getByTestId("plan-version-select")).toHaveText("版本 V2");
@@ -100,24 +98,25 @@ test("edits typed while saving or confirming a request stay as a new unsaved dra
     await route.continue();
   });
   await page.locator("#request-destination").fill("已提交的长沙");
-  await page.getByRole("button", { name: "保存需求修订", exact: true }).click();
+  await page.getByRole("button", { name: "保存需求", exact: true }).click();
   await page.locator("#request-destination").fill("等待时输入的杭州");
   releaseSave();
   await expect(page.locator("#request-workspace-feedback")).toContainText("等待时输入的新内容已保留");
   await expect(page.locator("#request-destination")).toHaveValue("等待时输入的杭州");
-  await expect(page.getByRole("button", { name: "确认修订 2", exact: true })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "确认这些需求", exact: true })).toBeDisabled();
   const saved = await prisma.tripRequest.findUniqueOrThrow({ where: { tripId: trip.id } });
   expect(JSON.parse(saved.extractedRequest!).destination).toBe("已提交的长沙");
-  await page.getByRole("button", { name: "保存需求修订", exact: true }).click();
-  await expect(page.getByRole("button", { name: "确认修订 3", exact: true })).toBeEnabled();
+  await page.getByRole("button", { name: "保存需求", exact: true }).click();
+  await expect(page.getByRole("button", { name: "确认这些需求", exact: true })).toBeEnabled();
   let releaseConfirm!: () => void;
   const confirmGate = new Promise<void>((resolve) => { releaseConfirm = resolve; });
   await page.route(`**/api/trips/${trip.id}/request/confirm`, async (route) => { await confirmGate; await route.continue(); });
-  await page.getByRole("button", { name: "确认修订 3", exact: true }).click();
+  await page.getByRole("button", { name: "确认这些需求", exact: true }).click();
   await page.locator("#request-destination").fill("确认期间的新输入");
   releaseConfirm();
   await expect(page.locator("#request-workspace-feedback")).toContainText("等待时输入的新内容已保留");
   await expect(page.locator("#request-destination")).toHaveValue("确认期间的新输入");
+  await openAdjustments(page);
   await expect(page.getByRole("button", { name: "生成新计划版本 V2", exact: true })).toBeDisabled();
 });
 
@@ -147,6 +146,12 @@ test("saving the other tab carries unchanged local drafts into the new plan vers
   await expect(budget.getByLabel("单价（元，留空表示未知）")).toHaveValue("27");
   await budget.getByRole("button", { name: "确认金额", exact: true }).click();
   await expect(page.getByTestId("plan-version-select")).toHaveText("版本 V5");
+  await page.getByTestId("plan-version-select").click();
+  await expect(page.getByTestId("plan-version-select").locator("..").getByRole("link")).toHaveText([
+    /^V5\s*当前版本$/, /^V4\s*历史版本$/, /^V3\s*历史版本$/, /^V2\s*历史版本$/, /^V1\s*历史版本$/,
+  ]);
+  await openAdjustments(page);
+  await expect(page.getByRole("button", { name: "生成新计划版本 V6", exact: true })).toBeEnabled();
   const stored = await prisma.planVersion.findFirstOrThrow({ where: { tripId: trip.id }, orderBy: { versionNumber: "desc" } });
   expect(JSON.parse(stored.costs).find((cost: { linkedEventId: string }) => cost.linkedEventId === "d1-activity").unitAmountCents).toBe(2700);
   expect(JSON.parse(stored.events).find((event: { id: string }) => event.id === "d1-activity").note).toBe("新的已保存备注");
@@ -165,7 +170,10 @@ test("confirmed costs and per-stay nights agree across budget and timeline witho
   await budget.getByRole("button", { name: "确认金额", exact: true }).click();
   await expect(page.getByTestId("plan-version-select")).toHaveText("版本 V3");
   await page.getByRole("tab", { name: "每日时间轴", exact: true }).click();
-  await expect(page.getByRole("tabpanel", { name: "每日时间轴", exact: true }).getByRole("button", { name: /第 \d+ 项：审查景点/ })).toContainText("10 元｜已确认");
+  const activity = page.getByRole("tabpanel", { name: "每日时间轴", exact: true }).getByRole("button", { name: /第 \d+ 项：审查景点/ });
+  await expect(activity.locator("..").getByTestId("timeline-event-cost")).toHaveText("¥10");
+  await activity.click();
+  await expect(page.getByRole("region", { name: "来源与可靠性", exact: true })).toContainText("费用：用户已确认");
   await page.getByRole("tab", { name: "预算", exact: true }).click();
   for (let night = 0; night < 3; night++) {
     await budget.getByRole("button", { name: /住宿区域/ }).nth(night).click();
@@ -176,7 +184,7 @@ test("confirmed costs and per-stay nights agree across budget and timeline witho
     await budget.getByRole("button", { name: "确认金额", exact: true }).click();
     await expect(page.getByTestId("plan-version-select")).toHaveText(`版本 V${night + 4}`);
   }
-  await expect(budget.getByText(/已支付 900 元｜/)).toBeVisible();
+  await expect(budget.getByText("已支付金额 900 元", { exact: true })).toBeVisible();
   const latest = await prisma.planVersion.findFirstOrThrow({ where: { tripId: trip.id }, orderBy: { versionNumber: "desc" } });
   const total = calculateBudgetSummary(JSON.parse(latest.costs), snapshot);
   expect(total.categories.find((category) => category.category === "accommodation")?.minTotalCents).toBe(90000);

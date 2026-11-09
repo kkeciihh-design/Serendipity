@@ -1,4 +1,7 @@
 import { z } from "zod";
+import { MAX_PLAN_EVENTS } from "./trip-range";
+import { evaluateReplanGoal, resolveReplanGoal, replanGoalSchema, ReplanGoalError, type ReplanGoal } from "./replan-goal";
+import { normalizeModelActivityConditions, invalidateActivityConditions } from "./activity-conditions";
 import { budgetFactorsFromSnapshot, calculateBudgetSummary, costItemLineTotals, hasProtectedCostFact } from "./budget";
 import { planEventSchema, planEventStart, planEventEnd, preparePlanForStorage, type PlanEvent } from "./plan";
 import type { PlanVersionRecord } from "./plan-service";
@@ -16,29 +19,30 @@ const coordinatePair = (value: { latitude?: number | null; longitude?: number | 
   typeof value.latitude === "number" && typeof value.longitude === "number";
 const coordinatePairMessage = "建议坐标必须同时提供 WGS84 纬度与经度，未知时两项都留空。";
 const fields = planEventSchema.pick({ dayNumber: true, date: true, endDate: true, startTime: true, endTime: true,
-  title: true, locationName: true, latitude: true, longitude: true, costDraftCents: true, note: true }).partial()
+  title: true, locationName: true, latitude: true, longitude: true, costDraftCents: true, generatedCosts: true, transportLegId: true, note: true, exposure: true, exposureSource: true, effort: true }).partial()
   .extend({ coordinateSystem: z.literal("WGS84").optional() }).strict().refine(coordinatePair, coordinatePairMessage);
 const addition = planEventSchema.pick({ dayNumber: true, date: true, endDate: true, startTime: true, endTime: true,
-  title: true, locationName: true, latitude: true, longitude: true, costDraftCents: true, note: true }).extend({
+  title: true, locationName: true, latitude: true, longitude: true, costDraftCents: true, generatedCosts: true, transportLegId: true, note: true, exposure: true, exposureSource: true, effort: true }).extend({
   type: z.enum(["activity", "local_transport", "meal", "rest", "preparation"]),
   coordinateSystem: z.literal("WGS84").optional(),
 }).strict().refine(coordinatePair, coordinatePairMessage);
 export const replanProposalSchema = z.object({
   requirementChange: z.string().max(500).nullable(),
-  edits: z.array(z.object({ eventId: z.string().min(1).max(80), remove: z.boolean(), fields }).strict()).max(64),
+  edits: z.array(z.object({ eventId: z.string().min(1).max(80), remove: z.boolean(), fields }).strict()).max(MAX_PLAN_EVENTS),
   additions: z.array(addition).max(16).optional(),
 }).strict();
 export type ReplanProposal = z.infer<typeof replanProposalSchema>;
 export const replanWriteSchema = z.discriminatedUnion("action", [
-  z.object({ action: z.literal("preview"), reason: z.string().trim().min(2).max(600), expectedPlanVersion: z.number().int().positive(), expectedRequestRevision: z.number().int().positive() }).strict(),
-  z.object({ action: z.literal("undo"), expectedPlanVersion: z.number().int().positive(), expectedRequestRevision: z.number().int().positive() }).strict(),
-  z.object({ action: z.enum(["apply", "cancel"]), candidateId: z.string().uuid(), expectedCandidateRevision: z.number().int().positive() }).strict(),
+  z.object({ action: z.literal("preview"), reason: z.string().trim().min(2).max(600), goal: replanGoalSchema.nullish(), expectedPlanVersion: z.number().int().positive(), expectedEditRevision: z.number().int().nonnegative().optional(), expectedRequestRevision: z.number().int().positive() }).strict(),
+  z.object({ action: z.literal("undo"), expectedPlanVersion: z.number().int().positive(), expectedEditRevision: z.number().int().nonnegative().optional(), expectedRequestRevision: z.number().int().positive() }).strict(),
+  z.object({ action: z.literal("apply"), candidateId: z.string().uuid(), expectedCandidateRevision: z.number().int().positive(), exposureConfirmations: z.array(z.string().min(1).max(80)).max(MAX_PLAN_EVENTS).optional() }).strict(),
+  z.object({ action: z.literal("cancel"), candidateId: z.string().uuid(), expectedCandidateRevision: z.number().int().positive() }).strict(),
 ]);
 
 export function protectedEvent(plan: PlanVersionRecord, event: PlanEvent, now: string, execution?: ExecutionProgress) {
   return (execution && executionProtectedIds(execution).has(event.id)) || event.locked || event.status === "confirmed" || planEventStart(event).getTime() <= Date.parse(now) ||
     plan.tickets.some((ticket) => isActiveTicket(ticket) && ticket.eventId === event.id) ||
-    plan.costs.some((cost) => cost.linkedEventId === event.id && !cost.id.startsWith("route-") && hasProtectedCostFact(cost));
+    plan.costs.some((cost) => (cost.linkedEventId === event.id || cost.generation?.input.coverage.eventIds.includes(event.id)) && !cost.id.startsWith("route-") && hasProtectedCostFact(cost));
 }
 export function sameEvent(a: PlanEvent, b: PlanEvent) {
   const clean = (event: PlanEvent) => ({ ...event, order: undefined });
@@ -115,6 +119,7 @@ export function applyReplanProposal(base: PlanVersionRecord, snapshot: RequestSn
   if (proposal.requirementChange) throw new ReplanError(`这涉及旅行需求变更：${proposal.requirementChange}。请先在“旅行需求”保存并确认，再重新规划。`, 422);
   if ((!proposal.edits.length && !proposal.additions?.length) || new Set(proposal.edits.map((e) => e.eventId)).size !== proposal.edits.length) throw new ReplanError("AI 没有提出有效变更，或重复修改同一活动。", 400);
   let events = [...base.events], costs = [...base.costs];
+  const repriceEventIds = new Set<string>();
   for (const edit of proposal.edits) {
     const before = events.find((e) => e.id === edit.eventId);
     if (!before) throw new ReplanError("AI 返回了不存在的活动。", 400);
@@ -127,34 +132,56 @@ export function applyReplanProposal(base: PlanVersionRecord, snapshot: RequestSn
     }
     let after = planEventSchema.parse({ ...before, ...edit.fields });
     const changedVenue = after.title !== before.title || after.locationName !== before.locationName;
+    if (changedVenue || ["exposure", "exposureSource", "effort"].some((key) => Object.hasOwn(edit.fields, key))) {
+      after = { ...after, ...(changedVenue ? invalidateActivityConditions() : {}), ...normalizeModelActivityConditions({ ...edit.fields,
+        ...(edit.fields.exposureSource && edit.fields.exposure === undefined ? { exposure: changedVenue ? "unknown" : before.exposure ?? "unknown" } : {}) }) };
+    }
     if (!changedVenue && before.placeId && edit.fields.latitude !== undefined) throw new ReplanError("已确认地点坐标不能被 AI 建议覆盖，请通过地图修改地点。", 400);
     if (changedVenue) {
       after = { ...after, placeId: null, attractionSelection: undefined, restaurantSelection: undefined, accommodationSelection: undefined,
+        placeResolution: { state: "unresolved", reason: "替换活动需要重新核对新地点身份。" },
         latitude: edit.fields.latitude ?? null, longitude: edit.fields.longitude ?? null, coordinateSystem: "WGS84",
+        generatedCosts: edit.fields.generatedCosts,
         costDraftCents: edit.fields.costDraftCents ?? null, costStatus: "estimated" };
     }
     if (changedVenue || edit.fields.latitude !== undefined) {
       after = calibrateSuggestedCoordinates([{ ...after, coordinateSystem: "WGS84" }], snapshot.destination)[0];
     }
-    if (changedVenue || after.costDraftCents !== before.costDraftCents || after.note !== before.note) {
-      costs = costs.filter((c) => c.linkedEventId !== before.id || c.id.startsWith("route-") || hasProtectedCostFact(c));
-      costs.push(...deriveGeneratedPlanCosts(events.map((event) => event.id === after.id ? after : event), snapshot).filter((cost) => cost.linkedEventId === after.id));
+    if (changedVenue || after.costDraftCents !== before.costDraftCents || after.note !== before.note || JSON.stringify(after.generatedCosts) !== JSON.stringify(before.generatedCosts)) {
+      repriceEventIds.add(after.id);
     }
     events = events.map((e) => e.id === after.id ? after : e);
   }
   for (const [index, item] of (proposal.additions ?? []).entries()) {
     const id = `replan-${base.versionNumber}-${revision}-${index + 1}`;
     if (events.some((event) => event.id === id)) throw new ReplanError("新增活动标识冲突，请重新生成。", 400);
-    let event = planEventSchema.parse({ ...item, id, status: "suggested", locked: false, placeId: null,
+    // Model additions use $self until the server assigns the stable event ID.
+    const generatedCosts = item.generatedCosts?.map((cost) => ({ ...cost,
+      id: `${id}-${cost.id}`.slice(0, 80),
+      coverage: { ...cost.coverage, id: cost.coverage.id === "$self" ? id : cost.coverage.id,
+        ...(cost.coverage.segmentId === "$self" ? { segmentId: id } : {}),
+        eventIds: cost.coverage.eventIds.map((eventId) => eventId === "$self" ? id : eventId) } }));
+    let event = planEventSchema.parse({ ...item, ...normalizeModelActivityConditions(item), ...(generatedCosts ? { generatedCosts } : {}), id, status: "suggested", locked: false, placeId: null,
       latitude: item.latitude ?? null, longitude: item.longitude ?? null, coordinateSystem: "WGS84", costStatus: "estimated", suggestedDurationSeconds: 60 });
     event.suggestedDurationSeconds = (planEventEnd(event).getTime() - planEventStart(event).getTime()) / 1000;
     event = calibrateSuggestedCoordinates([event], snapshot.destination)[0];
-    events.push(event); costs.push(...deriveGeneratedPlanCosts([event], snapshot));
+    events.push(event); repriceEventIds.add(event.id);
   }
   const synchronized = synchronizeReplanGuidance(base, events, now, execution);
   const calibrated = synchronized.events.map((event) => protectedEvent(base, base.events.find((original) => original.id === event.id) ?? event, now, execution)
     ? event : calibrateSuggestedCoordinates([event], snapshot.destination)[0]);
   const prepared = preparePlanForStorage({ ...synchronized, events: calibrated });
+  // A shared bill can be described by several events. Reconcile the whole
+  // structured coverage set once; human-confirmed/paid facts retain priority.
+  const coverageKey = (cost: (typeof costs)[number]) => cost.generation
+    ? `${cost.category}:${cost.generation.input.coverage.segmentId ?? cost.generation.input.coverage.id}` : null;
+  const retainCost = (cost: (typeof costs)[number]) => hasProtectedCostFact(cost) || base.events.some((event) =>
+    (cost.linkedEventId === event.id || cost.generation?.input.coverage.eventIds.includes(event.id)) && protectedEvent(base, event, now, execution));
+  const protectedCoverage = new Set(costs.filter(retainCost).map(coverageKey).filter(Boolean));
+  const recalculated = deriveGeneratedPlanCosts(prepared.events, snapshot).filter((cost) =>
+    cost.generation ? !protectedCoverage.has(coverageKey(cost)) : repriceEventIds.has(cost.linkedEventId));
+  costs = [...costs.filter((cost) => retainCost(cost) || cost.id.startsWith("route-") ||
+    !cost.generation && !repriceEventIds.has(cost.linkedEventId)), ...recalculated];
   const proposed = { ...base, ...prepared, costs, requestSnapshot: snapshot, requestRevision: revision, requirementUpToDate: true,
     places: base.places.filter((p) => events.some((e) => e.placeId === p.id)) };
   assertProtectedFacts(base, proposed, now, execution);
@@ -172,61 +199,16 @@ export function replanBudget(base: PlanVersionRecord, proposed: PlanVersionRecor
   return { before: calculateBudgetSummary(base.costs, base.requestSnapshot), after: calculateBudgetSummary(proposed.costs, proposed.requestSnapshot) };
 }
 
-const indoorVenue = /室内|博物馆|展览|展馆|非遗|文化馆|美术馆|艺术馆|工坊|剧院/;
-const venueText = (event: PlanEvent) => `${event.title} ${event.locationName ?? ""}`;
-const minute = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3));
-
-/** Validate the user's replacement goal, in addition to structural validity. */
-export function assertReplacementGoal(base: PlanVersionRecord, proposed: PlanVersionRecord, reason: string) {
-  if (!/(?:替换|换成|换为|改成|改为|改去)/.test(reason) || !indoorVenue.test(reason)) return;
-  const dayMatch = reason.match(/第\s*([1-4一二三四])\s*天/);
-  const requestedDay = dayMatch ? ({ 一: 1, 二: 2, 三: 3, 四: 4 }[dayMatch[1]] ?? Number(dayMatch[1])) : null;
-  const activityChanges = replanChanges(base, proposed).filter((change) => change.before?.type === "activity" || change.after?.type === "activity");
-  // Coordinates and surrounding guidance can change as a side effect of a
-  // replan. They do not make a retained visit another replacement target.
-  const venueChanges = activityChanges.filter((change) => !change.before || !change.after || venueText(change.before) !== venueText(change.after));
-  const requestedTarget = reason.match(/(?:把|将)([^。；，,]{1,100}?)(?:替换|换成|换为|改成|改为|改去)/)?.[1]
-    ?? reason.split(/替换|换成|换为|改成|改为|改去/)[0];
-  const eligible = base.events.filter((event) => event.type === "activity" && (!requestedDay || event.dayNumber === requestedDay));
-  const explicitlyNamed = eligible.filter((event) => venueAliases(event.locationName || event.title).some((alias) => requestedTarget.includes(alias)));
-  const targets = explicitlyNamed.length ? explicitlyNamed : eligible.filter((event) => venueChanges.some((change) => change.eventId === event.id));
-  const days = new Set(targets.length ? targets.map((event) => event.dayNumber) : requestedDay ? [requestedDay] : venueChanges.map((change) => (change.after ?? change.before)!.dayNumber));
-  const replacements = activityChanges.flatMap((change) => change.after && change.after.type === "activity" && indoorVenue.test(venueText(change.after)) &&
-    days.has(change.after.dayNumber) && (!change.before || venueText(change.before) !== venueText(change.after)) ? [change.after] : []);
-  if (!replacements.length) throw new ReplanError("替换目标未完成：必须安排具体室内博物馆或非遗活动，不能只删除原活动或修改备注。", 400);
-  for (const target of targets.filter((event) => !indoorVenue.test(venueText(event)))) {
-    const unchanged = proposed.events.find((event) => event.id === target.id);
-    if (unchanged && venueText(unchanged) === venueText(target)) throw new ReplanError(`替换目标未完成：“${target.title}”仍然保留，请用室内活动替代。`, 400);
-  }
-  for (const day of days) {
-    const dayEvents = proposed.events.filter((event) => event.dayNumber === day && event.type !== "preparation")
-      .sort((a, b) => a.startTime.localeCompare(b.startTime));
-    for (let index = 1; index < dayEvents.length; index++) {
-      const from = dayEvents[index - 1], to = dayEvents[index];
-      const gapStart = minute(from.endTime), gapEnd = minute(to.startTime);
-      if (gapEnd - gapStart > 120 && targets.some((target) => target.dayNumber === day && minute(target.startTime) < gapEnd && minute(target.endTime) > gapStart)) {
-        throw new ReplanError(`替换后第 ${day} 天 ${from.endTime}–${to.startTime} 留下过长空档，请补齐室内活动和接驳。`, 400);
-      }
-    }
-    const originalTransfers = base.events.filter((event) => event.dayNumber === day && event.type === "local_transport" &&
-      targets.some((target) => target.dayNumber === day && (event.endTime === target.startTime || event.startTime === target.endTime ||
-        target.locationName && venueText(event).includes(target.locationName))));
-    if (!originalTransfers.length) continue;
-    for (const target of targets.filter((event) => event.dayNumber === day && !indoorVenue.test(venueText(event)))) {
-      const name = /洛[伽迦]寺/.test(venueText(target)) ? "洛伽寺" : target.locationName;
-      if (name && name.length >= 2 && dayEvents.some((event) => event.type === "local_transport" && venueText(event).replace(/洛迦寺/g, "洛伽寺").includes(name))) {
-        throw new ReplanError(`接驳仍指向已移除的“${name}”，请改为室内替换地点及下一站。`, 400);
-      }
-    }
-    for (const replacement of replacements.filter((event) => event.dayNumber === day)) {
-      const transfers = dayEvents.filter((event) => event.type === "local_transport");
-      const before = transfers.some((event) => minute(event.endTime) <= minute(replacement.startTime) && minute(replacement.startTime) - minute(event.endTime) <= 60);
-      const after = transfers.some((event) => minute(event.startTime) >= minute(replacement.endTime) && minute(event.startTime) - minute(replacement.endTime) <= 60);
-      if (!before || !after) throw new ReplanError(`“${replacement.title}”缺少前往或离开后的接驳安排，请补充交通节点（步行也可）。`, 400);
-    }
+/** Compatibility entry point; structured intent is identical for every synonym. */
+export function assertReplacementGoal(base: PlanVersionRecord, proposed: PlanVersionRecord, reason: string, supplied?: ReplanGoal | null) {
+  try {
+    const goal = resolveReplanGoal(base, reason, supplied);
+    return goal ? evaluateReplanGoal(base, proposed, goal) : null;
+  } catch (error) {
+    if (error instanceof ReplanGoalError) throw new ReplanError(error.message, error.status);
+    throw error;
   }
 }
-
 export function replanSummary(base: PlanVersionRecord, proposed: PlanVersionRecord) {
   const changes = replanChanges(base, proposed);
   return {

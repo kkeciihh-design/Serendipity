@@ -5,8 +5,8 @@ import { spawnSync } from "node:child_process";
 import type { AddressInfo } from "node:net";
 import { PrismaClient } from "@prisma/client";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { assertTestDataPath, assertTestDataTree } from "../scripts/test-data-safety.mjs";
-import { openVerifiedIsolatedDatabase } from "../scripts/verify-isolated-server.mjs";
+import { assertTestDataPath, assertTestDataTree, isolatedTestRoot } from "../scripts/test-data-safety.mjs";
+import { openVerifiedIsolatedDatabase, withVerifiedIsolatedServer } from "../scripts/verify-isolated-server.mjs";
 import { isolatedDatabase } from "./helpers/test-database";
 
 const cleanScript = path.resolve("scripts/clean-test-data.mjs");
@@ -15,7 +15,7 @@ describe("test data cleanup boundaries", () => {
   let fixture: string;
   const links: string[] = [];
   beforeEach(() => {
-    const prefix = assertTestDataPath(path.resolve("test-data", "isolation-safety-"));
+    const prefix = assertTestDataPath(path.join(isolatedTestRoot(), "isolation-safety-"));
     fs.mkdirSync(path.dirname(prefix), { recursive: true });
     fixture = fs.mkdtempSync(prefix);
   });
@@ -29,7 +29,7 @@ describe("test data cleanup boundaries", () => {
 
   function clean(project: string, directory: string) {
     return spawnSync(process.execPath, [cleanScript], {
-      cwd: project, env: { ...process.env, SERENDIPITY_DATA_DIR: directory }, encoding: "utf8",
+      cwd: project, env: { ...process.env, SERENDIPITY_DATA_DIR: directory, SERENDIPITY_GOLDEN_ROOT: "", SERENDIPITY_GOLDEN_TOKEN: "" }, encoding: "utf8",
     });
   }
 
@@ -51,6 +51,9 @@ describe("test data cleanup boundaries", () => {
     expect(() => isolatedDatabase("../outside")).toThrow("Invalid isolated database name");
   });
 
+  // Creating NTFS junctions can take several seconds while Windows scans a
+  // fresh directory. Keep the rejection/sentinel checks intact and budget only
+  // these filesystem integration cases for that OS work.
   it.each(["test-root", "data-directory", "nested-directory"])("refuses a %s junction before deleting any sentinel", (position) => {
     const project = path.join(fixture, "project");
     const selected = path.join(project, "test-data", "e2e");
@@ -66,7 +69,7 @@ describe("test data cleanup boundaries", () => {
     expect(clean(project, selected).status).not.toBe(0);
     expect(fs.readFileSync(sentinel, "utf8")).toBe("never delete");
     expect(() => assertTestDataTree(path.join(selected, "data"), project)).toThrow("linked");
-  });
+  }, 30_000);
 
   it("refuses a database hard link before connecting or changing either file", async () => {
     const dataDirectory = path.join(fixture, "hard-link-test");
@@ -106,11 +109,12 @@ describe("phase 13 browser/database handshake", () => {
     first?.cleanup(); second?.cleanup();
   });
 
-  async function server(database: PrismaClient, behavior: "normal" | "mismatch" | "redirect" = "normal") {
+  async function server(database: PrismaClient | (() => PrismaClient), behavior: "normal" | "mismatch" | "redirect" = "normal") {
     const instance = http.createServer(async (request, response) => {
       methods.push(request.method ?? "");
       const id = request.url?.split("/").at(-1) ?? "";
-      const trip = await database.trip.findUnique({ where: { id } });
+      const selected = typeof database === "function" ? database() : database;
+      const trip = await selected.trip.findUnique({ where: { id } });
       if (behavior === "redirect") {
         response.writeHead(302, { Location: "/unexpected" }); response.end(); return;
       }
@@ -135,6 +139,24 @@ describe("phase 13 browser/database handshake", () => {
   it("rejects a server using another isolated database without any HTTP writes", async () => {
     await expect(openVerifiedIsolatedDatabase(await server(secondClient), first.directory)).rejects.toThrow("does not expose");
     expect(methods).toEqual(["GET"]);
+  });
+
+  it("rechecks the same URL after its server changes databases and does not run the UI mutation", async () => {
+    let active = firstClient;
+    const base = await server(() => active);
+    let writes = 0;
+    await withVerifiedIsolatedServer(base, first.directory, () => { writes++; });
+    expect(writes).toBe(1);
+    active = secondClient;
+    await expect(withVerifiedIsolatedServer(base, first.directory, () => { writes++; })).rejects.toThrow("does not expose");
+    expect(writes).toBe(1);
+    expect(methods).toEqual(["GET", "GET"]);
+  });
+
+  it("does not invoke a UI mutation on a mismatching marker", async () => {
+    let writes = 0;
+    await expect(withVerifiedIsolatedServer(await server(firstClient, "mismatch"), first.directory, () => { writes++; })).rejects.toThrow("do not match");
+    expect(writes).toBe(0);
   });
 
   it.each(["mismatch", "redirect"] as const)("rejects %s responses and removes the marker on failure", async (behavior) => {

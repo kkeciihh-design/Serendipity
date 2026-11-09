@@ -9,9 +9,15 @@ import styles from "./trips.module.css";
 export function TripDeleteButton({
   tripId,
   tripTitle,
+  label = "删除这趟旅行",
+  className,
+  testId = "trip-detail-delete",
 }: {
   tripId: string;
   tripTitle: string;
+  label?: string;
+  className?: string;
+  testId?: string;
 }) {
   const router = useRouter();
   const [isOpen, setIsOpen] = useState(false);
@@ -79,16 +85,16 @@ export function TripDeleteButton({
     <>
       <button
         type="button"
-        className={`${styles.detailDeleteButton} backdrop-blur-md`}
+        className={className ?? `${styles.detailDeleteButton} backdrop-blur-md`}
         aria-label={`删除这趟旅行：${tripTitle}`}
-        data-testid="trip-detail-delete"
+        data-testid={testId}
         onClick={() => {
           setError(null);
           setIsOpen(true);
         }}
       >
         <Trash2 aria-hidden="true" size={12} />
-        删除这趟旅行
+        {label}
       </button>
       {isOpen ? (
         <dialog
@@ -101,6 +107,14 @@ export function TripDeleteButton({
           onCancel={(event) => {
             event.preventDefault();
             dismissDelete();
+          }}
+          onKeyDown={(event) => {
+            if (event.key !== "Tab") return;
+            const buttons = [...event.currentTarget.querySelectorAll<HTMLButtonElement>("button:not(:disabled)")];
+            const first = buttons[0], last = buttons.at(-1);
+            if (!first) { event.preventDefault(); return; }
+            if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
+            else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
           }}
         >
           <div className={styles.dialogHeading}>

@@ -12,7 +12,7 @@ function fixture(): PlanVersionRecord {
   const request = requestFixture();
   const plan = planFixture(request);
   plan.events.find((event) => event.id === "d1-activity")!.locationName = "湖南博物院";
-  return { id: "plan-1", tripId: "trip-1", versionNumber: 1, requestRevision: 1, requestSnapshot: request,
+  return { id: "plan-1", tripId: "trip-1", versionNumber: 1, editRevision: 0, requestRevision: 1, requestSnapshot: request,
     ...plan, costs: derivePlanCosts(plan.events), places: [], routeLegs: [], tickets: [], isCurrent: true,
     validationResults: { status: "needs_review", errors: [], warnings: [] }, requirementUpToDate: true,
     createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() };
@@ -45,6 +45,16 @@ describe("attraction recommendations and field truth", () => {
     plan.places = [place]; event.placeId = place.id;
     expect(catalogEntryForEvent(plan, event)).toBeNull();
     expect(buildAttractionRecommendations(plan, event.id).current).toBeNull();
+  });
+
+  it("does not borrow catalog photos or facts for a different source identity with the same name", () => {
+    const plan = fixture(), event = plan.events.find((item) => item.id === "d1-activity")!;
+    const candidate = { ...attractionCatalog[0].location!, poiId: "node:999888777", name: "湖南博物院" };
+    const place = placeSchema.parse({ ...candidate, id: placeIdentity(candidate, "poi"), precision: "poi", confirmation: "source_resolved", confirmedAt: null, source: "OpenStreetMap / Nominatim" });
+    plan.places = [place]; event.placeId = place.id;
+    const current = buildAttractionRecommendations(plan, event.id).current!;
+    expect(current.id).toBe("source:osm:node:999888777"); expect(current.images).toEqual([]);
+    expect(current.ticket.minCents).toBeNull(); expect(current.sources.every((source) => source.kind === "osm")).toBe(true);
   });
 
   it("excludes a verified applicable closure but does not turn an undated rule into a closure fact", () => {

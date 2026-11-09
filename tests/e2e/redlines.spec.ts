@@ -1,6 +1,6 @@
 import fs from "node:fs/promises";
 import path from "node:path";
-import { PrismaClient } from "@prisma/client";
+import { database as prisma } from "./database";
 import type { APIRequestContext, Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
 import { planFixture, requestFixture } from "../helpers/plan-fixtures";
@@ -11,11 +11,9 @@ import type { RedlineResult } from "../../lib/redlines";
 import type { Ticket } from "../../lib/tickets";
 import { verificationEvidenceDirectory } from "../helpers/evidence-directory";
 
-const directory = path.resolve("test-data/e2e");
-const prisma = new PrismaClient({ datasources: { db: { url: `file:${path.join(directory, "data/serendipity.db").replaceAll("\\", "/")}` } } });
 const seeded: string[] = [];
 const evidence = verificationEvidenceDirectory("phase15");
-test.afterAll(async () => { await prisma.trip.deleteMany({ where: { id: { in: seeded } } }); await prisma.$disconnect(); });
+test.afterAll(async () => { await prisma.trip.deleteMany({ where: { id: { in: seeded } } }); });
 
 async function seed(request: APIRequestContext, mode: "walking" | "public_transit" = "walking") {
   const response = await request.post("/api/trips", { data: { originalRequest: "阶段15时间红线合成演示，所有车次和截止均是假设。" } });

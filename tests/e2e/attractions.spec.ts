@@ -1,9 +1,8 @@
 import fs from "node:fs/promises";
 import path from "node:path";
-import { PrismaClient } from "@prisma/client";
+import { database as db } from "./database";
 import type { APIRequestContext, Page } from "@playwright/test";
 import { test, expect } from "./fixtures";
-import { assertTestDataPath } from "../../scripts/test-data-safety.mjs";
 import { derivePlanCosts } from "../../lib/budget";
 import { preparePlanForStorage, validatePlan } from "../../lib/plan";
 import { getAttractionCatalogEntry } from "../../lib/attraction-catalog";
@@ -11,10 +10,7 @@ import { placeIdentity, placeSchema } from "../../lib/places";
 import { planFixture, requestFixture } from "../helpers/plan-fixtures";
 import { verificationEvidenceDirectory } from "../helpers/evidence-directory";
 
-const directory = assertTestDataPath(path.resolve("test-data/e2e"));
-const db = new PrismaClient({ datasources: { db: { url: `file:${path.join(directory, "data/serendipity.db").replaceAll("\\", "/")}` } } });
 const evidence = verificationEvidenceDirectory("phase17-browser");
-test.afterAll(async () => { await db.$disconnect(); });
 
 async function seed(request: APIRequestContext, options: { city?: string; shortWindow?: boolean; locked?: boolean } = {}) {
   const response = await request.post("/api/trips", { data: { originalRequest: "景点卡隔离演练：两人去长沙，喜欢历史文化和博物馆，节奏舒缓，不自驾。" } });

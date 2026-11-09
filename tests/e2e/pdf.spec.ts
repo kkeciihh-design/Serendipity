@@ -1,15 +1,13 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { createHash } from "node:crypto";
-import { PrismaClient } from "@prisma/client";
+import { database as db } from "./database";
 import type { APIRequestContext } from "@playwright/test";
 import { test, expect } from "./fixtures";
 import { longImageFixture } from "../helpers/long-image-fixtures";
 import { verificationEvidenceDirectory } from "../helpers/evidence-directory";
-const db = new PrismaClient({ datasources: { db: { url: `file:${path.resolve("test-data/e2e/data/serendipity.db").replaceAll("\\", "/")}` } } });
 const output = verificationEvidenceDirectory("phase27-browser");
 test.beforeAll(async () => { await fs.mkdir(output, { recursive: true }); });
-test.afterAll(async () => { await db.$disconnect(); });
 async function seed(request: APIRequestContext, days = 2) {
   const s = await longImageFixture(days), p = s.plan;
   const r = await request.post("/api/trips", { data: { originalRequest: `阶段27 PDF ${days}日合成样例，无真实订单。` } }); expect(r.status()).toBe(201);
@@ -72,8 +70,11 @@ test("PDF and PNG share browser limit; selected date, immutable history and trip
   const result = await request.post(endpoint, { data: { expectedPlanVersion: 1, format: "pdf", options: {} } }); expect(result.status()).toBe(201);
   const old = (await result.json()).file, bytes = await (await request.get(`${endpoint}/${old.id}`)).body();
   await page.goto(`/trips/${trip.id}/pdf`); await page.getByLabel("导出日期").selectOption(trip.p.requestSnapshot.endDate!); await page.getByLabel("已确认以上隐私选项").check();
+  const generation = page.waitForResponse(response => response.url().endsWith(endpoint) && response.request().method() === "POST", { timeout: 50_000 });
   await page.getByRole("button", { name: "生成PDF预览" }).click();
-  await expect.poll(async () => (await (await request.get(`${endpoint}?kind=pdf`)).json()).files[0].options.dates).toEqual([trip.p.requestSnapshot.endDate]);
+  const generated = await generation; expect(generated.status()).toBe(201);
+  expect((await generated.json()).file.options.dates).toEqual([trip.p.requestSnapshot.endDate]);
+  expect((await (await request.get(`${endpoint}?kind=pdf`)).json()).files[0].options.dates).toEqual([trip.p.requestSnapshot.endDate]);
   expect(await (await request.get(`${endpoint}/${old.id}`)).body()).toEqual(bytes);
   expect((await (await request.get(`${endpoint}?kind=text`)).json()).files).toHaveLength(0);
   await request.delete(`/api/trips/${trip.id}`); expect((await request.get(`${endpoint}/${old.id}`)).status()).toBe(404);

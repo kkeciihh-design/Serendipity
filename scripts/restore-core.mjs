@@ -3,7 +3,7 @@ import { Buffer } from "node:buffer";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
-import { parseTravelBackup, TRAVEL_TABLES, tableColumns, backupHash, fileHash, backupSummary } from "./travel-backup-format.mjs";
+import { parseTravelBackup, TRAVEL_TABLES, LEGACY_TRAVEL_TABLES, tableColumns, legacyTableColumns, backupHash, fileHash, backupSummary } from "./travel-backup-format.mjs";
 
 const active = globalThis.serendipityActiveRestores ??= new Set();
 
@@ -17,8 +17,27 @@ export class RestoreGuardError extends Error {
 }
 function connect(databasePath, readOnly = false) {
   const db = new DatabaseSync(databasePath, { readOnly });
-  db.exec("PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000; PRAGMA synchronous=FULL;");
-  return db;
+  try {
+    db.exec("PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000; PRAGMA synchronous=FULL;");
+    return db;
+  } catch (error) { db.close(); throw error; }
+}
+function readDatabase(databasePath, callback) {
+  const read = (readOnly) => {
+    const db = connect(databasePath, readOnly);
+    try {
+      if (!readOnly) db.exec("PRAGMA query_only=ON");
+      return callback(db);
+    } finally { db.close(); }
+  };
+  try { return read(true); }
+  catch (error) {
+    // A hot rollback journal needs SQLite to recover before it can read. A
+    // strictly read-only handle cannot do that (SQLITE_READONLY_ROLLBACK).
+    // Retry only that condition; query_only still prohibits application writes.
+    if (error.code !== "ERR_SQLITE_ERROR" || error.errcode !== 776) throw error;
+    return read(false);
+  }
 }
 function atomic(db, callback) {
   db.exec("BEGIN IMMEDIATE");
@@ -35,42 +54,59 @@ export function assertGeneration(state, expected) {
   if (!expected || state.dataGeneration !== expected) throw new RestoreGuardError();
 }
 export function readInstanceState(databasePath) {
-  const db = connect(databasePath, true);
-  try {
+  return readDatabase(databasePath, (db) => {
     const state = instance(db);
     const latest = db.prepare('SELECT id, phase, source, message, startedAt, finishedAt FROM "RestoreOperation" ORDER BY startedAt DESC, rowid DESC LIMIT 10').all();
     return { ...state, history: latest };
-  } finally { db.close(); }
+  });
 }
 function snapshot(db) {
   const tables = {};
-  for (const name of TRAVEL_TABLES) tables[name] = db.prepare(`SELECT ${tableColumns[name].map((c) => `"${c}"`).join(",")} FROM "${name}" ORDER BY "${name === "Trip" || ["TripRequest", "PlanVersion", "EvidenceFact"].includes(name) ? "id" : "tripId"}"`).all();
-  return parseTravelBackup({ format: "serendipity-travel", version: 1, createdAt: new Date().toISOString(), tables });
+  // Old technical SQLite backups predate the revision table. Read them as the
+  // explicit seven-table format; an existing table is never silently omitted.
+  const hasRevisions = Boolean(db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='PlanEditRevision'").get());
+  const evidenceColumns = db.prepare('PRAGMA table_info("EvidenceFact")').all().map((column) => column.name);
+  const evidenceMigrationCount = ["targetSignature", "editRevision", "evidenceRevision"].filter((name) => evidenceColumns.includes(name)).length;
+  if (hasRevisions ? evidenceMigrationCount !== 3 : evidenceMigrationCount !== 0) throw new Error("编辑修订与来源签名迁移不完整，不能省略新状态生成备份。");
+  if (!hasRevisions && evidenceColumns.includes("sourceTrace") && db.prepare('SELECT COUNT(*) AS count FROM "EvidenceFact" WHERE "sourceTrace" IS NOT NULL').get().count) throw new Error("来源追踪存在但编辑修订结构缺失，不能降级备份。");
+  const columns = hasRevisions ? { ...tableColumns, EvidenceFact: tableColumns.EvidenceFact.filter((name) => name !== "sourceTrace" || evidenceColumns.includes(name)) } : legacyTableColumns;
+  for (const name of hasRevisions ? TRAVEL_TABLES : LEGACY_TRAVEL_TABLES) tables[name] = db.prepare(`SELECT ${columns[name].map((c) => `"${c}"`).join(",")} FROM "${name}" ORDER BY "${columns[name].includes("id") ? "id" : "tripId"}"`).all();
+  // Optional additive field: old format-2 rows retain their original JSON/hash.
+  for (const row of tables.EvidenceFact) if (row.sourceTrace === null) delete row.sourceTrace;
+  return parseTravelBackup({ format: "serendipity-travel", version: hasRevisions ? 2 : 1, createdAt: new Date().toISOString(), tables });
 }
 // A read transaction captures all travel tables from one SQLite snapshot.
 export function readTravelBackup(databasePath) {
-  const db = connect(databasePath, true);
-  try {
+  return readDatabase(databasePath, (db) => {
     db.exec("BEGIN");
     try { const backup = snapshot(db); db.exec("COMMIT"); return backup; }
     catch (error) { db.exec("ROLLBACK"); throw error; }
-  } finally { db.close(); }
+  });
 }
 function verifyIntegrity(db) {
   if (Object.values(db.prepare("PRAGMA integrity_check").get())[0] !== "ok" || db.prepare("PRAGMA foreign_key_check").all().length) throw new Error("数据库完整性校验失败，写入保持暂停。");
 }
 function replaceTravel(db, backup) {
+  const hasRevisions = Boolean(db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='PlanEditRevision'").get());
+  const hasSourceTrace = db.prepare('PRAGMA table_info("EvidenceFact")').all().some((column) => column.name === "sourceTrace");
+  if (!hasSourceTrace && backup.tables.EvidenceFact.some((row) => row.sourceTrace != null)) throw new Error("目标数据库尚未支持完整来源追踪，请完成兼容迁移后恢复。");
+  if (!hasRevisions && (backup.tables.PlanEditRevision?.length || backup.tables.EvidenceFact.some((row) => row.targetSignature != null || (row.editRevision ?? 0) > 0 || (row.evidenceRevision ?? 0) > 0))) throw new Error("目标数据库尚未支持编辑修订或来源历史，请完成兼容迁移后恢复。");
   db.exec('UPDATE "Trip" SET "currentPlanVersionId" = NULL; DELETE FROM "Trip";');
   // Cascades discard old preview candidates and regenerable export caches.
-  for (const table of TRAVEL_TABLES) {
-    const columns = tableColumns[table];
+  for (const table of hasRevisions ? TRAVEL_TABLES : LEGACY_TRAVEL_TABLES) {
+    const columns = (hasRevisions ? tableColumns : legacyTableColumns)[table].filter((name) => table !== "EvidenceFact" || name !== "sourceTrace" || hasSourceTrace);
     const insert = db.prepare(`INSERT INTO "${table}" (${columns.map((c) => `"${c}"`).join(",")}) VALUES (${columns.map(() => "?").join(",")})`);
-    for (const row of backup.tables[table]) insert.run(...columns.map((column) => table === "Trip" && column === "currentPlanVersionId" ? null : row[column]));
+    for (const row of backup.tables[table] ?? []) insert.run(...columns.map((column) => table === "Trip" && column === "currentPlanVersionId" ? null : ["targetSignature", "sourceTrace"].includes(column) ? row[column] ?? null : table === "EvidenceFact" && ["editRevision", "evidenceRevision"].includes(column) ? row[column] ?? 0 : row[column]));
   }
   const update = db.prepare('UPDATE "Trip" SET currentPlanVersionId = ? WHERE id = ?');
   for (const trip of backup.tables.Trip) update.run(trip.currentPlanVersionId, trip.id);
   verifyIntegrity(db);
-  if (backupHash(snapshot(db)) !== backupHash(backup)) throw new Error("恢复后的关键数据与备份不一致。");
+  // A legacy import restores an empty revision chain. Compare the canonical
+  // eight-table content while preserving format-1 hashes for old safety files.
+  const normalizedHash = (value) => backupHash({ ...value, version: 2, tables: Object.fromEntries(TRAVEL_TABLES.map((name) => [name,
+    name === "EvidenceFact" ? (value.tables[name] ?? []).map((row) => Object.fromEntries(tableColumns.EvidenceFact.map((column) => [column, ["targetSignature", "sourceTrace"].includes(column) ? row[column] ?? null : ["editRevision", "evidenceRevision"].includes(column) ? row[column] ?? 0 : row[column]]))) : value.tables[name] ?? [],
+  ])) });
+  if (normalizedHash(snapshot(db)) !== normalizedHash(backup)) throw new Error("恢复后的关键数据与备份不一致。");
 }
 function finish(db, operationId, phase, message) {
   if (instance(db).activeRestoreId !== operationId) throw new Error("恢复记录归属已变化，保留屏障。");

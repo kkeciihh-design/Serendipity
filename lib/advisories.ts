@@ -1,5 +1,7 @@
 import { z } from "zod";
 import { weatherRecordSchema, type WeatherRecord } from "./weather";
+import { replanGoalSchema, type ReplanGoal } from "./replan-goal";
+import { MAX_PLAN_EVENTS } from "./trip-range";
 
 export const advisoryCategorySchema = z.enum([
   "weather",
@@ -41,7 +43,7 @@ export const advisoryItemSchema = z.object({
   recommendation: z.string().trim().min(1).max(240),
   aiExplanation: z.string().trim().max(160).nullable(),
   eventId: z.string().max(80).nullable(),
-  eventIds: z.array(z.string().max(80)).max(32),
+  eventIds: z.array(z.string().max(80)).max(MAX_PLAN_EVENTS),
   checklistItemId: z.string().max(200).nullable(),
   sourceLabel: z.string().trim().min(1).max(160),
   sourceUrl: z.string().trim().max(2000).nullable(),
@@ -51,6 +53,7 @@ export const advisoryItemSchema = z.object({
   signature: z.string().regex(/^[a-f0-9]{64}$/),
   acknowledged: z.boolean(),
   acknowledgedAt: z.iso.datetime().nullable(),
+  replanGoal: replanGoalSchema.optional(),
 }).strict();
 export type AdvisoryItem = z.infer<typeof advisoryItemSchema>;
 
@@ -66,22 +69,38 @@ export type AdvisoryWeatherState = z.infer<typeof advisoryWeatherStateSchema>;
 export type AdvisoryView = {
   tripId: string;
   planVersion: number;
+  editRevision?: number;
   revision: number;
   updatedAt: string | null;
   aiStatus: AdvisoryAiStatus;
   weather: WeatherRecord[];
   missingWeatherEventIds: string[];
   items: AdvisoryItem[];
+  contingencies?: ContingencyView[];
+};
+
+export type ContingencyView = {
+  id: string;
+  conditionId: string;
+  targetDate: string | null;
+  eventIds: string[];
+  quote: string;
+  state: "ready" | "not_triggered" | "pending" | "stale" | "failed" | "disabled";
+  reason: string;
+  weatherRecordId?: string;
+  goal?: ReplanGoal;
 };
 
 export const advisoryRefreshSchema = z.object({
   expectedPlanVersion: z.number().int().positive(),
+  expectedEditRevision: z.number().int().nonnegative().optional(),
   expectedRevision: z.number().int().min(0),
 }).strict();
 export type AdvisoryRefreshInput = z.infer<typeof advisoryRefreshSchema>;
 
 export const advisoryAcknowledgeSchema = z.object({
   expectedPlanVersion: z.number().int().positive(),
+  expectedEditRevision: z.number().int().nonnegative().optional(),
   expectedRevision: z.number().int().min(0),
   advisoryId: z.string().min(1).max(200),
   signature: z.string().regex(/^[a-f0-9]{64}$/),

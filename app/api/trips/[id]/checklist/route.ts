@@ -4,7 +4,7 @@ import { z } from "zod";
 import { appWriteAccessError, hasAppAccess, unauthorizedResponse } from "@/lib/access";
 import { ChecklistError } from "@/lib/checklist";
 import { getChecklist, saveChecklist } from "@/lib/checklist-service";
-import { PlanNotFoundError, PlanValidationError } from "@/lib/plan-service";
+import { PlanConflictError, PlanNotFoundError, PlanValidationError } from "@/lib/plan-service";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -12,6 +12,7 @@ type Context = { params: Promise<{ id: string }> };
 const json = (payload: unknown, status = 200) => Response.json(payload, { status, headers: { "Cache-Control": "no-store" } });
 function failure(error: unknown) {
   if (error instanceof ChecklistError) return json({ error: error.message }, error.status);
+  if (error instanceof PlanConflictError) return json({ error: error.message }, 409);
   if (error instanceof PlanNotFoundError) return json({ error: error.message }, 404);
   if (error instanceof PlanValidationError) return json({ error: error.message }, 400);
   if (error instanceof z.ZodError) return json({ error: error.issues[0]?.message ?? "清单格式不正确。" }, 400);

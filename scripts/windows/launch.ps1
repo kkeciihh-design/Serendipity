@@ -82,7 +82,7 @@ try {
     $controllerProcess.Dispose()
   }
   $result = ($resultText -join "`n") | ConvertFrom-Json
-  if ($NoUI) { $result | ConvertTo-Json -Compress; exit $(if ($result.ok) { 0 } else { 1 }) }
+  if ($NoUI) { $result | ConvertTo-Json -Depth 8 -Compress; exit $(if ($result.ok) { 0 } else { 1 }) }
   if (-not $result.ok) { throw $result.message }
   if ($Action -eq 'start' -and $result.status -eq 'ready') {
     if ($result.warning) {
@@ -96,6 +96,12 @@ try {
     if ($result.message) { $message = $result.message }
     if ($result.url) { $message += "`n`n网页：$($result.url)" }
     if ($result.restoreActive) { $message += "`n恢复处理中，旅行写入暂时暂停。" }
+    if ($result.cleanup -and $result.cleanup.cleanedAt) {
+      $removedCount = @($result.cleanup.removed).Count
+      $reclaimedMB = [Math]::Round([double]$result.cleanup.reclaimedBytes / 1MB, 1)
+      $message += "`n`n最近构建清理：移除 $removedCount 个旧目录，回收 $reclaimedMB MB。"
+      if (@($result.cleanup.failed).Count -gt 0) { $message += "`n部分目录正在占用，将在下次启动时重试清理。" }
+    }
     $message += "`n`n数据目录：$($result.dataDirectory)`n`n遇到问题时请把此状态告知维护者；请勿删除数据库。"
     [System.Windows.Forms.MessageBox]::Show($message, 'Serendipity · 运行状态', 'OK', 'Information') | Out-Null
   }

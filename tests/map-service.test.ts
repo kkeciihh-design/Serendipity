@@ -35,11 +35,11 @@ async function seed() {
   const saved = await plans.savePlanVersion({ capture, plan, validationResults: validatePlan(plan, capture.requestSnapshot) });
   return { trip, saved };
 }
-function token(tripId: string, version: number, eventId = "d1-activity", place = candidate, exp = Date.now() + 60000) {
-  return security.createSignedPayload({ scope: "place-selection", dataGeneration: readInstanceState(getDatabasePath()).dataGeneration, tripId, version, eventId, candidate: place, exp });
+function token(tripId: string, version: number, eventId = "d1-activity", place = candidate, exp = Date.now() + 60000, editRevision = 0) {
+  return security.createSignedPayload({ scope: "place-selection", dataGeneration: readInstanceState(getDatabasePath()).dataGeneration, tripId, version, editRevision, eventId, candidate: place, exp });
 }
-function edit(tripId: string, version: number, eventId = "d1-activity", place = candidate) {
-  return maps.confirmPlanPlace(tripId, version, { eventId, selectionToken: token(tripId, version, eventId, place), precision: "poi" });
+function edit(tripId: string, version: number, eventId = "d1-activity", place = candidate, editRevision = 0) {
+  return maps.confirmPlanPlace(tripId, version, { expectedEditRevision: editRevision, eventId, selectionToken: token(tripId, version, eventId, place, Date.now() + 60000, editRevision), precision: "poi" });
 }
 
 it("reads legacy plans without invented coordinates and strips AI place references", async () => {
@@ -61,10 +61,12 @@ it("persists places as new snapshots, shares a POI across visits, preserves edit
   expect(v3.costs).toEqual(saved.costs);
   const v4 = await plans.savePlanEventEdit({ tripId: trip.id, expectedPlanVersion: 3, edit: { eventId: "d1-activity", timeEdit: "preserve", note: "保留位置", locked: false, status: "suggested", remove: false } });
   expect(v4.places).toEqual(v3.places);
+  expect(v4.versionNumber).toBe(v3.versionNumber);
+  expect(v4.editRevision).toBe(1);
   expect(v4.events.find((event) => event.id === "d1-activity")?.placeId).toBe(v2.places[0].id);
   await expect(edit(trip.id, 1)).rejects.toThrow("版本");
   await expect(plans.getPlanGenerationContext(trip.id, saved.requestRevision)).rejects.toThrow("已确认");
-  const v5 = await maps.confirmPlanPlace(trip.id, 4, { eventId: "d1-activity", selectionToken: null, precision: "poi" });
+  const v5 = await maps.confirmPlanPlace(trip.id, v4.versionNumber, { expectedEditRevision: v4.editRevision, eventId: "d1-activity", selectionToken: null, precision: "poi" });
   expect(v5.places).toHaveLength(1);
   expect(v5.events.find((event) => event.id === "d1-activity")?.placeId).toBeNull();
 });
@@ -107,9 +109,9 @@ it("rejects locked changes, cancelled commits and concurrent duplicate submissio
   const result = await Promise.allSettled([edit(trip.id, 1), edit(trip.id, 1)]);
   expect(result.filter((value) => value.status === "fulfilled")).toHaveLength(1);
   expect(await prisma.planVersion.count({ where: { tripId: trip.id } })).toBe(2);
-  await plans.savePlanEventEdit({ tripId: trip.id, expectedPlanVersion: 2, edit: { eventId: "d1-activity", note: null, locked: true, status: "suggested", remove: false } });
-  await expect(edit(trip.id, 3, "d1-activity", { ...candidate, poiId: "way:999" })).rejects.toThrow("锁定");
-  await expect(maps.confirmPlanPlace(trip.id, 3, { eventId: "d2-activity", selectionToken: token(trip.id, 3, "d2-activity"), precision: "poi" }, AbortSignal.abort())).rejects.toThrow("取消");
+  const locked = await plans.savePlanEventEdit({ tripId: trip.id, expectedPlanVersion: 2, edit: { eventId: "d1-activity", note: null, locked: true, status: "suggested", remove: false } });
+  await expect(edit(trip.id, locked.versionNumber, "d1-activity", { ...candidate, poiId: "way:999" }, locked.editRevision)).rejects.toThrow("锁定");
+  await expect(maps.confirmPlanPlace(trip.id, locked.versionNumber, { expectedEditRevision: locked.editRevision, eventId: "d2-activity", selectionToken: token(trip.id, locked.versionNumber, "d2-activity", candidate, Date.now() + 60000, locked.editRevision), precision: "poi" }, AbortSignal.abort())).rejects.toThrow("取消");
 });
 
 it("caches free user searches, sends identifying headers and rejects late results", async () => {

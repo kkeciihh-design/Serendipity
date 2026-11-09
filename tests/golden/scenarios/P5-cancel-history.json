@@ -1,0 +1,6 @@
+{
+  "id": "P5", "kind": "synthetic-contract-input", "now": "2026-11-05T04:00:00+08:00",
+  "baseScenario": "P1", "operations": ["abort-extraction", "release-late-response", "retry"],
+  "expected": { "lateResponseCreatesRequestRevision": false, "historyRewritten": false },
+  "scope": "M1取消与历史保护；来源投影及导出由后续批次验证"
+}

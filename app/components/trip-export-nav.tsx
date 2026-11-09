@@ -9,7 +9,7 @@ const formats = [
 
 export function TripExportNav({ tripId, current }: { tripId: string; current?: (typeof formats)[number][0] }) {
   return (
-    <nav aria-label="随身路书导出格式" className="inline-flex max-w-full flex-wrap gap-1.5 rounded-2xl border border-[#18221D]/10 bg-[#EFECE6] p-1.5">
+    <nav aria-label="随身路书导出格式" className="inline-flex max-w-full flex-wrap gap-1.5 rounded-2xl border border-[#18221D]/10 bg-[#E6EFEA] p-1.5">
       {formats.map(([format, label]) => (
         <Link key={format} href={`/trips/${tripId}/${format}`} aria-current={format === current ? "page" : undefined}
           className={`inline-flex min-h-11 items-center justify-center rounded-full px-4 py-2 text-sm font-medium transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1B362A] ${format === current ? "bg-[#1B362A] text-white shadow-sm" : "text-[#4A5850] hover:bg-white/70 hover:text-[#141E19]"}`}>

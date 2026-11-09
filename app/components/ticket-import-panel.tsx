@@ -103,7 +103,7 @@ export function TicketImportPanel({ tickets, disabled, onReview, onRefund, onDis
   const active = tickets.filter((ticket) => ticket.status === "active");
   const positions = { left: "左边界", top: "上边界", right: "右边界", bottom: "下边界" };
   const point = (event: React.PointerEvent<HTMLCanvasElement>) => { const rect = event.currentTarget.getBoundingClientRect(); return { x: Math.max(0, Math.min(100, (event.clientX - rect.left) / rect.width * 100)), y: Math.max(0, Math.min(100, (event.clientY - rect.top) / rect.height * 100)) }; };
-  return <section className={compact ? "contents" : "mt-4 min-w-0 rounded-md border border-sand bg-cream p-4"} aria-label="截图导入">
+  return <section className={compact ? "contents" : "mt-4 min-w-0 rounded-md border border-sand bg-white p-4"} aria-label="截图导入">
     <button className={button} disabled={disabled} onClick={() => { if (open) { clear(); setMessage(""); } setOpen(!open); }}>{open ? "关闭并清除票图" : "导入高铁票截图"}</button>
     {open ? <div className={`mt-3 min-w-0 space-y-3 ${compact ? "order-last basis-full" : ""}`}>
       <p className="text-sm leading-6 text-graphite">先裁剪票面、移除姓名和证件等无关区域。仅选中区域发送到本机 OCR，不发往第三方。图片只在内存中使用，关闭、提交或 30 分钟后清除；不会进入相册或日志。</p>
@@ -117,10 +117,10 @@ export function TicketImportPanel({ tickets, disabled, onReview, onRefund, onDis
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">{(Object.keys(positions) as Array<keyof typeof crop>).map((key) => <label key={key} className="text-sm">{positions[key]}（%）<input type="number" min={0} max={100} step={1} value={Math.round(crop[key])} disabled={busy || disabled} className={input} onChange={(event) => { setCrop({ ...crop, [key]: Math.max(0, Math.min(100, Number(event.target.value))) }); setResult(null); onDiscard(); }} /></label>)}</div>
         <div className="flex flex-wrap gap-2"><button className={button} disabled={busy || disabled} onClick={() => void rotate()}>顺时针旋转 90°</button><button className={`${button} bg-sage text-white`} disabled={busy || disabled || crop.right <= crop.left || crop.bottom <= crop.top} onClick={() => void recognize()}>{busy ? "本机识别中…" : "识别选中区域"}</button>{busy ? <button className={button} onClick={() => { sequence.current++; controller.current?.abort(); setBusy(false); setMessage("识别已取消，计划没有改变。"); }}>取消识别</button> : null}</div>
       </> : null}
-      {message ? <p role="alert" className="text-sm leading-6 text-clay">{message}</p> : null}
+      {message ? <p role="alert" className="text-sm leading-6 text-clay-ink">{message}</p> : null}
       {selected && source ? <div className="space-y-3 rounded-md border border-sand bg-white p-3" aria-label="识别预览">
         <h5 className="font-semibold">识别完成 · 等待核对</h5>
-        <p className="text-sm text-clay">{result!.documentKind === "refund" ? "检测到退票资料，需指定原票并确认已退事实。" : result!.documentKind === "change" ? "检测到改签资料，请裁剪新票，指定原票后确认替换。" : "识别不会自动生效，接下来可修正票面。"}</p>
+        <p className="text-sm text-clay-ink">{result!.documentKind === "refund" ? "检测到退票资料，需指定原票并确认已退事实。" : result!.documentKind === "change" ? "检测到改签资料，请裁剪新票，指定原票后确认替换。" : "识别不会自动生效，接下来可修正票面。"}</p>
         <label className="block text-sm font-semibold">核对资料种类<select className={input} value={documentKind} disabled={disabled} onChange={(event) => { setDocumentKind(event.target.value as typeof documentKind); setResolution(""); setTargetId(""); onDiscard(); }}>
           <option value="unknown">暂不确定，继续核对</option><option value="ticket">有效票面（包括退改未成功或仅有规则说明）</option><option value="refund">已办妥退票的资料</option><option value="change">已办妥改签的新票资料</option>
         </select></label>

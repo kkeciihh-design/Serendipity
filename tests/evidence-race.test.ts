@@ -90,11 +90,72 @@ async function snapshotState(tripId: string) {
   return {
     trip: await prisma.trip.findUniqueOrThrow({ where: { id: tripId } }),
     plans: await prisma.planVersion.findMany({ where: { tripId }, orderBy: { versionNumber: "asc" } }),
-    facts: await prisma.evidenceFact.findMany({ where: { tripId }, orderBy: [{ planVersionId: "asc" }, { field: "asc" }] }),
+    revisions: await prisma.planEditRevision.findMany({ where: { planVersion: { tripId } }, orderBy: [{ planVersionId: "asc" }, { revision: "asc" }] }),
+    facts: await prisma.evidenceFact.findMany({ where: { tripId }, orderBy: [{ planVersionId: "asc" }, { field: "asc" }, { evidenceRevision: "asc" }] }),
   };
 }
 
 describe("SD-07 asynchronous source refresh boundaries", () => {
+  it.each(["success", "failure"] as const)("M4 keeps completed E0 evidence immutable during and after a later E1 refresh %s", async (outcome) => {
+    const fixture = await seed("reservation");
+    const original = await evidence.verifyEvidenceFact(fixture.input, { collectEvidence: successCollector });
+    const oldRow = await prisma.evidenceFact.findUniqueOrThrow({ where: { id: original.id } });
+    const next = await plans.savePlanEventEdit({ tripId: fixture.trip.id, expectedPlanVersion: 1, expectedEditRevision: 0,
+      edit: { eventId: fixture.event.id, timeEdit: "preserve", note: "无需预约。", status: "suggested", locked: false, remove: false } });
+    expect(next.versionNumber).toBe(1); expect(next.editRevision).toBe(1);
+    expect((await evidence.listEvidenceFacts(fixture.trip.id))[0]).toMatchObject({ id: original.id, effectiveStatus: "stale" });
+    const pending = controlled();
+    const request = evidence.verifyEvidenceFact({ ...fixture.input, expectedEditRevision: 1 }, { collectEvidence: pending.collector });
+    const captured = await pending.started;
+    expect(await prisma.evidenceFact.findUniqueOrThrow({ where: { id: original.id } })).toEqual(oldRow);
+    expect(await evidence.listEvidenceFacts(fixture.trip.id, [fixture.row.id], 0)).toEqual([original]);
+    if (outcome === "failure") pending.response.reject(new Error("E1受控读取失败"));
+    else pending.response.resolve(supported(captured.target!, fixture.input.field, { extractedValue: "not_required" }));
+    const current = await request;
+    expect(current.id).not.toBe(original.id);
+    expect(await prisma.evidenceFact.findUniqueOrThrow({ where: { id: original.id } })).toEqual(oldRow);
+    expect(await evidence.listEvidenceFacts(fixture.trip.id, [fixture.row.id], 0)).toEqual([original]);
+    const currentFacts = await evidence.listEvidenceFacts(fixture.trip.id);
+    expect(currentFacts).toHaveLength(1);
+    expect(currentFacts[0]).toMatchObject({ id: current.id, extractedValue: outcome === "success" ? "not_required" : "required", effectiveStatus: outcome === "success" ? "verified" : "stale" });
+    expect((await snapshotState(fixture.trip.id)).facts).toMatchObject([{ editRevision: 0, evidenceRevision: 0 }, { editRevision: 1, evidenceRevision: 1 }]);
+  });
+
+  it("M4 copies only current evidence into a new content version and resets its evidence chain", async () => {
+    const fixture = await seed("reservation");
+    await evidence.verifyEvidenceFact(fixture.input, { collectEvidence: successCollector });
+    await plans.savePlanEventEdit({ tripId: fixture.trip.id, expectedPlanVersion: 1, expectedEditRevision: 0,
+      edit: { eventId: fixture.event.id, timeEdit: "preserve", note: "无需预约。", status: "suggested", locked: false, remove: false } });
+    await evidence.verifyEvidenceFact({ ...fixture.input, expectedEditRevision: 1 }, {
+      collectEvidence: async ({ target, field }) => supported(target!, field, { extractedValue: "not_required" }),
+    });
+    const priorFacts = (await snapshotState(fixture.trip.id)).facts;
+    const next = await plans.savePlanEventEdit({ tripId: fixture.trip.id, expectedPlanVersion: 1, expectedEditRevision: 1,
+      edit: { eventId: fixture.event.id, timeEdit: "start_duration", startTime: "10:00", durationMinutes: 135, note: "无需预约。", status: "suggested", locked: false, remove: false } });
+    expect(next).toMatchObject({ versionNumber: 2, editRevision: 0 });
+    const copies = await prisma.evidenceFact.findMany({ where: { planVersionId: next.id } });
+    expect(copies).toHaveLength(1);
+    expect(copies[0]).toMatchObject({ editRevision: 0, evidenceRevision: 0, extractedValue: "not_required" });
+    expect(await prisma.evidenceFact.findMany({ where: { planVersionId: fixture.row.id }, orderBy: { evidenceRevision: "asc" } })).toEqual(priorFacts);
+    expect((await evidence.listEvidenceFacts(fixture.trip.id, [fixture.row.id]))[0]).toMatchObject({ extractedValue: "required" });
+    expect((await evidence.listEvidenceFacts(fixture.trip.id, [fixture.row.id], 1))[0]).toMatchObject({ extractedValue: "not_required" });
+  });
+
+  it("M4 permits valid evidence for a changed content target without conflicting with the inherited old target", async () => {
+    const fixture = await seed("reservation");
+    const original = await evidence.verifyEvidenceFact(fixture.input, { collectEvidence: successCollector });
+    const oldRow = await prisma.evidenceFact.findUniqueOrThrow({ where: { id: original.id } });
+    const next = await plans.savePlanEventEdit({ tripId: fixture.trip.id, expectedPlanVersion: 1, expectedEditRevision: 0,
+      edit: { eventId: fixture.event.id, timeEdit: "start_duration", startTime: "10:00", durationMinutes: 135, note: "无需预约。", status: "suggested", locked: false, remove: false } });
+    const inherited = (await evidence.listEvidenceFacts(fixture.trip.id, [next.id]))[0];
+    expect(inherited).toMatchObject({ extractedValue: "required", effectiveStatus: "stale" });
+    const refreshed = await evidence.verifyEvidenceFact({ ...fixture.input, expectedPlanVersion: next.versionNumber, expectedEditRevision: 0 }, {
+      collectEvidence: async ({ target, field }) => supported(target!, field, { extractedValue: "not_required" }),
+    });
+    expect(refreshed).toMatchObject({ extractedValue: "not_required", status: "verified", effectiveStatus: "verified" });
+    expect(await prisma.evidenceFact.findUniqueOrThrow({ where: { id: original.id } })).toEqual(oldRow);
+  });
+
   it("keeps legacy stored and inherited opening evidence stale until the full page is evaluated again", async () => {
     const fixture = await seed();
     const original = await prisma.evidenceFact.create({ data: {
@@ -114,7 +175,7 @@ describe("SD-07 asynchronous source refresh boundaries", () => {
     const inherited = (await evidence.listEvidenceFacts(fixture.trip.id)).find((fact) => fact.planVersionId === next.id)!;
     expect(inherited).toMatchObject({ status: "verified", evaluationVersion: 0, effectiveStatus: "stale" });
     expect(inherited.conflictReason).toContain("重新读取完整来源");
-    const refreshed = await evidence.verifyEvidenceFact({ ...fixture.input, expectedPlanVersion: next.versionNumber }, {
+    const refreshed = await evidence.verifyEvidenceFact({ ...fixture.input, expectedPlanVersion: next.versionNumber, expectedEditRevision: next.editRevision }, {
       collectEvidence: (input) => collectFromPages({ ...input,
         lookupImpl: async () => [{ address: "93.184.216.34", family: 4 }],
         fetchImpl: async (url) => new Response(url.startsWith("https://html.duckduckgo.com/")
@@ -143,7 +204,8 @@ describe("SD-07 asynchronous source refresh boundaries", () => {
     expect(inFlight.contentQuote).toBe(original.contentQuote);
 
     const next = await editPlan(fixture, edit);
-    expect(next.versionNumber).toBe(2);
+    expect(next.versionNumber).toBe(edit === "note" ? 1 : 2);
+    expect(next.editRevision).toBe(edit === "note" ? 1 : 0);
     const beforeLate = await snapshotState(fixture.trip.id);
     const inherited = (await evidence.listEvidenceFacts(fixture.trip.id)).filter((fact) => fact.planVersionId === next.id);
     expect(inherited[0]).toMatchObject({ lastRefreshStatus: "needs_review", effectiveStatus: "stale", sourceUrl: original.sourceUrl });
@@ -170,7 +232,7 @@ describe("SD-07 asynchronous source refresh boundaries", () => {
     const next = await editPlan(fixture, "note");
     const before = await snapshotState(fixture.trip.id);
     const facts = await evidence.listEvidenceFacts(fixture.trip.id);
-    expect(facts).toHaveLength(2);
+    expect(facts).toHaveLength(1);
     expect(facts.find((fact) => fact.planVersionId === next.id)).toMatchObject({ status: "unverified", lastRefreshStatus: "needs_review", effectiveStatus: "stale" });
     const rejected = expect(request).rejects.toMatchObject({ name: "EvidenceConflictError" });
     if (outcome === "failure") pending.response.reject(new Error("首次读取失败"));
@@ -181,6 +243,8 @@ describe("SD-07 asynchronous source refresh boundaries", () => {
 
   it.each(["success", "failure"] as const)("rejects older same-field %s even when the plan version is unchanged", async (outcome) => {
     const fixture = await seed();
+    const original = await evidence.verifyEvidenceFact(fixture.input, { collectEvidence: successCollector });
+    const originalRow = await prisma.evidenceFact.findUniqueOrThrow({ where: { id: original.id } });
     const pending = controlled();
     const older = evidence.verifyEvidenceFact(fixture.input, { collectEvidence: pending.collector });
     const captured = await pending.started;
@@ -191,16 +255,23 @@ describe("SD-07 asynchronous source refresh boundaries", () => {
     else pending.response.resolve(supported(captured.target!, fixture.input.field, { contentQuote: "旧请求的正文" }));
     await rejected;
     expect(await snapshotState(fixture.trip.id)).toEqual(before);
-    expect((await evidence.listEvidenceFacts(fixture.trip.id))[0].effectiveStatus).toBe("verified");
+    expect(await prisma.evidenceFact.findUniqueOrThrow({ where: { id: original.id } })).toEqual(originalRow);
+    expect(before.facts.map(fact => fact.evidenceRevision)).toEqual([0, 1, 2]);
+    const facts = await evidence.listEvidenceFacts(fixture.trip.id);
+    expect(facts).toHaveLength(1);
+    expect(facts[0].effectiveStatus).toBe("verified");
   });
 
   it("retains old trace data when the collector reports a failed read without throwing", async () => {
     const fixture = await seed();
     const original = await evidence.verifyEvidenceFact(fixture.input, { collectEvidence: successCollector });
+    const originalRow = await prisma.evidenceFact.findUniqueOrThrow({ where: { id: original.id } });
     const failed = await evidence.verifyEvidenceFact(fixture.input, { collectEvidence: async ({ target, field }) =>
       supported(target!, field, { status: "unverified", readStatus: "failed", extractedValue: "", contentQuote: "", sourceUrl: "", conflictReason: "受控 HTTP 503" }) });
     expect(failed).toMatchObject({ status: "verified", effectiveStatus: "stale", lastRefreshStatus: "failed",
       sourceUrl: original.sourceUrl, contentQuote: original.contentQuote, extractedValue: original.extractedValue });
+    expect(failed.id).not.toBe(original.id);
+    expect(await prisma.evidenceFact.findUniqueOrThrow({ where: { id: original.id } })).toEqual(originalRow);
     expect((await snapshotState(fixture.trip.id)).trip.currentPlanVersionId).toBe(fixture.row.id);
   });
 

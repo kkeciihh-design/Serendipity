@@ -437,7 +437,7 @@ describe("cost items and edits", () => {
     };
     const sameAmount = applyPlanCostEdit(source, unchangedConfirmation);
     expect(sameAmount[0]).toMatchObject({ certainty: "user_confirmed", unitAmountCents: 8000, paymentStatus: "not_paid" });
-    expect(() => applyPlanCostEdit(sameAmount, unchangedConfirmation)).toThrow(/没有需要保存的费用修改/);
+    expect(applyPlanCostEdit(sameAmount, unchangedConfirmation)).toEqual(sameAmount);
 
     const ticket = applyPlanCostEdit(source, {
       costId: "cost-meal",

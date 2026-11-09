@@ -3,13 +3,14 @@ import { randomUUID, createHash } from "node:crypto";
 import { Prisma, PrismaClient } from "@prisma/client";
 import { getDatabaseUrl } from "./data-directory";
 import { serializePlan } from "./plan-service";
+import { planEditInclude } from "./plan-revision";
 import { parseChecklistItems } from "./checklist";
 import { checklistBasis, projectChecklist } from "./checklist-store";
 import { parseExecution } from "./execution";
 import { effectiveEvidenceStatus, evidenceFieldSchema } from "./evidence";
 import { buildPlanRedlines } from "./redline-service";
 import { tripDisplayTitle } from "./trip-title";
-import { ExportError, exportFormatSchema, exportWriteSchema, mobileExportOptionsSchema, mobileExportWriteSchema, type ExportSnapshot, type ExportFileSummary } from "./export-snapshot";
+import { ExportError, exportFormatSchema, exportWriteSchema, mobileExportOptionsSchema, mobileExportWriteSchema, type ExportSnapshot, type ExportFileSummary, type MobileExportOptions } from "./export-snapshot";
 import { renderMobileHtml } from "./mobile-export";
 import { renderTextExport } from "./text-export";
 import { imageContentSchema, type ImageManifest, type ImagePart } from "./long-image";
@@ -21,6 +22,9 @@ import { pdfContentSchema, type PdfManifest } from "./pdf";
 import { parseAdvisoryItems, parseAdvisoryWeatherState } from "./advisories";
 import { projectAdvisories } from "./advisory-rules";
 import { serializeFact } from "./evidence-service";
+import { getPlanEvidenceFacts } from "./evidence-plan";
+import { projectExportMapCapability } from "./export-capability";
+import { projectExportDays } from "./export-projection";
 
 const shared = globalThis as typeof globalThis & { serendipityExportPrisma?: PrismaClient };
 const prisma = shared.serendipityExportPrisma ?? new PrismaClient({ datasources: { db: { url: getDatabaseUrl() } } });
@@ -28,14 +32,15 @@ if (process.env.NODE_ENV !== "production") shared.serendipityExportPrisma = pris
 
 // One SQLite transaction captures every mutable input. Renderers must only use
 // this detached snapshot; never fetch live requests, routes or progress later.
-export async function captureExportSnapshot(tx: Prisma.TransactionClient, tripId: string, expectedPlanVersion: number): Promise<ExportSnapshot> {
+export async function captureExportSnapshot(tx: Prisma.TransactionClient, tripId: string, expectedPlanVersion: number, expectedEditRevision?: number): Promise<ExportSnapshot> {
   const trip = await tx.trip.findUnique({ where: { id: tripId }, include: {
-    currentPlanVersion: true, request: { select: { requestRevision: true, confirmedRevision: true } }, checklist: true, execution: true,
+    currentPlanVersion: { include: planEditInclude }, request: { select: { requestRevision: true, confirmedRevision: true } }, checklist: true, execution: true,
   } });
   if (!trip) throw new ExportError("没有找到这趟旅行。", 404);
   if (!trip.currentPlanVersion) throw new ExportError("请先保存旅行计划。");
   const plan = serializePlan({ ...trip.currentPlanVersion, trip: { currentPlanVersionId: trip.currentPlanVersionId } });
   if (plan.versionNumber !== expectedPlanVersion) throw new ExportError("计划已更新，请重新读取后选择导出日期。", 409);
+  if ((plan.editRevision ?? 0) !== (expectedEditRevision ?? 0)) throw new ExportError("计划编辑已变化，请重新读取后再生成导出。", 409);
   const generatedAt = new Date().toISOString();
   const tripTitle = tripDisplayTitle({
     title: trip.title,
@@ -43,7 +48,7 @@ export async function captureExportSnapshot(tx: Prisma.TransactionClient, tripId
     snapshot: plan.requestSnapshot,
   });
   const items = await projectChecklist(tx, trip.checklist ? parseChecklistItems(trip.checklist.items) : [], plan);
-  const facts = await tx.evidenceFact.findMany({ where: { planVersionId: plan.id } });
+  const facts = await getPlanEvidenceFacts(tx, plan);
   const advisory = await tx.advisoryState.findUnique({ where: { tripId } });
   const advisoryItems = projectAdvisories({ plan, checklist: items, facts: facts.map((f) => serializeFact(f, new Date(generatedAt))),
     weather: advisory ? parseAdvisoryWeatherState(advisory.weather).records : [],
@@ -63,23 +68,27 @@ export async function captureExportSnapshot(tx: Prisma.TransactionClient, tripId
     evidence, redlines: await buildPlanRedlines(plan, generatedAt, { cache: false }),
   };
 }
+function withExportCapability(snapshot: ExportSnapshot, options: MobileExportOptions, requested = options.includeMap) {
+  return { ...snapshot, mapCapability: projectExportMapCapability(snapshot, options, requested) };
+}
 const summarySelect = { id: true, format: true, planVersion: true, requestRevision: true, checklistRevision: true, executionRevision: true,
   requirementUpToDate: true, generatedAt: true, options: true, filename: true, sha256: true } as const;
 type SummaryRow = Prisma.ExportFileGetPayload<{ select: typeof summarySelect }>;
 function summary(row: SummaryRow): ExportFileSummary {
-  const { imageContent, parts, pdfContent, pdf, ...options } = JSON.parse(row.options);
+  const { imageContent, parts, pdfContent, pdf, editRevision = 0, mapCapability, ...options } = JSON.parse(row.options);
   return { ...row, format: exportFormatSchema.parse(row.format), generatedAt: row.generatedAt.toISOString(), options: mobileExportOptionsSchema.parse(options),
+    editRevision, ...(mapCapability ? { mapCapability } : {}),
     ...(row.format === "long-image" ? { imageContent: imageContentSchema.parse(imageContent), parts: parts as ImagePart[] } : {}),
     ...(row.format === "pdf" ? { pdfContent: pdfContentSchema.parse(pdfContent), pdf } : {}) };
 }
 export const getExportPanel = businessOperation(async function getExportPanel(tripId: string, kind: "mobile-html" | "text" | "long-image" | "pdf" = "mobile-html") {
   return businessTransaction(prisma, async (tx) => {
-    const trip = await tx.trip.findUnique({ where: { id: tripId }, include: { currentPlanVersion: true } });
+    const trip = await tx.trip.findUnique({ where: { id: tripId }, include: { currentPlanVersion: { include: planEditInclude } } });
     if (!trip) throw new ExportError("没有找到这趟旅行。", 404);
     const plan = trip.currentPlanVersion && serializePlan({ ...trip.currentPlanVersion, trip: { currentPlanVersionId: trip.currentPlanVersionId } });
     const files = await tx.exportFile.findMany({ where: { tripId, format: kind === "text" ? { in: ["plain-text", "markdown"] } : kind }, select: summarySelect, orderBy: [{ generatedAt: "desc" }, { id: "desc" }], take: 20 });
-    return { plan: plan ? { versionNumber: plan.versionNumber, requestRevision: plan.requestRevision,
-      dates: [...new Set(plan.events.map((e) => e.date))].sort() } : null, files: files.map(summary) };
+    return { plan: plan ? { versionNumber: plan.versionNumber, editRevision: plan.editRevision ?? 0, requestRevision: plan.requestRevision,
+      dates: projectExportDays(plan).allDates } : null, files: files.map(summary) };
   });
 });
 export const createMobileExport = businessOperation(async function createMobileExport(tripId: string, raw: unknown, signal?: AbortSignal) {
@@ -90,25 +99,30 @@ export const createExport = businessOperation(async function createExport(tripId
   try {
     if (input.format === "pdf") return await withLongImageSlot(async () => {
       if (signal?.aborted) throw new ExportError("PDF生成已取消。", 409);
-      const snapshot = await businessTransaction(prisma, (tx) => captureExportSnapshot(tx, tripId, input.expectedPlanVersion));
       const pdfContent = pdfContentSchema.parse(input.pdfContent ?? {});
+      const snapshot = withExportCapability(await businessTransaction(prisma, (tx) => captureExportSnapshot(tx, tripId, input.expectedPlanVersion, input.expectedEditRevision)), input.options, pdfContent.mode === "complete" && input.options.includeMap);
       const manifest = await printPdf(await renderPdfHtml(snapshot, input.options, pdfContent), signal);
       const { base64, schemaVersion, ...pdf } = manifest; void schemaVersion;
       const filename = `Serendipity-${snapshot.plan.requestSnapshot.startDate ?? "trip"}-V${snapshot.plan.versionNumber}-${snapshot.id.slice(0, 8)}.pdf`;
+      // Prepare the large payload before acquiring SQLite's write transaction.
+      const options = JSON.stringify({ ...input.options, editRevision: snapshot.plan.editRevision ?? 0, mapCapability: snapshot.mapCapability, pdfContent, pdf });
+      const serializedSnapshot = JSON.stringify(snapshot);
+      const html = JSON.stringify(manifest);
+      const sha256 = createHash("sha256").update(Buffer.from(base64, "base64")).digest("hex");
       return businessTransaction(prisma, async (tx) => {
         if (signal?.aborted) throw new ExportError("PDF生成已取消。", 409);
         const row = await tx.exportFile.create({ data: { id: snapshot.id, tripId, format: "pdf", planVersion: snapshot.plan.versionNumber,
           requestRevision: snapshot.plan.requestRevision, checklistRevision: snapshot.checklist.revision, executionRevision: snapshot.execution.revision,
-          requirementUpToDate: snapshot.requirementUpToDate, generatedAt: new Date(snapshot.generatedAt), options: JSON.stringify({ ...input.options, pdfContent, pdf }),
-          snapshot: JSON.stringify(snapshot), filename, html: JSON.stringify(manifest), sha256: createHash("sha256").update(Buffer.from(base64, "base64")).digest("hex") }, select: summarySelect });
+          requirementUpToDate: snapshot.requirementUpToDate, generatedAt: new Date(snapshot.generatedAt), options,
+          snapshot: serializedSnapshot, filename, html, sha256 }, select: summarySelect });
         if (signal?.aborted) throw new ExportError("PDF生成已取消。", 409);
         return summary(row);
       });
     });
     if (input.format === "long-image") return await withLongImageSlot(async () => {
       if (signal?.aborted) throw new ExportError("导出已取消。", 409);
-      const snapshot = await businessTransaction(prisma, (tx) => captureExportSnapshot(tx, tripId, input.expectedPlanVersion));
       const imageContent = imageContentSchema.parse(input.imageContent ?? {});
+      const snapshot = withExportCapability(await businessTransaction(prisma, (tx) => captureExportSnapshot(tx, tripId, input.expectedPlanVersion, input.expectedEditRevision)), input.options, imageContent.includeMap && input.options.includeMap);
       const prefix = `Serendipity-${snapshot.plan.requestSnapshot.startDate ?? "trip"}-V${snapshot.plan.versionNumber}-${snapshot.id.slice(0, 8)}`;
       // Browser IO is outside the read transaction. Every rendered part uses the
       // same captured state even if the plan or checklist changes meanwhile.
@@ -119,7 +133,7 @@ export const createExport = businessOperation(async function createExport(tripId
         if (signal?.aborted) throw new ExportError("导出已取消。", 409);
         const row = await tx.exportFile.create({ data: { id: snapshot.id, tripId, format: "long-image", planVersion: snapshot.plan.versionNumber,
           requestRevision: snapshot.plan.requestRevision, checklistRevision: snapshot.checklist.revision, executionRevision: snapshot.execution.revision,
-          requirementUpToDate: snapshot.requirementUpToDate, generatedAt: new Date(snapshot.generatedAt), options: JSON.stringify({ ...input.options, imageContent, parts }),
+          requirementUpToDate: snapshot.requirementUpToDate, generatedAt: new Date(snapshot.generatedAt), options: JSON.stringify({ ...input.options, editRevision: snapshot.plan.editRevision ?? 0, mapCapability: snapshot.mapCapability, imageContent, parts }),
           snapshot: JSON.stringify(snapshot), filename: `${prefix}.png`, html, sha256: createHash("sha256").update(html).digest("hex") }, select: summarySelect });
         if (signal?.aborted) throw new ExportError("导出已取消。", 409);
         return summary(row);
@@ -128,7 +142,7 @@ export const createExport = businessOperation(async function createExport(tripId
     const format = input.format;
     return await businessTransaction(prisma, async (tx) => {
       if (signal?.aborted) throw new ExportError("导出已取消，请重新读取记录。", 409);
-      const snapshot = await captureExportSnapshot(tx, tripId, input.expectedPlanVersion);
+      const snapshot = withExportCapability(await captureExportSnapshot(tx, tripId, input.expectedPlanVersion, input.expectedEditRevision), input.options, input.format === "mobile-html" && input.options.includeMap);
       // The existing `html` storage column holds immutable UTF-8 content for all
       // formats. Keep the column for backwards compatibility; format controls MIME.
       const html = format === "mobile-html" ? renderMobileHtml(snapshot, input.options) : renderTextExport(snapshot, input.options, format);
@@ -137,7 +151,7 @@ export const createExport = businessOperation(async function createExport(tripId
       const filename = `Serendipity-${snapshot.plan.requestSnapshot.startDate ?? "trip"}-V${snapshot.plan.versionNumber}-${snapshot.id.slice(0, 8)}.${extension}`;
       const row = await tx.exportFile.create({ data: { id: snapshot.id, tripId, format: input.format, planVersion: snapshot.plan.versionNumber,
         requestRevision: snapshot.plan.requestRevision, checklistRevision: snapshot.checklist.revision, executionRevision: snapshot.execution.revision,
-        requirementUpToDate: snapshot.requirementUpToDate, generatedAt: new Date(snapshot.generatedAt), options: JSON.stringify(input.options),
+        requirementUpToDate: snapshot.requirementUpToDate, generatedAt: new Date(snapshot.generatedAt), options: JSON.stringify({ ...input.options, editRevision: snapshot.plan.editRevision ?? 0, mapCapability: snapshot.mapCapability }),
         snapshot: JSON.stringify(snapshot), filename, html, sha256: createHash("sha256").update(html).digest("hex") }, select: summarySelect });
       if (signal?.aborted) throw new ExportError("导出已取消，请重新读取记录。", 409);
       return summary(row);

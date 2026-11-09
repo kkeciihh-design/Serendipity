@@ -4,7 +4,7 @@ export interface BuildCleanupOptions {
   acquireBuildLock?: (config: DesktopBuildConfig) => Promise<() => Promise<void>>;
   listActiveConfigFiles?: () => Promise<string[]>;
   protectedDirectories?: string[];
-  /** Explicitly reviewed verification artifacts, used only for one-off cleanup. */
+  /** Additional names to inspect; build ownership checks still apply. */
   extraDirectories?: string[];
   dryRun?: boolean;
   now?: number;
@@ -19,6 +19,7 @@ export interface BuildCleanupReport {
   reclaimedBytes: number;
   skipped: boolean;
   reason?: string;
+  cleanedAt?: string;
 }
 
 export function pruneDesktopBuilds(config: DesktopBuildConfig, options?: BuildCleanupOptions): Promise<BuildCleanupReport>;

@@ -1,19 +1,15 @@
 import fs from "node:fs/promises";
 import path from "node:path";
-import { PrismaClient } from "@prisma/client";
+import { database as db } from "./database";
 import type { APIRequestContext, Page } from "@playwright/test";
 import { test, expect } from "./fixtures";
-import { assertTestDataPath } from "../../scripts/test-data-safety.mjs";
 import { derivePlanCosts } from "../../lib/budget";
 import { preparePlanForStorage, validatePlan } from "../../lib/plan";
 import { restaurantCatalog } from "../../lib/restaurant-catalog";
 import { planFixture, requestFixture } from "../helpers/plan-fixtures";
 import { verificationEvidenceDirectory } from "../helpers/evidence-directory";
 
-const directory = assertTestDataPath(path.resolve("test-data/e2e"));
-const db = new PrismaClient({ datasources: { db: { url: `file:${path.join(directory, "data/serendipity.db").replaceAll("\\", "/")}` } } });
 const evidence = verificationEvidenceDirectory("phase18-browser");
-test.afterAll(async () => { await db.$disconnect(); });
 const endpoint = (id: string, version = 1) => `/api/trips/${id}/plans/${version}/restaurants`;
 const pricing = { dinerCount: 3, minCents: 1850, maxCents: 2500 };
 async function seed(request: APIRequestContext, options: { city?: string; shortWindow?: boolean; locked?: boolean; closed?: boolean; relocated?: boolean; branch?: string } = {}) {
@@ -37,7 +33,11 @@ async function seed(request: APIRequestContext, options: { city?: string; shortW
   return { id: trip.id as string, data };
 }
 async function openMeal(page: Page, id: string, title = restaurantCatalog[0].name) {
+  const advisoriesReady = page.waitForResponse((response) => response.request().method() === "GET" && new URL(response.url()).pathname === `/api/trips/${id}/advisories`);
   await page.goto(`/trips/${id}`); await page.getByRole("tab", { name: "每日时间轴", exact: true }).click();
+  expect((await advisoriesReady).ok()).toBe(true);
+  // Every seed has this lodging reminder; an unmatched restaurant branch has no queue reminder.
+  await expect(page.locator("#timeline-event-d1-hotel").getByRole("button", { name: "行程提醒：入住时间尚未确认", exact: true })).toBeVisible();
   await page.getByRole("button", { name: `查看餐厅详情：${title}`, exact: true }).click();
   await expect(page.getByRole("dialog").getByLabel("本餐人数", { exact: true })).toBeVisible();
 }
@@ -67,7 +67,10 @@ test("real meal photograph, sources and one-person/multi-person budgets render a
   const saved = await db.planVersion.findUniqueOrThrow({ where: { tripId_versionNumber: { tripId: trip.id, versionNumber: 2 } } });
   const cost = JSON.parse(saved.costs).find((item: { id: string }) => item.id === "cost-d1-lunch"); expect(cost).toMatchObject({ dinerCount: 3, unitAmountCents: 1850, unitAmountMaxCents: 2500 });
   await page.reload(); await page.getByRole("tab", { name: "每日时间轴", exact: true }).click();
-  await expect(page.getByText(/3\s*人用餐 · 本餐合计/)).toContainText("55.50");
+  await page.getByRole("button", { name: `查看餐厅详情：${restaurantCatalog[0].name}`, exact: true }).click();
+  await expect(page.getByRole("dialog").getByLabel("本餐人数", { exact: true })).toHaveValue("3");
+  await expect(page.getByRole("dialog").getByText(/本餐预计合计/)).toContainText("55.50");
+  await page.keyboard.press("Escape");
   await page.getByRole("tab", { name: "预算", exact: true }).click(); await expect(page.getByRole("tabpanel", { name: "预算", exact: true }).getByText(/3 人/).first()).toBeVisible();
   await page.goto(`/trips/${trip.id}?planVersion=1`); await page.getByRole("tab", { name: "每日时间轴", exact: true }).click(); await page.getByRole("button", { name: `查看餐厅详情：${restaurantCatalog[0].name}`, exact: true }).click();
   await expect(page.getByRole("dialog").getByText(/历史版本只读/).first()).toBeVisible();
@@ -91,9 +94,14 @@ test("replacement changes the map point and time in one version, with unavailabl
 
 test("missing images, wrong branches and empty cities never borrow another venue's photograph", async ({ page, request }) => {
   const trip = await seed(request); await page.route("**/restaurants/*.webp", (route) => route.abort()); await openMeal(page, trip.id);
-  const dialog = page.getByRole("dialog"); await expect(dialog.getByRole("img")).toHaveCount(0); await expect(dialog.getByText("暂无可用图片", { exact: true })).toHaveCount(0);
+  const photos = page.getByRole("dialog").locator('img[src^="/restaurants/"]');
+  await photos.evaluateAll(images => images.forEach(image => { (image as HTMLImageElement).loading = "eager"; }));
+  await expect.poll(() => photos.evaluateAll(images => images.every(image => (image as HTMLImageElement).complete && (image as HTMLImageElement).naturalWidth === 0))).toBe(true);
+  const dialog = page.getByRole("dialog"); await expect(dialog.getByText("暂无可用图片", { exact: true })).toHaveCount(0);
   await page.screenshot({ path: path.join(evidence, "restaurant-missing-photo.png") }); await page.keyboard.press("Escape"); await expect(dialog).not.toBeVisible();
-  const wrongBranch = await seed(request, { branch: "火宫殿东塘店" }); await openMeal(page, wrongBranch.id, "火宫殿东塘店"); await expect(page.getByRole("dialog").getByText(/不会借用同品牌其他门店/)).toBeVisible();
+  const wrongBranch = await seed(request, { branch: "火宫殿东塘店" }); await openMeal(page, wrongBranch.id, "火宫殿东塘店");
+  await expect(page.getByRole("dialog").getByRole("region", { name: "当前行程安排档案卡", exact: true })).toContainText("火宫殿东塘店");
+  await expect(page.getByRole("dialog").getByRole("img")).toHaveCount(0);
   const other = await seed(request, { city: "杭州" }); const result = await request.get(`${endpoint(other.id)}?eventId=d1-lunch`); expect((await result.json()).recommendations).toMatchObject({ current: null, candidates: [] });
 });
 

@@ -5,8 +5,9 @@ import { PrismaClient } from "@prisma/client";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { isolatedDatabase } from "./helpers/test-database";
 import { planFixture, requestFixture } from "./helpers/plan-fixtures";
-import { validatePlan, type PlanCapture } from "../lib/plan";
+import { planEventDurationSeconds, planEventEnd, validatePlan, type PlanCapture } from "../lib/plan";
 import { calculateBudgetSummary } from "../lib/budget";
+import { withBudgetTarget } from "../lib/budget-policy";
 import type { RequestSnapshot } from "../lib/trip-request";
 
 let database: ReturnType<typeof isolatedDatabase>;
@@ -156,7 +157,7 @@ describe("confirmed generation inputs and protected user facts", () => {
     expect((await plans.getPlanVersion(trip.id, 1)).events.every((event) => !event.locked)).toBe(true);
   });
 
-  it.each(["九寨沟", "霞浦", "杭州", "成都", "青岛"])("persists specific AI guide content, costs and coordinates for %s without a catalog match", async (destination) => {
+  it.each(["九寨沟", "霞浦", "杭州", "成都", "青岛", "大同", "景德镇"])("persists specific AI guide content, costs and coordinates for %s without a catalog match", async (destination) => {
     const { trip, capture } = await createConfirmed(requestFixture(2, { destination }));
     const fixture = planFixture(capture.requestSnapshot);
     const detailedNote = "从景区游客中心检票，乘观光车至第一站后沿木栈道步行，按入口 → 观景台 → 临水步道 → 出口顺序游览。提前在景区官方公众号实名预约门票与接驳车；步行约 90 分钟，准备防滑鞋、防雨外套与饮水。".repeat(4);
@@ -177,7 +178,9 @@ describe("confirmed generation inputs and protected user facts", () => {
     expect(saved.pendingItems).toEqual([]);
     const prompt = capturedPrompts.at(-1)!;
     expect(prompt).toContain("目的地不受任何内置城市");
-    expect(prompt).toContain("黄龙九寨站");
+    expect(prompt).not.toMatch(/泉州开元寺常规|泉州老城区|石狮洛伽寺|黄龙九寨站/);
+    expect(prompt).toContain('"generatedCosts"');
+    expect(prompt).toContain('"coverage"');
     expect(prompt).toContain("参考价格区间");
     expect(prompt).toContain("latitude/longitude");
     expect((await plans.getPlanVersion(trip.id, 1)).events.find((event) => event.id === "d1-activity")).toEqual(activity);
@@ -197,17 +200,19 @@ describe("confirmed generation inputs and protected user facts", () => {
           unitAmountMaxCents: null, quantity: null, paymentStatus: kind === "confirmed_cost" ? "not_paid" : kind,
         } });
       const currentRequest = newRevision ? await confirm(trip.id, confirmed.requestRevision, {
-        ...capture.requestSnapshot, travelerCount: 4, budgetAmountCents: 300000,
+        ...withBudgetTarget(capture.requestSnapshot, 300000, "total"), travelerCount: 4,
       }) : confirmed;
       const before = await plans.listPlanVersions(trip.id);
       const beforeBudget = calculateBudgetSummary(before[0].costs, before[0].requestSnapshot);
       const completion = vi.fn();
       await expect(generation.generatePlanVersion({ tripId: trip.id, expectedRequestRevision: currentRequest.requestRevision,
-        expectedPlanVersion: protectedPlan.versionNumber, completion })).rejects.toThrow(/已保留当前计划/);
+        expectedPlanVersion: protectedPlan.versionNumber, expectedEditRevision: protectedPlan.editRevision, completion })).rejects.toThrow(/已保留当前计划/);
       expect(completion).not.toHaveBeenCalled();
       // Also exercise the transactional guard independently of the early check.
+      const storedRequest = await prisma.tripRequest.findUniqueOrThrow({ where: { tripId: trip.id } });
       await expect(save({ ...capture, expectedPlanVersion: protectedPlan.versionNumber,
-        expectedRequestRevision: currentRequest.requestRevision, requestSnapshot: currentRequest.confirmedRequest!,
+        expectedEditRevision: protectedPlan.editRevision, expectedRequestRevision: currentRequest.requestRevision,
+        requestSnapshot: JSON.parse(storedRequest.confirmedRequest!),
       })).rejects.toThrow(/已保留当前计划/);
       const after = await plans.listPlanVersions(trip.id);
       expect(after).toEqual(before);
@@ -222,7 +227,7 @@ describe("confirmed generation inputs and protected user facts", () => {
     const { trip, capture, confirmed } = await createConfirmed();
     const first = await save(capture);
     const revised = await confirm(trip.id, confirmed.requestRevision, {
-      ...capture.requestSnapshot, travelerCount: 4, budgetAmountCents: 300000,
+      ...withBudgetTarget(capture.requestSnapshot, 300000, "total"), travelerCount: 4,
     });
     const second = await save(await plans.getPlanGenerationContext(trip.id, revised.requestRevision));
     expect(second.versionNumber).toBe(2);
@@ -313,12 +318,15 @@ describe("legacy event time integrity", () => {
       note: field === "note" ? "只改备注" : null, status: field === "status" ? "confirmed" : "suggested",
       locked: field === "locked", remove: false,
     } });
-    expect(saved.events.find((event) => event.id === "d1-activity")).toMatchObject({
-      startTime: "10:00", endTime: "12:00", endDate: first.requestSnapshot.startDate, suggestedDurationSeconds: 7200,
+    const activity = saved.events.find((event) => event.id === "d1-activity")!;
+    expect(activity).toMatchObject({
+      startTime: "10:00", endTime: "12:00", endDate: first.requestSnapshot.startDate, suggestedDurationSeconds: field === "status" ? 7200 : 3600,
     });
+    expect(planEventDurationSeconds(activity)).toBe(7200);
     expect((await prisma.planVersion.findUniqueOrThrow({ where: { id: first.id } })).events).toBe(JSON.stringify(legacy));
-    expect((await plans.getPlanVersion(trip.id, 1)).events.find((event) => event.id === "d1-activity")?.suggestedDurationSeconds).toBe(3600);
-    expect(saved.versionNumber).toBe(2);
+    expect((await plans.getPlanVersion(trip.id, 1, 0)).events.find((event) => event.id === "d1-activity")?.suggestedDurationSeconds).toBe(3600);
+    expect(saved.versionNumber).toBe(field === "status" ? 2 : 1);
+    expect(saved.editRevision).toBe(field === "status" ? 0 : 1);
   });
 
   it("keeps cross-midnight times and the old request snapshot when notes change after a requirement revision", async () => {
@@ -327,9 +335,14 @@ describe("legacy event time integrity", () => {
     const saved = await plans.savePlanEventEdit({ tripId: trip.id, expectedPlanVersion: 1, edit: {
       eventId: "d1-activity", timeEdit: "preserve", note: "夜间安排备注", status: "suggested", locked: false, remove: false,
     } });
-    expect(saved.events.find((event) => event.id === "d1-activity")).toMatchObject({
-      startTime: "23:00", endTime: "01:00", endDate: capture.requestSnapshot.endDate, suggestedDurationSeconds: 7200,
+    const activity = saved.events.find((event) => event.id === "d1-activity")!;
+    expect(activity).toMatchObject({
+      startTime: "23:00", endTime: "01:00", endDate: null, suggestedDurationSeconds: 3600,
     });
+    expect(planEventDurationSeconds(activity)).toBe(7200);
+    expect(planEventEnd(activity)).toEqual(planEventEnd({ ...activity, endDate: capture.requestSnapshot.endDate }));
+    expect(saved.versionNumber).toBe(first.versionNumber);
+    expect(saved.editRevision).toBe(first.editRevision + 1);
     expect(saved.requestSnapshot).toEqual(first.requestSnapshot);
     expect(saved.requirementUpToDate).toBe(false);
     expect((await prisma.planVersion.findUniqueOrThrow({ where: { id: first.id } })).events).toBe(JSON.stringify(legacy));

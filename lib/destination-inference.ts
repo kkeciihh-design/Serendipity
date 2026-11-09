@@ -11,7 +11,7 @@ export type DestinationInference = {
   /** A display label such as "福建泉州" or "泉州". */
   label: string;
   /** How the label was found, for debugging and tests. */
-  source: "province-city" | "city" | "landmark";
+  source: "province-city" | "city" | "landmark" | "explicit";
 };
 
 // Provinces that are commonly written whole, with their short display form.
@@ -71,24 +71,37 @@ const PLACES: { city: string; pattern: RegExp }[] = [
  * Returns null when the text carries no usable place signal.
  */
 export function inferDestination(text: string | null | undefined): DestinationInference | null {
-  const source = (text ?? "").replace(/\s+/g, " ").trim();
+  if (typeof text !== "string") return null;
+  // Departure text is not evidence of a destination. Keep the user's target
+  // wording, including places outside the small legacy landmark glossary.
+  const source = text.replace(/(?:从|由)[^，。；！？]{1,40}?出发/g, "").replace(/(?:从|由)[\u3400-\u9fff]{2,12}?(?:前往|飞往|去|到)/g, "去").replace(/\s+/g, " ").trim();
   if (source.length < 2) return null;
-
-  const province = PROVINCES.find((item) => item.pattern.test(source));
-  const place = PLACES.find((item) => item.pattern.test(source));
-
-  // "福建泉州": an explicit province next to a recognised city reads best whole.
-  if (province && place && place.city !== province.short) {
-    return { label: `${province.short}${place.city}`, source: "province-city" };
+  const chain = source.match(/[\u3400-\u9fff]{2,12}(?:\s*(?:→|->|\+|＋)\s*[\u3400-\u9fff]{2,12})+/)?.[0].replace(/^(?:想去|去|前往)/, "");
+  if (chain) return { label: chain, source: "explicit" };
+  const explicit = source.match(/(?:想去|前往|去|到)(?:看)?\s*([^，。；！？\d]{2,60}?)(?=玩|旅行|旅游|游览|看|走走|散步|住|过|随便|[一二三四五六七八九十两]+[天日]|\d|[，。；！？]|$)/)?.[1]?.trim();
+  const candidate = explicit && !/地方|哪里|哪儿|安静|发呆|随便|未定|没定|明天|下周|下个月/.test(explicit) ? explicit : null;
+  const searchable = candidate ?? source;
+  const province = PROVINCES.find((item) => item.pattern.test(searchable));
+  const directCity = PLACES.filter(item => searchable.includes(item.city)).sort((a, b) => searchable.indexOf(a.city) - searchable.indexOf(b.city))[0];
+  // Only join words actually adjacent in the input; "甘肃 ... 西安" is not a pair.
+  if (province && directCity && searchable.includes(`${province.short}${directCity.city}`)) {
+    return { label: `${province.short}${directCity.city}`, source: "province-city" };
   }
-  if (place) return { label: place.city, source: "city" };
+  if (candidate) {
+    if (directCity && candidate === directCity.city) return { label: candidate, source: "city" };
+    const exactLandmark = PLACES.find(item => item.pattern.test(candidate));
+    // Generic names (西湖/西街/开元寺/天池) are not globally unique.
+    if (!directCity && /^(兵马俑|大雁塔|灵隐|拙政园|三坊七巷)$/.test(candidate) && exactLandmark) return { label: exactLandmark.city, source: "landmark" };
+    return { label: candidate, source: "explicit" };
+  }
+  if (directCity) return { label: directCity.city, source: "city" };
   if (province) return { label: province.short, source: "province-city" };
   return null;
 }
 
 /** True when a stored destination is missing or a placeholder we must replace. */
 export function isPlaceholderDestination(value: string | null | undefined) {
-  const text = (value ?? "").trim();
+  const text = typeof value === "string" ? value.trim() : "";
   if (!text) return true;
   return /^(目的地待补充|待补充|未知|未定|待定|暂无|-+|—+)$/.test(text);
 }
@@ -102,7 +115,7 @@ export function resolveDestination(
   originalRequest: string | null | undefined,
   fallback = "目的地待补充",
 ) {
-  const value = (stored ?? "").trim();
+  const value = typeof stored === "string" ? stored.trim() : "";
   if (!isPlaceholderDestination(value)) return value;
   return inferDestination(originalRequest)?.label ?? fallback;
 }

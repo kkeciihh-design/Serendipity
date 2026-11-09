@@ -14,7 +14,7 @@ import { planFixture, requestFixture } from "./helpers/plan-fixtures";
 function fixture(): PlanVersionRecord {
   const request = requestFixture(), content = planFixture(request);
   content.events.find((event) => event.id === "d1-lunch")!.locationName = restaurantCatalog[0].name;
-  return { id: "plan", tripId: "trip", versionNumber: 1, requestRevision: 1, requestSnapshot: request, ...content,
+  return { id: "plan", tripId: "trip", versionNumber: 1, editRevision: 0, requestRevision: 1, requestSnapshot: request, ...content,
     costs: derivePlanCosts(content.events), places: [], routeLegs: [], tickets: [], isCurrent: true, requirementUpToDate: true,
     validationResults: { status: "needs_review", errors: [], warnings: [] }, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() };
 }
@@ -76,7 +76,7 @@ describe("meal pricing and branch facts", () => {
     expect(restaurantExclusions(entry, plan, event, pricing).join(" ")).toContain("搬迁");
     entry.availability.sourceIds = []; expect(restaurantExclusions(entry, plan, event, pricing)).toEqual([]);
   });
-  it("uses saved people and limitations, ranks an individual meal, and provides an honest empty city", () => {
+  it("uses saved people and limitations, ranks an individual meal, and safely degrades when no catalog or source results exist", () => {
     const plan = fixture(), event = plan.events.find((item) => item.id === "d1-lunch")!;
     plan.requestSnapshot.travelerCount = 1; plan.requestSnapshot.constraints = ["花生过敏"]; plan.requirementUpToDate = false;
     const result = buildRestaurantRecommendations(plan, event.id);

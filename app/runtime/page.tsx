@@ -1,8 +1,9 @@
+export const metadata = { title: "运行状态 · Serendipity" };
 import Link from "next/link";
 import { CircleCheck, HardDrive, Laptop, RefreshCw, Smartphone } from "lucide-react";
 import { requirePageAppAccess } from "@/lib/page-access";
 import { getRuntimeInfo } from "@/lib/runtime-info";
-import { activeCoverPhoto } from "@/lib/cover-destination";
+import { pageCoverPhoto } from "@/lib/cover-destination";
 import { EditorialCover } from "@/app/components/editorial-cover";
 
 export const dynamic = "force-dynamic";
@@ -30,7 +31,7 @@ export default async function RuntimePage() {
           the masthead row and the heading live inside the band, and its bottom
           edge meets the warm-white work surface flat. */}
       <EditorialCover
-        photo={activeCoverPhoto()}
+        photo={pageCoverPhoto("runtime")}
         nav={
           <>
             <Link className="inline-flex items-center gap-2 rounded-full bg-white/12 px-4 py-1.5 text-sm font-medium text-white transition hover:bg-white/20" href="/">
@@ -40,7 +41,7 @@ export default async function RuntimePage() {
           </>
         }
         title="运行状态与数据"
-        note="这台电脑的旅行工作台 · 数据只保存在本机"
+        note="旅途从容展开，每一程都有迹可循。"
         tags={[`● ${info.localOnly ? "本机实例" : "外网实例"}`, info.restoreActive ? "恢复处理中" : "运行正常"]}
         actions={<Link className="inline-flex items-center gap-2 rounded-full bg-white/12 px-4 py-1.5 text-sm font-medium text-white transition hover:bg-white/20" href="/settings">个人设置 ↗</Link>}
       />
@@ -53,8 +54,8 @@ export default async function RuntimePage() {
               <a href="/runtime" className="runtime-refresh"><RefreshCw aria-hidden="true" className="size-3.5" />刷新状态</a>
             </div>
             <p className="runtime-lead">
-              {info.restoreActive ? "应用正在接续恢复，旅行写入暂时暂停。" : "应用运行正常，可以在本机继续规划旅行。"}
-              停止应用、关闭浏览器或重启电脑都不会清空旅行。
+              {info.restoreActive ? "应用正在接续恢复，旅行写入暂时暂停。" : "应用运行正常，下一程随时启程。"}
+
             </p>
             <ul className="runtime-health">
               {health.map((item) => (
@@ -77,12 +78,16 @@ export default async function RuntimePage() {
               <h2><HardDrive aria-hidden="true" className="size-5" />数据存储路径与备份</h2>
               <Link href="/settings#data-management" className="runtime-refresh">备份与恢复 ↗</Link>
             </div>
-            <p className="runtime-lead">数据与应用文件分开保存，启动失败时不会自动切换到空白数据库。</p>
+            <p className="runtime-lead">收藏每段旅途，为下一次启程留好备份。</p>
+            <ul className="runtime-health" aria-label="数据与备份状态">
+              <li data-tone={info.restoreActive ? "warn" : "ok"}><span className="runtime-health-dot" aria-hidden="true" /><span className="runtime-health-label">数据状态</span><strong>{info.restoreActive ? "恢复处理中" : "正常挂载"}</strong></li>
+              <li data-tone="ok"><span className="runtime-health-dot" aria-hidden="true" /><span className="runtime-health-label">备份格式</span><strong>JSON 完整快照</strong></li>
+            </ul>
             <dl className="runtime-facts">
               <dt>实际数据目录</dt><dd className="select-all break-all">{info.dataDirectory}</dd>
               <dt>旅行数据库</dt><dd className="select-all break-all">{info.databasePath}</dd>
             </dl>
-            <p className="runtime-note">换电脑前下载 JSON 旅行备份并另行妥善保存。新电脑通过备份恢复搬迁，服务凭据在设置页重新配置；两个实例不会自动同步。</p>
+            <p className="runtime-note">在个人设置中导出 JSON 备份，随时恢复你的旅行收藏。</p>
           </section>
         </div>
 
@@ -102,9 +107,8 @@ export default async function RuntimePage() {
             <ol className="runtime-steps">
               <li>出发前将文字、长图或 PDF 保存到手机，离线资料保留导出时的内容。</li>
               <li>离线资料不会实时更新地图、天气或 AI 规划。</li>
-              <li>当前没有部署个人外网地址，电脑关闭或人在外面时手机无法连接本机应用。</li>
+              <li>将旅行长图与 PDF 加入手机收藏，路上随时翻阅。</li>
             </ol>
-            <p className="runtime-note">手机一页版 HTML 的 Android / iOS 真机打开方式仍待核验。以后如需在线使用，应另行部署带 HTTPS、个人密码和持久数据的单实例。</p>
           </section>
         </div>
 

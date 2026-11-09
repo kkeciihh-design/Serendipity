@@ -5,6 +5,7 @@ import { preparePlanForStorage, validatePlan } from "../lib/plan";
 import { derivePlanCosts } from "../lib/budget";
 import type { PlanVersionRecord } from "../lib/plan-service";
 import type { EvidenceFactClient } from "../lib/evidence";
+import { CURRENT_EVIDENCE_EVALUATION_VERSION } from "../lib/evidence";
 import { unknownWeatherRecord } from "../lib/weather";
 import { planFixture, requestFixture } from "./helpers/plan-fixtures";
 import { manualReferenceRoute } from "../lib/routes";
@@ -14,7 +15,8 @@ function fixture(): PlanVersionRecord {
   const snapshot = requestFixture(2, { startDate: "2026-10-19", endDate: "2026-10-20" }), content = preparePlanForStorage(planFixture(snapshot));
   content.events.find((e) => e.id === "d1-activity")!.title = content.events.find((e) => e.id === "d1-activity")!.locationName = "湖南博物院";
   content.events.find((e) => e.id === "d2-activity")!.title = content.events.find((e) => e.id === "d2-activity")!.locationName = "橘子洲";
-  return { id: "p", tripId: "t", versionNumber: 1, requestRevision: 1, requestSnapshot: snapshot, ...content, costs: derivePlanCosts(content.events), places: [], routeLegs: [], tickets: [], validationResults: validatePlan(content, snapshot), isCurrent: true, requirementUpToDate: true, createdAt: "", updatedAt: "" };
+  content.events.find((e) => e.id === "d2-activity")!.note = "沿露天步道参观（合成活动环境）";
+  return { id: "p", tripId: "t", versionNumber: 1, editRevision: 0, requestRevision: 1, requestSnapshot: snapshot, ...content, costs: derivePlanCosts(content.events), places: [], routeLegs: [], tickets: [], validationResults: validatePlan(content, snapshot), isCurrent: true, requirementUpToDate: true, createdAt: "", updatedAt: "" };
 }
 const run = (plan = fixture(), overrides: Partial<Parameters<typeof projectAdvisories>[0]> = {}) => projectAdvisories({ plan, checklist: deriveChecklist(plan), facts: [], weather: [], previous: [], now: new Date("2026-10-16T08:00:00Z"), ...overrides });
 describe("相关活动提醒", () => {
@@ -59,7 +61,7 @@ describe("相关活动提醒", () => {
     expect(run(p, { weather: [rain] }).some((i) => i.category === "weather")).toBe(false);
   });
   it("verified closure stays a required action even after acknowledgement; stale source is downgraded", () => {
-    const p = fixture(), fact: EvidenceFactClient = { id: "f", planVersionId: "p", targetType: "event", targetId: "d1-activity", field: "opening_hours", status: "verified", effectiveStatus: "verified", evaluationVersion: 1, sourceTitle: "合成官方闭馆通知", sourceUrl: "https://example.com/closure", sourcePublisher: "合成", sourcePublishedAt: null, sourceDateStatus: "applicable", extractedValue: "闭馆", searchProvider: "test", searchQuery: "", retrievedAt: "2026-10-16T08:00:00Z", applicableFrom: "2026-10-18T16:00:00Z", applicableUntil: "2026-10-19T15:59:59Z", lastRefreshAt: null, lastRefreshStatus: null, lastRefreshError: null, contentQuote: "本日闭馆", conflictReason: null };
+    const p = fixture(), fact: EvidenceFactClient = { id: "f", planVersionId: "p", targetType: "event", targetId: "d1-activity", field: "opening_hours", status: "verified", effectiveStatus: "verified", evaluationVersion: CURRENT_EVIDENCE_EVALUATION_VERSION, sourceTitle: "合成官方闭馆通知", sourceUrl: "https://example.com/closure", sourcePublisher: "合成", sourcePublishedAt: null, sourceDateStatus: "applicable", extractedValue: "闭馆", searchProvider: "test", searchQuery: "", retrievedAt: "2026-10-16T08:00:00Z", applicableFrom: "2026-10-18T16:00:00Z", applicableUntil: "2026-10-19T15:59:59Z", lastRefreshAt: null, lastRefreshStatus: null, lastRefreshError: null, contentQuote: "本日闭馆", conflictReason: null };
     const items = run(p, { facts: [fact] }), closure = items.find((i) => i.category === "opening_hours")!;
     expect(closure).toMatchObject({ severity: "action", validity: "valid" }); closure.acknowledged = true;
     expect(run(p, { facts: [fact], previous: items }).find((i) => i.id === closure.id)).toMatchObject({ severity: "action", acknowledged: true });

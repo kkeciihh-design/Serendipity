@@ -1,6 +1,7 @@
 import { PrismaClient } from "@prisma/client";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { calculateBudgetSummary, derivePlanCosts } from "../lib/budget";
+import { withBudgetTarget } from "../lib/budget-policy";
 import { validatePlan } from "../lib/plan";
 import { planFixture, requestFixture } from "./helpers/plan-fixtures";
 import { isolatedDatabase } from "./helpers/test-database";
@@ -30,30 +31,59 @@ beforeAll(async () => {
 afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 afterAll(async () => {
   await Promise.all([trips?.closeTripStore(), requests?.closeTripRequestStore(), plans?.closePlanStore(), db?.$disconnect()]);
+  await (await import("../lib/map-settings")).closeMapSettingsStore();
+  await (await import("../lib/settings")).closeSettingsStore();
   database?.cleanup();
 });
 
-async function fixture() {
+async function fixture(structuredFare = false) {
   const trip = await trips.createTrip({ originalRequest: "隔离测试：门到门交通" });
   const draft = await requests.saveRequestDraft(trip.id, { expectedRequestRevision: 1, request: requestFixture() });
   await requests.confirmRequest(trip.id, { expectedRequestRevision: draft.requestRevision });
   const capture = await plans.getPlanGenerationContext(trip.id, draft.requestRevision);
   const plan = planFixture(capture.requestSnapshot);
+  if (structuredFare) plan.events.find((event) => event.id === "departure")!.generatedCosts = [
+    { version: 1, id: "main-fare", category: "transport", currency: "CNY", unit: "per_person", amount: { kind: "unit", minCents: 10000, maxCents: null }, coverage: { id: "outbound", eventIds: ["departure"], segmentId: "outbound" }, basis: "合成列车票价估算" },
+    { version: 1, id: "separate-transfer", category: "local_transport", currency: "CNY", unit: "one_time", amount: { kind: "total", minCents: 3000, maxCents: null }, coverage: { id: "outbound-access", eventIds: ["departure"], segmentId: "outbound-access" }, basis: "另一段接驳的合成估算" },
+  ];
   return plans.savePlanVersion({ capture, plan, validationResults: validatePlan(plan, capture.requestSnapshot) });
 }
 
 type Record = Awaited<ReturnType<typeof fixture>>;
 const core = (current: Record, overrides: Parameters<typeof ticketFixture>[1] = {}) => ticketFixture(current.requestSnapshot.startDate!, overrides);
-const act = (current: Record, action: Parameters<typeof plans.savePlanTicketEdit>[0]["action"]) =>
-  plans.savePlanTicketEdit({ tripId: current.tripId, expectedPlanVersion: current.versionNumber, action });
+const act = (current: Record, action: Parameters<typeof plans.savePlanTicketEdit>[0]["action"]): Promise<Record> =>
+  plans.savePlanTicketEdit({ tripId: current.tripId, expectedPlanVersion: current.versionNumber, expectedEditRevision: current.editRevision, action });
 
-async function pay(current: Record, costId: string, amount: number, paymentStatus: "paid" | "not_paid" = "paid") {
-  return plans.savePlanCostEdit({ tripId: current.tripId, expectedPlanVersion: current.versionNumber,
+async function pay(current: Record, costId: string, amount: number, paymentStatus: "paid" | "not_paid" = "paid"): Promise<Record> {
+  return plans.savePlanCostEdit({ tripId: current.tripId, expectedPlanVersion: current.versionNumber, expectedEditRevision: current.editRevision,
     edit: { costId, unit: "per_ticket", unitAmountCents: amount, unitAmountMaxCents: null, quantity: 1, paymentStatus } });
 }
 
 describe("atomic ticket fact persistence", () => {
   const importSource: TicketImportSource = { engine: "tesseract-local", imageFingerprint: "a".repeat(64), cropFingerprint: "b".repeat(64), recognizedAt: "2026-10-15T08:00:00.000Z", documentKind: "ticket" };
+
+  it("replaces only the structured draft main fare with confirmed ticket cost, retaining a different segment", async () => {
+    const original = await fixture(true);
+    const saved = await act(original, { action: "activate", acknowledged: true, ticket: core(original, { passengerCount: 2, accessMode: null, egressMode: null }) });
+    expect(saved.costs.find((cost) => cost.id === "generated-main-fare")).toBeUndefined();
+    expect(saved.costs.find((cost) => cost.id === "generated-separate-transfer")).toMatchObject({ unitAmountCents: 3000, generation: { version: 1 } });
+    expect(saved.costs.filter((cost) => cost.linkedEventId === "departure" && cost.category === "transport")).toEqual([expect.objectContaining({ unitAmountCents: 10000, quantity: 2, source: "user_confirmed" })]);
+    expect((await plans.getPlanVersion(original.tripId, original.versionNumber)).costs).toEqual(original.costs);
+  });
+
+  it("requires and retains explicit ticket attribution to a paid structured fare", async () => {
+    const original = await fixture(true);
+    let current = await pay(original, "generated-main-fare", 12000);
+    const paid = current.costs.find((cost) => cost.id === "generated-main-fare")!;
+    current = await act(current, { action: "activate", acknowledged: true, ticket: core(current, { accessMode: null, egressMode: null }) });
+    expect(current.tickets[0].costAllocation).toEqual({ kind: "pending" });
+    expect(current.costs.find((cost) => cost.id === `ticket-${current.tickets[0].id}`)?.unitAmountCents).toBeNull();
+    current = await act(current, { action: "resolve_cost", ticketId: current.tickets[0].id, costAllocation: { kind: "existing", costId: paid.id }, acknowledged: true });
+    expect(current.costs.find((cost) => cost.id === paid.id)).toMatchObject({ unit: paid.unit, unitAmountCents: 12000, paymentStatus: "paid", generation: paid.generation });
+    expect(current.costs.some((cost) => cost.id === `ticket-${current.tickets[0].id}`)).toBe(false);
+    const reopened = await plans.getPlanVersion(current.tripId, current.versionNumber);
+    expect(reopened.costs).toEqual(current.costs);
+  });
 
   it("merges an AI station access estimate into the ticket fare once without losing the station node", async () => {
     let current = await fixture();
@@ -242,7 +272,7 @@ describe("atomic ticket fact persistence", () => {
     const companion = current.tickets[1];
     expect(current.costs.find((cost) => cost.id === `ticket-${companion.id}`)?.unitAmountCents).toBeNull();
     const before = (await buildPlanRedlines(current))[0].calculationVersion;
-    await requests.saveRequestDraft(current.tripId, { expectedRequestRevision: current.requestRevision, request: { ...current.requestSnapshot, budgetAmountCents: 999999 } });
+    await requests.saveRequestDraft(current.tripId, { expectedRequestRevision: current.requestRevision, request: withBudgetTarget(current.requestSnapshot, 999999, current.requestSnapshot.budgetScope) });
     vi.stubGlobal("fetch", vi.fn(() => { throw new Error("offline"); }));
     current = await act(current, { action: "replace", ticketId: first.id, replacement: { ...ticket, serviceNumber: "G888", departureTime: "09:30", arrivalTime: null }, acknowledged: true, importSource: { ...source, documentKind: "change" }, importResolution: "replacement" });
     expect(current).toMatchObject({ requirementUpToDate: false, requestSnapshot: original.requestSnapshot, requestRevision: original.requestRevision });
@@ -457,13 +487,58 @@ describe("atomic ticket fact persistence", () => {
   it("keeps the plan request snapshot and revision after unconfirmed requirement changes", async () => {
     const original = await fixture();
     await requests.saveRequestDraft(original.tripId, { expectedRequestRevision: original.requestRevision,
-      request: { ...original.requestSnapshot, budgetAmountCents: 999999 } });
+      request: withBudgetTarget(original.requestSnapshot, 999999, original.requestSnapshot.budgetScope) });
     const saved = await act(original, { action: "activate", acknowledged: true, ticket: core(original) });
     expect(saved).toMatchObject({ requirementUpToDate: false, requestRevision: original.requestRevision, requestSnapshot: original.requestSnapshot });
     expect((await trips.getTrip(original.tripId))?.status).toBe("plan_needs_update");
     const cancelled = await act(saved, { action: "cancel", acknowledged: true, ticketId: saved.tickets[0].id });
     expect(cancelled).toMatchObject({ requirementUpToDate: false, requestRevision: original.requestRevision, requestSnapshot: original.requestSnapshot });
     expect((await plans.getPlanVersion(original.tripId, original.versionNumber)).tickets).toEqual([]);
+  });
+
+  it("preserves the effective note and paid ticket facts through a ticket mutation and rejects the old edit revision", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-11-06T04:00:00Z"));
+    try {
+      const original = await fixture();
+      const paid = await pay(original, "cost-departure", 48600);
+      const active = await act(paid, { action: "activate", acknowledged: true,
+        ticket: core(paid, { accessMode: null, egressMode: null }),
+        costAllocation: { kind: "existing", costId: "cost-departure" } });
+      const anchor = await db.planVersion.findUniqueOrThrow({ where: { id: active.id } });
+      const noted = await plans.savePlanEventEdit({ tripId: active.tripId,
+        expectedPlanVersion: active.versionNumber, expectedEditRevision: active.editRevision,
+        edit: { eventId: "d1-rest", timeEdit: "preserve", note: "合成备注：在休息点整理随身物品", locked: false, status: "suggested", remove: false } });
+      expect(noted).toMatchObject({ id: active.id, versionNumber: active.versionNumber, editRevision: 1 });
+      const action = { action: "update_redline" as const, ticketId: active.tickets[0].id,
+        preferences: { ...defaultRedlinePreferences(15), firstVisit: true, baggage: "none" as const } };
+      await expect(act(active, action)).rejects.toMatchObject({ name: "PlanConflictError" });
+      expect(await db.planVersion.count({ where: { tripId: active.tripId } })).toBe(active.versionNumber);
+      expect((await plans.getPlanVersion(active.tripId, active.versionNumber)).editRevision).toBe(1);
+      const saved = await act(noted, action);
+      expect(saved).toMatchObject({ versionNumber: noted.versionNumber + 1, editRevision: 0 });
+      expect(saved.events).toEqual(noted.events);
+      expect(saved.costs).toEqual(noted.costs);
+      expect(saved.routeLegs).toEqual(noted.routeLegs);
+      expect(saved.costs.find(cost => cost.id === "cost-departure")).toMatchObject({ unitAmountCents: 48600, paymentStatus: "paid" });
+      expect(saved.tickets[0]).toMatchObject({ id: active.tickets[0].id, status: "active",
+        confirmedAt: active.tickets[0].confirmedAt, redlinePreferences: action.preferences });
+      expect(await db.planVersion.findUniqueOrThrow({ where: { id: active.id } })).toEqual(anchor);
+      expect((await plans.getPlanVersion(active.tripId, active.versionNumber)).events).toEqual(active.events);
+      expect((await plans.getPlanVersion(active.tripId, active.versionNumber, 1)).events).toEqual(noted.events);
+      await plans.closePlanStore();
+      const reopened = await plans.getPlanVersion(saved.tripId, saved.versionNumber);
+      expect(reopened.events).toEqual(saved.events);
+      expect(reopened.costs).toEqual(saved.costs);
+      expect(reopened.tickets).toEqual(saved.tickets);
+      writeVerificationEvidence("m4", "ticket-edit-revision", {
+        source: "synthetic fixture; fixed 2026-11-06T04:00:00Z; no external request",
+        before: { version: active.versionNumber, editRevision: active.editRevision, events: active.events },
+        note: { version: noted.versionNumber, editRevision: noted.editRevision, events: noted.events },
+        saved: { version: saved.versionNumber, editRevision: saved.editRevision, events: saved.events, costs: saved.costs, tickets: saved.tickets },
+        staleEditRejected: true, frozenAnchorUnchanged: true, reopenedMatches: true,
+      });
+    } finally { vi.useRealTimers(); }
   });
 
   it("invalidates old route times and geometry while saving real facts even when route services are offline", async () => {

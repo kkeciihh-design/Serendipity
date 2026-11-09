@@ -1,4 +1,4 @@
-import type { MapMarker } from "./map-link";
+import { isGeographicMapMarker, type GeographicMapMarker, type MapMarker } from "./map-link";
 
 // A day often starts with a cross-city ferry, train or flight. Fitting the
 // viewport to that station as well would zoom the map out to a provincial
@@ -27,7 +27,7 @@ function median(values: number[]) {
 }
 
 /** The densest point of the day: the median refuses to be dragged by one outlier. */
-function activityCentre(markers: MapMarker[]) {
+function activityCentre(markers: GeographicMapMarker[]) {
   return {
     latitude: median(markers.map((marker) => marker.latitude)),
     longitude: median(markers.map((marker) => marker.longitude)),
@@ -36,9 +36,9 @@ function activityCentre(markers: MapMarker[]) {
 
 export type DailyFocus = {
   /** Markers that decide the camera. */
-  focus: MapMarker[];
+  focus: GeographicMapMarker[];
   /** Far origins drawn on the map but excluded from the camera. */
-  remote: MapMarker[];
+  remote: GeographicMapMarker[];
   /** True when nothing could be separated, so the caller keeps the old behaviour. */
   fellBack: boolean;
 };
@@ -52,12 +52,13 @@ export function splitDailyFocus(
   markers: MapMarker[],
   maxDistanceKm = DAILY_FOCUS_MAX_DISTANCE_KM,
 ): DailyFocus {
-  if (markers.length < 2) return { focus: [...markers], remote: [], fellBack: false };
-  const centre = activityCentre(markers);
-  const remote = markers.filter((marker) => haversineKm(centre, marker) > maxDistanceKm);
-  const focus = markers.filter((marker) => !remote.includes(marker));
+  const geographic = markers.filter(isGeographicMapMarker);
+  if (geographic.length < 2) return { focus: [...geographic], remote: [], fellBack: false };
+  const centre = activityCentre(geographic);
+  const remote = geographic.filter((marker) => haversineKm(centre, marker) > maxDistanceKm);
+  const focus = geographic.filter((marker) => !remote.includes(marker));
   // Dropping the remote origins is only worth it when a real cluster survives.
-  if (focus.length < 2) return { focus: [...markers], remote: [], fellBack: true };
+  if (focus.length < 2) return { focus: [...geographic], remote: [], fellBack: true };
   return { focus, remote, fellBack: false };
 }
 

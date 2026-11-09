@@ -222,7 +222,7 @@ describe("atomic attraction choice", () => {
     let plan = await fixture({ redline: true });
     plan = await plans.savePlanTicketEdit({ tripId: plan.tripId, expectedPlanVersion: plan.versionNumber, action: { action: "activate", acknowledged: true,
       ticket: ticketFixture(plan.requestSnapshot.endDate!, { eventId: "return", direction: "return", departureTime: "13:00", arrivalTime: "14:30", arrivalDate: plan.requestSnapshot.endDate!,
-        accessMode: "walking", accessDurationMinutes: 20, chainOriginName: "Example Museum" }) } });
+        accessMode: "walking", accessDurationMinutes: 20, chainOriginName: "Example Museum", accessOriginBinding: { version: 1, kind: "independent" } }) } });
     const baseline = await buildPlanRedlines(plan);
     expect(baseline[0].suggestedAt).not.toBeNull();
     expect(baseline[0].conflicts.some((message) => message.startsWith("上一项结束于"))).toBe(false);

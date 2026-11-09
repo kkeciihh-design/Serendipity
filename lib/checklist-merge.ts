@@ -4,6 +4,9 @@ import type { PlanVersionRecord } from "./plan-service";
 import { ChecklistError, type ChecklistAction, type ChecklistItem } from "./checklist";
 
 const normalize = (v: string) => v.trim().replace(/\s+/g, " ").toLowerCase();
+// Only reservation clauses affect reservation completion. A picnic note or
+// unrelated lock must not undo an already completed booking checklist item.
+const reservationNote = (note: string | null | undefined) => (note ?? "").split(/[。；;\n]+/).filter(clause => /预约|预订/.test(clause)).map(clause => clause.trim()).join("；");
 const signature = (event: PlanEvent) => [event.type, event.date, event.endDate ?? event.date, event.startTime, event.endTime, event.title, event.locationName, event.placeId ?? null];
 export type ReservationFact = { eventId: string; required: boolean | null; text: string; sourceLabel: string };
 
@@ -58,8 +61,8 @@ export function deriveChecklist(plan: PlanVersionRecord, facts: ReservationFact[
         add({ ...base, id: `reservation:${event.id}`, group: "reservation", source: "reservation",
           title: `${required ? "办理并核对预约" : "确认是否需要预约"}：${(event.locationName || event.title).slice(0, 100)}`,
           sourceLabel: fact?.sourceLabel ?? (official ? `参考 ${official.publisher}（${official.retrievedAt.slice(0, 10)}）；出行前复核` : "来自行程预约说明"),
-          signature: JSON.stringify([base.signature, required ?? null, fact?.text ?? entry?.reservation.text ?? relevantPending.map((p) => p.reason).join("；"), event.note ?? null]),
-          note: ((fact?.text ?? entry?.reservation.text ?? relevantPending.map((p) => p.reason).join("；")) || event.note || "请向场馆确认预约要求。").slice(0, 500),
+          signature: JSON.stringify([base.signature, required ?? null, fact?.text ?? entry?.reservation.text ?? relevantPending.map((p) => p.reason).join("；"), reservationNote(event.note)]),
+          note: ((fact?.text ?? entry?.reservation.text ?? relevantPending.map((p) => p.reason).join("；")) || reservationNote(event.note) || "请向场馆确认预约要求。").slice(0, 500),
           officialUrl: official?.url ?? null });
       }
     }

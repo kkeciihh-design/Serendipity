@@ -15,10 +15,11 @@ async function fixture() {
   await requests.confirmRequest(trip.id, { expectedRequestRevision: request.requestRevision });
   const capture = await plans.getPlanGenerationContext(trip.id, request.requestRevision), content = planFixture(capture.requestSnapshot);
   content.events.find((e) => e.id === "d1-activity")!.locationName = "橘子洲";
+  content.events.find((e) => e.id === "d1-activity")!.note = "户外参观（合成活动环境）";
   return plans.savePlanVersion({ capture, plan: content, validationResults: validatePlan(content, capture.requestSnapshot) });
 }
-const acknowledge = (v: AdvisoryView, id = v.items[0].id) => service.saveAdvisories(v.tripId, { action: "acknowledge", expectedPlanVersion: v.planVersion, expectedRevision: v.revision, advisoryId: id, signature: v.items.find((i) => i.id === id)!.signature, acknowledged: true });
-const refresh = (v: AdvisoryView, signal?: AbortSignal) => service.saveAdvisories(v.tripId, { action: "refresh", expectedPlanVersion: v.planVersion, expectedRevision: v.revision }, signal);
+const acknowledge = (v: AdvisoryView, id = v.items[0].id) => service.saveAdvisories(v.tripId, { action: "acknowledge", expectedPlanVersion: v.planVersion, expectedEditRevision: v.editRevision, expectedRevision: v.revision, advisoryId: id, signature: v.items.find((i) => i.id === id)!.signature, acknowledged: true });
+const refresh = (v: AdvisoryView, signal?: AbortSignal) => service.saveAdvisories(v.tripId, { action: "refresh", expectedPlanVersion: v.planVersion, expectedEditRevision: v.editRevision, expectedRevision: v.revision }, signal);
 function mockForecast(onRequest?: () => Promise<void>) {
   vi.stubGlobal("fetch", vi.fn(async (url: string) => {
     await onRequest?.(); const u = new URL(url), dates = [u.searchParams.get("start_date")!];
@@ -64,11 +65,12 @@ describe("提醒保存、并发与失败保护", () => {
     await db.evidenceFact.create({ data: { tripId: p.tripId, planVersionId: p.id, targetType: "event", targetId: "d1-activity", field: "reservation", status: "unverified", sourceTitle: "新来源", sourceUrl: "https://example.com", sourcePublisher: "测试", extractedValue: "需要预约", searchProvider: "test", searchQuery: "test", retrievedAt: new Date(), contentQuote: "预约规则变化" } });
     await expect(acknowledge(v, "reservation:d1-activity")).rejects.toMatchObject({ status: 409 });
   });
-  it("new plan derives fresh associations, old version cannot write and trip deletion cascades", async () => {
+  it("light edits preserve unrelated acknowledgements while the old edit capture cannot write", async () => {
     const p = await fixture(), v = await acknowledge(await service.getAdvisories(p.tripId, 1));
     const next = await plans.savePlanEventEdit({ tripId: p.tripId, expectedPlanVersion: 1, edit: { eventId: "d1-rest", timeEdit: "preserve", note: "普通编辑", locked: false, status: "suggested", remove: false } });
     await expect(acknowledge(v)).rejects.toMatchObject({ status: 409 });
-    await expect(service.getAdvisories(p.tripId, 1)).rejects.toMatchObject({ status: 409 });
+    expect(next).toMatchObject({ id: p.id, versionNumber: 1, editRevision: 1 });
+    expect((await service.getAdvisories(p.tripId, 1)).editRevision).toBe(1);
     expect((await service.getAdvisories(p.tripId, next.versionNumber)).items.find((i) => i.id === v.items[0].id)?.acknowledged).toBe(true);
     await trips.deleteTrip(p.tripId); expect(await db.advisoryState.findUnique({ where: { tripId: p.tripId } })).toBeNull();
   });

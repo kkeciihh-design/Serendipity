@@ -1,5 +1,5 @@
 import { hasSettingsSession, hasValidCsrf, unauthorizedResponse } from "@/lib/access";
-import { getSafeMapSettings, MAP_PREVIEW_COOKIE, saveMapConfiguration, useFreeMapProvider } from "@/lib/map-settings";
+import { getSafeMapSettings, MAP_PREVIEW_COOKIE, saveMapConfiguration, useFreeMapProvider as selectFreeMapProvider } from "@/lib/map-settings";
 import { getCookieValue } from "@/lib/request-security";
 import { mapApiError } from "@/lib/map-api";
 export const runtime = "nodejs";
@@ -13,7 +13,7 @@ export async function POST(request: Request) {
   if (!hasSettingsSession(request) || !hasValidCsrf(request)) return unauthorizedResponse();
   try {
     const input = await request.json();
-    return Response.json(input?.provider === "osm" ? await useFreeMapProvider() : await saveMapConfiguration(getCookieValue(request, MAP_PREVIEW_COOKIE), input));
+    return Response.json(input?.provider === "osm" ? await selectFreeMapProvider() : await saveMapConfiguration(getCookieValue(request, MAP_PREVIEW_COOKIE), input));
   }
   catch (error) { return mapApiError(error); }
 }

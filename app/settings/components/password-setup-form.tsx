@@ -79,6 +79,9 @@ export function PasswordSetupForm({ isLocal }: { isLocal: boolean }) {
         <ShieldCheck aria-hidden="true" className="size-5 text-sage" />
         设置个人密码
       </h2>
+      <p className="mt-3 text-sm leading-6 text-graphite">
+        本机直接访问默认免密直通；个人密码用于远程访问或本机锁定状态下的安全保护。
+      </p>
       <div className="mt-5 space-y-5">
         <div>
           <label htmlFor="settings-password" className="text-base font-semibold text-charcoal">
@@ -94,7 +97,7 @@ export function PasswordSetupForm({ isLocal }: { isLocal: boolean }) {
             maxLength={128}
             autoComplete="new-password"
             required
-            className="mt-3 min-h-12 w-full rounded-md border border-sand bg-cream px-4 py-3 text-base leading-7 text-charcoal focus:border-sage focus:outline-none"
+            className="mt-3 min-h-12 w-full rounded-md border border-sand bg-white px-4 py-3 text-base leading-7 text-charcoal focus:border-sage focus:outline-none"
           />
         </div>
         <div>
@@ -111,7 +114,7 @@ export function PasswordSetupForm({ isLocal }: { isLocal: boolean }) {
             maxLength={128}
             autoComplete="new-password"
             required
-            className="mt-3 min-h-12 w-full rounded-md border border-sand bg-cream px-4 py-3 text-base leading-7 text-charcoal focus:border-sage focus:outline-none"
+            className="mt-3 min-h-12 w-full rounded-md border border-sand bg-white px-4 py-3 text-base leading-7 text-charcoal focus:border-sage focus:outline-none"
           />
         </div>
       </div>
@@ -128,7 +131,7 @@ export function PasswordSetupForm({ isLocal }: { isLocal: boolean }) {
           aria-live="polite"
           className={`mt-4 rounded-md px-4 py-3 text-base leading-7 ${
             feedback.tone === "error"
-              ? "bg-clay-soft text-clay"
+              ? "bg-clay-soft text-clay-ink"
               : feedback.tone === "success"
                 ? "bg-sage-soft text-sage"
                 : "bg-shell text-graphite"
