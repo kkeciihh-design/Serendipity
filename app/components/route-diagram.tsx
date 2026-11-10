@@ -62,14 +62,14 @@ export function RouteDiagram({ markers, routes, focusEventId, highlightedEventId
   return <div className={styles.diagram} data-testid="daily-route-diagram" aria-label="每日动线示意图">
     <div className={styles.label}><span>{city || "每日行程"}</span><span>动线示意</span></div>
     <svg viewBox="0 0 360 260" preserveAspectRatio="none" aria-hidden="true" className={styles.lines}>
-      <defs><marker id={arrowId} viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#78865b" /></marker></defs>
+      <defs><marker id={arrowId} viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" className={styles.arrow} /></marker></defs>
       {routes.map((route) => {
         const from = pointByEvent.get(route.fromEventId); const to = pointByEvent.get(route.toEventId);
         if (!from || !to || from === to) return null;
         const dx = to.x - from.x; const dy = to.y - from.y; const distance = Math.hypot(dx, dy);
         if (distance < 1) return null;
         const padding = Math.min(17, distance / 3);
-        return <line key={route.id} data-testid="daily-route-line" x1={from.x + dx / distance * padding} y1={from.y + dy / distance * padding} x2={to.x - dx / distance * padding} y2={to.y - dy / distance * padding} stroke="#78865b" strokeWidth="2" strokeDasharray="5 4" markerEnd={`url(#${arrowId})`} />;
+        return <line key={route.id} data-testid="daily-route-line" x1={from.x + dx / distance * padding} y1={from.y + dy / distance * padding} x2={to.x - dx / distance * padding} y2={to.y - dy / distance * padding} className={styles.line} markerEnd={`url(#${arrowId})`} />;
       })}
     </svg>
     {markers.map((marker, index) => {

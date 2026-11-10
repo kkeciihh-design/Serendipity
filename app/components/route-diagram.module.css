@@ -1,11 +1,14 @@
-.diagram { position: relative; isolation: isolate; height: 260px; overflow: hidden; border-radius: .55rem; background-color: #EFF5F2; background-image: linear-gradient(#E4DDD060 1px, transparent 1px), linear-gradient(90deg, #E4DDD060 1px, transparent 1px), radial-gradient(ellipse at 20% 60%, #DDECE5, transparent 70%); background-size: 30px 30px, 30px 30px, 100% 100%; }
-.label { position: absolute; z-index: 2; top: 10px; left: 12px; right: 12px; display: flex; justify-content: space-between; gap: 1rem; color: #71805e; font-size: .6rem; letter-spacing: .05em; }
+.diagram { position: relative; isolation: isolate; height: 100%; min-height: var(--map-h-sm); overflow: hidden; background-color: var(--bg-sunken); background-image: radial-gradient(var(--line-hairline) 1px, transparent 1px); background-size: var(--space-6) var(--space-6); }
+.label { position: absolute; z-index: var(--z-raised); top: var(--space-3); left: var(--space-3); right: var(--space-3); display: flex; justify-content: space-between; gap: var(--space-4); color: var(--fg-tertiary); font-size: var(--fs-caption); line-height: var(--lh-caption); letter-spacing: var(--ls-caption); }
 .label span:first-child { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .label span:last-child { flex-shrink: 0; }
 .lines { position: absolute; inset: 0; width: 100%; height: 100%; }
-.pin { position: absolute; display: grid; min-width: 34px; height: 34px; padding: 0 3px; place-items: center; transform: translate(-50%, -50%); border: 2px solid #FFFFFF; border-radius: 50%; background: #657b50; box-shadow: 0 2px 5px #30422c2b; color: white; font-size: 1.25rem; line-height: 1; cursor: pointer; }
-.pin:hover, .pin[data-selected="true"] { background: #9E6B28; z-index: 3; box-shadow: 0 0 0 4px #9E6B2822; }
-.pin:focus-visible { outline: 3px solid #8C5A20; outline-offset: 2px; }
+.line { color: var(--route-sketch); stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-dasharray: 4 5; }
+.arrow { fill: var(--route-sketch); }
+.pin { position: absolute; display: grid; min-width: 30px; height: 30px; padding: 0 var(--space-1); place-items: center; transform: translate(-50%, -50%); border: 2px solid var(--bg-surface); border-radius: var(--radius-full); background: var(--accent); box-shadow: var(--elev-1); color: var(--accent-fg); font-size: var(--fs-small); line-height: var(--lh-small); cursor: pointer; }
+.pin:hover { z-index: var(--z-raised); box-shadow: var(--elev-2); }
+.pin[data-selected="true"] { z-index: var(--z-raised); box-shadow: var(--ring-selected); }
+.pin:focus-visible { outline: 2px solid var(--focus-color); outline-offset: 2px; }
 .pinGroup { position: absolute; display: flex; transform: translate(-50%, -50%); }
 .groupedPin { position: static; transform: none; }
-.legend { position: absolute; bottom: 9px; left: 12px; color: #7c866e; font-size: .55rem; }
+.legend { position: absolute; bottom: var(--space-2); left: var(--space-3); color: var(--fg-tertiary); font-size: var(--fs-caption); line-height: var(--lh-caption); }
