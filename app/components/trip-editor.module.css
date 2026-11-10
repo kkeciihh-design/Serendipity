@@ -1,5 +1,5 @@
 .editor { display: grid; min-width: 0; grid-template-columns: minmax(0, 1fr); gap: 0; }
-.editorShell { width: 100%; max-width: 1260px; margin-inline: auto; padding: 24px 40px 110px; }
+.editorShell { width: min(100% - 2 * var(--gutter), var(--w-page)); margin-inline: auto; padding-block: 24px 110px; }
 
 .compactHeader { position: relative; min-height: 256px; width: 100%; overflow: hidden; border-bottom: 1px solid rgb(216 186 135 / 28%); border-radius: 0; background: #14231C; color: #FAF7F2; }
 .compactCoverMedia { position: absolute; inset: 0; opacity: 1; }
@@ -31,10 +31,6 @@
 .closeButton:hover { border-color: #E4DDD0; background: #F2ECE1; }
 .requirementsPanel { scroll-margin-top: 24px; }
 .panelHeading { display: flex; align-items: center; justify-content: space-between; gap: 20px; margin-bottom: 10px; color: #525E56; font-size: 13px; }
-
-@media (max-width: 760px) {
-  .editorShell { padding-inline: 20px; }
-}
 
 @media (max-width: 639px) {
   .compactHeader { min-height: 164px; }

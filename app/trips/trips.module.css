@@ -21,7 +21,7 @@
 .newTrip { border-color: #1B4332; background: #1B4332; color: #FFFFFF; }
 .newTrip:hover { border-color: #142A20; background: #142A20; }
 .settingsLink { width: 38px; padding: 7px; }
-.collection { flex: 1; width: 100%; max-width: 1260px; margin-inline: auto; padding: 37px 40px 65px; display: flex; flex-direction: column; }
+.collection { flex: 1; width: min(100% - 2 * var(--gutter), var(--w-page)); margin-inline: auto; padding-block: 37px 65px; display: flex; flex-direction: column; }
 /* The cover band in app/cover-header.css owns the page's display title, so this
    row is the collection's reading line: the document's one real <h1> (still the
    aria-labelledby target and still focusable for trips.spec.ts) beside the live
@@ -130,7 +130,7 @@
    the old flat tag row is gone. */
 .emptyState { background: #fff; border-color: #18221D20; }
 @media (max-width: 1000px) { .tripGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .albumBandInner { padding-inline: 0; } }
-@media (max-width: 760px) { .collection, .footer, .detailNavigation { padding-inline: 20px; } }
+@media (max-width: 760px) { .footer, .detailNavigation { padding-inline: 20px; } }
 @media (max-width: 680px) {
   /* The band stays flush and full width; only its inner gutter shrinks. */
   /* The shared cover's masthead uses utility classes, so keep its three links

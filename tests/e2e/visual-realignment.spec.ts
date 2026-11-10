@@ -50,8 +50,9 @@ test("桌面首屏沿左侧编排并留出右侧风景，窄屏居中且铭牌�
         expect(Math.abs(composer.left - story.left)).toBeLessThanOrEqual(1);
         expect(Math.max(title.right, composer.right)).toBeLessThanOrEqual(width * .58 + 1);
       } else {
-        expect(Math.abs((title.left + title.right) / 2 - width / 2)).toBeLessThanOrEqual(1);
-        expect(Math.abs((composer.left + composer.right) / 2 - width / 2)).toBeLessThanOrEqual(1);
+        const contentWidth = await page.evaluate(() => document.documentElement.clientWidth);
+        expect(Math.abs((title.left + title.right) / 2 - contentWidth / 2)).toBeLessThanOrEqual(1);
+        expect(Math.abs((composer.left + composer.right) / 2 - contentWidth / 2)).toBeLessThanOrEqual(1);
       }
       expect(title.bottom).toBeLessThan(composer.top);
       expect(composer.width).toBeLessThanOrEqual(680);

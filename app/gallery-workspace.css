@@ -120,7 +120,7 @@
 .studio-text-button:disabled { color: var(--fg-disabled); cursor: not-allowed; }
 /* No top/side padding: the cover band must touch the top and both side edges. */
 .settings-page { min-height: 100dvh; background: #FAF7F2; padding: 0 0 65px; }
-.settings-container { width: 100%; max-width: 1260px; margin-inline: auto; padding-inline: 40px; }
+.settings-container { width: min(100% - 2 * var(--gutter), var(--w-page)); margin-inline: auto; }
 .settings-layout { padding-inline: 40px; }
 /* ── Masthead on the editorial cover ────────────────────────────────────────
    /runtime and /settings now open on the same photographic band as /trips
@@ -258,7 +258,7 @@
   .settings-sources .settings-search .settings-search-actions { flex-direction: column; }
 }
 @media (max-width: 1000px) { .settings-page { padding: 0 0 50px; } .settings-layout { gap: 20px; } .settings-sidebar { grid-column: span 3; } .settings-sidebar [role="tablist"] a { padding-inline: 0; font-size: 11px; gap: 8px; } .settings-modules { gap: 16px; } .settings-status-pills { max-width: 260px; } .dashboard-card, .settings-sources > section, .settings-backup > section { padding: 18px; } .gallery-albums { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
-@media (max-width: 760px) { .settings-page { padding: 0 0 40px; } .settings-container { padding-inline: 20px; } .settings-status-pills { max-width: none; justify-content: flex-start; } .settings-layout { display: block; margin-top: 14px; } .settings-sidebar { position: static; padding: 0 0 17px; } .settings-sidebar > p, .settings-health { display: none; } .settings-sidebar [role="tablist"] { display: flex; overflow-x: auto; margin: 0; gap: 15px; } .settings-sidebar [role="tablist"] a { flex-shrink: 0; min-height: 40px; font-size: 11px; } .settings-sidebar [role="tablist"] a span { display: none; } .settings-modules, .settings-sources { grid-template-columns: minmax(0, 1fr); } .settings-backup { grid-row: auto; } .settings-prompts, .settings-search { grid-column: 1 / -1; } .settings-gallery { margin-top: 0; } .gallery-albums { grid-template-columns: repeat(2, minmax(0, 1fr)); } .gallery-section-heading h2 { font-size: 21px; } .home-gallery-colophon { padding-bottom: 24px; } }
+@media (max-width: 760px) { .settings-page { padding: 0 0 40px; } .settings-status-pills { max-width: none; justify-content: flex-start; } .settings-layout { display: block; margin-top: 14px; } .settings-sidebar { position: static; padding: 0 0 17px; } .settings-sidebar > p, .settings-health { display: none; } .settings-sidebar [role="tablist"] { display: flex; overflow-x: auto; margin: 0; gap: 15px; } .settings-sidebar [role="tablist"] a { flex-shrink: 0; min-height: 40px; font-size: 11px; } .settings-sidebar [role="tablist"] a span { display: none; } .settings-modules, .settings-sources { grid-template-columns: minmax(0, 1fr); } .settings-backup { grid-row: auto; } .settings-prompts, .settings-search { grid-column: 1 / -1; } .settings-gallery { margin-top: 0; } .gallery-albums { grid-template-columns: repeat(2, minmax(0, 1fr)); } .gallery-section-heading h2 { font-size: 21px; } .home-gallery-colophon { padding-bottom: 24px; } }
 @media (prefers-reduced-motion: reduce) { .home-landscape-previous { display: none; } .is-spinning { animation: none; } .settings-panel-intro + .settings-modules { animation: none; } }
 
 /* ── Runtime & data page: the cover band, then a modular dashboard ────────── */
@@ -266,7 +266,7 @@
    page gutter instead of the page wrapper. The band itself is .editorial-cover
    in app/cover-header.css. */
 .runtime-page { min-height: 100dvh; padding: 0; background: #FAF7F2; color: #141E19; }
-.runtime-container { width: 100%; max-width: 1260px; margin-inline: auto; padding-inline: 40px; }
+.runtime-container { width: min(100% - 2 * var(--gutter), var(--w-page)); margin-inline: auto; }
 .runtime-shell { padding-block: 26px 60px; }
 .runtime-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
 .runtime-row-top { align-items: stretch; }
@@ -302,14 +302,12 @@
   .runtime-shell { padding-block: 20px 50px; }
 }
 @media (max-width: 640px) {
-  .runtime-container { padding-inline: 20px; }
   .runtime-shell { padding-block: 15px 40px; }
   .runtime-card { padding: 20px; }
   .runtime-health { grid-template-columns: minmax(0, 1fr); }
   .runtime-facts { grid-template-columns: minmax(0, 1fr); gap: 4px; }
   .runtime-facts dt { margin-top: 6px; }
 }
-@media (max-width: 760px) { .runtime-container { padding-inline: 20px; } }
 
 /* Readable settings navigation and gallery controls on every breakpoint. */
 @media screen {
