@@ -33,15 +33,6 @@ export function mapMarkerPresentation(marker: MapMarker) {
   };
 }
 
-const markerStatusStyles = `
-  .map-frame-root .serendipity-map-pin-source-resolved { border-style: dashed; }
-  .map-frame-root .serendipity-map-pin-ai-suggested { border-style: dashed; }
-  .map-frame-root .serendipity-map-pin-source-resolved:not([data-selected="true"]):not([data-highlighted="true"]) { background: #99652a; color: #fff; }
-  .map-frame-root .serendipity-map-pin-ai-suggested:not([data-selected="true"]):not([data-highlighted="true"]) { background: #74618d; color: #fff; }
-  .map-frame-root .serendipity-map-pin-unconfirmed:not([data-selected="true"]):not([data-highlighted="true"]) { background: #636b67; color: #fff; }
-  .map-frame-root .serendipity-map-pin-area { border-radius: 8px; }
-`;
-
 function createPopup(marker: MapMarker, selectEvent: (eventId: string) => void, hoverEvent: (eventId: string | null) => void) {
   const popup = document.createElement("div");
   popup.className = "serendipity-map-popup";
@@ -63,11 +54,13 @@ function createPopup(marker: MapMarker, selectEvent: (eventId: string) => void, 
   return popup;
 }
 
-function routeColor(route: MapRoute) {
-  if (route.illustrative) return "#7b8867";
-  if (route.mode === "walking") return "#3f6212";
-  if (route.mode === "public_transit") return "#1d4ed8";
-  return "#9a3412";
+const routeKind = (route: MapRoute) => route.illustrative ? "sketch" : route.mode;
+
+function routeColor(route: MapRoute, tokens: CSSStyleDeclaration) {
+  if (route.illustrative) return tokens.getPropertyValue("--route-sketch").trim();
+  if (route.mode === "walking") return tokens.getPropertyValue("--route-walk").trim();
+  if (route.mode === "public_transit") return tokens.getPropertyValue("--route-transit").trim();
+  return tokens.getPropertyValue("--route-drive").trim();
 }
 
 export function MapFrame() {
@@ -172,7 +165,7 @@ export function MapFrame() {
               .map((point) => [point.latitude, point.longitude] as [number, number]);
             if (points.length < 2) continue;
             L.polyline(points, {
-              color: routeColor(route),
+              className: `serendipity-map-route serendipity-map-route-${routeKind(route)}`,
               weight: 5,
               opacity: route.status === "verified" ? 0.9 : 0.65,
               dashArray: route.status === "verified" ? undefined : "8 7",
@@ -181,7 +174,7 @@ export function MapFrame() {
               interactive: false,
               keyboard: false,
               icon: L.divIcon({
-                className: "serendipity-map-route-arrow",
+                className: `serendipity-map-route-arrow serendipity-map-route-arrow-${routeKind(route)}`,
                 html: `<span style="transform: rotate(${routeArrowRotation(route.polyline)}deg)">➤</span>`,
                 iconSize: [20, 20],
                 iconAnchor: [10, 10],
@@ -215,7 +208,6 @@ export function MapFrame() {
               marker.on("click", () => selectEvent(markerData.events[0].id));
             }
             createdMarkers.push(marker);
-            if (markerData.precision === "area_reference") marker.setOpacity(markerData.illustrative ? 0.95 : 0.7);
           }
           // Hover changes styling only. Recreating pins or fitting bounds here
           // would interrupt pointer events, popup state and the user's viewport.
@@ -276,6 +268,7 @@ export function MapFrame() {
         if (controller.signal.aborted || !container.current) return;
         if (!window.AMap) throw new Error("高德地图未授权，请检查浏览器 Key 与域名权限。");
         const sdk = window.AMap;
+        const tokens = getComputedStyle(document.documentElement);
         const map = new sdk.Map(container.current, { zoom: 4, center: [105, 35], viewMode: "2D" });
         disposeMap = () => map.destroy();
         map.on("complete", ready);
@@ -290,14 +283,14 @@ export function MapFrame() {
             if (points.length < 2) continue;
             markers.push(new sdk.Polyline({
               path: points,
-              strokeColor: routeColor(route),
+              strokeColor: routeColor(route, tokens),
               strokeWeight: 5,
               strokeOpacity: route.status === "verified" ? 0.9 : 0.65,
               strokeStyle: route.status === "verified" ? "solid" : "dashed",
             }));
             const arrow = toGcj02(route.polyline[Math.floor(route.polyline.length / 2)], route.coordinateSystem);
             const pin = document.createElement("div");
-            pin.className = "serendipity-map-route-arrow";
+            pin.className = `serendipity-map-route-arrow serendipity-map-route-arrow-${routeKind(route)}`;
             pin.innerHTML = `<span style="transform: rotate(${routeArrowRotation(route.polyline)}deg)">➤</span>`;
             markers.push(new sdk.Marker({ position: [arrow.longitude, arrow.latitude], content: pin }));
           }
@@ -374,7 +367,6 @@ export function MapFrame() {
     return () => { controller.abort(); window.clearTimeout(timer); window.removeEventListener("message", receive); disposeMap?.(); script?.remove(); };
   }, []);
   return <main className="map-frame-root">
-    <style>{markerStatusStyles}</style>
     <div ref={container} className="map-frame-canvas" aria-label="可缩放和拖动的行程地图" />
     {arrivalNote ? <p className="map-frame-arrival" data-testid="map-arrival-note"><span aria-hidden="true">🚄</span>{arrivalNote}</p> : null}
     {message ? <p className="map-frame-message" role="status">{message}</p> : null}
