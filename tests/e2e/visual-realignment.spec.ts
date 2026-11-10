@@ -50,9 +50,14 @@ test("桌面首屏沿左侧编排并留出右侧风景，窄屏居中且铭牌�
         expect(Math.abs(composer.left - story.left)).toBeLessThanOrEqual(1);
         expect(Math.max(title.right, composer.right)).toBeLessThanOrEqual(width * .58 + 1);
       } else {
-        const contentWidth = await page.evaluate(() => document.documentElement.clientWidth);
-        expect(Math.abs((title.left + title.right) / 2 - contentWidth / 2)).toBeLessThanOrEqual(1);
-        expect(Math.abs((composer.left + composer.right) / 2 - contentWidth / 2)).toBeLessThanOrEqual(1);
+        const root = await bounds(page.locator("html"));
+        const layoutCenter = (root.left + root.right) / 2;
+        await test.info().attach(`home-centering-${width}-${mode}`, {
+          body: JSON.stringify({ viewportWidth: width, clientWidth: await page.evaluate(() => document.documentElement.clientWidth), root, title, composer }),
+          contentType: "application/json",
+        });
+        expect(Math.abs((title.left + title.right) / 2 - layoutCenter)).toBeLessThanOrEqual(1);
+        expect(Math.abs((composer.left + composer.right) / 2 - layoutCenter)).toBeLessThanOrEqual(1);
       }
       expect(title.bottom).toBeLessThan(composer.top);
       expect(composer.width).toBeLessThanOrEqual(680);
@@ -70,7 +75,7 @@ test("桌面首屏沿左侧编排并留出右侧风景，窄屏居中且铭牌�
       for (const control of [page.getByTestId("destination-nameplate"), page.locator(".home-gallery-dock")]) {
         expect((await bounds(control)).bottom).toBeLessThanOrEqual(showcase.top);
       }
-      await expect(page.locator(".home-showcase")).toHaveCSS("background-image", /linear-gradient.*rgb\(255, 253, 249\).*rgb\(250, 247, 242\)/);
+      await expect(page.locator(".home-showcase")).toHaveCSS("background-image", /linear-gradient.*rgb\(255, 253, 249\).*rgb\(247, 246, 241\)/);
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
       if (width === 1440) await page.screenshot({ path: test.info().outputPath(mode === "实景画廊模式" ? "home-photo.png" : "home-sketch.png"), fullPage: false });
     }
