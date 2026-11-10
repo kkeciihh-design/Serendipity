@@ -239,30 +239,30 @@ export function EvidenceDrawer({
               </p>
               <dl className="mt-3 grid gap-3 text-sm leading-6 text-graphite sm:grid-cols-2">
                 <div>
-                  <dt className="font-medium text-charcoal">来源标题</dt>
-                  <dd className="mt-1 break-words">{fact.sourceTitle || "未提供标题"}</dd>
+                  <dt className="text-ink-tertiary">来源标题</dt>
+                  <dd className="mt-1 text-ink break-words">{fact.sourceTitle || "未提供标题"}</dd>
                 </div>
                 <div>
-                  <dt className="font-medium text-charcoal">发布方</dt>
-                  <dd className="mt-1 break-words">{fact.sourcePublisher || "未知"}</dd>
+                  <dt className="text-ink-tertiary">发布方</dt>
+                  <dd className="mt-1 text-ink break-words">{fact.sourcePublisher || "未知"}</dd>
                 </div>
                 <div>
-                  <dt className="font-medium text-charcoal">来源内容日期</dt>
-                  <dd className="mt-1">
+                  <dt className="text-ink-tertiary">来源内容日期</dt>
+                  <dd className="mt-1 text-ink break-words">
                     {fact.sourcePublishedAt
                       ? formatDateTime(fact.sourcePublishedAt)
                       : "来源未标注内容日期"}
                   </dd>
                 </div>
                 <div>
-                  <dt className="font-medium text-charcoal">来源适用日期</dt>
-                  <dd className="mt-1">{fact.sourceDateStatus === "applicable" || fact.sourceDateStatus === "outside_window"
+                  <dt className="text-ink-tertiary">来源适用日期</dt>
+                  <dd className="mt-1 text-ink break-words">{fact.sourceDateStatus === "applicable" || fact.sourceDateStatus === "outside_window"
                     ? `${formatDateTime(fact.applicableFrom)} 至 ${formatDateTime(fact.applicableUntil)}`
                     : "未能明确确认适用日期"}</dd>
                 </div>
                 <div className="sm:col-span-2">
-                  <dt className="font-medium text-charcoal">提取的字段值</dt>
-                  <dd className="mt-1 break-words">{fact.extractedValue || "未找到明确值"}</dd>
+                  <dt className="text-ink-tertiary">提取的字段值</dt>
+                  <dd className="mt-1 text-ink break-words">{fact.extractedValue || "未找到明确值"}</dd>
                 </div>
               </dl>
               {fact.sourceUrl ? (
@@ -297,7 +297,7 @@ export function EvidenceDrawer({
                   {!fact.sourceTrace?.candidates.length ? <p className="mt-2">尚未读取完整候选来源，或此记录早于完整来源追踪；重新核验后可查看各页正文与适用日期。</p> : null}
                   {fact.sourceTrace?.candidates.map((candidate, index) => (
                     <div key={`${candidate.url}/${index}`} className="mt-3 border-t border-line-hairline pt-3">
-                      <p className="font-medium">{candidate.title || "未命名来源"}</p>
+                      <p className="text-body font-medium">{candidate.title || "未命名来源"}</p>
                       <p>{({ current: "日期适用", historical: "明确历史资料，不参与本次核验", future: "未来适用资料，不参与本次核验", partial: "仅部分日期重叠，待确认", unknown: "适用日期未知", unreadable: "读取失败" })[candidate.applicability]} · {candidate.status === "conflict" ? "内容冲突" : candidate.status === "verified" ? "支持本字段" : "仍需复核"}</p>
                       {candidate.applicableFrom && candidate.applicableUntil ? <p>{formatDateTime(candidate.applicableFrom)} 至 {formatDateTime(candidate.applicableUntil)}</p> : null}
                       {candidate.value ? <p>提取值：{candidate.value}</p> : null}
@@ -354,7 +354,7 @@ export function EvidenceDrawer({
                 className="field-control mt-2"
               />
             </label>
-            <p className="mt-2 text-sm leading-6 text-graphite">{recordedHost ? "已复用你为当前活动对象选择的域名，可在上方更改。域名选择本身不代表内容已核验。" : "请明确选择当前对象的官方域名。搜索结果中的发布方仅作候选，不会自动获得信任。"}</p>
+            <p className="mt-2 text-caption text-ink-tertiary">{recordedHost ? "已复用你为当前活动对象选择的域名，可在上方更改。域名选择本身不代表内容已核验。" : "请明确选择当前对象的官方域名。搜索结果中的发布方仅作候选，不会自动获得信任。"}</p>
             {fact?.sourceTrace?.candidates.some((candidate) => candidate.readStatus === "not_read") ? (
               <p className="mt-2 break-words text-sm text-graphite">待确认候选域名：{[...new Set(fact.sourceTrace.candidates.filter((candidate) => candidate.readStatus === "not_read").map((candidate) => { try { return new URL(candidate.url).hostname; } catch { return ""; } }).filter(Boolean))].join("、")}。请核对对象归属后在上方填写。</p>
             ) : null}

@@ -147,7 +147,7 @@ export function RedlinePanel({ tripId, plan, onSaved, onlyRisks = false }: { tri
         {r.conflicts.length ? <ul className="mt-2 text-sm text-clay-ink">{r.conflicts.map((c) => <li key={c}>{c}</li>)}</ul> : null}
         <details className="mt-3"><summary className="min-h-11 cursor-pointer py-2 font-semibold">红线详情与计算依据</summary>
           <p className="text-sm leading-6">{r.reason} {r.necessarySeconds === null ? "必要耗时待补" : `本次候选参考必要耗时 ${r.necessarySeconds / 60} 分钟`}；机动缓冲 {r.bufferSeconds / 60} 分钟。</p>
-          <ul className="mt-2 space-y-1 text-sm leading-6">{r.input.buffers.map((b) => <li key={b.id}>{b.label} {b.seconds / 60} 分钟：{b.reason}</li>)}{r.input.assumptions.map((a) => <li key={a}>{a}</li>)}</ul>
+          <ul className="mt-2 space-y-1 text-small">{r.input.buffers.map((b) => <li key={b.id}>{b.label} {b.seconds / 60} 分钟：{b.reason}</li>)}{r.input.assumptions.map((a) => <li key={a}>{a}</li>)}</ul>
           <p className="mt-3 break-words text-sm">路线依据：{r.input.route.source}。适用时刻：{formatRedlineTime(r.input.route.applicableAt)}；窗口 {formatRedlineTime(r.input.route.validFrom)} 至 {formatRedlineTime(r.input.route.validUntil)}。</p>
           <details className="mt-2 text-sm"><summary className="min-h-11 cursor-pointer py-2">接驳分项（仅展开，不重复计入总耗时）</summary><p>总耗时已含：{r.input.route.includedTimes.join("、") || "范围待补"}</p>{r.input.route.details.length ? <ul>{r.input.route.details.map((s, i) => <li key={i}>{s.label} · {s.seconds === null ? "分项耗时未知" : `${s.seconds / 60} 分钟`}</li>)}</ul> : <p>未提供分项，不能凭空拆分总耗时。</p>}</details>
           <CheckDetails title="从建议出发时刻正向复核" check={r.suggestedCheck} />
