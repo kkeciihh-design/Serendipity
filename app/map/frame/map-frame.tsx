@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import "leaflet/dist/leaflet.css";
+import "./map-frame.css";
 import { mapMarkerSchema, mapRouteSchema, markerLabel, routeArrowRotation, isGeographicMapMarker, type GeographicMapMarker, type MapMarker, type MapRoute } from "@/lib/map-link";
 import { FOCUSED_MAX_ZOOM, focusedMaxZoom, markerSpreadOffsets, remoteOriginLabel, splitDailyFocus } from "@/lib/daily-focus";
 import { toGcj02, toWgs84 } from "@/lib/places";
