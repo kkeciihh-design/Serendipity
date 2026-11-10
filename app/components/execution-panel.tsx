@@ -11,8 +11,6 @@ import { useForegroundRefresh, useTravelClock } from "./use-travel-clock";
 import { routeModeLabels } from "./route-summary";
 import { getTripHardTimeConstraints } from "@/lib/trip-hard-constraints";
 type Data = { execution: ExecutionView; plan: PlanVersionClient; serverNow: string };
-const button = "inline-flex min-h-12 items-center justify-center gap-2 rounded-lg border border-sage px-4 py-3 text-sm font-semibold text-sage disabled:opacity-50";
-const primary = `${button} bg-sage text-white`;
 const duration = (seconds: number) => seconds >= 86400 ? `${Math.floor(seconds / 86400)} 天 ${Math.floor(seconds % 86400 / 3600)} 小时` : seconds >= 3600 ? `${Math.floor(seconds / 3600)} 小时 ${Math.floor(seconds % 3600 / 60)} 分` : `${Math.floor(seconds / 60)} 分 ${seconds % 60} 秒`;
 
 export function ExecutionPanel({ tripId }: { tripId: string }) {
@@ -88,7 +86,7 @@ export function ExecutionPanel({ tripId }: { tripId: string }) {
     {getTripHardTimeConstraints(plan?.requestSnapshot).map((constraint) => <p key={`${constraint.kind}-${constraint.time}`} data-testid="execution-hard-time" className="mt-3 rounded-lg border border-clay bg-clay-soft px-4 py-3 text-sm font-semibold text-clay-ink">{constraint.date} · {constraint.label}</p>)}
     <div className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-sand bg-white p-4 shadow-[0_10px_30px_-15px_rgba(24,34,29,0.07)]">
       <div><p className="flex items-center gap-2 text-sm text-graphite"><Clock3 className="size-4" />当前时间</p><p data-testid="execution-clock" className="mt-1 text-xl font-semibold tabular-nums">{now === null ? "校时中…" : new Intl.DateTimeFormat("zh-CN", { timeZone: "Asia/Shanghai", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false }).format(now)}</p></div>
-      <button className={button} disabled={busy} onClick={() => void refresh()}>重新读取</button>
+      <button className="btn-secondary" disabled={busy} onClick={() => void refresh()}>重新读取</button>
       <p className="w-full text-xs leading-5 text-graphite">{clockMessage}</p>
     </div>
     {error && <p role="alert" className="mt-3 rounded-lg bg-clay-soft p-4 text-sm text-clay-ink">{error}</p>}
@@ -107,16 +105,16 @@ export function ExecutionPanel({ tripId }: { tripId: string }) {
         <p className="mt-3 text-sm">计划：{current.date} {current.startTime} → {current.endDate && current.endDate !== current.date ? `${current.endDate} ` : ""}{current.endTime}</p>
         <p data-testid="execution-timing" className="mt-2 text-lg font-semibold">{currentItem?.completedAt ? "已手动完成" : currentItem?.arrivedAt ? "已手动标记到达" : timing?.phase === "future" ? `尚未到计划时刻 · 还有 ${duration(timing.seconds)}` : timing?.phase === "ongoing" ? `计划正在进行 · 距结束 ${duration(timing.seconds)}` : timing ? `计划时段已过 · 超过 ${duration(timing.seconds)}` : "时刻待确认"}</p>
         {currentItem?.arrivedAt && <p className="mt-1 text-sm">到达记录：{formatRedlineTime(currentItem.arrivedAt)}</p>}
-        <div className="mt-5 grid gap-3 sm:grid-cols-2">{!state.startedAt ? <button className={`${button} border-white bg-white text-sage sm:col-span-2`} disabled={busy || needsRead} onClick={() => void save({ action: "start", eventId: current.id })}>开始旅行</button> : <>
-          <button className={`${button} border-white text-white`} disabled={busy || needsRead || Boolean(currentItem?.arrivedAt || currentItem?.completedAt)} onClick={() => void save({ action: "arrive", eventId: current.id })}>我已到达</button>
-          <button className={`${button} border-white bg-white text-sage`} disabled={busy || needsRead || Boolean(currentItem?.completedAt)} onClick={() => void save({ action: "complete", eventId: current.id })}><Check className="size-4" />完成这一步</button>
+        <div className="mt-5 grid gap-3 sm:grid-cols-2">{!state.startedAt ? <button className="inline-flex h-(--control-h-lg) items-center justify-center gap-2 rounded-lg bg-surface px-5 text-label text-accent transition-colors duration-(--dur-fast) hover:bg-accent-soft active:bg-selected disabled:bg-accent-hover disabled:text-accent-fg/60 sm:col-span-2" disabled={busy || needsRead} onClick={() => void save({ action: "start", eventId: current.id })}>开始旅行</button> : <>
+          <button className="inline-flex h-(--control-h-lg) items-center justify-center gap-2 rounded-lg border border-accent-fg/40 px-5 text-label text-accent-fg transition-colors duration-(--dur-fast) hover:bg-accent-hover active:bg-accent-active disabled:text-accent-fg/50" disabled={busy || needsRead || Boolean(currentItem?.arrivedAt || currentItem?.completedAt)} onClick={() => void save({ action: "arrive", eventId: current.id })}>我已到达</button>
+          <button className="inline-flex h-(--control-h-lg) items-center justify-center gap-2 rounded-lg bg-surface px-5 text-label text-accent transition-colors duration-(--dur-fast) hover:bg-accent-soft active:bg-selected disabled:bg-accent-hover disabled:text-accent-fg/60" disabled={busy || needsRead || Boolean(currentItem?.completedAt)} onClick={() => void save({ action: "complete", eventId: current.id })}><Check className="size-4" />完成这一步</button>
         </>}</div>
       </section>}
-      {state.startedAt && !state.endedAt && <label className="mt-4 block text-sm font-semibold">手动选择当前步骤<select aria-label="手动选择当前步骤" className="mt-2 min-h-12 w-full min-w-0 rounded-lg border border-sand bg-white p-3 font-normal" value={current?.id ?? ""} disabled={busy || needsRead} onChange={(e) => void save({ action: "select", eventId: e.target.value })}>{orderedExecutionEvents(plan.events).map((e) => <option key={e.id} value={e.id}>{done.has(e.id) ? "✓ " : ""}第{e.dayNumber}天 {e.startTime} {e.title}</option>)}</select></label>}
+      {state.startedAt && !state.endedAt && <label className="mt-4 block text-sm font-semibold">手动选择当前步骤<select aria-label="手动选择当前步骤" className="field-control mt-2 min-w-0 font-normal" value={current?.id ?? ""} disabled={busy || needsRead} onChange={(e) => void save({ action: "select", eventId: e.target.value })}>{orderedExecutionEvents(plan.events).map((e) => <option key={e.id} value={e.id}>{done.has(e.id) ? "✓ " : ""}第{e.dayNumber}天 {e.startTime} {e.title}</option>)}</select></label>}
       {next && summary.status !== "ended" && <section aria-label="下一步" className="mt-5 rounded-2xl border border-sand bg-white p-5 shadow-[0_10px_30px_-15px_rgba(24,34,29,0.07)]"><p className="flex items-center gap-2 text-sm text-sage"><ArrowRight className="size-4" />接下来</p><h2 className="mt-2 break-words text-lg font-semibold">{next.title}</h2><p className="mt-1 text-sm text-graphite">{next.date} {next.startTime} · {next.locationName}</p>
         <p className="mt-3 text-sm leading-6">{route ? `${routeModeLabels[route.mode]} · ${route.durationSeconds === null ? "耗时待确认" : `参考约 ${Math.ceil(route.durationSeconds / 60)} 分钟`} · ${route.status === "verified" ? "按原查询时刻的路线参考" : "估算 / 待确认"}` : "这两步之间暂无可用的交通指引，请打开地图核对路线。"}</p>
         {route && <p className="mt-1 text-xs text-graphite">路线依据 {route.date} {route.departureTime} 从前一步出发；不代表已按本次定位重查。</p>}
-        <Link className={`${button} mt-3`} href={`/trips/${tripId}?view=map#plan-views`}>查看地图与交通</Link></section>}
+        <Link className="btn-secondary mt-3" href={`/trips/${tripId}?view=map#plan-views`}>查看地图与交通</Link></section>}
       <section aria-label="下一条红线" className={`mt-5 rounded-xl border p-5 ${urgency?.color === "red" || check?.status === "infeasible" ? "border-red-300 bg-red-50" : "border-clay/30 bg-white"}`}>
         <h2 className="font-semibold">下一条红线</h2>
         {!redlines ? <p className="mt-2 text-sm">红线待重新读取，当前不能判断时间是否充裕。</p> : !nextRedline ? <p className="mt-2 text-sm">暂无未完成交通的有效票据红线；这不表示所有安排都已核实。</p> : <>
@@ -126,15 +124,15 @@ export function ExecutionPanel({ tripId }: { tripId: string }) {
           <p className="mt-2 text-sm">{check?.status === "infeasible" ? "按当前截止已无法衔接，请核对票据并调整剩余安排。" : check?.status === "insufficient_margin" ? "余量不足，请尽快核对并行动。" : check?.status === "feasible" ? "按所列起点与估算耗时仍有余量，不能保证实际赶上。" : "当前路线与时间可行性待确认。"}</p>
           <p className="mt-2 text-xs leading-5 text-graphite">计算假设从「{nextRedline.input.origin}」出发到「{nextRedline.input.destination}」，未用当前位置自动替换起点；建议不是官方截止。</p>
         </>}
-        <Link className={`${button} mt-3`} href={`/trips/${tripId}#time-redlines`}>查看红线依据</Link>
+        <Link className="btn-secondary mt-3" href={`/trips/${tripId}#time-redlines`}>查看红线依据</Link>
       </section>
-      <Link className={`${primary} mt-4 w-full`} href={`/trips/${tripId}?view=replan#plan-views`}>迟到了或计划有变 · AI 重新规划</Link>
+      <Link className="app-primary-cta mt-4 inline-flex h-(--control-h-md) w-full items-center justify-center gap-2 px-4 text-label max-md:h-(--touch-min)" href={`/trips/${tripId}?view=replan#plan-views`}>迟到了或计划有变 · AI 重新规划</Link>
       <section aria-label="当前位置来源" className="mt-5 rounded-2xl border border-sand bg-white p-5 shadow-[0_10px_30px_-15px_rgba(24,34,29,0.07)]">
         <h2 className="font-semibold">当前位置 / 最近位置记录</h2>
         <p className="mt-2 break-words text-sm leading-6">{location?.source === "manual" ? `手动记录：${location.label}` : location?.source === "geolocation" ? `浏览器本次定位（WGS84）：${location.latitude.toFixed(5)}, ${location.longitude.toFixed(5)}，精度约 ${Math.round(location.accuracy)} 米` : summary.estimatedLocation ? `预计位置：${summary.estimatedLocation}（按时间表推测，未经定位确认）` : "位置未知：可手动填写，也可选择获取本次定位。"}</p>
         {location && <p className="mt-2 text-xs text-graphite">记录于 {formatRedlineTime(location.recordedAt)}，不是持续实时位置。{now !== null && now - Date.parse(location.recordedAt) > 300_000 ? "此记录已超过 5 分钟，请核对。" : ""}</p>}
-        <label className="mt-3 block text-sm">手动位置<input value={manual} onChange={(e) => setManual(e.target.value)} maxLength={120} placeholder="例如：长沙南站东进站口" className="mt-1 min-h-12 w-full rounded-lg border border-sand p-3" /></label>
-        <div className="mt-3 flex flex-wrap gap-2"><button className={button} disabled={busy || needsRead || !manual.trim()} onClick={() => void save({ action: "manual_location", label: manual.trim() })}>保存手动位置</button><button className={button} disabled={busy || needsRead} onClick={() => void locate()}><LocateFixed className="size-4" />获取本次定位</button>{location && <button className={button} disabled={busy || needsRead} onClick={() => void save({ action: "clear_location" })}>清除位置记录</button>}</div>
+        <label className="mt-3 block text-sm">手动位置<input value={manual} onChange={(e) => setManual(e.target.value)} maxLength={120} placeholder="例如：长沙南站东进站口" className="field-control mt-1" /></label>
+        <div className="mt-3 flex flex-wrap gap-2"><button className="btn-secondary" disabled={busy || needsRead || !manual.trim()} onClick={() => void save({ action: "manual_location", label: manual.trim() })}>保存手动位置</button><button className="btn-secondary" disabled={busy || needsRead} onClick={() => void locate()}><LocateFixed className="size-4" />获取本次定位</button>{location && <button className="btn-secondary" disabled={busy || needsRead} onClick={() => void save({ action: "clear_location" })}>清除位置记录</button>}</div>
         {geoMessage && <p role="status" className="mt-3 text-sm leading-6 text-graphite">{geoMessage}</p>}
         <p className="mt-3 text-xs leading-5 text-graphite">定位可选，仅保存最近一次位置，不持续收集轨迹。选择步骤不等于到达；定位也不会自动完成步骤。</p>
       </section>

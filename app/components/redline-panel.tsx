@@ -10,8 +10,6 @@ import { formatRedlineTime, liveRedlineCheck, redlineNeedsAttention, redlineUrge
 import type { Ticket } from "@/lib/tickets";
 import type { PlanVersionClient } from "./plan-overview";
 
-const inputStyle = "mt-1 min-h-11 w-full min-w-0 rounded-md border border-sand bg-white px-3 py-2";
-const buttonStyle = "min-h-11 rounded-md border border-sage px-4 py-2 font-semibold text-sage disabled:opacity-50";
 const statusText = { feasible: "按所列依据仍有余量", insufficient_margin: "已过建议出门时间，余量不足", infeasible: "按当前假定截止和预计耗时无法衔接，截止仍待核实", unknown: "当前出发是否来得及待确认" };
 const deadlineStatus = { met: "有余量", insufficient_margin: "余量不足", missed: "到达或超过截止，不能判为安全可行", unknown: "待确认" };
 const precisionText = { verified: "已按适用时刻复核", estimated: "估算建议", pending_confirmation: "待确认建议" };
@@ -77,19 +75,19 @@ function Preferences({ ticket, result, tripId, plan, onSaved, onDirty }: {
     <h5 className="font-semibold">调整办理条件与缓冲</h5>
     <p className="mt-1 text-sm text-graphite">每个加量均为个人建议。至少提前到站与办理截止取更严格者，不重复追加。</p>
     <fieldset disabled={!plan.isCurrent || saving} className="mt-3 grid gap-3 sm:grid-cols-2">
-      <label className="text-sm">行李条件<select aria-label="行李条件" className={inputStyle} value={draft.baggage} onChange={(e) => update("baggage", e.target.value as RedlinePreferences["baggage"])}>
+      <label className="text-sm">行李条件<select aria-label="行李条件" className="field-control mt-1 min-w-0" value={draft.baggage} onChange={(e) => update("baggage", e.target.value as RedlinePreferences["baggage"])}>
         <option value="unknown">尚未确认</option><option value="none">轻便行李，无托运</option><option value="checked">大件行李 / 需要托运</option>
       </select></label>
       <div className="flex flex-wrap gap-4 sm:items-end">
         <label className="flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" checked={draft.firstVisit} onChange={(e) => update("firstVisit", e.target.checked)} />首次到访（加 5 分钟）</label>
         <label className="flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" checked={draft.slowWalking} onChange={(e) => update("slowWalking", e.target.checked)} />步行较慢（加 5 分钟）</label>
       </div>
-      {numeric.map(([key, label]) => <label key={key} className="text-sm">{label}<input type="number" min="0" max="240" step="1" required={key !== "minimumArrivalSeconds"} className={inputStyle}
+      {numeric.map(([key, label]) => <label key={key} className="text-sm">{label}<input type="number" min="0" max="240" step="1" required={key !== "minimumArrivalSeconds"} className="field-control mt-1 min-w-0"
         value={draft[key] === null ? "" : Number(draft[key]) / 60} onChange={(e) => update(key, e.target.value === "" && key === "minimumArrivalSeconds" ? null : Number(e.target.value) * 60)} /></label>)}
     </fieldset>
     {dirty ? <p className="mt-3 text-sm text-clay-ink">条件已修改，旧红线失效。{preview ? `未保存的耗时估算：${formatRedlineTime(preview, ticket.date ?? undefined)}；保存后复核适用时刻。` : "保存后重新检查所有截止与路线。"}</p> : null}
     {error ? <p role="alert" className="mt-3 text-clay-ink">{error}</p> : null}
-    {plan.isCurrent ? <button className={`${buttonStyle} mt-3`} disabled={saving || !dirty}>{saving ? "正在保存…" : "保存条件并重算"}</button> : <p className="mt-3 text-sm">历史版本只读；红线仅供查看历史依据。</p>}
+    {plan.isCurrent ? <button className="btn-secondary mt-3" disabled={saving || !dirty}>{saving ? "正在保存…" : "保存条件并重算"}</button> : <p className="mt-3 text-sm">历史版本只读；红线仅供查看历史依据。</p>}
   </form>;
 }
 
@@ -129,7 +127,7 @@ export function RedlinePanel({ tripId, plan, onSaved, onlyRisks = false }: { tri
     <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="flex items-center gap-2 text-lg font-semibold"><Clock3 className="size-5 text-clay-ink" />出门与返程时间红线</h3><span className="text-xs text-graphite">{clockMessage}</span></div>
     <p className="mt-2 text-sm leading-6 text-graphite">固定票面、办理截止与建议行动时间分开显示；建议时刻基于路况与缓冲估算，出行请留足余量。</p>
     {!plan.isCurrent ? <p className="mt-2 text-sm font-semibold text-clay-ink">历史版本只读，以下依据不代表当前出行安排。</p> : null}
-    {error ? <div role="alert" className="mt-3"><p>{error}</p><button className={`${buttonStyle} mt-2`} onClick={() => void refresh()}>重试计算</button></div> : null}
+    {error ? <div role="alert" className="mt-3"><p>{error}</p><button className="btn-secondary mt-2" onClick={() => void refresh()}>重试计算</button></div> : null}
     {!results && !error ? <p className="mt-3">正在按当前票据与路线重算…</p> : null}
     {results?.length === 0 ? <p className="mt-3 text-sm">暂无有效票据红线。请在门到门交通中确认票面和起点；草稿、退票与已替换票不参与硬约束。</p> : null}
     <div className="mt-3 grid gap-3">{visibleResults?.map((r) => {

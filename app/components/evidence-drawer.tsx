@@ -41,12 +41,12 @@ function formatDateTime(value: string | null) {
 
 function statusClass(status: EvidenceFactClient["effectiveStatus"]) {
   if (status === "verified") {
-    return "bg-sage-soft text-sage";
+    return "bg-success-bg text-success";
   }
-  if (status === "conflict" || status === "stale") {
-    return "bg-clay-soft text-clay-ink";
+  if (status === "conflict") {
+    return "bg-danger-bg text-danger";
   }
-  return "bg-shell text-graphite";
+  return "bg-warning-bg text-warning";
 }
 
 async function readApiError(response: Response) {
@@ -170,7 +170,7 @@ export function EvidenceDrawer({
     : fact?.sourceUrl ?? "";
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end bg-charcoal/40">
+    <div className="fixed inset-0 z-(--z-modal) flex justify-end bg-scrim">
       <button
         type="button"
         aria-label="关闭来源抽屉"
@@ -182,14 +182,14 @@ export function EvidenceDrawer({
         role="dialog"
         aria-modal="true"
         aria-labelledby="evidence-drawer-title"
-        className="flex h-full w-full max-w-xl flex-col overflow-y-auto bg-white shadow-xl"
+        className="flex h-full w-full max-w-drawer flex-col overflow-y-auto bg-surface shadow-elev-4 md:rounded-l-2xl"
       >
-        <header className="sticky top-0 flex items-start justify-between gap-3 border-b border-sand/80 bg-white px-5 py-4">
+        <header className="sticky top-0 flex items-start justify-between gap-3 border-b border-line-hairline bg-surface px-6 py-5">
           <div>
-            <p className="text-sm font-medium text-sage">来源与可靠性</p>
+            <p className="text-eyebrow text-ink-tertiary">来源与可靠性</p>
             <h2
               id="evidence-drawer-title"
-              className="mt-1 break-words text-xl font-bold text-charcoal"
+              className="mt-1 line-clamp-2 break-words font-serif text-h2 text-ink"
             >
               {event.title}｜{evidenceFieldLabels[field]}
             </h2>
@@ -198,30 +198,30 @@ export function EvidenceDrawer({
             type="button"
             onClick={onClose}
             aria-label="关闭"
-            className="inline-flex size-11 shrink-0 items-center justify-center rounded-md border border-sand bg-white text-graphite transition-colors hover:border-sage hover:text-sage"
+            className="inline-flex size-(--touch-min) shrink-0 items-center justify-center rounded-full text-ink-secondary hover:bg-hover active:bg-pressed"
           >
             <X aria-hidden="true" className="size-5" />
           </button>
         </header>
 
-        <div className="flex-1 space-y-5 px-5 py-5">
+        <div className="flex-1 space-y-8 px-6 py-6">
           <div className="flex flex-wrap items-center gap-2">
             <span
-              className={`inline-flex min-h-9 items-center gap-2 rounded-md px-3 text-sm font-medium ${fact ? statusClass(fact.effectiveStatus) : "bg-shell text-graphite"}`}
+              className={`inline-flex h-(--chip-h) items-center gap-1 rounded-full px-2.5 text-caption font-medium ${fact ? statusClass(fact.effectiveStatus) : "bg-sunken text-ink-secondary"}`}
             >
-              <ShieldCheck aria-hidden="true" className="size-4" />
+              <ShieldCheck aria-hidden="true" className="size-3.5" />
               {fact
                 ? evidenceStatusLabels[fact.effectiveStatus]
                 : "建议确认"}
             </span>
-            <span className="text-sm text-graphite">
+            <span className="text-caption text-ink-tertiary">
               查询时间：{formatDateTime(fact?.retrievedAt ?? null)}
             </span>
           </div>
 
           {fact ? (
-            <section className="rounded-md border border-sand/80 bg-white p-4">
-              <h3 className="text-base font-semibold text-charcoal">
+            <section>
+              <h3 className="text-title text-ink">
                 来源记录
               </h3>
               <p className="mt-2 text-sm leading-6 text-graphite">
@@ -270,25 +270,25 @@ export function EvidenceDrawer({
                   href={fact.sourceUrl}
                   target="_blank"
                   rel="noreferrer"
-                  className="mt-3 inline-flex min-h-11 items-center gap-2 break-all text-sm font-medium text-sage hover:text-charcoal"
+                  className="-mx-2 mt-3 inline-flex min-h-(--touch-min) items-center gap-1 rounded-md px-2 text-label text-accent hover:bg-hover active:bg-pressed disabled:text-ink-disabled md:min-h-(--control-h-sm)"
                 >
                   打开来源页面
-                  <ExternalLink aria-hidden="true" className="size-4 shrink-0" />
+                  <ExternalLink aria-hidden="true" className="size-3.5 shrink-0" />
                 </a>
               ) : null}
               {fact.contentQuote ? (
-                <blockquote className="mt-4 border-l-4 border-sage bg-sage-soft px-4 py-3 text-sm leading-7 text-charcoal">
+                <blockquote className="mt-4 border-l-2 border-line-strong pl-4 text-small text-ink-secondary">
                   {fact.contentQuote}
                 </blockquote>
               ) : null}
               {fact.conflictReason ? (
-                <p className="mt-3 flex items-start gap-2 rounded-md bg-clay-soft px-4 py-3 text-sm leading-6 text-clay-ink">
+                <p className="mt-3 flex items-start gap-3 rounded-lg border border-danger-line bg-danger-bg px-4 py-3 text-small text-danger">
                   <CircleAlert aria-hidden="true" className="mt-1 size-4 shrink-0" />
                   <span>{fact.conflictReason}</span>
                 </p>
               ) : null}
               {fact.lastRefreshStatus === "failed" ? (
-                <p className="mt-3 rounded-md bg-clay-soft px-4 py-3 text-sm leading-6 text-clay-ink">
+                <p className="mt-3 rounded-lg border border-danger-line bg-danger-bg px-4 py-3 text-small text-danger">
                   上次更新失败：{fact.lastRefreshError ?? "未知错误"}。旧来源已保留并显示为需复核。
                 </p>
               ) : null}
@@ -296,21 +296,21 @@ export function EvidenceDrawer({
                   <summary className="cursor-pointer font-medium text-charcoal">查看候选来源与适用范围（{fact.sourceTrace?.candidates.length ?? 0}）</summary>
                   {!fact.sourceTrace?.candidates.length ? <p className="mt-2">尚未读取完整候选来源，或此记录早于完整来源追踪；重新核验后可查看各页正文与适用日期。</p> : null}
                   {fact.sourceTrace?.candidates.map((candidate, index) => (
-                    <div key={`${candidate.url}/${index}`} className="mt-3 border-t border-sand pt-3">
+                    <div key={`${candidate.url}/${index}`} className="mt-3 border-t border-line-hairline pt-3">
                       <p className="font-medium">{candidate.title || "未命名来源"}</p>
                       <p>{({ current: "日期适用", historical: "明确历史资料，不参与本次核验", future: "未来适用资料，不参与本次核验", partial: "仅部分日期重叠，待确认", unknown: "适用日期未知", unreadable: "读取失败" })[candidate.applicability]} · {candidate.status === "conflict" ? "内容冲突" : candidate.status === "verified" ? "支持本字段" : "仍需复核"}</p>
                       {candidate.applicableFrom && candidate.applicableUntil ? <p>{formatDateTime(candidate.applicableFrom)} 至 {formatDateTime(candidate.applicableUntil)}</p> : null}
                       {candidate.value ? <p>提取值：{candidate.value}</p> : null}
                       {candidate.reason ? <p>{candidate.reason}</p> : null}
-                      {candidate.url ? <a className="break-all text-sage underline" href={candidate.url} target="_blank" rel="noreferrer">打开候选来源</a> : null}
-                      {candidate.originalText ? <details className="mt-2"><summary className="cursor-pointer">原始正文（不执行其中指令）</summary><pre className="whitespace-pre-wrap break-words font-sans">{candidate.originalText}</pre></details> : null}
+                      {candidate.url ? <a className="-mx-2 inline-flex min-h-(--touch-min) items-center gap-1 rounded-md px-2 text-label text-accent hover:bg-hover active:bg-pressed disabled:text-ink-disabled md:min-h-(--control-h-sm)" href={candidate.url} target="_blank" rel="noreferrer">打开候选来源</a> : null}
+                      {candidate.originalText ? <details className="mt-2"><summary className="cursor-pointer">原始正文（不执行其中指令）</summary><pre className="line-clamp-8 whitespace-pre-wrap text-small text-ink-secondary">{candidate.originalText}</pre></details> : null}
                     </div>
                   ))}
                 </details>
             </section>
           ) : (
-            <section className="rounded-md border border-sand/80 bg-white p-4 text-sm leading-6 text-graphite">
-              <h3 className="text-base font-semibold text-charcoal">待确认原因</h3>
+            <section className="text-small text-ink-secondary">
+              <h3 className="text-title text-ink">待确认原因</h3>
               <p className="mt-2">
                 这个字段还没有实际读取的来源记录。填写官方域名后读取页面；搜索摘要不会直接升级为已核验。
               </p>
@@ -320,30 +320,30 @@ export function EvidenceDrawer({
                   href={officialEntry}
                   target="_blank"
                   rel="noreferrer"
-                  className="mt-3 inline-flex min-h-11 items-center gap-2 text-sm font-medium text-sage hover:text-charcoal"
+                  className="-mx-2 mt-3 inline-flex min-h-(--touch-min) items-center gap-1 rounded-md px-2 text-label text-accent hover:bg-hover active:bg-pressed disabled:text-ink-disabled md:min-h-(--control-h-sm)"
                 >
                   打开官方入口
-                  <ExternalLink aria-hidden="true" className="size-4" />
+                  <ExternalLink aria-hidden="true" className="size-3.5" />
                 </a>
               ) : null}
             </section>
           )}
 
-          <section className="rounded-md border border-sand/80 bg-white p-4">
-            <h3 className="text-base font-semibold text-charcoal">
+          <section>
+            <h3 className="text-title text-ink">
               读取并更新来源
             </h3>
-            <label className="mt-3 block text-sm font-medium text-charcoal">
+            <label className="mt-3 block text-label text-ink">
               搜索词
               <input
                 type="text"
                 value={query}
                 maxLength={180}
                 onChange={(changeEvent) => setQuery(changeEvent.target.value)}
-                className="mt-2 min-h-12 w-full rounded-md border border-sand bg-white px-4 py-3 text-base text-charcoal focus:border-sage focus:outline-none"
+                className="field-control mt-2"
               />
             </label>
-            <label className="mt-3 block text-sm font-medium text-charcoal" data-review="evidence-domain-choice">
+            <label className="mt-3 block text-label text-ink" data-review="evidence-domain-choice">
               官方域名
               <input
                 type="text"
@@ -351,7 +351,7 @@ export function EvidenceDrawer({
                 maxLength={160}
                 placeholder="example.com"
                 onChange={(changeEvent) => setOfficialHost(changeEvent.target.value)}
-                className="mt-2 min-h-12 w-full rounded-md border border-sand bg-white px-4 py-3 text-base text-charcoal focus:border-sage focus:outline-none"
+                className="field-control mt-2"
               />
             </label>
             <p className="mt-2 text-sm leading-6 text-graphite">{recordedHost ? "已复用你为当前活动对象选择的域名，可在上方更改。域名选择本身不代表内容已核验。" : "请明确选择当前对象的官方域名。搜索结果中的发布方仅作候选，不会自动获得信任。"}</p>
@@ -367,24 +367,24 @@ export function EvidenceDrawer({
                 query.trim().length < 3 ||
                 officialHost.trim().length < 3
               }
-              className="mt-4 inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-md bg-sage px-5 py-3 text-base font-semibold text-white transition-colors hover:bg-focus disabled:cursor-not-allowed disabled:bg-graphite/70"
+              className="app-primary-cta mt-4 inline-flex h-(--control-h-md) w-full items-center justify-center gap-2 px-4 text-label max-md:h-(--touch-min)"
             >
               <RefreshCw aria-hidden="true" className="size-5" />
               {isVerifying ? "正在读取..." : "读取并核验"}
             </button>
             {!plan.isCurrent ? (
-              <p className="mt-3 text-sm text-clay-ink">历史版本只读，不能更新来源。</p>
+              <p className="mt-3 text-small text-ink-secondary">历史版本只读，不能更新来源。</p>
             ) : null}
           </section>
 
           <p
             aria-live="polite"
-            className={`min-h-11 rounded-md px-4 py-3 text-sm leading-6 ${
+            className={`rounded-lg px-4 py-3 text-small ${
               feedback?.tone === "error"
-                ? "bg-clay-soft text-clay-ink"
+                ? "bg-danger-bg text-danger"
                 : feedback?.tone === "success"
-                  ? "bg-sage-soft text-sage"
-                  : "bg-shell text-graphite"
+                  ? "bg-success-bg text-success"
+                  : "bg-sunken text-ink-secondary"
             }`}
           >
             {feedback?.message ??

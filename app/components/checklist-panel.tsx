@@ -8,9 +8,6 @@ import { checklistGroups, type ChecklistAction, type ChecklistFields, type Check
 import type { PlanVersionClient } from "./plan-overview";
 import type { AdvisoryItem } from "@/lib/advisories";
 
-const button = "inline-flex min-h-11 items-center justify-center gap-2 rounded-md border border-sand px-3 py-2 text-sm font-semibold text-sage hover:bg-sage-soft disabled:opacity-50";
-const linkAction = "inline-flex min-h-8 items-center rounded text-xs font-medium text-sage underline decoration-sage/40 underline-offset-4 hover:text-focus disabled:cursor-not-allowed disabled:text-graphite/60";
-const input = "mt-1 min-h-11 w-full min-w-0 rounded-md border border-sand bg-white px-3 py-2 text-base text-charcoal";
 const blank: ChecklistFields = { title: "", group: "essentials", note: "", date: null, eventId: null };
 const displayTime = (time: string) => new Date(time).toLocaleString("zh-CN", { timeZone: "Asia/Shanghai", hour12: false });
 const groupAccent: Record<ChecklistItem["group"], string> = {
@@ -76,7 +73,7 @@ export function ChecklistPanel({ tripId, plan, onEvent, advisories = [], onAdvis
     } finally { window.clearTimeout(timeout); if (controller.current === abort) { lock.current = false; setBusy(false); } }
   }
 
-  if (!plan.isCurrent) return <div className="mt-4 rounded-md border border-sand bg-white p-5"><h3 className="font-semibold">清单属于当前旅行</h3><p className="mt-2 text-sm text-graphite">这里是历史计划，当前准备进度不作为历史勾选展示。</p><Link className={button + " mt-3"} href={`/trips/${tripId}?view=checklist`}>返回当前计划清单</Link></div>;
+  if (!plan.isCurrent) return <div className="mt-4 rounded-md border border-sand bg-white p-5"><h3 className="font-semibold">清单属于当前旅行</h3><p className="mt-2 text-sm text-graphite">这里是历史计划，当前准备进度不作为历史勾选展示。</p><Link className="btn-secondary mt-3" href={`/trips/${tripId}?view=checklist`}>返回当前计划清单</Link></div>;
   const active = view?.items.filter((i) => !i.deleted && !i.orphaned) ?? [];
   const completed = active.filter((i) => i.completed).length;
   const archived = view?.items.filter((i) => i.deleted || i.orphaned) ?? [];
@@ -115,14 +112,14 @@ export function ChecklistPanel({ tripId, plan, onEvent, advisories = [], onAdvis
         </div>
       </div>
       <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1">
-        {!archivedRow && advisories.some((a) => a.checklistItemId === item.id) && <button type="button" className={linkAction} onClick={onAdvisories}>关联提醒</button>}
-        {!archivedRow && linked.map((event) => <button key={event.id} type="button" className={linkAction} onClick={() => onEvent(event.id, "timeline", event.dayNumber)}>相关活动{linked.length > 1 ? ` · 第${event.dayNumber}天` : ""}</button>)}
-        {!archivedRow && item.group === "transport" && linked[0] && <button type="button" className={linkAction} onClick={() => onEvent(linked[0].id, "transport", linked[0].dayNumber)}>关联票据</button>}
-        {!archivedRow && item.officialUrl && <a href={item.officialUrl} target="_blank" rel="noopener noreferrer" className={linkAction}>官方入口<ExternalLink className="size-3" aria-hidden="true" /></a>}
+        {!archivedRow && advisories.some((a) => a.checklistItemId === item.id) && <button type="button" className="-mx-2 inline-flex min-h-(--touch-min) items-center gap-1 rounded-md px-2 text-label text-accent hover:bg-hover active:bg-pressed disabled:text-ink-disabled md:min-h-(--control-h-sm)" onClick={onAdvisories}>关联提醒</button>}
+        {!archivedRow && linked.map((event) => <button key={event.id} type="button" className="-mx-2 inline-flex min-h-(--touch-min) items-center gap-1 rounded-md px-2 text-label text-accent hover:bg-hover active:bg-pressed disabled:text-ink-disabled md:min-h-(--control-h-sm)" onClick={() => onEvent(event.id, "timeline", event.dayNumber)}>相关活动{linked.length > 1 ? ` · 第${event.dayNumber}天` : ""}</button>)}
+        {!archivedRow && item.group === "transport" && linked[0] && <button type="button" className="-mx-2 inline-flex min-h-(--touch-min) items-center gap-1 rounded-md px-2 text-label text-accent hover:bg-hover active:bg-pressed disabled:text-ink-disabled md:min-h-(--control-h-sm)" onClick={() => onEvent(linked[0].id, "transport", linked[0].dayNumber)}>关联票据</button>}
+        {!archivedRow && item.officialUrl && <a href={item.officialUrl} target="_blank" rel="noopener noreferrer" className="-mx-2 inline-flex min-h-(--touch-min) items-center gap-1 rounded-md px-2 text-label text-accent hover:bg-hover active:bg-pressed disabled:text-ink-disabled md:min-h-(--control-h-sm)">官方入口<ExternalLink className="size-3" aria-hidden="true" /></a>}
         {!archivedRow && !item.officialUrl && (item.group === "reservation" || item.group === "accommodation") && <span className="self-center text-xs text-graphite">暂无已确认的官方办理入口，请向场馆或酒店核对。</span>}
-        {!archivedRow && item.custom && <button type="button" disabled={busy} className={linkAction} onClick={() => setEditing({ id: item.id, customId: "", fields: { title: item.title, group: item.group, note: item.note, date: item.date, eventId: item.eventId } })}>编辑</button>}
-        {!item.deleted && <button type="button" disabled={busy} className={linkAction} onClick={() => void save({ action: "delete", id: item.id })}>移出</button>}
-        {item.deleted && <button type="button" disabled={busy} className={linkAction} onClick={() => void save({ action: "restore", id: item.id })}>恢复</button>}
+        {!archivedRow && item.custom && <button type="button" disabled={busy} className="-mx-2 inline-flex min-h-(--touch-min) items-center gap-1 rounded-md px-2 text-label text-accent hover:bg-hover active:bg-pressed disabled:text-ink-disabled md:min-h-(--control-h-sm)" onClick={() => setEditing({ id: item.id, customId: "", fields: { title: item.title, group: item.group, note: item.note, date: item.date, eventId: item.eventId } })}>编辑</button>}
+        {!item.deleted && <button type="button" disabled={busy} className="-mx-2 inline-flex min-h-(--touch-min) items-center gap-1 rounded-md px-2 text-label text-accent hover:bg-hover active:bg-pressed disabled:text-ink-disabled md:min-h-(--control-h-sm)" onClick={() => void save({ action: "delete", id: item.id })}>移出</button>}
+        {item.deleted && <button type="button" disabled={busy} className="-mx-2 inline-flex min-h-(--touch-min) items-center gap-1 rounded-md px-2 text-label text-accent hover:bg-hover active:bg-pressed disabled:text-ink-disabled md:min-h-(--control-h-sm)" onClick={() => void save({ action: "restore", id: item.id })}>恢复</button>}
       </div>
     </li>;
   }
@@ -135,24 +132,24 @@ export function ChecklistPanel({ tripId, plan, onEvent, advisories = [], onAdvis
       <p className="mt-2 text-sm leading-6 text-graphite">逐项核对行前准备，打勾记录你的确认进度；实际购票、订房与预约请以官方平台为准。</p>
       {view && <><p className="mt-4 text-lg font-semibold text-sage">已确认 {completed} / {active.length} 项</p><progress aria-label="准备进度" value={completed} max={Math.max(1, active.length)} className="mt-2 h-2 w-full accent-sage" /></>}
       <div className="mt-4 flex flex-wrap gap-2">
-        <button type="button" disabled={busy || !view} className={button} onClick={() => { setEditing({ id: "", customId: crypto.randomUUID(), fields: { ...blank } }); }}><Plus className="size-4" aria-hidden="true" />添加自建事项</button>
-        <button type="button" disabled={busy || !view} className={button} onClick={() => void save({ action: "sync" })}><RotateCcw className="size-4" aria-hidden="true" />同步当前行程到清单</button>
-        <button type="button" disabled={busy} className={button} onClick={() => void load()}>{view ? "核对已保存结果" : "重试读取清单"}</button>
+        <button type="button" disabled={busy || !view} className="btn-secondary" onClick={() => { setEditing({ id: "", customId: crypto.randomUUID(), fields: { ...blank } }); }}><Plus className="size-4" aria-hidden="true" />添加自建事项</button>
+        <button type="button" disabled={busy || !view} className="btn-secondary" onClick={() => void save({ action: "sync" })}><RotateCcw className="size-4" aria-hidden="true" />同步当前行程到清单</button>
+        <button type="button" disabled={busy} className="btn-secondary" onClick={() => void load()}>{view ? "核对已保存结果" : "重试读取清单"}</button>
       </div>
       <p role="status" aria-live="polite" className="mt-3 text-sm leading-6 text-graphite">{busy ? "正在处理，请稍候…" : message}</p>
-      {error && <div role="alert" className="mt-3 rounded-md bg-clay-soft p-3 text-sm leading-6 text-clay-ink"><p>{error}</p>{failed && <button className={button + " mt-2"} disabled={busy} onClick={() => void save(failed)}>重试刚才的保存</button>}</div>}
+      {error && <div role="alert" className="mt-3 rounded-md bg-clay-soft p-3 text-sm leading-6 text-clay-ink"><p>{error}</p>{failed && <button className="btn-secondary mt-2" disabled={busy} onClick={() => void save(failed)}>重试刚才的保存</button>}</div>}
     </div>
     {editing && <form aria-label="自建事项表单" onSubmit={(e) => { e.preventDefault(); void save(editing.id ? { action: "edit", id: editing.id, fields: editing.fields } : { action: "add", id: editing.customId, fields: editing.fields }); }} className="rounded-lg border border-sage bg-sage-soft p-4">
       <fieldset disabled={busy} className="min-w-0 space-y-3">
         <legend className="mb-3 text-lg font-semibold">{editing.id ? "编辑自建事项" : "添加自建事项"}</legend>
-        <label className="block text-sm">事项名称<input required maxLength={160} value={editing.fields.title} onChange={(e) => setEditing({ ...editing, fields: { ...editing.fields, title: e.target.value } })} className={input} /></label>
-        <div className="grid gap-3 sm:grid-cols-2"><label className="block text-sm">分组<select aria-label="分组" value={editing.fields.group} onChange={(e) => setEditing({ ...editing, fields: { ...editing.fields, group: e.target.value as ChecklistFields["group"] } })} className={input}>{Object.entries(checklistGroups).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>
-          <label className="block min-w-0 text-sm">关联日期<input type="date" value={editing.fields.date ?? ""} disabled={Boolean(editing.fields.eventId)} onChange={(e) => setEditing({ ...editing, fields: { ...editing.fields, date: e.target.value || null } })} className={input} /></label></div>
-        <label className="block text-sm">关联活动<select aria-label="关联活动" value={editing.fields.eventId ?? ""} onChange={(e) => { const event = plan.events.find((v) => v.id === e.target.value); setEditing({ ...editing, fields: { ...editing.fields, eventId: event?.id ?? null, date: event?.date ?? editing.fields.date } }); }} className={input}>
+        <label className="block text-sm">事项名称<input required maxLength={160} value={editing.fields.title} onChange={(e) => setEditing({ ...editing, fields: { ...editing.fields, title: e.target.value } })} className="field-control mt-1 min-w-0" /></label>
+        <div className="grid gap-3 sm:grid-cols-2"><label className="block text-sm">分组<select aria-label="分组" value={editing.fields.group} onChange={(e) => setEditing({ ...editing, fields: { ...editing.fields, group: e.target.value as ChecklistFields["group"] } })} className="field-control mt-1 min-w-0">{Object.entries(checklistGroups).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>
+          <label className="block min-w-0 text-sm">关联日期<input type="date" value={editing.fields.date ?? ""} disabled={Boolean(editing.fields.eventId)} onChange={(e) => setEditing({ ...editing, fields: { ...editing.fields, date: e.target.value || null } })} className="field-control mt-1 min-w-0" /></label></div>
+        <label className="block text-sm">关联活动<select aria-label="关联活动" value={editing.fields.eventId ?? ""} onChange={(e) => { const event = plan.events.find((v) => v.id === e.target.value); setEditing({ ...editing, fields: { ...editing.fields, eventId: event?.id ?? null, date: event?.date ?? editing.fields.date } }); }} className="field-control mt-1 min-w-0">
           <option value="">不关联活动</option>{editing.fields.eventId && !plan.events.some((e) => e.id === editing.fields.eventId) && <option value={editing.fields.eventId}>原活动已移除，请重选</option>}{plan.events.map((e) => <option key={e.id} value={e.id}>{e.date} {e.startTime} · {e.title}</option>)}
         </select></label>
-        <label className="block text-sm">备注<textarea rows={3} maxLength={500} value={editing.fields.note} onChange={(e) => setEditing({ ...editing, fields: { ...editing.fields, note: e.target.value } })} className={input} /></label>
-        <div className="flex flex-wrap gap-2"><button type="submit" className={button + " bg-white"}>保存事项</button><button type="button" className={button} onClick={() => setEditing(null)}>取消编辑</button></div>
+        <label className="block text-sm">备注<textarea rows={3} maxLength={500} value={editing.fields.note} onChange={(e) => setEditing({ ...editing, fields: { ...editing.fields, note: e.target.value } })} className="mt-1 min-w-0 block min-h-24 w-full rounded-lg border border-line bg-surface px-3 py-2.5 text-body text-ink placeholder:text-ink-tertiary hover:border-line-strong focus-visible:border-accent disabled:bg-sunken disabled:text-ink-disabled" /></label>
+        <div className="flex flex-wrap gap-2"><button type="submit" className="btn-secondary">保存事项</button><button type="button" className="btn-secondary" onClick={() => setEditing(null)}>取消编辑</button></div>
       </fieldset>
     </form>}
     {view && <label className="flex min-h-11 items-center gap-2 rounded-xl border border-sand bg-white px-4 py-3 text-sm text-graphite"><input type="checkbox" checked={onlyPending} onChange={(e) => setOnlyPending(e.target.checked)} className="size-5 accent-sage" />只看待准备</label>}
