@@ -454,11 +454,32 @@
   backdrop-filter: var(--glass-light-filter);
 }
 
+@utility btn-secondary {
+  @apply inline-flex h-(--control-h-md) items-center justify-center gap-2 rounded-lg border border-line bg-surface px-4 text-label text-ink transition-colors duration-(--dur-fast) hover:bg-hover active:bg-pressed disabled:text-ink-disabled max-md:h-(--touch-min);
+}
+
+@utility btn-ghost {
+  @apply inline-flex h-(--control-h-sm) items-center gap-1.5 rounded-md px-3 text-label text-ink-secondary hover:bg-hover hover:text-ink active:bg-pressed;
+}
+
+@utility btn-danger {
+  @apply inline-flex h-(--control-h-md) items-center justify-center gap-2 rounded-lg bg-danger-solid px-4 text-label text-ink-inverse transition-colors duration-(--dur-fast) hover:bg-danger-solid-hover active:bg-(--danger-solid-active) disabled:bg-sunken disabled:text-ink-disabled disabled:cursor-not-allowed max-md:h-(--touch-min);
+}
+
+@utility field-control {
+  @apply block h-(--input-h) w-full rounded-lg border border-line bg-surface px-3 text-body text-ink placeholder:text-ink-tertiary hover:border-line-strong focus-visible:border-accent disabled:bg-sunken disabled:text-ink-disabled;
+}
+
+span.budget-category-swatch[data-category="transport"] { background: var(--cat-transit); }
+span.budget-category-swatch[data-category="accommodation"] { background: var(--cat-stay); }
+span.budget-category-swatch[data-category="meal"] { background: var(--cat-food); }
+span.budget-category-swatch[data-category="ticket"] { background: var(--cat-ticket); }
+span.budget-category-swatch[data-category="local_transport"] { background: var(--cat-transit-soft); }
+span.budget-category-swatch[data-category="other"] { background: var(--cat-other); }
+
 @layer components {
 /* The transport desk reads as a connected set of tickets and route notes. */
 .transport-atlas { min-width: 0; }
-.transport-atlas [data-testid="transport-work-card"] { position: relative; border-color: var(--line-hairline); border-radius: var(--radius-xl); background: var(--bg-surface); box-shadow: var(--elev-1); }
-.transport-atlas [data-testid="transport-work-card"] h4 { font-family: var(--ff-serif); }
 .transport-atlas .transport-relay { border-color: var(--line-hairline); border-radius: var(--radius-lg); background: var(--bg-sunken); }
 .transport-atlas .transport-relay > li > div { border-color: var(--line-hairline); border-radius: var(--radius-md); background: var(--bg-surface); }
 .transport-chain-step { position: relative; }

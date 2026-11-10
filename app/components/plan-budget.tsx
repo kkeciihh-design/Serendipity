@@ -62,8 +62,7 @@ const paymentStatuses: readonly CostPaymentStatus[] = [
   "refund_pending",
 ];
 
-const categoryColors = { transport: "#2C5A73", accommodation: "#3F4773", meal: "#C85A32", ticket: "#1B4332", local_transport: "#7C907A", other: "#9E6B28" };
-const pendingBadge = "inline-flex items-center rounded-full bg-[#FBF4E8] px-2.5 py-0.5 text-xs font-medium text-[#8C5A20]";
+const pendingBadge = "inline-flex h-(--chip-h) items-center rounded-full bg-warning-bg px-2.5 text-label text-warning";
 
 function centsToYuanInput(cents: number | null) {
   return cents === null ? "" : `${formatMoneyValue(cents)}`;
@@ -465,25 +464,25 @@ export function PlanBudget({
 
   return (
     <div className="mt-3 grid min-w-0 items-start gap-6 lg:grid-cols-12">
-      <div className="min-w-0 space-y-5 lg:col-span-5 lg:sticky lg:top-5">
+      <div className="min-w-0 space-y-6 lg:col-span-5">
       <section
         aria-labelledby="plan-budget-summary-title"
-        className="rounded-2xl border border-sand bg-white p-5 shadow-sm"
+        className="rounded-xl border border-line bg-surface p-6"
       >
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
             <h3
               id="plan-budget-summary-title"
-              className="flex items-center gap-2 text-lg font-semibold text-charcoal"
+              className="flex items-center gap-2 text-label text-ink-secondary"
             >
-              <Coins aria-hidden="true" className="size-5 shrink-0 text-sage" />
+              <Coins aria-hidden="true" className="size-5 shrink-0 text-accent" />
               已知费用预计
             </h3>
-            <p className="mt-3 flex flex-wrap items-baseline gap-x-2 font-serif text-3xl font-semibold leading-tight text-sage sm:text-4xl">
+            <p className="mt-2 flex flex-wrap items-baseline gap-x-2 font-sans text-h1 font-semibold text-ink tabular-nums">
               <span className="whitespace-nowrap">{totalRange}</span>
-              {summary.totalMinCents !== summary.totalMaxCents ? <span className="whitespace-nowrap text-base font-medium text-graphite">（区间）</span> : null}
+              {summary.totalMinCents !== summary.totalMaxCents ? <span className="whitespace-nowrap text-body font-medium text-ink-secondary">（区间）</span> : null}
             </p>
-            <p className="mt-1 text-sm leading-6 text-graphite">
+            <p className="mt-1 text-small text-ink-secondary">
               人均 {perPersonRange ?? "待确认"}｜
               {summary.factors.travelerCount} 人｜
               {plan.costs.some((cost) => cost.roomCount !== undefined) ? "房数按各笔住宿" : `${summary.factors.roomCount} 间房（默认）`}｜
@@ -492,12 +491,14 @@ export function PlanBudget({
           </div>
           <div className="flex shrink-0 flex-col items-end gap-2">
             <span
-              className={`inline-flex min-h-11 items-center gap-2 rounded-md px-3 py-2 text-sm font-medium ${
+              className={`inline-flex h-(--chip-h) items-center gap-1.5 rounded-full px-2.5 text-label ${
                 summary.overspendStatus === "confirmed"
-                  ? "bg-clay-ink text-white"
+                  ? "bg-danger-bg text-danger"
                   : summary.overspendStatus === "possible"
-                    ? "bg-clay-soft text-clay-ink"
-                    : "bg-sage-soft text-sage"
+                    ? "bg-warning-bg text-warning"
+                    : summary.overspendStatus === "unknown_amounts"
+                      ? "bg-info-bg text-info"
+                      : "bg-success-bg text-success"
               }`}
             >
               {summary.overspendStatus === "confirmed" ? (
@@ -507,27 +508,27 @@ export function PlanBudget({
               )}
               {overspendStatusLabels[summary.overspendStatus]}
             </span>
-            <span className="text-sm text-graphite">
+            <span className="text-small text-ink-secondary">
               {summary.budgetTargetCents === null
                 ? "预算目标未确认"
                 : `全团预算目标 ${formatMoneyRange(summary.budgetTargetCents, summary.budgetTargetCents)}`}
             </span>
           </div>
         </div>
-        {chartCategories.length ? <div className={styles.budgetBar} aria-hidden="true" data-testid="budget-category-bar">{chartCategories.map((category) => <span key={category.category} data-category={category.category} style={{ flex: category.maxTotalCents }} />)}</div> : null}
+        {chartCategories.length ? <div className={styles.budgetBar} aria-hidden="true" data-testid="budget-category-bar">{chartCategories.map((category) => <span key={category.category} className="budget-category-swatch" data-category={category.category} style={{ flex: category.maxTotalCents }} />)}</div> : null}
         <div className="mt-3 flex flex-wrap gap-2">
-          <span className="rounded-full border border-[#CCDCCF] bg-[#EDF3EB] px-3.5 py-1.5 text-sm font-semibold text-sage">
+          <span className="inline-flex h-(--chip-h) items-center rounded-full bg-success-bg px-2.5 text-label text-success">
             已知合计 {totalRange}
           </span>
-          <span className="rounded-full border border-[#D5CBB8] bg-[#F2ECE1] px-3.5 py-1.5 text-sm font-semibold text-[#2C3831]">
+          <span className="inline-flex h-(--chip-h) items-center rounded-full bg-sunken px-2.5 text-label text-ink tabular-nums">
             已支付金额 {formatMoneyRange(summary.paidMinCents, summary.paidMinCents)}
           </span>
-          <span className="rounded-full border border-[#E8C892] bg-[#FBF4E8] px-3.5 py-1.5 text-sm font-semibold text-[#8C5A20]">
+          <span className={pendingBadge}>
             已标记待核实 {summary.pendingItemCount} 项
           </span>
         </div>
-        <p className="mt-2 text-sm leading-6 text-graphite">
-          {summary.unknownItemCount > 0 && <a href="#plan-budget-items-title" className="mr-3 inline-flex min-h-11 items-center font-semibold text-clay-ink underline">补全 {summary.unknownItemCount} 项未知金额</a>}
+        <p className="mt-2 text-small text-ink-secondary">
+          {summary.unknownItemCount > 0 && <a href="#plan-budget-items-title" className="mr-3 font-medium text-warning underline underline-offset-3">补全 {summary.unknownItemCount} 项未知金额</a>}
           点击任意费用可修改金额与支付状态。住宿按实际房数和晚数计费。
         </p>
       </section>
@@ -550,28 +551,28 @@ export function PlanBudget({
         <p role="status" className="mt-2 text-sm leading-6 text-graphite">{adoptionMessage}</p>
       </section>
 
-      <section aria-labelledby="plan-budget-categories-title" className="rounded-2xl border border-sand bg-white p-5 shadow-sm">
-        <h3 id="plan-budget-categories-title" className="text-lg font-semibold text-charcoal">分类汇总</h3>
-        <dl className="mt-3 grid grid-cols-2 gap-3">
+      <section aria-labelledby="plan-budget-categories-title" className="rounded-xl border border-line bg-surface p-6">
+        <h3 id="plan-budget-categories-title" className="text-title font-semibold text-ink">分类汇总</h3>
+        <dl className="mt-3 grid grid-cols-2 gap-x-6 gap-y-3">
           {summary.categories.map((category) => (
-            <div key={category.category} className="min-w-0 rounded-xl border border-sand bg-[#FFFDF9] p-3.5">
-              <dt className="flex flex-wrap items-center gap-2 text-sm font-semibold text-charcoal">
-                <span aria-hidden="true" className="size-2 shrink-0 rounded-full" style={{ backgroundColor: categoryColors[category.category] }} />
+            <div key={category.category} className="min-w-0">
+              <dt className="flex flex-wrap items-center gap-2 text-small font-semibold text-ink">
+                <span aria-hidden="true" className="budget-category-swatch size-2 shrink-0 rounded-full" data-category={category.category} />
                 {costCategoryLabels[category.category]}
-                <span className="font-normal text-graphite">{category.itemCount} 项</span>
+                <span className="font-normal text-ink-tertiary">{category.itemCount} 项</span>
               </dt>
-              <dd className="mt-2 text-base font-semibold text-charcoal">{formatMoneyRange(category.minTotalCents, category.maxTotalCents)}</dd>
-              {category.unknownItemCount > 0 ? <dd className={`mt-2 ${pendingBadge}`}>{category.unknownItemCount} 项金额待确认</dd> : null}
+              <dd className="mt-2 text-body font-semibold text-ink tabular-nums">{formatMoneyRange(category.minTotalCents, category.maxTotalCents)}</dd>
+              {category.unknownItemCount > 0 ? <dd className="mt-2 text-caption text-warning">{category.unknownItemCount} 项金额待确认</dd> : null}
             </div>
           ))}
         </dl>
       </section>
       </div>
       <div className="min-w-0 space-y-5 lg:col-span-7">
-      <section aria-labelledby="plan-budget-items-title" className="rounded-2xl border border-[#E4DDD0] bg-white p-5 shadow-sm">
+      <section aria-labelledby="plan-budget-items-title" className="rounded-xl border border-line bg-surface p-6">
         <h3
           id="plan-budget-items-title"
-          className="text-lg font-semibold text-charcoal"
+          className="text-title font-semibold text-ink"
         >
           费用明细
         </h3>
@@ -585,9 +586,9 @@ export function PlanBudget({
             .filter((group) => group.costs.length > 0)
             .map((group) => (
               <div key={group.category}>
-                <h4 className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-[#F0F6F3] px-3 py-2.5 text-sm font-semibold text-sage">
-                  <span className="flex items-center gap-2"><span aria-hidden="true" className="h-5 w-1 rounded-full" style={{ backgroundColor: categoryColors[group.category] }} />{costCategoryLabels[group.category]}</span>
-                  <span className="ml-auto text-right">{formatMoneyRange(group.subtotal.minTotalCents, group.subtotal.maxTotalCents)}{group.subtotal.unknownItemCount > 0 && <span className={`ml-2 ${pendingBadge}`}>{group.subtotal.unknownItemCount} 项金额未知</span>}</span>
+                <h4 className="flex flex-wrap items-center justify-between gap-2 pt-6 pb-2 text-title font-semibold text-ink">
+                  <span className="flex items-center gap-2"><span aria-hidden="true" className="budget-category-swatch h-4 w-1 rounded-full" data-category={group.category} />{costCategoryLabels[group.category]}</span>
+                  <span className="ml-auto text-body text-right text-ink-secondary tabular-nums">{formatMoneyRange(group.subtotal.minTotalCents, group.subtotal.maxTotalCents)}{group.subtotal.unknownItemCount > 0 && <span className={`ml-2 ${pendingBadge}`}>{group.subtotal.unknownItemCount} 项金额未知</span>}</span>
                 </h4>
                 <ul className="budget-cost-list mt-2 grid min-w-0 gap-2" data-testid="budget-cost-list">
                   {group.costs.map((cost) => {
@@ -602,19 +603,19 @@ export function PlanBudget({
                           type="button"
                           onClick={() => setSelectedCostId(selectedCostId === cost.id ? null : cost.id)}
                           aria-expanded={selectedCostId === cost.id}
-                          className={`grid w-full min-w-0 gap-2 rounded-xl border px-3.5 py-2.5 text-left shadow-sm transition sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center ${
+                          className={`grid w-full min-w-0 gap-2 rounded-lg px-3 py-3 text-left transition-colors duration-(--dur-fast) ease-(--ease-standard) sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center ${
                             selectedCostId === cost.id
-                              ? "border-sage bg-sage-soft"
-                              : "border-sand/80 bg-white hover:border-sage"
+                              ? "bg-selected"
+                              : "bg-surface hover:bg-hover"
                           }`}
                         >
                           <span className="min-w-0">
-                            <span className="block break-words text-base font-semibold text-charcoal">
+                            <span className="block break-words text-body font-medium text-ink">
                               {linkedEvent?.title ?? "已移除的安排"}
                               {cost.eventRemoved ? "（安排已移除，费用保留）" : ""}
                             </span>
-                            <span className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-graphite">
-                              {cost.unit === "one_time" ? <span className="font-medium text-charcoal">{formatMoneyRange(line.minCents, line.maxCents)}</span> : <>
+                            <span className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-small text-ink-tertiary tabular-nums">
+                              {cost.unit === "one_time" ? <span className="font-medium text-ink">{formatMoneyRange(line.minCents, line.maxCents)}</span> : <>
                               <span>
                                 {cost.unitAmountCents === null
                                   ? <span className={pendingBadge}>金额待确认</span>
@@ -632,9 +633,9 @@ export function PlanBudget({
                               </span>
                               </>}
                             </span>
-                            {cost.note ? <span title={cost.note} className={`mt-1 line-clamp-1 text-xs leading-5 ${cost.eventRemoved ? "text-clay-ink" : "text-graphite"}`}>{cost.note}</span> : null}
+                            {cost.note ? <span title={cost.note} className={`mt-1 line-clamp-1 text-caption ${cost.eventRemoved ? "text-warning" : "text-ink-secondary"}`}>{cost.note}</span> : null}
                           </span>
-                          <span className={cost.certainty === "pending_confirmation" ? `${pendingBadge} sm:justify-self-end` : "inline-flex min-h-9 items-center gap-2 rounded-md bg-[#F2ECE1] px-3 text-sm text-graphite sm:justify-self-end"}>
+                          <span className={cost.certainty === "pending_confirmation" ? `${pendingBadge} sm:justify-self-end` : "inline-flex h-(--chip-h) items-center gap-2 rounded-full bg-sunken px-2.5 text-label text-ink-tertiary sm:justify-self-end"}>
                             {costCertaintyLabels[cost.certainty]}｜
                             {costPaymentLabels[cost.paymentStatus]}
                           </span>
@@ -650,14 +651,14 @@ export function PlanBudget({
       </section>
 
       {!canEdit ? (
-        <p className="inline-flex min-h-9 items-center gap-2 rounded-md bg-clay-soft px-3 text-sm text-clay-ink">
+        <p className="inline-flex min-h-9 items-center gap-2 rounded-lg bg-info-bg px-4 py-3 text-small text-info">
           <CircleAlert aria-hidden="true" className="size-4" />
           历史版本费用只读
         </p>
       ) : null}
       {summary.removedEventItemCount > 0 ? (
-        <p className="flex items-start gap-2 text-sm leading-6 text-graphite">
-          <Banknote aria-hidden="true" className="mt-1 size-4 shrink-0 text-sage" />
+        <p className="flex items-start gap-2 text-small text-ink-secondary">
+          <Banknote aria-hidden="true" className="mt-1 size-4 shrink-0 text-accent" />
           {summary.removedEventItemCount} 项费用关联的安排已移除；取消安排不等于退款，
           金额和支付状态继续保留在合计中。
         </p>
