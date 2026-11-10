@@ -93,7 +93,7 @@ export function ExecutionPanel({ tripId }: { tripId: string }) {
     {message && <p role="status" className="mt-3 text-small text-success">{message}</p>}
     {!data && !error && <p className="mt-6">正在读取旅行进度…</p>}
     {state && plan && summary && <>
-      <div className="mt-5 flex items-center justify-between gap-2 text-sm"><strong>{summary.status === "ended" ? "旅行已结束 · 全部完成" : summary.status === "active" ? "旅行进行中" : "尚未开始旅行"}</strong><span>已完成 {summary.completedCount} / {plan.events.length}</span></div>
+      <div className="mt-5 flex items-center justify-between gap-2 text-sm"><strong>{summary.status === "ended" ? "旅行已结束 · 全部完成" : summary.status === "active" ? "旅行进行中" : "尚未开始旅行"}</strong><span className="text-caption tabular-nums">已完成 {summary.completedCount} / {plan.events.length}</span></div>
       <progress aria-label="旅行完成进度" className="mt-2 h-1.5 w-40 appearance-none overflow-hidden rounded-full bg-sunken md:w-56 [&::-webkit-progress-bar]:bg-sunken [&::-webkit-progress-value]:rounded-full [&::-webkit-progress-value]:bg-accent [&::-moz-progress-bar]:bg-accent" value={summary.completedCount} max={plan.events.length || 1} />
       {state.startedAt && summary.earlierIncompleteCount > 0 && <p className="mt-2 text-xs leading-5 text-graphite">还有 {summary.earlierIncompleteCount} 个更早步骤未记录完成，可在下方手动选择补记。</p>}
       {summary.scheduleEnded && summary.status !== "ended" && <p className="mt-3 text-small text-warning">计划日期已结束，尚有步骤未记录完成；时间流逝不会替你完成活动。</p>}
@@ -101,7 +101,7 @@ export function ExecutionPanel({ tripId }: { tripId: string }) {
       {summary.status === "ended" ? <section data-surface="stage" className="mt-4 rounded-xl bg-accent p-6 text-accent-fg md:p-8"><Check className="size-7" aria-hidden="true" /><h2 className="mt-3 font-serif text-h2">这一程，已走完</h2><p className="mt-2 text-sm">完成于 {formatRedlineTime(state.endedAt)}。到达、完成与位置记录已保留，可随时退出查看。</p></section> : current && <section aria-label="当前步骤" data-surface="stage" className="mt-4 rounded-xl bg-accent p-6 text-accent-fg md:p-8">
         <p className="text-eyebrow text-accent-fg/80">{state.startedAt ? "现在这一步 · 手动进度" : "从这里开始 · 时间表建议"}</p>
         <h2 className="mt-3 break-words font-serif text-h2">{current.title}</h2>
-        <p className="mt-2 flex items-start gap-2 text-sm"><MapPin className="mt-0.5 size-4 shrink-0" aria-hidden="true" />{current.locationName}</p>
+        <p className="mt-2 flex items-start gap-2 text-small"><MapPin className="mt-0.5 size-4 shrink-0" aria-hidden="true" />{current.locationName}</p>
         <p className="mt-3 text-sm">计划：{current.date} {current.startTime} → {current.endDate && current.endDate !== current.date ? `${current.endDate} ` : ""}{current.endTime}</p>
         <p data-testid="execution-timing" className="mt-2 text-title tabular-nums">{currentItem?.completedAt ? "已手动完成" : currentItem?.arrivedAt ? "已手动标记到达" : timing?.phase === "future" ? `尚未到计划时刻 · 还有 ${duration(timing.seconds)}` : timing?.phase === "ongoing" ? `计划正在进行 · 距结束 ${duration(timing.seconds)}` : timing ? `计划时段已过 · 超过 ${duration(timing.seconds)}` : "时刻待确认"}</p>
         {currentItem?.arrivedAt && <p className="mt-1 text-sm">到达记录：{formatRedlineTime(currentItem.arrivedAt)}</p>}
@@ -111,10 +111,10 @@ export function ExecutionPanel({ tripId }: { tripId: string }) {
         </>}</div>
       </section>}
       {state.startedAt && !state.endedAt && <label className="mt-4 block text-sm font-semibold">手动选择当前步骤<select aria-label="手动选择当前步骤" className="field-control mt-2 min-w-0 font-normal" value={current?.id ?? ""} disabled={busy || needsRead} onChange={(e) => void save({ action: "select", eventId: e.target.value })}>{orderedExecutionEvents(plan.events).map((e) => <option key={e.id} value={e.id}>{done.has(e.id) ? "✓ " : ""}第{e.dayNumber}天 {e.startTime} {e.title}</option>)}</select></label>}
-      {next && summary.status !== "ended" && <section aria-label="下一步" className="mt-5 rounded-xl border border-line-hairline bg-surface p-5 shadow-elev-1"><p className="flex items-center gap-2 text-sm text-sage"><ArrowRight className="size-4" aria-hidden="true" />接下来</p><h2 className="mt-2 break-words text-body font-medium">{next.title}</h2><p className="mt-1 text-small text-ink-secondary">{next.date} {next.startTime} · {next.locationName}</p>
+      {next && summary.status !== "ended" && <section aria-label="下一步" className="mt-5 rounded-xl border border-line-hairline bg-surface p-5 shadow-elev-1"><p className="flex items-baseline gap-2 text-title text-ink"><ArrowRight className="size-4" aria-hidden="true" />接下来</p><h2 className="mt-2 break-words text-body font-medium">{next.title}</h2><p className="mt-1 text-small text-ink-secondary">{next.date} {next.startTime} · {next.locationName}</p>
         <p className="mt-3 text-sm leading-6">{route ? `${routeModeLabels[route.mode]} · ${route.durationSeconds === null ? "耗时待确认" : `参考约 ${Math.ceil(route.durationSeconds / 60)} 分钟`} · ${route.status === "verified" ? "按原查询时刻的路线参考" : "估算 / 待确认"}` : "这两步之间暂无可用的交通指引，请打开地图核对路线。"}</p>
         {route && <p className="mt-1 text-xs text-graphite">路线依据 {route.date} {route.departureTime} 从前一步出发；不代表已按本次定位重查。</p>}
-        <Link className="btn-secondary mt-3" href={`/trips/${tripId}?view=map#plan-views`}>查看地图与交通</Link></section>}
+        <Link className="-mx-2 mt-3 inline-flex min-h-(--touch-min) items-center gap-1 rounded-md px-2 text-label text-accent hover:bg-hover active:bg-pressed disabled:text-ink-disabled md:min-h-(--control-h-sm)" href={`/trips/${tripId}?view=map#plan-views`}>查看地图与交通</Link></section>}
       <section aria-label="下一条红线" className={`mt-5 rounded-xl border p-5 ${urgency?.color === "red" || check?.status === "infeasible" ? "border-danger-line bg-danger-bg" : "border-line-hairline bg-surface shadow-elev-1"}`}>
         <h2 className="flex items-baseline gap-2 text-title text-ink">下一条红线</h2>
         {!redlines ? <p className="mt-2 text-sm">红线待重新读取，当前不能判断时间是否充裕。</p> : !nextRedline ? <p className="mt-2 text-sm">暂无未完成交通的有效票据红线；这不表示所有安排都已核实。</p> : <>
@@ -124,7 +124,7 @@ export function ExecutionPanel({ tripId }: { tripId: string }) {
           <p className="mt-2 text-sm">{check?.status === "infeasible" ? "按当前截止已无法衔接，请核对票据并调整剩余安排。" : check?.status === "insufficient_margin" ? "余量不足，请尽快核对并行动。" : check?.status === "feasible" ? "按所列起点与估算耗时仍有余量，不能保证实际赶上。" : "当前路线与时间可行性待确认。"}</p>
           <p className="mt-2 text-xs leading-5 text-graphite">计算假设从「{nextRedline.input.origin}」出发到「{nextRedline.input.destination}」，未用当前位置自动替换起点；建议不是官方截止。</p>
         </>}
-        <Link className="btn-secondary mt-3" href={`/trips/${tripId}#time-redlines`}>查看红线依据</Link>
+        <Link className="-mx-2 mt-3 inline-flex min-h-(--touch-min) items-center gap-1 rounded-md px-2 text-label text-accent hover:bg-hover active:bg-pressed disabled:text-ink-disabled md:min-h-(--control-h-sm)" href={`/trips/${tripId}#time-redlines`}>查看红线依据</Link>
       </section>
       <Link className="btn-secondary mt-4 w-full" href={`/trips/${tripId}?view=replan#plan-views`}>迟到了或计划有变 · AI 重新规划</Link>
       <section aria-label="当前位置来源" className="mt-5 rounded-xl border border-line-hairline bg-surface p-5 shadow-elev-1">
@@ -134,9 +134,9 @@ export function ExecutionPanel({ tripId }: { tripId: string }) {
         <label className="mt-3 block text-sm">手动位置<input value={manual} onChange={(e) => setManual(e.target.value)} maxLength={120} placeholder="例如：长沙南站东进站口" className="field-control mt-1" /></label>
         <div className="mt-3 flex flex-wrap gap-2"><button className="btn-secondary" disabled={busy || needsRead || !manual.trim()} onClick={() => void save({ action: "manual_location", label: manual.trim() })}>保存手动位置</button><button className="btn-secondary" disabled={busy || needsRead} onClick={() => void locate()}><LocateFixed className="size-4" aria-hidden="true" />获取本次定位</button>{location && <button className="-mx-2 inline-flex min-h-(--touch-min) items-center gap-1 rounded-md px-2 text-label text-danger hover:bg-hover active:bg-pressed disabled:text-ink-disabled md:min-h-(--control-h-sm)" disabled={busy || needsRead} onClick={() => void save({ action: "clear_location" })}>清除位置记录</button>}</div>
         {geoMessage && <p role="status" className="mt-3 text-sm leading-6 text-graphite">{geoMessage}</p>}
-        <p className="mt-3 text-xs leading-5 text-graphite">定位可选，仅保存最近一次位置，不持续收集轨迹。选择步骤不等于到达；定位也不会自动完成步骤。</p>
+        <p className="mt-3 text-caption text-ink-tertiary">定位可选，仅保存最近一次位置，不持续收集轨迹。选择步骤不等于到达；定位也不会自动完成步骤。</p>
       </section>
-      {state.items.length > 0 && <details className="mt-5"><summary className="min-h-11 cursor-pointer py-2 font-semibold">查看到达与完成记录</summary><ul className="space-y-3 text-sm">{state.items.map((i) => <li key={i.eventId}><strong>{i.title}</strong><p>到达：{i.arrivedAt ? formatRedlineTime(i.arrivedAt) : "未记录"} · 完成：{i.completedAt ? formatRedlineTime(i.completedAt) : "未完成"}</p></li>)}</ul></details>}
+      {state.items.length > 0 && <details className="mt-5"><summary className="min-h-11 cursor-pointer py-2 font-semibold">查看到达与完成记录</summary><ul className="space-y-3 text-sm">{state.items.map((i) => <li key={i.eventId}><strong>{i.title}</strong><p className="tabular-nums">到达：{i.arrivedAt ? formatRedlineTime(i.arrivedAt) : "未记录"} · 完成：{i.completedAt ? formatRedlineTime(i.completedAt) : "未完成"}</p></li>)}</ul></details>}
       <p className="mt-5 text-xs leading-6 text-graphite">计划 V{plan.versionNumber} · 进度修订 {state.revision}。退出执行模式不删除记录。页面关闭后不会继续定位或准点提醒；断网不能提交进度，也不提供离线重开。</p>
       <p className="mt-1 text-xs leading-6 text-graphite">当前为本机运行；手机布局可用，但此本机地址无法在外出时从另一台手机访问。</p>
     </>}

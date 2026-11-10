@@ -124,7 +124,7 @@ export function RedlinePanel({ tripId, plan, onSaved, onlyRisks = false }: { tri
     redlineNeedsAttention(result, now ?? Date.parse(result.calculatedAt), reliable));
   if (!error && (!visibleResults || visibleResults.length === 0)) return null;
   return <section id="time-redlines" aria-label="时间红线" className="rounded-xl border border-line-hairline bg-surface p-4 shadow-elev-1 sm:p-5">
-    <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="flex items-center gap-2 text-lg font-semibold"><Clock3 className="size-5 text-ink-tertiary" aria-hidden="true" />出门与返程时间红线</h3><span className="text-caption text-ink-tertiary">{clockMessage}</span></div>
+    <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="flex items-center gap-2 font-serif text-h3 text-ink"><Clock3 className="size-5 text-ink-tertiary" aria-hidden="true" />出门与返程时间红线</h3><span className="text-caption text-ink-tertiary">{clockMessage}</span></div>
     <p className="mt-2 text-sm leading-6 text-graphite">固定票面、办理截止与建议行动时间分开显示；建议时刻基于路况与缓冲估算，出行请留足余量。</p>
     {!plan.isCurrent ? <p className="mt-2 text-small text-ink-secondary">历史版本只读，以下依据不代表当前出行安排。</p> : null}
     {error ? <div role="alert" className="mt-3 flex items-start gap-3 rounded-lg border border-danger-line bg-danger-bg px-4 py-3 text-small text-danger"><p>{error}</p><button type="button" className="btn-secondary mt-2" onClick={() => void refresh()}>重试计算</button></div> : null}

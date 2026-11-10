@@ -105,9 +105,9 @@ export function ReplanPanel({ tripId, plan, requestState, onSaved, onOpenRequire
         {candidate.goalReview?.confirmationEventIds.map((id) => <label key={id} className="mt-3 flex gap-2"><input type="checkbox" className="size-5 accent-accent" checked={exposureConfirmations.includes(id)} disabled={!!busy} onChange={(event) => setExposureConfirmations((items) => event.target.checked ? [...items, id] : items.filter((item) => item !== id))} /><span>我已核对“{candidate.plan.events.find((event) => event.id === id)?.title}”本次活动为室内（不代表营业、预约或运营条件已核验）</span></label>)}
       </div>}
       <div className="mt-4 grid gap-3 rounded-lg bg-sunken p-4 text-small sm:grid-cols-3">
-        <div><p className="font-semibold text-graphite">移除项</p><p>{candidate.summary.removed.join("、") || "无"}</p></div>
-        <div><p className="font-semibold text-sage">新增替换项</p><p>{candidate.summary.added.join("、") || "仅调整时间或备注"}</p></div>
-        <div><p className="font-semibold">预算变化</p><p>{formatMoneyRange(candidate.budget.before.totalMinCents, candidate.budget.before.totalMaxCents)} → {formatMoneyRange(candidate.budget.after.totalMinCents, candidate.budget.after.totalMaxCents)}</p></div>
+        <div><p className="text-caption text-ink-tertiary">移除项</p><p className="text-body text-ink">{candidate.summary.removed.join("、") || "无"}</p></div>
+        <div><p className="text-caption text-ink-tertiary">新增替换项</p><p className="text-body text-ink">{candidate.summary.added.join("、") || "仅调整时间或备注"}</p></div>
+        <div><p className="text-caption text-ink-tertiary">预算变化</p><p className="text-body text-ink tabular-nums">{formatMoneyRange(candidate.budget.before.totalMinCents, candidate.budget.before.totalMaxCents)} → {formatMoneyRange(candidate.budget.after.totalMinCents, candidate.budget.after.totalMaxCents)}</p></div>
       </div>
       <div className="mt-4 divide-y divide-line-hairline">{candidate.changes.map((change) => <article key={change.eventId} className="py-4">
         <p className="font-semibold">{!change.after ? "移除" : !change.before ? candidate.kind === "undo" ? "恢复" : "新增" : change.before.title !== change.after.title ? "替换" : "调整"} · {change.before?.title ?? change.after?.title}</p>

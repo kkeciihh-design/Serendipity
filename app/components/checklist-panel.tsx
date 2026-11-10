@@ -92,7 +92,7 @@ export function ChecklistPanel({ tripId, plan, onEvent, advisories = [], onAdvis
             onChange={(e) => void save({ action: "complete", id: item.id, completed: e.target.checked })} />
         </label>
         <div className="min-w-0 flex-1">
-          <p className={`break-words text-body font-medium ${item.completed ? "text-ink-tertiary line-through decoration-line-strong" : "text-ink"}`}>{item.title}</p>
+          <p className={`break-words text-body font-medium ${item.completed ? "text-ink-tertiary line-through decoration-line-strong" : archivedRow ? "text-ink-tertiary" : "text-ink"}`}>{item.title}</p>
           <p className="mt-1 text-caption text-ink-tertiary">{item.date ?? "未指定日期"} · {item.custom ? "自建事项" : "行程整理"}{item.completed ? " · 用户已确认" : " · 待准备"}</p>
           {item.note && <p className="mt-2 whitespace-pre-wrap break-words text-small text-ink-secondary">{item.note}</p>}
           {item.completedAt && <p className="mt-1 text-caption text-ink-tertiary">确认于 {displayTime(item.completedAt)}（北京时间）</p>}

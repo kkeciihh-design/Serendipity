@@ -369,7 +369,7 @@ export function EvidenceDrawer({
               }
               className="app-primary-cta mt-4 inline-flex h-(--control-h-md) w-full items-center justify-center gap-2 px-4 text-label max-md:h-(--touch-min)"
             >
-              <RefreshCw aria-hidden="true" className="size-5" />
+              <RefreshCw aria-hidden="true" className={isVerifying ? "size-5 animate-spin motion-reduce:animate-none" : "size-5"} />
               {isVerifying ? "正在读取..." : "读取并核验"}
             </button>
             {!plan.isCurrent ? (
