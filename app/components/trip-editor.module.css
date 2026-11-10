@@ -1,50 +1,48 @@
-.editor { display: grid; min-width: 0; grid-template-columns: minmax(0, 1fr); gap: 0; }
 .editorShell { width: min(100% - 2 * var(--gutter), var(--w-page)); margin-inline: auto; padding-block: 24px 110px; }
 
-.compactHeader { position: relative; min-height: 256px; width: 100%; overflow: hidden; border-bottom: 1px solid rgb(216 186 135 / 28%); border-radius: 0; background: #14231C; color: #FAF7F2; }
-.compactCoverMedia { position: absolute; inset: 0; opacity: 1; }
-.compactCoverShade { position: absolute; inset: 0; background: linear-gradient(105deg, rgb(10 22 17 / 82%) 0%, rgb(16 32 25 / 48%) 55%, rgb(16 32 25 / 22%) 100%), linear-gradient(180deg, rgb(8 16 12 / 30%) 0%, transparent 50%, rgb(10 20 15 / 65%) 100%); }
-.compactCoverInner { position: relative; z-index: 1; padding-block: 20px 32px; }
+.compactHeader { position: relative; min-height: var(--cover-min-h); width: 100%; overflow: hidden; background: var(--stage-bg); color: var(--stage-fg); }
+.compactCoverMedia { position: absolute; inset: 0; }
+.compactCoverShade { position: absolute; inset: 0; background: var(--stage-gradient); }
+.compactCoverInner { position: relative; z-index: var(--z-raised); padding-block: var(--space-5) var(--space-8); }
 .breadcrumbBar { min-width: 0; }
-.breadcrumbBar > nav { margin-bottom: 0; padding-bottom: 14px; border-bottom-color: rgb(255 255 255 / 16%); }
+.breadcrumbBar > nav { margin-bottom: 0; padding-bottom: var(--space-3); border-bottom-color: var(--stage-line); }
 .compactHeader .breadcrumbBar nav > div > a[href],
-.compactHeader .breadcrumbBar nav > div > button { border: 1px solid rgb(255 255 255 / 26%); border-radius: 999px; background: rgb(255 255 255 / 15%); color: #FFFFFF; backdrop-filter: blur(8px); }
+.compactHeader .breadcrumbBar nav > div > button { border: 1px solid var(--stage-line); border-radius: var(--radius-full); background: var(--stage-fill); color: var(--stage-fg); backdrop-filter: var(--glass-dark-filter); }
 .compactHeader .breadcrumbBar nav > div > a[href]:hover,
-.compactHeader .breadcrumbBar nav > div > button:hover { border-color: rgb(255 255 255 / 42%); background: rgb(255 255 255 / 24%); color: #FFFFFF; }
-.compactHeader .breadcrumbBar nav > div > span { color: rgb(255 255 255 / 80%); }
+.compactHeader .breadcrumbBar nav > div > button:hover { border-color: var(--stage-line-strong); background: var(--stage-fill-hover); color: var(--stage-fg); }
+.compactHeader .breadcrumbBar nav > div > span { color: var(--stage-fg-secondary); }
 .compactHeader .breadcrumbBar nav > div > a[href] svg { color: currentColor; }
-.compactHeader :focus-visible { outline-color: #FFFFFF; }
-.compactBody { display: flex; min-width: 0; justify-content: space-between; align-items: flex-start; gap: 24px; margin-top: 20px; }
-.compactCopy { min-width: 0; flex: 1; border: 0; background: transparent; padding: 0; box-shadow: none; }
-.compactTitle { color: #FAF7F2; font-family: var(--font-serif); font-size: clamp(30px, 3.4vw, 44px); font-weight: 600; line-height: 1.35; letter-spacing: .03em; text-shadow: 0 3px 20px rgb(8 18 12 / 40%); overflow-wrap: anywhere; }
-.compactQuote { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; max-width: 680px; overflow: hidden; margin-top: 10px; padding-left: 12px; border-left: 2px solid rgb(216 186 135 / 65%); color: rgb(250 247 242 / 94%); font-family: Georgia, var(--font-serif); font-size: 14px; font-style: italic; line-height: 24px; overflow-wrap: anywhere; }
-.compactTags { display: flex; min-width: 0; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 14px; }
-.compactTags > span { display: inline-flex; min-width: 0; max-width: 100%; align-items: center; gap: 6px; padding: 6px 12px; border: 1px solid rgb(255 255 255 / 20%); border-radius: 999px; background: rgb(255 255 255 / 14%); color: #FFFFFF; backdrop-filter: blur(8px); font-size: 12px; line-height: 20px; overflow-wrap: anywhere; }
-.compactTags > .compactHardTime { border-color: #D8BA87; background: #FBF4E8; color: #8C5A20; font-weight: 600; }
+.compactHeader :focus-visible { outline-color: var(--stage-focus); }
+.compactBody { display: flex; min-width: 0; justify-content: space-between; align-items: flex-start; gap: var(--space-6); margin-top: var(--space-5); }
+.compactCopy { min-width: 0; flex: 1; }
+.compactTitle { color: var(--stage-fg); font-family: var(--ff-serif); font-size: var(--fs-h1); font-weight: var(--fw-semibold); line-height: var(--lh-h1); letter-spacing: var(--ls-h1); overflow-wrap: anywhere; }
+.compactQuote { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; max-width: var(--w-measure); overflow: hidden; margin-top: var(--space-2); color: var(--stage-fg-secondary); font-family: var(--ff-serif); font-size: var(--fs-small); line-height: var(--lh-small); overflow-wrap: anywhere; }
+.compactTags { display: flex; min-width: 0; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-top: var(--space-3); }
+.compactTags > span { display: inline-flex; min-width: 0; max-width: 100%; align-items: center; gap: var(--space-1); height: var(--chip-h); padding-inline: var(--space-3); border: 1px solid var(--stage-line); border-radius: var(--radius-full); background: var(--stage-glass); color: var(--stage-fg); backdrop-filter: var(--glass-dark-filter); font-size: var(--fs-caption); line-height: var(--lh-caption); overflow-wrap: anywhere; }
+.compactTags > .compactHardTime { font-weight: var(--fw-medium); }
+.compactTags > .compactHardTime > svg { color: var(--stage-accent); }
 .compactActionPanel { display: flex; min-width: 0; flex-shrink: 0; align-items: flex-start; }
-.compactAction { display: inline-flex; min-height: 40px; width: auto; max-width: 100%; align-items: center; justify-content: center; gap: 8px; padding: 8px 16px; border: 1px solid rgb(255 255 255 / 26%); border-radius: 999px; background: rgb(255 255 255 / 15%); color: #FFFFFF; box-shadow: none; font-size: 13px; font-weight: 600; line-height: 20px; white-space: nowrap; cursor: pointer; transition: background .2s, border-color .2s; }
-.compactAction:hover { border-color: rgb(255 255 255 / 42%); background: rgb(255 255 255 / 24%); }
+.compactAction { display: inline-flex; min-height: var(--control-h-md); width: auto; max-width: 100%; align-items: center; justify-content: center; gap: var(--space-2); padding-inline: var(--space-4); border: 1px solid var(--stage-line); border-radius: var(--radius-full); background: var(--stage-fill); color: var(--stage-fg); box-shadow: var(--elev-0); backdrop-filter: var(--glass-dark-filter); font-size: var(--fs-label); font-weight: var(--fw-semibold); line-height: var(--lh-label); white-space: nowrap; cursor: pointer; transition: background-color var(--dur-fast) var(--ease-standard), border-color var(--dur-fast) var(--ease-standard); }
+.compactAction:hover { border-color: var(--stage-line-strong); background: var(--stage-fill-hover); }
 .compactAction > svg { flex-shrink: 0; }
-.unsavedNote { margin-top: 12px; color: #8C5A20; font-size: 12px; text-align: right; }
-.titleForm { padding: 22px; border: 1px solid #E4DDD0; border-radius: 16px; background: #FFFFFF; }
-.closeButton { display: inline-flex; width: 36px; height: 36px; flex-shrink: 0; align-items: center; justify-content: center; border: 1px solid transparent; border-radius: 999px; color: #525E56; cursor: pointer; }
-.closeButton:hover { border-color: #E4DDD0; background: #F2ECE1; }
-.requirementsPanel { scroll-margin-top: 24px; }
-.panelHeading { display: flex; align-items: center; justify-content: space-between; gap: 20px; margin-bottom: 10px; color: #525E56; font-size: 13px; }
+.unsavedNote { display: flex; align-items: center; justify-content: flex-end; gap: var(--space-2); margin-top: var(--space-3); color: var(--stage-fg-secondary); font-size: var(--fs-caption); text-align: right; }
+.unsavedNote::before { width: var(--space-2); height: var(--space-2); border-radius: var(--radius-full); background: var(--stage-accent); content: ""; }
+.titleForm { padding: var(--space-6); border: 1px solid var(--line-hairline); border-radius: var(--radius-xl); background: var(--bg-surface); box-shadow: var(--elev-1); }
+.closeButton { display: inline-flex; width: var(--control-h-sm); height: var(--control-h-sm); flex-shrink: 0; align-items: center; justify-content: center; border-radius: var(--radius-full); color: var(--fg-tertiary); cursor: pointer; }
+.closeButton:hover { background: var(--bg-hover); color: var(--fg-secondary); }
+.requirementsPanel { scroll-margin-top: var(--space-6); }
+.panelHeading { display: flex; align-items: center; justify-content: space-between; gap: var(--space-5); margin-bottom: var(--space-2); color: var(--fg-secondary); font-size: var(--fs-small); }
 
-@media (max-width: 639px) {
-  .compactHeader { min-height: 164px; }
-  .compactCoverInner { padding-block: 10px 12px; }
-  .breadcrumbBar > nav { padding-bottom: 6px; margin-bottom: 0; }
-  .compactBody { flex-direction: column; gap: 6px; margin-top: 8px; }
+@media (width < 40rem) {
+  .compactCoverInner { padding-block: var(--space-3); }
+  .breadcrumbBar > nav { padding-bottom: var(--space-2); }
+  .compactBody { flex-direction: column; gap: var(--space-2); margin-top: var(--space-2); }
   .compactCopy { width: 100%; }
-  .compactTitle { font-size: 22px; line-height: 1.25; }
-  .compactQuote { margin-top: 2px; font-size: 11.5px; line-height: 16px; }
-  .compactTags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
-  .compactTags > span { width: fit-content; gap: 4px; padding: 2px 8px; font-size: 11px; line-height: 16px; }
-  .compactTags > .compactHardTime { flex-basis: auto; }
-  .compactActionPanel { width: 100%; justify-content: flex-end; margin-top: 2px; }
-  .compactAction { min-height: 36px; gap: 5px; padding: 4px 11px; font-size: 12px; line-height: 16px; }
+  .compactTitle { font-size: var(--fs-h2); line-height: var(--lh-h2); }
+  .compactQuote { margin-top: var(--space-1); font-size: var(--fs-caption); line-height: var(--lh-caption); }
+  .compactTags { gap: var(--space-1); margin-top: var(--space-2); }
+  .compactTags > span { width: fit-content; }
+  .compactActionPanel { width: 100%; justify-content: flex-end; margin-top: var(--space-1); }
   .editorShell { padding-top: 8px; padding-bottom: 80px; }
-  .titleForm { padding: 18px; }
+  .titleForm { padding: var(--space-4); }
 }
