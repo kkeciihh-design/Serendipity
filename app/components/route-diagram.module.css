@@ -5,7 +5,7 @@
 .lines { position: absolute; inset: 0; width: 100%; height: 100%; }
 .line { color: var(--route-sketch); stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-dasharray: 4 5; }
 .arrow { fill: var(--route-sketch); }
-.pin { position: absolute; display: grid; min-width: 30px; height: 30px; padding: 0 var(--space-1); place-items: center; transform: translate(-50%, -50%); border: 2px solid var(--bg-surface); border-radius: var(--radius-full); background: var(--accent); box-shadow: var(--elev-1); color: var(--accent-fg); font-size: var(--fs-small); line-height: var(--lh-small); cursor: pointer; }
+.pin { position: absolute; display: grid; min-width: 30px; height: 30px; padding: 0 var(--space-1); place-items: center; transform: translate(-50%, -50%); border: 2px solid var(--bg-surface); border-radius: var(--radius-full); background: var(--accent); box-shadow: var(--elev-1); color: var(--accent-fg); font: var(--fw-semibold) var(--fs-small)/1 var(--ff-sans); cursor: pointer; }
 .pin:hover { z-index: var(--z-raised); box-shadow: var(--elev-2); }
 .pin[data-selected="true"] { z-index: var(--z-raised); box-shadow: var(--ring-selected); }
 .pin:focus-visible { outline: 2px solid var(--focus-color); outline-offset: 2px; }
