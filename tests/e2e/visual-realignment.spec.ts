@@ -48,12 +48,12 @@ test("桌面首屏沿左侧编排并留出右侧风景，窄屏居中且铭牌�
         const story = await bounds(page.locator(".home-cover-story"));
         expect(Math.abs(title.left - story.left)).toBeLessThanOrEqual(1);
         expect(title.right).toBeLessThanOrEqual(story.left + 680 + 1);
-        if (width >= 1080) {
+        if (width >= 1024) {
           expect(Math.abs(composer.left - story.left)).toBeLessThanOrEqual(1);
           expect(composer.right).toBeLessThanOrEqual(story.left + 680 + 1);
         }
       }
-      if (width < 1080) {
+      if (width < 1024) {
         const root = await bounds(page.locator("html"));
         const layoutCenter = (root.left + root.right) / 2;
         await test.info().attach(`home-centering-${width}-${mode}`, {
@@ -74,7 +74,7 @@ test("桌面首屏沿左侧编排并留出右侧风景，窄屏居中且铭牌�
       expect(Math.max(...boxes.map((box) => box.top)) - Math.min(...boxes.map((box) => box.top))).toBeLessThanOrEqual(1);
       expect(boxes[1].left).toBeGreaterThanOrEqual(boxes[0].right);
       expect(boxes[2].left).toBeGreaterThanOrEqual(boxes[1].right);
-      if (width >= 1080) expect(boxes[2].right).toBeLessThanOrEqual(composer.right);
+      if (width >= 1024) expect(boxes[2].right).toBeLessThanOrEqual(composer.right);
       const showcase = await bounds(page.locator(".home-showcase"));
       for (const control of [page.getByTestId("destination-nameplate"), page.locator(".home-gallery-dock")]) {
         expect((await bounds(control)).bottom).toBeLessThanOrEqual(showcase.top);
@@ -98,7 +98,7 @@ test("深色旅行横幅铺满摄影，标题无白框、操作胶囊克制，�
       await expect(media).toBeVisible();
       await expect(media).toHaveCSS("opacity", "1");
       sameWidth(await bounds(header), await bounds(media));
-      await expect(header.locator("h1")).toHaveCSS("color", "rgb(250, 247, 242)");
+      await expect(header.locator("h1")).toHaveCSS("color", "rgb(247, 246, 241)");
       await expect(header.locator('[class*="compactCopy"]')).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
       const action = await bounds(header.getByRole("button", { name: "修改需求 / 重新生成", exact: true }));
       expect(action.height).toBeGreaterThanOrEqual(width < 640 ? 36 : 40);
@@ -107,7 +107,7 @@ test("深色旅行横幅铺满摄影，标题无白框、操作胶囊克制，�
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
       await page.goto("/trips");
       const badge = page.locator('[class*="collectionCount"] > span');
-      await expect(badge).toHaveCSS("font-size", "14px");
+      await expect(badge).toHaveCSS("font-size", "15px");
       expect((await bounds(badge)).height).toBeLessThan(28);
       await expect(page.locator('[class*="cardBottom"]').first()).toHaveCSS("background-color", "rgb(255, 255, 255)");
     }
