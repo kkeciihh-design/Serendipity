@@ -1,7 +1,7 @@
 "use client";
 import { businessFetch } from "@/lib/business-fetch";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Sparkles, RotateCcw } from "lucide-react";
+import { Sparkles, RotateCcw, ShieldCheck } from "lucide-react";
 import { formatMoneyRange } from "@/lib/budget";
 import { sanitizeTravelerText } from "@/lib/content-sanitizer";
 import { formatRedlineTime } from "@/lib/redlines";
@@ -63,53 +63,53 @@ export function ReplanPanel({ tripId, plan, requestState, onSaved, onOpenRequire
   const activeTickets = (plan.tickets ?? []).filter((ticket) => ticket.status === "active");
   const paidCosts = plan.costs.filter((cost) => cost.paymentStatus === "paid");
   if (!plan.isCurrent) return <p className="p-5 text-sm text-graphite">历史版本只读，请返回当前计划后调整剩余行程。</p>;
-  return <section className="rounded-2xl border border-sand bg-white p-5 shadow-[0_10px_30px_-15px_rgba(24,34,29,0.07)] sm:p-7" aria-label="AI 重新规划">
+  return <section className="rounded-xl border border-line-hairline bg-surface p-5 shadow-elev-1 sm:p-7" aria-label="AI 重新规划">
     <div className="grid items-start gap-6 lg:grid-cols-12" data-testid="replan-workbench">
     <div className="min-w-0 lg:col-span-7">
-    <div className="flex flex-wrap items-start justify-between gap-3"><div><h3 className="flex items-center gap-2 text-xl font-semibold text-ink"><Sparkles className="size-5 text-sage" />调整剩余旅行</h3><p className="mt-2 text-sm leading-6 text-graphite">说说发生了什么，先比较变化，再决定是否应用。已确定安排、有效票据和费用会受到保护。</p></div>
+    <div className="flex flex-wrap items-start justify-between gap-3"><div><h3 className="flex items-center gap-2 font-serif text-h3 text-ink"><Sparkles className="size-5 text-accent" aria-hidden="true" />调整剩余旅行</h3><p className="mt-2 text-sm leading-6 text-graphite">说说发生了什么，先比较变化，再决定是否应用。已确定安排、有效票据和费用会受到保护。</p></div>
       <button type="button" disabled={!!busy} onClick={() => { void read(); }} className="btn-ghost">重新读取</button></div>
-    {!ready && <p className="mt-4 rounded-xl bg-[#FBF4E8] p-3 text-sm">请先保存并确认旅行需求。<a href="#request-workspace" onClick={(event) => { if (onOpenRequirements) { event.preventDefault(); onOpenRequirements(); } }} className="ml-2 underline">前往旅行需求</a></p>}
-    <label htmlFor="replan-reason" className="mt-5 block text-sm font-semibold">这次想怎么调整？</label>
+    {!ready && <p className="mt-4 rounded-lg border border-warning-line bg-warning-bg px-4 py-3 text-small text-warning">请先保存并确认旅行需求。<a href="#request-workspace" onClick={(event) => { if (onOpenRequirements) { event.preventDefault(); onOpenRequirements(); } }} className="-mx-2 inline-flex min-h-(--touch-min) items-center gap-1 rounded-md px-2 text-label text-accent hover:bg-hover active:bg-pressed disabled:text-ink-disabled md:min-h-(--control-h-sm)">前往旅行需求</a></p>}
+    <label htmlFor="replan-reason" className="mt-5 block text-label text-ink">这次想怎么调整？</label>
     <textarea id="replan-reason" maxLength={600} rows={3} value={reason} disabled={!!busy} onChange={(e) => { setReason(e.target.value); if (!reasonRequestsIndoor(e.target.value)) setGoal(null); setCandidate(null); setExposureConfirmations([]); }} placeholder="例如：下雨了，把下午的户外游览改为室内；晚起一小时；不去某个景点" className="mt-2 block min-h-24 w-full rounded-lg border border-line bg-surface px-3 py-2.5 text-body text-ink placeholder:text-ink-tertiary hover:border-line-strong focus-visible:border-accent disabled:bg-sunken disabled:text-ink-disabled" />
-    <div data-review="replan-goal">{!(goal || reasonRequestsIndoor(reason)) && <p className="mt-3 text-sm text-graphite">室内替换尚未选择目标；输入调整原因或从天气提醒进入后，可核对日期与活动。</p>}
-    {(goal || reasonRequestsIndoor(reason)) && <fieldset className="mt-3 rounded-xl border border-sage/25 p-3" disabled={!!busy} aria-label="室内替换目标">
+    <div data-review="replan-goal">{!(goal || reasonRequestsIndoor(reason)) && <p className="mt-3 text-caption text-ink-tertiary">室内替换尚未选择目标；输入调整原因或从天气提醒进入后，可核对日期与活动。</p>}
+    {(goal || reasonRequestsIndoor(reason)) && <fieldset className="mt-3 rounded-lg bg-sunken p-4" disabled={!!busy} aria-label="室内替换目标">
       <legend className="px-1 text-sm font-semibold">核对替换日期与活动</legend>
       <p className="mb-2 text-sm text-graphite">只替换选中的具体参观活动。天气预报不代表场所关闭；未知环境仍需核对。</p>
       <label className="text-sm">目标日期 <select aria-label="室内替换日期" value={goal?.targetDate ?? ""} onChange={(event) => { setGoal({ version: 1, kind: "indoor_replacement", targetDate: event.target.value || null, eventIds: [], quote: reason || "改为室内活动" }); setCandidate(null); }} className="field-control ml-2">
         <option value="">按原话明确日期，或选择下方活动</option>{[...new Set(plan.events.filter((event) => event.type === "activity").map((event) => event.date))].map((date) => <option key={date} value={date}>{date}</option>)}
       </select></label>
-      <div className="mt-2 space-y-2">{plan.events.filter((event) => event.type === "activity" && (!goal?.targetDate || event.date === goal.targetDate)).map((event) => <label key={event.id} className="flex items-start gap-2 text-sm"><input type="checkbox" className="mt-1" checked={goal?.eventIds.includes(event.id) ?? false} onChange={(input) => { setGoal({ version: 1, kind: "indoor_replacement", targetDate: goal?.targetDate ?? null, quote: reason || "改为室内活动", eventIds: input.target.checked ? [...(goal?.eventIds ?? []), event.id] : (goal?.eventIds ?? []).filter((id) => id !== event.id), ...(goal?.weatherBasis ? { weatherBasis: goal.weatherBasis } : {}) }); setCandidate(null); }} />{event.date} {event.startTime} · {event.title}</label>)}</div>
+      <div className="mt-2 space-y-2">{plan.events.filter((event) => event.type === "activity" && (!goal?.targetDate || event.date === goal.targetDate)).map((event) => <label key={event.id} className="flex items-start gap-2 text-sm"><input type="checkbox" className="mt-1 size-5 accent-accent" checked={goal?.eventIds.includes(event.id) ?? false} onChange={(input) => { setGoal({ version: 1, kind: "indoor_replacement", targetDate: goal?.targetDate ?? null, quote: reason || "改为室内活动", eventIds: input.target.checked ? [...(goal?.eventIds ?? []), event.id] : (goal?.eventIds ?? []).filter((id) => id !== event.id), ...(goal?.weatherBasis ? { weatherBasis: goal.weatherBasis } : {}) }); setCandidate(null); }} />{event.date} {event.startTime} · {event.title}</label>)}</div>
       {goal?.weatherBasis && <p className="mt-2 text-xs text-graphite">来自天气提醒；生成和应用时都会重新检查日期、位置和预报时效。</p>}
       {goal && <button type="button" className="mt-2 -mx-2 inline-flex min-h-(--touch-min) items-center gap-1 rounded-md px-2 text-label text-accent hover:bg-hover active:bg-pressed disabled:text-ink-disabled md:min-h-(--control-h-sm)" onClick={() => { setGoal(null); setCandidate(null); }}>清除已选目标，按原话重新识别</button>}
     </fieldset>}</div>
-    <div className="mt-3 flex flex-wrap gap-2">{["🌧️ 下雨了，把户外活动换成室内场馆", "☕ 节奏慢一点，每天晚起一小时", "🍜 多安排地道老字号小吃与夜宵", "💰 压缩整体花销，换更高性价比方案", "🚶 减少步行爬坡，优化省力交通接驳", "🚄 提前返程衔接，留足去车站买特产时间"].map((text) => <button type="button" disabled={!!busy} onClick={() => { setReason(text); setGoal(null); setCandidate(null); setExposureConfirmations([]); }} key={text} className="min-h-11 rounded-full border border-[#18221D]/10 bg-[#E9F2EC] px-4 py-2 text-left text-sm text-[#4A5850] transition hover:border-[#1B362A]/30 hover:bg-[#E7EDE7] disabled:opacity-50">{text}</button>)}</div>
+    <div className="mt-3 flex flex-wrap gap-2">{["下雨了，把户外活动换成室内场馆", "节奏慢一点，每天晚起一小时", "多安排地道老字号小吃与夜宵", "压缩整体花销，换更高性价比方案", "减少步行爬坡，优化省力交通接驳", "提前返程衔接，留足去车站买特产时间"].map((text) => <button type="button" disabled={!!busy} onClick={() => { setReason(text); setGoal(null); setCandidate(null); setExposureConfirmations([]); }} key={text} className="inline-flex h-(--chip-h) items-center rounded-full border border-line px-3 text-caption text-ink-secondary hover:bg-hover active:bg-pressed disabled:text-ink-disabled">{text}</button>)}</div>
     <div className="mt-4 flex flex-wrap gap-3"><button type="button" onClick={() => { void submit("preview"); }} disabled={!!busy || !ready || reason.trim().length < 2} className="app-primary-cta inline-flex h-(--control-h-md) items-center justify-center gap-2 px-4 text-label max-md:h-(--touch-min)">{busy === "preview" ? "正在规划…" : "生成调整预览"}</button>
-      {canUndo && <button type="button" disabled={!!busy || !ready} onClick={() => { void submit("undo"); }} className="btn-secondary"><RotateCcw className="size-4" />预览撤销上次调整</button>}
+      {canUndo && <button type="button" disabled={!!busy || !ready} onClick={() => { void submit("undo"); }} className="btn-secondary"><RotateCcw className="size-4" aria-hidden="true" />预览撤销上次调整</button>}
       {busy && busy !== "cancel" && <button type="button" onClick={() => controller.current?.abort()} className="btn-ghost">停止等待</button>}</div>
     </div>
-    <aside className="min-w-0 rounded-2xl border border-sand bg-gradient-to-br from-[#FFFFFF] to-[#F2ECE1] p-5 lg:col-span-5" aria-label="当前受保护的行程边界">
-      <h4 className="text-base font-semibold text-ink">🛡️ 当前受保护的行程边界</h4>
+    <aside className="min-w-0 p-5 lg:col-span-5 lg:border-l lg:border-line-hairline lg:pl-8" aria-label="当前受保护的行程边界">
+      <h4 className="flex items-baseline gap-2 text-title text-ink"><ShieldCheck className="size-4 text-ink-tertiary" aria-hidden="true" />当前受保护的行程边界</h4>
       <div className="mt-5 space-y-5 text-sm leading-6">
-        <div><p className="font-semibold text-ink">硬时间红线</p><div className="mt-2 flex flex-wrap gap-2">{hardTimes.length ? hardTimes.map((constraint) => <span key={`${constraint.kind}-${constraint.date}`} className="rounded-xl border border-[#E4DDD0] bg-[#FBF4E8] px-3 py-2 text-sm font-medium text-[#8C5A20]">{constraint.date} · {constraint.label}</span>) : <p className="text-graphite">未设置固定出发/返程硬时间</p>}</div></div>
-        <div><p className="font-semibold text-ink">已锁定安排</p><p className="mt-2 text-graphite">{lockedEvents.length ? `共锁定 ${lockedEvents.length} 项安排，重排时保持时段不变。` : "尚未锁定安排，可在每日时间轴中锁定需要保留的项目。"}</p>{lockedEvents.length > 0 && <ul className="mt-2 space-y-1 text-sage">{lockedEvents.map((event) => <li key={event.id}>{event.date} {event.startTime} · {event.title}</li>)}</ul>}</div>
+        <div><p className="font-semibold text-ink">硬时间红线</p><div className="mt-2 flex flex-wrap gap-2">{hardTimes.length ? hardTimes.map((constraint) => <span key={`${constraint.kind}-${constraint.date}`} className="inline-flex h-(--chip-h) items-center gap-1 rounded-full bg-warning-bg px-2.5 text-caption font-medium text-warning">{constraint.date} · {constraint.label}</span>) : <p className="text-graphite">未设置固定出发/返程硬时间</p>}</div></div>
+        <div><p className="font-semibold text-ink">已锁定安排</p><p className="mt-2 text-graphite">{lockedEvents.length ? `共锁定 ${lockedEvents.length} 项安排，重排时保持时段不变。` : "尚未锁定安排，可在每日时间轴中锁定需要保留的项目。"}</p>{lockedEvents.length > 0 && <ul className="mt-2 space-y-1 text-small text-ink-secondary">{lockedEvents.map((event) => <li key={event.id}>{event.date} {event.startTime} · {event.title}</li>)}</ul>}</div>
         <div><p className="font-semibold text-ink">有效交通票据与已付费用</p><p className="mt-2 text-graphite">{activeTickets.length} 张已激活车票 / 航班、{paidCosts.length} 笔已确认付款账目自动受到保护。调整会保留相关约束；取消安排不代表退款。</p></div>
       </div>
     </aside>
     </div>
-    {message && <p role="status" className="mt-4 rounded-xl bg-[#F2ECE1] p-3 text-sm leading-6">{message}{needsRequest && <a href="#request-workspace" onClick={(event) => { if (onOpenRequirements) { event.preventDefault(); onOpenRequirements(); } }} className="ml-2 text-sage underline">修改并确认旅行需求</a>}</p>}
-    {candidate && <div className="plan-replan-preview mt-6 border-t border-sage/20 pt-5" data-testid="replan-preview">
-      <h4 className="text-lg font-semibold">{candidate.kind === "undo" ? "撤销预览" : "方案对比"}</h4>
+    {message && <p role="status" className="mt-4 rounded-lg bg-sunken px-4 py-3 text-small text-ink-secondary">{message}{needsRequest && <a href="#request-workspace" onClick={(event) => { if (onOpenRequirements) { event.preventDefault(); onOpenRequirements(); } }} className="-mx-2 inline-flex min-h-(--touch-min) items-center gap-1 rounded-md px-2 text-label text-accent hover:bg-hover active:bg-pressed disabled:text-ink-disabled md:min-h-(--control-h-sm)">修改并确认旅行需求</a>}</p>}
+    {candidate && <div className="plan-replan-preview mt-6 pt-5" data-testid="replan-preview">
+      <h4 className="text-title text-ink">{candidate.kind === "undo" ? "撤销预览" : "方案对比"}</h4>
       <p className="mt-2 text-sm text-graphite">基于计划 V{candidate.baseVersion} · 已确认需求 R{candidate.requestRevision} · {candidate.changes.length} 项变化</p>
-      {candidate.goal && <div className="mt-3 rounded-xl bg-sage/5 p-3 text-sm" aria-label="替换目标核对"><p>目标：{candidate.goal.targetDate ?? "所选日期"} · {candidate.goal.eventIds.map((id) => plan.events.find((event) => event.id === id)?.title ?? id).join("、")} → 具体室内活动</p>
+      {candidate.goal && <div className="mt-3 rounded-lg bg-sunken p-4 text-small" aria-label="替换目标核对"><p>目标：{candidate.goal.targetDate ?? "所选日期"} · {candidate.goal.eventIds.map((id) => plan.events.find((event) => event.id === id)?.title ?? id).join("、")} → 具体室内活动</p>
         <p className="mt-1">{candidate.goalReview?.status === "satisfied" ? "活动环境已有对应依据；开放与预约仍按各自来源判断。" : "室内环境仍是建议，请逐项核对。"}</p>
-        {candidate.goalReview?.confirmationEventIds.map((id) => <label key={id} className="mt-3 flex gap-2"><input type="checkbox" checked={exposureConfirmations.includes(id)} disabled={!!busy} onChange={(event) => setExposureConfirmations((items) => event.target.checked ? [...items, id] : items.filter((item) => item !== id))} /><span>我已核对“{candidate.plan.events.find((event) => event.id === id)?.title}”本次活动为室内（不代表营业、预约或运营条件已核验）</span></label>)}
+        {candidate.goalReview?.confirmationEventIds.map((id) => <label key={id} className="mt-3 flex gap-2"><input type="checkbox" className="size-5 accent-accent" checked={exposureConfirmations.includes(id)} disabled={!!busy} onChange={(event) => setExposureConfirmations((items) => event.target.checked ? [...items, id] : items.filter((item) => item !== id))} /><span>我已核对“{candidate.plan.events.find((event) => event.id === id)?.title}”本次活动为室内（不代表营业、预约或运营条件已核验）</span></label>)}
       </div>}
-      <div className="mt-4 grid gap-3 rounded-xl bg-sage/5 p-4 text-sm leading-6 sm:grid-cols-3">
+      <div className="mt-4 grid gap-3 rounded-lg bg-sunken p-4 text-small sm:grid-cols-3">
         <div><p className="font-semibold text-graphite">移除项</p><p>{candidate.summary.removed.join("、") || "无"}</p></div>
         <div><p className="font-semibold text-sage">新增替换项</p><p>{candidate.summary.added.join("、") || "仅调整时间或备注"}</p></div>
         <div><p className="font-semibold">预算变化</p><p>{formatMoneyRange(candidate.budget.before.totalMinCents, candidate.budget.before.totalMaxCents)} → {formatMoneyRange(candidate.budget.after.totalMinCents, candidate.budget.after.totalMaxCents)}</p></div>
       </div>
-      <div className="mt-4 space-y-3">{candidate.changes.map((change) => <article key={change.eventId} className="rounded-xl bg-[#F2ECE1] p-4">
+      <div className="mt-4 divide-y divide-line-hairline">{candidate.changes.map((change) => <article key={change.eventId} className="py-4">
         <p className="font-semibold">{!change.after ? "移除" : !change.before ? candidate.kind === "undo" ? "恢复" : "新增" : change.before.title !== change.after.title ? "替换" : "调整"} · {change.before?.title ?? change.after?.title}</p>
         <div className="mt-2 grid gap-3 text-sm leading-6 sm:grid-cols-2"><div><span className="text-graphite">原安排</span><p>{change.before ? `${change.before.date} ${change.before.startTime}–${change.before.endTime} ${change.before.title}` : "无"}</p></div><div><span className="text-sage">新安排</span><p>{change.after ? `${change.after.date} ${change.after.startTime}–${change.after.endTime} ${change.after.title}` : "取消这项活动"}</p><p className="text-graphite">{change.after?.locationName} {change.after?.note ? sanitizeTravelerText(change.after.note) : ""}</p></div></div>
       </article>)}</div>
