@@ -2,7 +2,7 @@
 import { SourceCheck } from "./source-check";
 import type { SafeWeatherSettings } from "@/lib/weather-settings";
 export function WeatherSettings({ csrfToken }: { csrfToken: string; initial?: SafeWeatherSettings }) {
-  return <section id="weather-settings" aria-label="天气服务设置" className="rounded-lg border border-sand bg-white p-5 sm:p-6">
+  return <section id="weather-settings" aria-label="天气服务设置">
     <h2 className="text-xl font-semibold text-charcoal">天气</h2>
     <SourceCheck source="weather" name="Open-Meteo · 天气" csrfToken={csrfToken}/>
     <div className="source-capsules"><span>未来 16 天</span><span>逐日预报</span><span>北京时间</span></div>

@@ -515,7 +515,7 @@ export function SettingsWorkspace({
     systemPrompt !== settings.prompts.systemPrompt;
 
   return <SettingsTabs panels={{
-    "ai-service": <>      <section id="model-settings" className="settings-ai dashboard-card rounded-lg border border-sand/80 bg-white p-5 sm:p-6">
+    "ai-service": <>      <section id="model-settings" className="settings-ai dashboard-card">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-xl font-semibold text-charcoal">AI 基本连接</h2>
           <span
@@ -701,7 +701,7 @@ export function SettingsWorkspace({
         ) : null}
       </section>
 
-      <section className="settings-prompts dashboard-card rounded-lg border border-sand/80 bg-white p-5 sm:p-6">
+      <section className="settings-prompts dashboard-card">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-xl font-semibold text-charcoal">规划风格提示词</h2>
           <span data-testid="prompt-readiness" data-revision={settings.prompts.version} className="inline-flex min-h-11 items-center rounded-md bg-sage-soft px-3 py-2 text-sm font-medium text-sage">
@@ -803,7 +803,7 @@ export function SettingsWorkspace({
       <div className="settings-panel-sources settings-source-stack">
         <WeatherSettings csrfToken={csrfToken} initial={initialSettings.weather}/>
         <section className="dashboard-card settings-direct-sources"><h2>路线与图库</h2><SourceCheck name="OSRM · 路线" source="osrm" csrfToken={csrfToken}/><SourceCheck name="Wikimedia Commons · 图库" source="commons" csrfToken={csrfToken}/></section>
-        <section id="search-settings" className="settings-search dashboard-card rounded-lg border border-sand/80 bg-white p-5 sm:p-6">
+        <section id="search-settings" className="settings-search dashboard-card">
         <div className="settings-search-heading flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-xl font-semibold text-charcoal">来源搜索</h2>
           <span
@@ -901,7 +901,7 @@ export function SettingsWorkspace({
           <a className="settings-health-link" href="/runtime">查看运行状态 ↗</a>
         </div>
       </section>
-      <section className="settings-session dashboard-card flex flex-col gap-3 rounded-lg border border-sand/80 bg-white p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6">
+      <section className="settings-session dashboard-card flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h2 className="text-xl font-semibold text-charcoal">会话</h2>
           <p className="mt-2 text-sm leading-6 text-graphite">

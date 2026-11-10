@@ -18,7 +18,7 @@ export function SourceCheck({ source, name, csrfToken }: { source: BuiltinSource
   }
   const labels = { unchecked: "未检测", checking: "检测中…", success: "检测通过", error: "检测失败" };
   return <div className="builtin-source" data-source={source} data-check-state={state}>
-    <div><strong>{name}</strong><span className="source-ready" role="status" style={{ color: state === "success" ? "#3e6847" : state === "error" ? "#a4482b" : "#62715f" }}>免配置直连 · {labels[state]}</span></div>
+    <div><strong>{name}</strong><span className="source-ready" role="status" data-state={state === "success" ? "success" : state === "error" ? "error" : "pending"}>免配置直连 · {labels[state]}</span></div>
     <button type="button" onClick={() => void check()} disabled={busy}>{busy ? "检测中…" : "连通检测"}</button>
     {checkedAt && state !== "checking" && <span role="status" className="source-latency">{message} · 最近检测 <time dateTime={checkedAt}>{new Date(checkedAt).toLocaleTimeString("zh-CN", { hour12: false })}</time></span>}
   </div>;

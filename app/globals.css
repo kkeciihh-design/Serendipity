@@ -1,5 +1,6 @@
 @import "tailwindcss";
-@import "./gallery-workspace.css" layer(components);
+@import "./gallery-studio.css" layer(components);
+@import "./settings/settings.css" layer(components);
 @import "./cover-header.css" layer(components);
 @import "./home.css" layer(components);
 

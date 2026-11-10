@@ -71,7 +71,7 @@ test("source checks distinguish an untested service, failure, and successful ret
     await expect(source).toHaveAttribute("data-check-state", "error");
     await expect(source).toContainText("检测失败");
     await expect(source).toContainText("测试连接失败，请稍后重试。");
-    await expect(source.locator(".source-ready")).toHaveCSS("color", "rgb(164, 72, 43)");
+    await expect(source.locator(".source-ready")).toHaveAttribute("data-state", "error");
     await expect(source.locator("time")).toHaveAttribute("datetime", /\d{4}-\d{2}-\d{2}T/);
     await source.getByRole("button", { name: "连通检测" }).click();
     await expect(source).toHaveAttribute("data-check-state", "success");
