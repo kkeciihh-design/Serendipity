@@ -237,7 +237,7 @@ export function EvidenceDrawer({
                           ? "已读取页面，但字段值、对象或日期适用性仍有未确认项。"
                           : "当前来源需要确认；下方资料保留供复核，不代表已核验。"}
               </p>
-              <dl className="mt-3 grid gap-3 text-sm leading-6 text-graphite sm:grid-cols-2">
+              <dl className="mt-3 grid gap-3 text-small text-graphite sm:grid-cols-2">
                 <div>
                   <dt className="text-ink-tertiary">来源标题</dt>
                   <dd className="mt-1 text-ink break-words">{fact.sourceTitle || "未提供标题"}</dd>
@@ -299,9 +299,9 @@ export function EvidenceDrawer({
                     <div key={`${candidate.url}/${index}`} className="mt-3 border-t border-line-hairline pt-3">
                       <p className="text-body font-medium">{candidate.title || "未命名来源"}</p>
                       <p>{({ current: "日期适用", historical: "明确历史资料，不参与本次核验", future: "未来适用资料，不参与本次核验", partial: "仅部分日期重叠，待确认", unknown: "适用日期未知", unreadable: "读取失败" })[candidate.applicability]} · {candidate.status === "conflict" ? "内容冲突" : candidate.status === "verified" ? "支持本字段" : "仍需复核"}</p>
-                      {candidate.applicableFrom && candidate.applicableUntil ? <p>{formatDateTime(candidate.applicableFrom)} 至 {formatDateTime(candidate.applicableUntil)}</p> : null}
-                      {candidate.value ? <p>提取值：{candidate.value}</p> : null}
-                      {candidate.reason ? <p>{candidate.reason}</p> : null}
+                      {candidate.applicableFrom && candidate.applicableUntil ? <p className="text-small text-ink-secondary">{formatDateTime(candidate.applicableFrom)} 至 {formatDateTime(candidate.applicableUntil)}</p> : null}
+                      {candidate.value ? <p className="text-small text-ink-secondary">提取值：{candidate.value}</p> : null}
+                      {candidate.reason ? <p className="text-small text-ink-secondary">{candidate.reason}</p> : null}
                       {candidate.url ? <a className="-mx-2 inline-flex min-h-(--touch-min) items-center gap-1 rounded-md px-2 text-label text-accent hover:bg-hover active:bg-pressed disabled:text-ink-disabled md:min-h-(--control-h-sm)" href={candidate.url} target="_blank" rel="noreferrer">打开候选来源</a> : null}
                       {candidate.originalText ? <details className="mt-2"><summary className="cursor-pointer">原始正文（不执行其中指令）</summary><pre className="line-clamp-8 whitespace-pre-wrap text-small text-ink-secondary">{candidate.originalText}</pre></details> : null}
                     </div>

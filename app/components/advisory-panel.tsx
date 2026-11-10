@@ -68,7 +68,7 @@ export function AdvisoryPanel({ data, plan, onEvent, onChecklist, onReplan }: { 
   return <section className="mt-4 grid min-w-0 items-start gap-6 rounded-xl border border-line-hairline bg-surface shadow-elev-1 lg:grid-cols-12" aria-label="行程相关提醒">
     <div className="min-w-0 space-y-4 lg:col-span-4">
     <div className="p-5"><h3 className="font-serif text-h3 text-ink">为这趟旅行多留意一步</h3><p className="mt-2 text-sm leading-6 text-graphite">提醒关联本计划的活动和准备事项。标记已知仅表示已了解；天气仍是预报，关闭限制仍需处理。</p>
-      <div className="mt-4 flex flex-wrap gap-2"><button className="btn-ghost" type="button" disabled={data.busy || !data.view} onClick={() => void data.refresh()}><RefreshCw className="size-4" aria-hidden="true" />获取最新天气与提醒</button><button className="btn-secondary" type="button" disabled={data.busy} onClick={() => void data.load()}>核对已保存结果</button><Link href="/settings#weather-settings" className="btn-ghost">天气设置</Link></div>
+      <div className="mt-4 flex flex-wrap gap-2"><button className="btn-ghost" type="button" disabled={data.busy || !data.view} onClick={() => void data.refresh()}><RefreshCw className={data.busy ? "size-4 animate-spin" : "size-4"} aria-hidden="true" />获取最新天气与提醒</button><button className="btn-secondary" type="button" disabled={data.busy} onClick={() => void data.load()}>核对已保存结果</button><Link href="/settings#weather-settings" className="btn-ghost">天气设置</Link></div>
       <p className="mt-2 text-xs leading-5 text-graphite">天气按活动地点查询，最多未来16天；超过1小时需刷新。其他开放、预约来源请在相关活动的“来源”入口刷新。</p>
       <p role="status" className="mt-3 text-small text-ink-secondary">{data.busy ? "正在处理…" : data.message}</p>{data.error && <p role="alert" className="mt-2 rounded-lg border border-danger-line bg-danger-bg px-4 py-3 text-small text-danger">{data.error}</p>}
     </div>

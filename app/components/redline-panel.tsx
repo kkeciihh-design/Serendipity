@@ -82,7 +82,7 @@ function Preferences({ ticket, result, tripId, plan, onSaved, onDirty }: {
         <label className="flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" className="size-5 accent-accent" checked={draft.firstVisit} onChange={(e) => update("firstVisit", e.target.checked)} />首次到访（加 5 分钟）</label>
         <label className="flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" className="size-5 accent-accent" checked={draft.slowWalking} onChange={(e) => update("slowWalking", e.target.checked)} />步行较慢（加 5 分钟）</label>
       </div>
-      {numeric.map(([key, label]) => <label key={key} className="block text-label text-ink">{label}<input type="number" min="0" max="240" step="1" required={key !== "minimumArrivalSeconds"} className="field-control mt-2 min-w-0"
+      {numeric.map(([key, label]) => <label key={key} className="block text-label text-ink">{label}<input type="number" min="0" max="240" step="1" required={key !== "minimumArrivalSeconds"} className="field-control mt-2 min-w-0 tabular-nums"
         value={draft[key] === null ? "" : Number(draft[key]) / 60} onChange={(e) => update(key, e.target.value === "" && key === "minimumArrivalSeconds" ? null : Number(e.target.value) * 60)} /></label>)}
     </fieldset>
     {dirty ? <p className="mt-3 text-small text-warning">条件已修改，旧红线失效。{preview ? `未保存的耗时估算：${formatRedlineTime(preview, ticket.date ?? undefined)}；保存后复核适用时刻。` : "保存后重新检查所有截止与路线。"}</p> : null}
