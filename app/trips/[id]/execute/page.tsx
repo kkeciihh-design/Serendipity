@@ -7,7 +7,7 @@ import { getTripRequestRecord } from "@/lib/trip-request-service";
 import { tripDisplayTitle } from "@/lib/trip-title";
 import { coverPhotoForDestination } from "@/lib/cover-destination";
 import { EditorialCover } from "@/app/components/editorial-cover";
-import { TripExportNav, TripWorkshopNav } from "@/app/components/trip-export-nav";
+import { TripWorkshopNav } from "@/app/components/trip-export-nav";
 import { ExecutionPanel } from "@/app/components/execution-panel";
 
 export const dynamic = "force-dynamic";
@@ -23,11 +23,10 @@ export default async function ExecutePage({ params }: { params: Promise<{ id: st
   const photo = coverPhotoForDestination(snapshot?.destination, request.originalRequest);
 
   return (
-    <main className="min-h-dvh bg-cream pb-28">
-      <EditorialCover photo={photo} nav={<TripWorkshopNav tripId={id} execution />} title="旅行执行模式" note={<>按每天的安排从容出发，随时核对下一站与返程时间。<span className="mt-1 block text-sm text-white/75">{displayTitle}</span></>} />
-      <div className="mx-auto max-w-3xl px-4 py-6 sm:px-6 sm:py-8">
-        {trip.currentPlanVersionId ? <TripExportNav tripId={id} /> : null}
-        {trip.currentPlanVersionId ? <ExecutionPanel tripId={id} /> : <p className="mt-6 rounded-2xl border border-[#18221D]/10 bg-white p-5 shadow-sm">还没有旅行计划。返回旅行确认需求并生成计划后即可开始。</p>}
+    <main className="bg-canvas pb-16 max-sm:pb-28">
+      <EditorialCover photo={photo} nav={<TripWorkshopNav tripId={id} execution />} title="旅行执行模式" note={<>按每天的安排从容出发，随时核对下一站与返程时间。<span className="mt-1 block text-sm text-stage-fg-secondary">{displayTitle}</span></>} />
+      <div className="mx-auto max-w-narrow px-(--gutter) py-6 md:py-8">
+        {trip.currentPlanVersionId ? <ExecutionPanel tripId={id} /> : <p className="mt-6 rounded-lg bg-sunken px-4 py-6 text-center text-small text-ink-secondary">还没有旅行计划。返回旅行确认需求并生成计划后即可开始。</p>}
       </div>
     </main>
   );
