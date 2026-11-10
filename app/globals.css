@@ -480,17 +480,11 @@ span.budget-category-swatch[data-category="other"] { background: var(--cat-other
 @layer components {
 /* The transport desk reads as a connected set of tickets and route notes. */
 .transport-atlas { min-width: 0; }
-.transport-atlas .transport-relay { border-color: var(--line-hairline); border-radius: var(--radius-lg); background: var(--bg-sunken); }
-.transport-atlas .transport-relay > li > div { border-color: var(--line-hairline); border-radius: var(--radius-md); background: var(--bg-surface); }
 .transport-chain-step { position: relative; }
 .transport-chain-rail { position: relative; align-self: stretch; }
 .transport-chain-rail::after { position: absolute; top: 34px; bottom: -8px; left: 50%; border-left: 1px dashed var(--line-default); content: ""; }
 .transport-chain-step:last-child .transport-chain-rail::after { display: none; }
-.transport-chain-rail > svg { visibility: hidden; }
 .transport-chain-seal { font-family: var(--ff-sans); font-size: var(--fs-label); box-shadow: 0 0 0 4px var(--bg-surface); }
-.transport-chain-copy { padding-bottom: 16px; }
-.transport-chain-copy > p:first-child { color: var(--accent-warm-fg); font-family: var(--ff-sans); font-size: var(--fs-label); letter-spacing: .05em; }
-.transport-chain-timing { border-radius: var(--radius-md); background: var(--bg-sunken); }
 
 .app-primary-cta {
   border: 0;

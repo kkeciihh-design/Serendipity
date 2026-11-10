@@ -1,7 +1,7 @@
 "use client";
 import { businessFetch } from "@/lib/business-fetch";
 
-import { ArrowDown, ArrowRight, BusFront, DoorOpen, ExternalLink, House, Luggage, MapPin, Plane, Plus, TicketCheck, TrainFront } from "lucide-react";
+import { ArrowRight, BusFront, DoorOpen, ExternalLink, House, Luggage, MapPin, Plane, Plus, TicketCheck, TrainFront } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import type { PlanEvent } from "@/lib/plan";
@@ -20,15 +20,6 @@ const directionLabels = { departure: "去程", return: "返程" };
 const modeLabels = { train: "高铁 / 火车", flight: "国内飞机" };
 const statusLabels = { draft: "草稿", active: "当前有效", cancelled: "已退票", replaced: "已替换" };
 const accessLabels = { walking: "步行", public_transit: "公交 / 地铁", driving: "驾车 / 出租车" };
-const journeyStepTones = [
-  "bg-[#EAF3ED] text-[#2E6F52] ring-[#2E6F52]/20",
-  "bg-[#FBF4E8] text-[#9E6B28] ring-[#9E6B28]/20",
-  "bg-[#FBF4E8] text-[#8C5A20] ring-[#9E6B28]/25",
-  "bg-[#EDEEF7] text-[#52588C] ring-[#52588C]/20",
-  "bg-[#EAF4F0] text-[#1D5841] ring-[#1D5841]/20",
-  "bg-[#FBF4E8] text-[#9E6B28] ring-[#9E6B28]/20",
-  "bg-[#EAF3ED] text-[#2E6F52] ring-[#2E6F52]/20",
-];
 type TicketDraft = { [K in keyof TicketCore]-?: string };
 type TicketOperation = { kind: "cancel" | "activate_draft" | "resolve_cost"; ticketId: string };
 
@@ -148,16 +139,16 @@ function JourneyChain({ ticket, events, places }: { ticket: Ticket; events: Plan
   return <div className="mt-4">
     <ol data-testid="transport-chain" aria-label={`${directionLabels[ticket.direction]}完整交通链`} className="space-y-2">
       {steps.map((step, index) => <li key={step.label} className="transport-chain-step flex min-w-0 gap-3">
-        <div className="transport-chain-rail flex w-7 shrink-0 flex-col items-center"><span className={`transport-chain-seal flex size-7 items-center justify-center rounded-full text-xs font-semibold ring-1 ${journeyStepTones[index]}`}>{index + 1}</span>{index < steps.length - 1 ? <ArrowDown aria-hidden="true" className="mt-2 size-4 text-sage/60" /> : null}</div>
-        <div className="transport-chain-copy min-w-0 flex-1 pb-3"><p className="text-xs text-graphite">{step.label}</p><p className="mt-1 break-words text-sm font-semibold leading-6 text-charcoal">{step.title}</p><p className="mt-1 text-xs leading-5 text-graphite">{step.detail}</p></div>
+        <div className="transport-chain-rail flex w-7 shrink-0 flex-col items-center"><span className={`transport-chain-seal flex size-7 items-center justify-center rounded-full text-xs font-semibold ring-1 ${index === 3 ? "bg-accent-soft text-accent ring-accent-line" : "bg-surface text-ink-secondary ring-line"}`}>{index + 1}</span></div>
+        <div className="min-w-0 flex-1 pb-4"><p className="font-sans text-label text-accent-warm-fg">{step.label}</p><p className="mt-1 break-words text-body font-medium text-ink">{step.title}</p><p className="mt-1 text-small text-ink-secondary tabular-nums">{step.detail}</p></div>
       </li>)}
     </ol>
-    <div className="transport-chain-timing rounded-md bg-shell p-3 text-sm leading-6 text-graphite">
+    <div className="rounded-md bg-sunken p-3 text-small text-ink-secondary">
       <p>行李：{ticket.baggageNote || "待确认；请核对件数、尺寸与托运要求"}</p>
       <p>{flight ? `值机截止：${ticket.checkInCutoffMinutes === null ? "待确认" : `起飞前 ${ticket.checkInCutoffMinutes} 分钟`}；托运截止：${ticket.bagDropCutoffMinutes === null ? "待确认" : `起飞前 ${ticket.bagDropCutoffMinutes} 分钟`}；` : ""}检票 / 登机截止：{ticket.boardingCutoffMinutes === null ? "待确认" : `发车 / 起飞前 ${ticket.boardingCutoffMinutes} 分钟`}。</p>
       <p>额外安全余量 {ticket.bufferMinutes} 分钟，只计一次。办理截止按你录入的规定计算；当前链条为人工资料估算，接驳班次尚需核对。</p>
     </div>
-    {warnings.length > 0 ? <div className="mt-3 rounded-md bg-clay-soft p-3 text-sm leading-6 text-clay-ink"><p className="font-semibold">资料待补 / 衔接提醒</p><ul className="mt-1 list-disc space-y-1 pl-5">{warnings.map((warning) => <li key={warning}>{warning}</li>)}</ul></div> : null}
+    {warnings.length > 0 ? <div className="mt-4 rounded-lg border border-warning-line bg-warning-bg px-4 py-3 text-small text-warning"><p className="font-medium">资料待补 / 衔接提醒</p><ul className="mt-1 grid list-disc gap-1 pl-5">{warnings.map((warning) => <li key={warning}>{warning}</li>)}</ul></div> : null}
   </div>;
 }
 
@@ -361,7 +352,7 @@ function DirectionSection({ tripId, plan, direction, hidden, onSaved }: { tripId
           <h5 className="text-sm font-semibold">先选候选，再核对实际票面</h5>
           <p className="mt-2 text-sm leading-6 text-graphite">建议时段：{event.date} {event.startTime} → {event.endDate ?? event.date} {event.endTime}。班次、价格和余票以查询为准。</p>
           <div className="mt-3 inline-flex flex-wrap rounded-full bg-sunken p-1" aria-label="候选交通方式">{(["train", "flight"] as const).map((value) => <button type="button" key={value} aria-pressed={mode === value} onClick={() => setMode(value)} className="inline-flex h-(--control-h-sm) items-center justify-center gap-2 rounded-full px-4 text-label text-ink-secondary aria-pressed:bg-surface aria-pressed:text-ink aria-pressed:shadow-elev-1 focus-visible:shadow-ring-focus">{value === "train" ? <TrainFront aria-hidden="true" className="size-4" /> : <Plane aria-hidden="true" className="size-4" />}{modeLabels[value]}</button>)}</div>
-          <ol aria-label="待完善的门到门步骤" className="transport-relay mt-3 flex max-w-full gap-2 overflow-x-auto rounded-xl border border-[#E4DDD0] bg-[#F2ECE1] p-3">
+          <ol aria-label="待完善的门到门步骤" className="transport-relay mt-3 flex max-w-full gap-2 overflow-x-auto rounded-lg border border-line-hairline bg-sunken p-3">
             {[
               { label: direction === "departure" ? "出发点" : "住宿 / 活动点", icon: House },
               { label: "前段接驳", icon: BusFront },
@@ -371,11 +362,11 @@ function DirectionSection({ tripId, plan, direction, hidden, onSaved }: { tripId
               { label: "后段接驳", icon: MapPin },
               { label: direction === "departure" ? "住宿 / 活动点" : "最终返回点", icon: DoorOpen },
             ].map(({ label, icon: StepIcon }, index) => <li key={label} className="flex min-w-28 flex-1 items-center gap-2">
-              <div className="flex min-h-20 flex-1 flex-col items-center justify-center gap-1.5 rounded-lg border border-[#E4DDD0]/80 bg-[#FFFFFF] px-3 py-2.5 text-center text-[13px] font-medium text-[#344C3D]">
-                <span className={`relative flex size-8 items-center justify-center rounded-full ring-1 ${journeyStepTones[index]}`}><StepIcon aria-hidden="true" className="size-4" /><span className="absolute -right-1 -bottom-1 flex size-4 items-center justify-center rounded-full bg-white text-[11px] font-semibold ring-1 ring-current">{index + 1}</span></span>
+              <div className="flex min-h-20 flex-1 flex-col items-center justify-center gap-1.5 rounded-md border border-line-hairline bg-surface px-3 py-2.5 text-center text-label font-medium text-ink-secondary">
+                <span className="flex size-8 items-center justify-center rounded-full bg-surface text-ink-tertiary ring-1 ring-line"><StepIcon aria-hidden="true" className="size-(--icon-sm)" /></span>
                 <span>{label}</span>
               </div>
-              {index < 6 ? <ArrowRight aria-hidden="true" className="size-4 shrink-0 text-[#9E6B28]" /> : null}
+              {index < 6 ? <ArrowRight aria-hidden="true" className="size-3.5 shrink-0 text-ink-disabled" /> : null}
             </li>)}
           </ol>
           <p className="mt-3 text-xs leading-5 text-graphite">核对完整站名、日期与行李规定，补齐接驳后再确认出发时间。购票与退改签在官方平台完成。</p>
