@@ -682,7 +682,7 @@ export function PlanTimeline({
                   </>}
                 </button>
                 <EventNoteDetails note={event.note} eventTitle={event.title} compact={compact} />
-                {!compact ? <div className={`${styles.cardMetaRow} mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-[#18221D]/8 pt-2.5 text-[13px] font-medium text-[#4A5850]`}>
+                {!compact ? <div className={styles.cardMetaRow}>
                   <span className={styles.factFooter}>
                     <span className={styles.factItem}>
                       <span data-testid="timeline-event-cost" className={styles.factText}>{eventCost ? <strong>{formatCardCost(eventCost.minCents, eventCost.maxCents)}</strong> : "待确认"}</span>

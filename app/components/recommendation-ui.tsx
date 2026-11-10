@@ -7,6 +7,7 @@ import type { AttractionCard } from "@/lib/attractions";
 import { safeReferenceUrl } from "@/lib/transit-reference";
 import { savedPlacePhotoMatches, type SavedPlacePhoto } from "@/lib/destination-photo";
 import type { PlaceCandidate } from "@/lib/places";
+import styles from "./plan-timeline.module.css";
 
 export function dateLabel(value: string) {
   const parsed = new Date(value);
@@ -25,7 +26,7 @@ export function Photo({ photo, sourcePhoto, candidate, compact = false }: { phot
   }
   return <img src={displayed.url} alt={`${displayed.city} · ${displayed.entityName}实景`} width={displayed.width} height={displayed.height}
     loading="lazy" decoding="async" onError={() => setFailed(true)}
-    className={compact ? "h-24 w-24 shrink-0 rounded-xl object-cover shadow-xs" : "aspect-[4/3] w-full rounded-xl object-cover"} />;
+    className={compact ? styles.compactPhoto : "aspect-[4/3] w-full rounded-xl object-cover"} />;
 }
 
 export function SourceLink({ source }: { source: AttractionSource }) {
