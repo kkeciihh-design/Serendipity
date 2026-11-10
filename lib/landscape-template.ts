@@ -28,13 +28,16 @@ export type LandscapePalette = {
   mist: string;
 };
 
+const SKETCH_PAPER = "#F7F6F1"; // Matches --bg-canvas in standalone SVG output.
+const SKETCH_MIST = "#F0EFE9"; // Matches --bg-sunken in standalone SVG output.
+
 export const landscapePalettes: Record<LandscapePaletteId, LandscapePalette> = {
-  jade: { ink: "#3d544c", wash: "#97b0a2", paper: "#F3F7F5", pine: "#688470", accent: "#b89f74", water: "#a3bfb5", sun: "#cfb485", mist: "#EAF1EE" },
-  ink: { ink: "#3f4743", wash: "#98a49e", paper: "#F3F7F5", pine: "#69766f", accent: "#8e7b61", water: "#a5b1aa", sun: "#b8ad98", mist: "#EAF1EE" },
-  ochre: { ink: "#6b5036", wash: "#c49f6a", paper: "#F5F6F2", pine: "#8e835c", accent: "#a86f3f", water: "#b79563", sun: "#d9a44f", mist: "#ECEFE9" },
-  ice: { ink: "#48626d", wash: "#aec6ce", paper: "#F3F7F5", pine: "#7e9da2", accent: "#7396a1", water: "#b9d2d8", sun: "#c5d5d9", mist: "#EAF1EE" },
-  gold: { ink: "#66502f", wash: "#cfad69", paper: "#F5F6F2", pine: "#8f865d", accent: "#b68637", water: "#c3a15f", sun: "#d8a33d", mist: "#ECEFE9" },
-  rose: { ink: "#65505a", wash: "#c8afb2", paper: "#F3F7F5", pine: "#8c8d77", accent: "#ad7c83", water: "#c7b1ae", sun: "#d7a196", mist: "#EAF1EE" },
+  jade: { ink: "#3d544c", wash: "#97b0a2", paper: SKETCH_PAPER, pine: "#688470", accent: "#b89f74", water: "#a3bfb5", sun: "#cfb485", mist: SKETCH_MIST },
+  ink: { ink: "#3f4743", wash: "#98a49e", paper: SKETCH_PAPER, pine: "#69766f", accent: "#8e7b61", water: "#a5b1aa", sun: "#b8ad98", mist: SKETCH_MIST },
+  ochre: { ink: "#6b5036", wash: "#c49f6a", paper: SKETCH_PAPER, pine: "#8e835c", accent: "#a86f3f", water: "#b79563", sun: "#d9a44f", mist: SKETCH_MIST },
+  ice: { ink: "#48626d", wash: "#aec6ce", paper: SKETCH_PAPER, pine: "#7e9da2", accent: "#7396a1", water: "#b9d2d8", sun: "#c5d5d9", mist: SKETCH_MIST },
+  gold: { ink: "#66502f", wash: "#cfad69", paper: SKETCH_PAPER, pine: "#8f865d", accent: "#b68637", water: "#c3a15f", sun: "#d8a33d", mist: SKETCH_MIST },
+  rose: { ink: "#65505a", wash: "#c8afb2", paper: SKETCH_PAPER, pine: "#8c8d77", accent: "#ad7c83", water: "#c7b1ae", sun: "#d7a196", mist: SKETCH_MIST },
 };
 
 export const landscapeSceneLabels: Record<LandscapeScene, string> = {
