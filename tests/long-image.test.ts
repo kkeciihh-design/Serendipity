@@ -21,7 +21,7 @@ describe("controlled long image rendering", () => {
     expect(html).not.toContain(PRIVATE_ADDRESS); expect(html).not.toContain("08车06A");
     expect(html).not.toContain('src="http'); expect(html).not.toContain('src="file:');
     const manifest = await screenshotLongImage(html, `${days}days`);
-    if (days === 2) expect(manifest.parts).toHaveLength(1); else expect(manifest.parts.length).toBeGreaterThan(1);
+    if (days === 2) expect(manifest.parts).toHaveLength(2); else expect(manifest.parts.length).toBeGreaterThan(1);
     expect([...new Set(manifest.parts.flatMap((p) => p.eventIds))].sort()).toEqual(s.plan.events.map((e) => e.id).sort());
     await fs.mkdir(directory, { recursive: true });
     for (const part of manifest.parts) {

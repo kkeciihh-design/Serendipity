@@ -66,7 +66,7 @@ describe("durable coherent export records", () => {
     });
     try {
       const f = await service.createExport(id, { expectedPlanVersion: 1, format: "long-image", options: {}, imageContent: { includeMap: false, includePhotos: false } });
-      expect(f.parts).toHaveLength(1); expect(f.executionRevision).toBe(4);
+      expect(f.parts).toHaveLength(2); expect(f.executionRevision).toBe(4);
       const row = await service.getExportFile(id, f.id), part = service.getExportImagePart(row, 1);
       expect(createHash("sha256").update(part.bytes).digest("hex")).toBe(f.parts![0].sha256);
       const snapshot = JSON.parse((await db.exportFile.findUniqueOrThrow({ where: { id: f.id } })).snapshot);

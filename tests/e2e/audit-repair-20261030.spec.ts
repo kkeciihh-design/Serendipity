@@ -90,12 +90,12 @@ test("历史 HTML 不覆盖下一份选项且差异提示持续，生成后恢�
   });
   await page.goto(`/trips/${trip.tripId}/mobile`);
   await page.getByLabel("包含票面座位", { exact: true }).check();
-  await page.getByLabel("导出日期", { exact: true }).selectOption("2026-11-15");
+  await page.getByRole("combobox", { name: "导出日期", exact: true }).selectOption("2026-11-15");
   await page.getByRole("region", { name: "导出记录", exact: true }).getByRole("button").last().click();
   await expect(page.getByText(/选项已修改，请生成新预览/)).toBeVisible();
   await expect(page.getByLabel("包含票面座位", { exact: true })).toBeChecked();
   await page.getByRole("button", { name: "重新读取", exact: true }).click();
-  await expect(page.getByLabel("导出日期", { exact: true })).toHaveValue("2026-11-15");
+  await expect(page.getByRole("combobox", { name: "导出日期", exact: true })).toHaveValue("2026-11-15");
   await expect(page.getByText(/选项已修改，请生成新预览/)).toBeVisible();
   await page.getByRole("button", { name: "生成预览", exact: true }).click();
   await expect(page.getByText(/选项已修改，请生成新预览/)).toHaveCount(0);

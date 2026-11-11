@@ -52,7 +52,7 @@ test("AI coordinates need no manual confirmation; preview failure recovers; inva
   await expect(page.getByRole("status")).toContainText("已生成", { timeout: 50_000 });
   expect((await (await request.get(`${endpoint}?kind=pdf`)).json()).files[0].pdfContent.mode).toBe("complete");
   await page.getByLabel("资料内容").selectOption("simplified"); await page.getByLabel("已确认以上隐私选项").check(); await page.getByRole("button", { name: "生成PDF预览" }).click();
-  await expect(page.getByRole("status")).toContainText("已生成", { timeout: 50_000 });
+  await expect(page.getByRole("region", { name: "PDF导出选项", exact: true }).getByRole("status")).toContainText("已生成", { timeout: 50_000 });
   const { files } = await (await request.get(`${endpoint}?kind=pdf`)).json(); expect(files[0].pdfContent.mode).toBe("simplified");
   await page.route(`**/exports/${files[0].id}`, (route) => route.abort()); await page.reload();
   await expect(page.getByLabel("PDF手册预览").getByRole("alert")).toContainText("预览加载失败"); await page.unroute(`**/exports/${files[0].id}`);
