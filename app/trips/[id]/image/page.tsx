@@ -1,5 +1,5 @@
 import { tripPageMetadata } from "@/lib/trip-page-metadata";
-export async function generateMetadata({ params }: { params: Promise<{ id: string }> }) { return tripPageMetadata((await params).id, "长图导出"); }
+export async function generateMetadata({ params }: { params: Promise<{ id: string }> }) { return tripPageMetadata((await params).id, "旅行长图"); }
 import { notFound } from "next/navigation";
 import { requirePageAppAccess } from "@/lib/page-access";
 import { getTrip } from "@/lib/trips";
@@ -23,9 +23,9 @@ export default async function LongImagePage({ params }: { params: Promise<{ id: 
   const photo = coverPhotoForDestination(snapshot?.destination, request.originalRequest);
 
   return (
-    <main className="bg-cream">
-      <EditorialCover photo={photo} nav={<TripWorkshopNav tripId={id} />} title="旅行长图" note={<>把时间轴、位置、红线和预算保存成清晰竖图。按顺序翻阅，旅途中随时查看。<span className="mt-1 block text-sm text-white/75">{displayTitle}</span></>} />
-      <div className="page-container pt-8 pb-6 max-md:pt-6 sm:pb-8">
+    <main className="bg-canvas">
+      <EditorialCover photo={photo} nav={<TripWorkshopNav tripId={id} />} kicker={displayTitle} title="旅行长图" note="把每天的安排存成几张竖图，存进相册随时翻。" />
+      <div className="page-container py-6 sm:py-8">
         <TripExportNav tripId={id} current="image" />
         <LongImagePanel tripId={id} />
       </div>

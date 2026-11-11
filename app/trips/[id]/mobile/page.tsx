@@ -1,5 +1,5 @@
 import { tripPageMetadata } from "@/lib/trip-page-metadata";
-export async function generateMetadata({ params }: { params: Promise<{ id: string }> }) { return tripPageMetadata((await params).id, "随身 HTML 导出"); }
+export async function generateMetadata({ params }: { params: Promise<{ id: string }> }) { return tripPageMetadata((await params).id, "手机一页版"); }
 import { notFound } from "next/navigation";
 import { requirePageAppAccess } from "@/lib/page-access";
 import { getTrip } from "@/lib/trips";
@@ -23,9 +23,9 @@ export default async function MobilePage({ params }: { params: Promise<{ id: str
   const photo = coverPhotoForDestination(snapshot?.destination, request.originalRequest);
 
   return (
-    <main className="bg-cream">
-      <EditorialCover photo={photo} nav={<TripWorkshopNav tripId={id} />} title="手机一页版" note={<>把每天的行动安排存成一份随身资料。按天跳转，断网也能阅读；旅行更新后可以重新生成。<span className="mt-1 block text-sm text-white/75">{displayTitle}</span></>} />
-      <div className="page-container pt-8 pb-6 max-md:pt-6 sm:pb-8">
+    <main className="bg-canvas">
+      <EditorialCover photo={photo} nav={<TripWorkshopNav tripId={id} />} kicker={displayTitle} title="手机一页版" note="存成一个网页文件，没网也能在手机上按天翻看。" />
+      <div className="page-container py-6 sm:py-8">
         <TripExportNav tripId={id} current="mobile" />
         <MobileExportPanel tripId={id} />
       </div>
