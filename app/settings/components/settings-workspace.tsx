@@ -12,7 +12,6 @@ import {
   RotateCcw,
   List,
   Save,
-  ShieldCheck,
   Undo2,
 } from "lucide-react";
 import { SettingsTabs } from "./settings-tabs";
@@ -515,24 +514,20 @@ export function SettingsWorkspace({
     systemPrompt !== settings.prompts.systemPrompt;
 
   return <SettingsTabs panels={{
-    "ai-service": <>      <section id="model-settings" className="settings-ai dashboard-card">
-        <div className="flex flex-wrap items-center justify-between gap-3">
+    "ai-service": <><section id="model-settings" className="settings-ai dashboard-card">
+        <div className="settings-card-head">
           <h2 className="text-xl font-semibold text-charcoal">AI 基本连接</h2>
           <span
-            className={`inline-flex min-h-11 items-center gap-2 rounded-md px-3 py-2 text-sm font-medium ${
-              settings.ai.keyConfigured
-                ? "bg-sage-soft text-sage"
-                : "bg-shell text-graphite"
-            }`}
+            className="settings-chip"
+            data-tone={connectionDirty ? "warning" : settings.ai.keyConfigured ? "success" : "neutral"}
           >
-            <ShieldCheck aria-hidden="true" className="size-4" />
             {isTesting || isSavingConnection ? "正在检测或保存…" : connectionDirty ? "当前修改尚未保存" : settings.ai.keyConfigured ? "配置已保存" : "添加接口与密钥"}
           </span>
         </div>
 
         <div className="settings-connection-fields mt-5 grid gap-5 sm:grid-cols-2">
-          <div>
-            <label htmlFor="ai-provider" className="text-base font-semibold text-charcoal">
+          <div className="settings-field">
+            <label htmlFor="ai-provider">
               上游格式
             </label>
             <select
@@ -540,15 +535,15 @@ export function SettingsWorkspace({
               name="ai-provider"
               value={provider}
               onChange={(event) => updateProvider(event.target.value)}
-              className="mt-3 min-h-12 w-full rounded-md border border-sand bg-white px-4 py-3 text-base leading-7 text-charcoal focus:border-sage focus:outline-none"
+              className="settings-input"
             >
               <option value="openai-chat-completions">Chat Completions</option>
               <option value="openai-responses">Responses</option>
               <option value="anthropic-messages">Anthropic Messages</option>
             </select>
           </div>
-          <div>
-            <label htmlFor="ai-model" className="text-base font-semibold text-charcoal">
+          <div className="settings-field">
+            <label htmlFor="ai-model">
               模型
             </label>
             <div className="mt-3 flex gap-2">
@@ -559,7 +554,7 @@ export function SettingsWorkspace({
                 onChange={(event) => setModel(event.target.value)}
                 maxLength={160}
                 required
-                className="min-h-12 flex-1 rounded-md border border-sand bg-white px-4 py-3 text-base leading-7 text-charcoal focus:border-sage focus:outline-none"
+                className="settings-input flex-1 min-w-0"
               />
               <button
                 type="button"
@@ -569,9 +564,11 @@ export function SettingsWorkspace({
                   !baseUrl.trim() ||
                   (!apiKey.trim() && !settings.ai.keyConfigured)
                 }
-                className="inline-flex min-h-12 items-center justify-center gap-2 rounded-md border border-sage px-4 text-sm font-semibold text-sage transition-colors hover:bg-sage-soft disabled:cursor-not-allowed disabled:border-sand disabled:text-graphite/70"
+                className="settings-btn"
+                data-variant="secondary"
+                data-size="field"
               >
-                <List aria-hidden="true" className="size-5" />
+                <List aria-hidden="true" />
                 {isFetchingModels ? "获取中..." : "获取模型"}
               </button>
             </div>
@@ -580,7 +577,7 @@ export function SettingsWorkspace({
                 aria-label="选择模型"
                 value={models.includes(model) ? model : ""}
                 onChange={(event) => setModel(event.target.value)}
-                className="mt-3 min-h-12 w-full rounded-md border border-sand bg-white px-4 py-3 text-base leading-7 text-charcoal focus:border-sage focus:outline-none"
+                className="settings-input"
               >
                 <option value="">选择模型</option>
                 {models.map((modelName) => (
@@ -593,13 +590,8 @@ export function SettingsWorkspace({
             {modelFeedback ? (
               <p
                 aria-live="polite"
-                className={`mt-2 text-sm leading-6 ${
-                  modelFeedback.tone === "error"
-                    ? "text-clay-ink"
-                    : modelFeedback.tone === "success"
-                      ? "text-sage"
-                      : "text-graphite"
-                }`}
+                className="settings-help"
+                data-tone={modelFeedback.tone}
               >
                 {modelFeedback.message}
               </p>
@@ -608,14 +600,15 @@ export function SettingsWorkspace({
               href={providerHelp.href}
               target="_blank"
               rel="noreferrer"
-              className="mt-2 inline-flex min-h-11 items-center gap-2 text-sm font-medium text-sage hover:text-charcoal"
+              className="settings-btn"
+              data-variant="text"
             >
               {providerHelp.label}
-              <ExternalLink aria-hidden="true" className="size-4" />
+              <ExternalLink aria-hidden="true" />
             </a>
           </div>
-          <div className="sm:col-span-2">
-            <label htmlFor="ai-base-url" className="text-base font-semibold text-charcoal">
+          <div className="settings-field sm:col-span-2">
+            <label htmlFor="ai-base-url">
               Base URL
             </label>
             <input
@@ -625,11 +618,11 @@ export function SettingsWorkspace({
               onChange={(event) => updateBaseUrl(event.target.value)}
               maxLength={2048}
               required
-              className="mt-3 min-h-12 w-full rounded-md border border-sand bg-white px-4 py-3 text-base leading-7 text-charcoal focus:border-sage focus:outline-none"
+              className="settings-input"
             />
           </div>
-          <div className="sm:col-span-2">
-            <label htmlFor="ai-api-key" className="text-base font-semibold text-charcoal">
+          <div className="settings-field sm:col-span-2">
+            <label htmlFor="ai-api-key">
               API Key
             </label>
             <div className="mt-3 flex gap-2">
@@ -641,22 +634,24 @@ export function SettingsWorkspace({
                 onChange={(event) => updateApiKey(event.target.value)}
                 maxLength={400}
                 autoComplete="new-password"
-                className="min-h-12 flex-1 rounded-md border border-sand bg-white px-4 py-3 text-base leading-7 text-charcoal focus:border-sage focus:outline-none"
+                className="settings-input flex-1 min-w-0"
               />
               <button
                 type="button"
                 onClick={() => setShowApiKey((visible) => !visible)}
                 aria-label={showApiKey ? "隐藏 API Key" : "显示 API Key"}
-                className="inline-flex min-h-12 w-12 items-center justify-center rounded-md border border-sand bg-white text-graphite transition-colors hover:border-sage hover:text-sage"
+                className="settings-btn w-(--input-h)"
+                data-variant="secondary"
+                data-size="field"
               >
                 {showApiKey ? (
-                  <EyeOff aria-hidden="true" className="size-5" />
+                  <EyeOff aria-hidden="true" />
                 ) : (
-                  <Eye aria-hidden="true" className="size-5" />
+                  <Eye aria-hidden="true" />
                 )}
               </button>
             </div>
-            <p className="mt-2 text-sm leading-6 text-graphite">
+            <p className="settings-help">
               {settings.ai.keyConfigured
                 ? `${settings.ai.keyMasked}；同一站点可留空沿用。更换服务站点时，请填写新站点的 API Key。`
                 : "尚未保存 API Key。"}
@@ -664,23 +659,24 @@ export function SettingsWorkspace({
           </div>
         </div>
 
-        <div className="settings-card-actions">
+        <div className="settings-card-actions settings-actions">
           <button
             type="button"
             onClick={testConnection}
             disabled={isTesting || !baseUrl.trim() || !model.trim()}
-            className="inline-flex min-h-12 flex-1 items-center justify-center gap-2 rounded-md border border-sage px-5 py-3 text-base font-semibold text-sage transition-colors hover:bg-sage-soft disabled:cursor-not-allowed disabled:border-sand disabled:text-graphite/70"
+            className="settings-btn"
+            data-variant="secondary"
           >
-            <PlugZap aria-hidden="true" className="size-5" />
+            <PlugZap aria-hidden="true" />
             {isTesting ? "检测中…" : "连通检测"}
           </button>
           <button
             type="button"
             onClick={saveConnection}
             disabled={isSavingConnection || isTesting || !baseUrl.trim() || !model.trim() || (!apiKey.trim() && !settings.ai.keyConfigured)}
-            className="app-primary-cta inline-flex min-h-12 flex-1 items-center justify-center gap-2 rounded-md px-5 py-3 text-base font-semibold disabled:cursor-not-allowed"
+            className="app-primary-cta settings-btn"
           >
-            <Save aria-hidden="true" className="size-5" />
+            <Save aria-hidden="true" />
             {isSavingConnection ? "检测并保存中…" : "保存配置"}
           </button>
         </div>
@@ -688,13 +684,8 @@ export function SettingsWorkspace({
         {connectionFeedback ? (
           <p
             aria-live="polite"
-            className={`mt-4 rounded-md px-4 py-3 text-base leading-7 ${
-              connectionFeedback.tone === "error"
-                ? "bg-clay-soft text-clay-ink"
-                : connectionFeedback.tone === "success"
-                  ? "bg-sage-soft text-sage"
-                  : "bg-shell text-graphite"
-            }`}
+            className="settings-feedback"
+            data-tone={connectionFeedback.tone}
           >
             {connectionFeedback.message}
           </p>
@@ -702,18 +693,18 @@ export function SettingsWorkspace({
       </section>
 
       <section className="settings-prompts dashboard-card">
-        <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="settings-card-head">
           <h2 className="text-xl font-semibold text-charcoal">规划风格提示词</h2>
-          <span data-testid="prompt-readiness" data-revision={settings.prompts.version} className="inline-flex min-h-11 items-center rounded-md bg-sage-soft px-3 py-2 text-sm font-medium text-sage">
+          <span data-testid="prompt-readiness" data-revision={settings.prompts.version} className="settings-chip" data-tone={settings.prompts.basePrompt !== DEFAULT_BASE_PROMPT || settings.prompts.systemPrompt !== DEFAULT_SYSTEM_PROMPT ? "success" : "neutral"}>
             {settings.prompts.basePrompt !== DEFAULT_BASE_PROMPT || settings.prompts.systemPrompt !== DEFAULT_SYSTEM_PROMPT ? "● 自定义已生效" : "● 默认准则就绪"}
           </span>
         </div>
         <div className="settings-prompt-fields mt-5">
-          <div>
-            <label htmlFor="base-prompt" className="text-base font-semibold text-charcoal">
+          <div className="settings-field">
+            <label htmlFor="base-prompt">
               旅行偏好
             </label>
-            <p id="base-prompt-guidance" className="mt-2 text-graphite">把你喜欢的旅行节奏写在这里，让每一程都更合心意。</p>
+            <p id="base-prompt-guidance" className="settings-help">把你喜欢的旅行节奏写在这里，让每一程都更合心意。</p>
             <textarea
               id="base-prompt"
               name="base-prompt"
@@ -723,14 +714,14 @@ export function SettingsWorkspace({
               onChange={(event) => setBasePrompt(event.target.value)}
               rows={4}
               maxLength={6000}
-              className="mt-3 min-h-32 w-full resize-y rounded-md border border-sand bg-white px-4 py-3 text-base leading-8 text-charcoal focus:border-sage focus:outline-none"
+              className="settings-input"
             />
           </div>
-          <div>
-            <label htmlFor="system-prompt" className="text-base font-semibold text-charcoal">
+          <div className="settings-field">
+            <label htmlFor="system-prompt">
               规划准则
             </label>
-            <p id="system-prompt-guidance" className="mt-2 text-graphite">写下希望被照顾的小细节，给旅途留一些从容的余地。</p>
+            <p id="system-prompt-guidance" className="settings-help">写下希望被照顾的小细节，给旅途留一些从容的余地。</p>
             <textarea
               id="system-prompt"
               name="system-prompt"
@@ -740,11 +731,11 @@ export function SettingsWorkspace({
               onChange={(event) => setSystemPrompt(event.target.value)}
               rows={6}
               maxLength={6000}
-              className="mt-3 min-h-40 w-full resize-y rounded-md border border-sand bg-white px-4 py-3 text-base leading-8 text-charcoal focus:border-sage focus:outline-none"
+              className="settings-input"
             />
           </div>
         </div>
-        <div className="settings-card-actions">
+        <div className="settings-card-actions settings-actions">
           <button
             type="button"
             onClick={() => {
@@ -752,18 +743,19 @@ export function SettingsWorkspace({
               setBasePrompt(DEFAULT_BASE_PROMPT);
               setSystemPrompt(DEFAULT_SYSTEM_PROMPT);
             }}
-            className="inline-flex min-h-12 flex-1 items-center justify-center gap-2 rounded-md border border-sand px-5 py-3 text-base font-medium text-graphite transition-colors hover:border-sage hover:text-sage"
+            className="settings-btn"
+            data-variant="text"
           >
-            <RotateCcw aria-hidden="true" className="size-5" />
+            <RotateCcw aria-hidden="true" />
             恢复默认
           </button>
           <button
             type="button"
             onClick={savePrompts}
             disabled={isSavingPrompt || !promptDirty}
-            className="app-primary-cta inline-flex min-h-12 flex-1 items-center justify-center gap-2 rounded-md px-5 py-3 text-base font-semibold disabled:cursor-not-allowed"
+            className="app-primary-cta settings-btn"
           >
-            <Save aria-hidden="true" className="size-5" />
+            <Save aria-hidden="true" />
             {isSavingPrompt ? "正在保存..." : "保存偏好"}
           </button>
           {promptBackup ? (
@@ -774,9 +766,10 @@ export function SettingsWorkspace({
                 setSystemPrompt(promptBackup.systemPrompt);
                 setPromptBackup(null);
               }}
-              className="inline-flex min-h-12 flex-1 items-center justify-center gap-2 rounded-md border border-sand px-5 py-3 text-base font-medium text-graphite transition-colors hover:border-sage hover:text-sage"
+              className="settings-btn"
+              data-variant="text"
             >
-              <Undo2 aria-hidden="true" className="size-5" />
+              <Undo2 aria-hidden="true" />
               撤销恢复
             </button>
           ) : null}
@@ -784,13 +777,8 @@ export function SettingsWorkspace({
         {promptFeedback ? (
           <p
             aria-live="polite"
-            className={`mt-4 rounded-md px-4 py-3 text-base leading-7 ${
-              promptFeedback.tone === "error"
-                ? "bg-clay-soft text-clay-ink"
-                : promptFeedback.tone === "success"
-                  ? "bg-sage-soft text-sage"
-                  : "bg-shell text-graphite"
-            }`}
+            className="settings-feedback"
+            data-tone={promptFeedback.tone}
           >
             {promptFeedback.message}
           </p>
