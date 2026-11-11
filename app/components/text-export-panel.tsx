@@ -7,7 +7,6 @@ import { exportFormatLabels, type ExportFileSummary, type TextExportFormat } fro
 import { formatRedlineTime } from "@/lib/redlines";
 
 type PanelData = { plan: { versionNumber: number; editRevision: number; requestRevision: number; dates: string[] } | null; files: ExportFileSummary[] };
-const button = "inline-flex min-h-12 items-center justify-center rounded-lg border px-4 py-3 text-base font-semibold disabled:opacity-50";
 export function TextExportPanel({ tripId }: { tripId: string }) {
   const [data, setData] = useState<PanelData | null>(null);
   const [format, setFormat] = useState<TextExportFormat>("plain-text"), [date, setDate] = useState("all");
@@ -52,7 +51,7 @@ export function TextExportPanel({ tripId }: { tripId: string }) {
       if (controller.signal.aborted) return;
       setData((old) => old ? { ...old, files: appendExportFile(old.files, body.file) } : old);
       await loadFile(body.file, controller.signal);
-      if (!controller.signal.aborted && window.innerWidth < 1024) previewRegion.current?.scrollIntoView({ block: "start" });
+      if (!controller.signal.aborted && window.matchMedia("(width < 64rem)").matches) previewRegion.current?.scrollIntoView({ block: "start" });
     });
   }
   function selectAll() {
@@ -73,33 +72,33 @@ export function TextExportPanel({ tripId }: { tripId: string }) {
   }
   const file = preview?.file;
   const changed = file && !exportDraftMatches(file, { date, includePrivateAddress, includeSeats, publicLandmark, format });
-  return <div className="mt-7 grid items-start gap-6 lg:grid-cols-[320px_minmax(0,1fr)]">
+  return <div className="mt-6 grid items-start gap-6 lg:grid-cols-[var(--w-aside)_minmax(0,1fr)]">
     <div className="contents lg:block lg:space-y-5">
-      <section aria-label="文字导出选项" className="rounded-2xl border border-sand bg-white p-5 shadow-[0_10px_30px_-15px_rgba(24,34,29,0.07)]">
-        <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="text-xl font-semibold">准备文字资料</h2><button onClick={read} disabled={busy || copying} className="min-h-11 text-sm text-sage underline disabled:opacity-50">重新读取</button></div>
-        <p className="mt-2 text-sm text-graphite">{data?.plan ? `当前计划 V${data.plan.versionNumber} · 编辑 E${data.plan.editRevision} · 需求 R${data.plan.requestRevision}` : data ? "还没有已保存的计划，请返回旅行先生成。" : "正在读取旅行资料…"}</p>
-        <fieldset disabled={busy || copying || !data?.plan} className="mt-4 space-y-4 disabled:opacity-60">
-          <label className="block text-sm font-semibold">文字格式<select value={format} onChange={(e) => setFormat(e.target.value as TextExportFormat)} className="mt-2 min-h-12 w-full rounded-lg border border-sand bg-white px-3 text-base"><option value="plain-text">纯文字（.txt）</option><option value="markdown">Markdown（.md）</option></select></label>
-          <label className="block text-sm font-semibold">导出日期<select value={date} onChange={(e) => setDate(e.target.value)} className="mt-2 min-h-12 w-full rounded-lg border border-sand bg-white px-3 text-base"><option value="all">全部日期</option>{data?.plan?.dates.map((d, i) => <option key={d} value={d}>第 {i + 1} 天 · {d}</option>)}</select></label>
-          <label className="flex min-h-11 items-center gap-3"><input type="checkbox" className="size-5 accent-sage" checked={includePrivateAddress} onChange={(e) => setPrivate(e.target.checked)} />包含私人起终点地址</label>
-          {!includePrivateAddress && <label className="block text-sm">附近公共地标（选填）<input maxLength={100} value={publicLandmark} onChange={(e) => setLandmark(e.target.value)} placeholder="例如：市民中心南门" className="mt-2 min-h-12 w-full rounded-lg border border-sand px-3 text-base" /><span className="mt-2 block leading-6 text-graphite">仅供辨认，红线沿用原起点计算。</span></label>}
-          <label className="flex min-h-11 items-center gap-3"><input type="checkbox" className="size-5 accent-sage" checked={includeSeats} onChange={(e) => setSeats(e.target.checked)} />包含票面座位</label>
-          <p className="text-sm leading-6 text-graphite">默认隐藏地址和座位，保留来源名称与待确认提示。文件使用 UTF-8 编码。</p>
-          <button onClick={generate} className={`${button} w-full border-sage bg-sage text-white`}>{busy ? "正在处理…" : "生成文字预览"}</button>
+      <section aria-label="文字导出选项" className="rounded-xl bg-surface p-5 shadow-elev-1 sm:p-6">
+        <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="font-serif text-h3">准备文字资料</h2><button onClick={read} disabled={busy || copying} className="btn-ghost min-h-11 text-accent underline-offset-4 hover:underline disabled:cursor-not-allowed disabled:text-ink-disabled disabled:no-underline">重新读取</button></div>
+        <p className="mt-1 text-small text-ink-tertiary">{data?.plan ? `当前计划 V${data.plan.versionNumber} · 编辑 E${data.plan.editRevision} · 需求 R${data.plan.requestRevision}` : data ? "还没有已保存的计划，请返回旅行先生成。" : "正在读取旅行资料…"}</p>
+        <fieldset disabled={busy || copying || !data?.plan} className="mt-4 space-y-4">
+          <label className="grid gap-2 text-label text-ink-secondary">文字格式<select value={format} onChange={(e) => setFormat(e.target.value as TextExportFormat)} className="field-control font-normal"><option value="plain-text">纯文字（.txt）</option><option value="markdown">Markdown（.md）</option></select></label>
+          <label className="grid gap-2 text-label text-ink-secondary">导出日期<select value={date} onChange={(e) => setDate(e.target.value)} className="field-control font-normal"><option value="all">全部日期</option>{data?.plan?.dates.map((d, i) => <option key={d} value={d}>第 {i + 1} 天 · {d}</option>)}</select></label>
+          <label className="flex min-h-11 items-center gap-3 text-body text-ink"><input type="checkbox" className="size-5 shrink-0 accent-accent" checked={includePrivateAddress} onChange={(e) => setPrivate(e.target.checked)} />包含私人起终点地址</label>
+          {!includePrivateAddress && <label className="grid gap-2 text-label text-ink-secondary">附近公共地标（选填）<input maxLength={100} value={publicLandmark} onChange={(e) => setLandmark(e.target.value)} placeholder="例如：市民中心南门" className="field-control font-normal" /><span className="text-small text-ink-tertiary">仅供辨认，红线沿用原起点计算。</span></label>}
+          <label className="flex min-h-11 items-center gap-3 text-body text-ink"><input type="checkbox" className="size-5 shrink-0 accent-accent" checked={includeSeats} onChange={(e) => setSeats(e.target.checked)} />包含票面座位</label>
+          <p className="text-small text-ink-tertiary">默认隐藏地址和座位，保留来源名称与待确认提示。文件使用 UTF-8 编码。</p>
+          <button onClick={generate} className="app-primary-cta inline-flex h-12 w-full items-center justify-center gap-2 text-label">{busy ? "正在处理…" : "生成文字预览"}</button>
         </fieldset>
-        {error && <p role="alert" className="mt-4 rounded-lg bg-clay-soft p-3 text-clay-ink">{error}</p>}
+        {error && <p role="alert" className="mt-3 rounded-lg border border-danger-line bg-danger-bg p-3 text-small text-danger">{error}</p>}
       </section>
       <section className="order-2 rounded-2xl border border-sand p-5"><h2 className="font-semibold">复制后随身带走</h2><p className="mt-3 text-sm leading-7 text-graphite">纯文字适合备忘录和聊天；Markdown 保留标题与清单标记。复制后可自行粘贴，或下载文件保存。文字不会自动同步旅行的后续修改。</p></section>
-      {!!data?.files.length && <section aria-label="文字导出记录" className="order-3 rounded-2xl border border-sand bg-white p-5 shadow-[0_10px_30px_-15px_rgba(24,34,29,0.07)]"><h2 className="font-semibold">最近文字导出</h2><p className="mt-2 text-sm text-graphite">展示最近20份，各自保留生成时的选项。</p><ul className="mt-3 space-y-3">{data.files.map((f) => <li key={f.id}><button disabled={busy || copying} onClick={() => selectFile(f)} aria-pressed={file?.id === f.id} className={`min-h-12 w-full rounded-lg border p-3 text-left text-sm disabled:opacity-50 ${file?.id === f.id ? "border-sage bg-sage/10" : "border-sand"}`}><span>{exportFormatLabels[f.format]} · V{f.planVersion} / R{f.requestRevision}</span><span className="mt-1 block text-graphite">{formatRedlineTime(f.generatedAt)}</span><span className="mt-1 block text-graphite">{f.options.dates?.join("、") ?? "全部日期"} · {f.options.includePrivateAddress ? "含私人地址" : "地址隐藏"} · {f.options.includeSeats ? "含座位" : "座位隐藏"}</span></button></li>)}</ul></section>}
+      {!!data?.files.length && <section aria-label="文字导出记录" className="order-3 rounded-xl bg-surface p-5 shadow-elev-1 sm:p-6"><h2 className="text-title text-ink">最近文字导出</h2><p className="mt-2 text-sm text-graphite">展示最近20份，各自保留生成时的选项。</p><ul className="mt-3 space-y-3">{data.files.map((f) => <li key={f.id}><button disabled={busy || copying} onClick={() => selectFile(f)} aria-pressed={file?.id === f.id} className="flex min-h-11 w-full items-center justify-between gap-3 rounded-lg px-3 py-2 text-left hover:bg-hover active:bg-pressed aria-pressed:bg-selected aria-pressed:text-accent disabled:cursor-not-allowed disabled:text-ink-disabled"><span>{exportFormatLabels[f.format]} · V{f.planVersion} / R{f.requestRevision}</span><span className="mt-1 block text-graphite">{formatRedlineTime(f.generatedAt)}</span><span className="mt-1 block text-graphite">{f.options.dates?.join("、") ?? "全部日期"} · {f.options.includePrivateAddress ? "含私人地址" : "地址隐藏"} · {f.options.includeSeats ? "含座位" : "座位隐藏"}</span></button></li>)}</ul></section>}
     </div>
-    <section ref={previewRegion} aria-label="文字预览" className="order-1 min-w-0 scroll-mt-6 rounded-2xl border border-sand bg-white p-4 shadow-[0_10px_30px_-15px_rgba(24,34,29,0.07)] sm:p-5 lg:order-none">
-      <h2 className="text-xl font-semibold">文字预览</h2>
+    <section ref={previewRegion} aria-label="文字预览" className="order-1 min-w-0 scroll-mt-6 rounded-xl bg-surface p-5 shadow-elev-1 sm:p-6 lg:order-none">
+      <h2 className="font-serif text-h3">文字预览</h2>
       {preview && file ? <>
         <p className="mt-3 text-sm leading-6 text-graphite">{exportFormatLabels[file.format]} · V{file.planVersion} / R{file.requestRevision} · 清单 {file.checklistRevision} / 执行 {file.executionRevision} · {formatRedlineTime(file.generatedAt)}</p>
         <p className="mt-1 text-sm text-graphite">{file.options.dates?.join("、") ?? "全部日期"} · {file.options.includePrivateAddress ? "含私人地址" : "地址已隐藏"} · {file.options.includeSeats ? "含座位" : "座位已隐藏"}。当前复制与下载均对应这份快照。</p>
-        {changed && <p className="mt-3 rounded-lg bg-clay-soft p-3 text-sm leading-6 text-clay-ink">选项与当前文件不同，请生成新预览；复制和下载仍对应当前展示的旧文件。</p>}
+        {changed && <p role="status" className="mt-3 rounded-lg border border-warning-line bg-warning-bg p-3 text-small text-warning">选项与当前文件不同，请生成新预览；复制和下载仍对应当前展示的旧文件。</p>}
         {!file.requirementUpToDate && <p className="mt-3 text-sm text-clay-ink">计划待更新：文件沿用该计划自己的需求依据。</p>}
-        <div className="mt-4 flex flex-wrap gap-2"><button disabled={busy || copying} onClick={copy} className={`${button} border-sage bg-sage text-white`}>{copying ? "正在复制…" : "复制全文"}</button><button onClick={selectAll} className={`${button} border-sand text-sage`}>全选文字</button><a href={`${endpoint}/${file.id}?download=1`} download={file.filename} className={`${button} border-sand text-sage`}>下载 {file.format === "markdown" ? ".md" : ".txt"}</a></div>
+        <div className="mt-4 flex flex-wrap gap-2"><button disabled={busy || copying} onClick={copy} className="btn-secondary disabled:cursor-not-allowed">{copying ? "正在复制…" : "复制全文"}</button><button onClick={selectAll} className="btn-secondary disabled:cursor-not-allowed">全选文字</button><a href={`${endpoint}/${file.id}?download=1`} download={file.filename} className="app-primary-cta inline-flex h-10 items-center justify-center gap-2 px-4 text-label">下载 {file.format === "markdown" ? ".md" : ".txt"}</a></div>
         <p role="status" aria-live="polite" className="mt-3 min-h-6 text-sm leading-6 text-sage">{copyStatus}</p>
         <textarea ref={textarea} aria-label="导出文字" readOnly spellCheck={false} value={preview.text} className="mt-3 h-[70dvh] min-h-[480px] w-full resize-y rounded-xl border border-sand bg-white p-4 text-base leading-8 text-charcoal focus:outline-2 focus:outline-sage" />
       </> : <p className="my-20 text-center leading-8 text-graphite">选择格式与隐私选项，<br />生成一份可以独立阅读的行程。</p>}
