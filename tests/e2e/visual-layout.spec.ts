@@ -163,7 +163,7 @@ test("settings cards have equal bounds, matching top rules and secondary-left pr
     expect(Math.abs(first.width - primary.width)).toBeLessThanOrEqual(1);
   }
   await expect(prompts.getByText(/版本\s*\d/)).toHaveCount(0);
-  await expect(page.getByTestId("prompt-readiness")).toHaveText(/● (?:自定义已生效|默认准则就绪)/);
+  await expect(page.getByTestId("prompt-readiness")).toHaveText(/^(?:自定义已生效|默认准则就绪)$/);
   await expect(page.getByTestId("prompt-readiness")).toHaveAttribute("data-revision", /\d+/);
   await expect(ai.locator(".settings-card-actions button").first()).toHaveText("连通检测");
   await expect(prompts.locator(".settings-card-actions button").first()).toHaveText("恢复默认");

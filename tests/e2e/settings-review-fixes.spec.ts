@@ -63,20 +63,20 @@ test("source checks distinguish an untested service, failure, and successful ret
     await page.goto("/settings#map-settings");
     const source = page.locator('.builtin-source[data-source="osm"]');
     await expect(source).toContainText("免配置直连 · 未检测");
-    await expect(source.locator("time")).toHaveCount(0);
+    await expect(source.locator(".source-ready")).toHaveAttribute("role", "status");
     await source.getByRole("button", { name: "连通检测" }).click();
     await expect(source).toHaveAttribute("data-check-state", "checking");
     await expect(source.getByRole("button")).toBeDisabled();
     releaseFailure();
     await expect(source).toHaveAttribute("data-check-state", "error");
     await expect(source).toContainText("检测失败");
-    await expect(source).toContainText("测试连接失败，请稍后重试。");
+    await expect(source.getByRole("alert")).toHaveText("测试连接失败，请稍后重试。");
     await expect(source.locator(".source-ready")).toHaveAttribute("data-state", "error");
-    await expect(source.locator("time")).toHaveAttribute("datetime", /\d{4}-\d{2}-\d{2}T/);
+    await expect(source.locator("p.settings-help[role=alert]")).toHaveAttribute("data-tone", "error");
     await source.getByRole("button", { name: "连通检测" }).click();
     await expect(source).toHaveAttribute("data-check-state", "success");
     await expect(source).toContainText("检测通过");
-    await expect(source).toContainText("42 ms · 最近检测");
+    await expect(source.locator("time, .source-latency")).toHaveCount(0);
     await expect(source).not.toContainText("测试连接失败");
   } finally {
     releaseFailure();
@@ -112,12 +112,16 @@ test("a late model response cannot replace models for a newly edited connection"
     await page.getByLabel("Base URL", { exact: true }).fill("http://127.0.0.1:1/new-connection/v1");
     await expect(page.getByRole("button", { name: "获取模型", exact: true })).toBeEnabled();
     await page.getByRole("button", { name: "获取模型", exact: true }).click();
-    const models = page.getByLabel("选择模型", { exact: true });
-    await expect(models.locator('option[value="new-service-model"]')).toHaveCount(1);
+    const models = page.locator("#ai-model-options");
+    const modelInput = page.locator("#ai-model");
+    await expect.poll(async () => ({
+      list: await modelInput.getAttribute("list"),
+      candidates: await models.locator('option[value="new-service-model"]').count(),
+    })).toEqual({ list: "ai-model-options", candidates: 1 });
     releaseOld();
     await expect.poll(() => oldFinished).toBe(true);
     await expect(models.locator('option[value="old-service-model"]')).toHaveCount(0);
-    await models.selectOption("new-service-model");
+    await modelInput.fill("new-service-model");
     await expect(page.getByLabel("模型", { exact: true })).toHaveValue("new-service-model");
   } finally {
     releaseOld();

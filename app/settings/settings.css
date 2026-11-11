@@ -40,7 +40,7 @@ textarea.settings-input { height: auto; padding-block: var(--space-3); line-heig
 .settings-btn[data-variant="danger"] { background: var(--danger-solid); color: var(--accent-fg); }
 .settings-btn[data-variant="danger"]:hover:not(:disabled) { background: var(--danger-solid-hover); }
 .settings-btn[data-variant="danger"]:active:not(:disabled) { background: var(--danger-solid-active); }
-.settings-btn[data-variant="text"] { height: auto; min-height: var(--control-h-sm); padding-inline: 0; color: var(--accent); }
+.settings-btn[data-variant="text"] { height: auto; min-height: var(--control-h-sm); padding-inline: 0; color: var(--accent); text-underline-offset: 3px; }
 .settings-btn[data-variant="text"]:hover:not(:disabled) { text-decoration: underline; }
 .settings-btn[data-size="field"] { height: var(--input-h); }
 .settings-btn[data-size="sm"] { height: var(--control-h-sm); padding-inline: var(--space-3); border-radius: var(--radius-md); }
@@ -65,15 +65,12 @@ textarea.settings-input { height: auto; padding-block: var(--space-3); line-heig
 .settings-history { margin-top: var(--space-8); }
 .settings-history ul { display: grid; gap: var(--space-3); margin-top: var(--space-3); }
 .settings-history li { font-size: var(--fs-small); line-height: var(--lh-small); color: var(--fg-primary); }
-.source-capsules { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-4); }
-.source-capsules span { padding: var(--space-1) var(--space-2); border: 1px solid var(--line-default); border-radius: var(--radius-full); background: var(--bg-sunken); color: var(--fg-secondary); font-size: var(--fs-caption); }
 .settings-advanced { margin-top: var(--space-5); }
 .settings-advanced > summary { min-height: var(--touch-min); cursor: pointer; font-size: var(--fs-label); font-weight: var(--fw-medium); color: var(--fg-secondary); }
 .settings-advanced > p { margin-top: var(--space-2); font-size: var(--fs-small); line-height: var(--lh-small); color: var(--fg-secondary); }
 .settings-links { display: flex; flex-wrap: wrap; gap: var(--space-4); margin-top: var(--space-2); font-size: var(--fs-small); }
 a.settings-links, .settings-links a { color: var(--fg-link); text-decoration: underline; text-underline-offset: 3px; }
 a.settings-links:hover, .settings-links a:hover { color: var(--accent-hover); }
-.settings-backup { min-width: 0; }
 .settings-modules h2 { font-family: var(--ff-serif); font-size: var(--fs-h3); font-weight: var(--fw-medium); }
 .settings-modules :is(section, details) { scroll-margin-top: var(--space-6); }
 .settings-prompt-fields { display: grid; gap: var(--space-5); }
@@ -91,9 +88,6 @@ a.settings-links:hover, .settings-links a:hover { color: var(--accent-hover); }
 @keyframes settings-panel-in { from { opacity: .4; transform: translateY(var(--space-1)); } to { opacity: 1; transform: none; } }
 .settings-main[role="tabpanel"] { min-height: 420px; }
 .settings-main[role="tabpanel"]:focus-visible { outline-offset: var(--space-2); border-radius: var(--radius-xl); }
-.settings-health-overview { grid-column: 1 / -1; }
-.settings-health-summary { display: grid; gap: var(--space-4); margin-top: var(--space-5); }
-.settings-health-capsules { gap: var(--space-2); margin-top: 0; }
 .builtin-source { display: flex; flex-wrap: wrap; align-items: center; column-gap: var(--space-4); row-gap: var(--space-1); padding-block: var(--space-3); }
 .builtin-source > div { flex: 1; min-width: 0; display: grid; gap: var(--space-2); }
 .settings-sources .builtin-source > div { min-width: 0; overflow-wrap: anywhere; }
@@ -105,8 +99,6 @@ a.settings-links:hover, .settings-links a:hover { color: var(--accent-hover); }
 .source-ready[data-state="success"] { color: var(--success-fg); }
 .source-ready[data-state="error"] { color: var(--danger-fg); }
 .source-ready[data-state="pending"] { color: var(--fg-tertiary); }
-.source-latency { width: 100%; color: var(--fg-tertiary); font-size: var(--fs-caption); }
-.settings-direct-sources { grid-column: auto; }
 .settings-panel-gallery { display: block; }
 .settings-gallery .studio-gallery-toolbar { align-items: flex-start; }
 .settings-gallery:has(.studio-editor) .studio-editor-preview { width: 100%; }
@@ -154,7 +146,7 @@ a.settings-links:hover, .settings-links a:hover { color: var(--accent-hover); }
   .settings-page { padding-bottom: var(--space-12); }
   .settings-layout { gap: var(--space-5); }
   .settings-modules { gap: var(--space-4); }
-  .dashboard-card, .settings-sources > section, .settings-source-stack > section, .runtime-card { padding: var(--space-5); }
+  .dashboard-card, .runtime-card { padding: var(--space-5); }
   .runtime-row { grid-template-columns: minmax(0, 1fr); }
   .runtime-shell { padding-block: var(--space-5) var(--space-12); }
 }

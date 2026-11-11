@@ -61,9 +61,9 @@ export function BackupManager({ csrfToken }: { csrfToken: string }) {
     } catch (e) { setError(e instanceof Error ? e.message : "恢复失败，请查看恢复记录。"); }
     finally { stopWatching?.(); setBusy(""); await refresh(); }
   }
-  return <section id="data-management" aria-labelledby="backup-heading" className="dashboard-card">
+  return <section id="data-management" aria-labelledby="backup-heading" className="dashboard-card settings-backup">
     <div className="settings-card-head"><div>
-      <p className="text-sm font-medium text-sage">数据管理</p><h2 id="backup-heading" className="mt-1 text-title font-semibold text-ink">留一份旅行备份</h2>
+      <h2 id="backup-heading" className="mt-1 text-title font-semibold text-ink">留一份旅行备份</h2>
       <p className="settings-help">保存旅行需求、计划历史、票据必要信息、费用、来源、清单和执行进度。升级或换电脑后，可用同一份文件恢复。</p>
     </div></div>
     <p className="settings-help">备份包含旅行资料，请妥善保管；服务密钥、会话、票据原图与画廊照片不在旅行 JSON 中。恢复后可重新导出旅途资料。</p>

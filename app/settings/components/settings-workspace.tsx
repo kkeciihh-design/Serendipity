@@ -14,7 +14,6 @@ import {
   Undo2,
 } from "lucide-react";
 import { SettingsTabs } from "./settings-tabs";
-import { SourceCheck } from "./source-check";
 import type { SafeSettings } from "@/lib/settings";
 import { MapSettings } from "./map-settings";
 import { WeatherSettings } from "./weather-settings";
@@ -82,7 +81,6 @@ export function SettingsWorkspace({
     useState<ConfigurationSnapshot | null>(null);
   const [connectionFeedback, setConnectionFeedback] =
     useState<Feedback | null>(null);
-  const [lastConnectionTest, setLastConnectionTest] = useState<{ passed: boolean; time: string } | null>(null);
   const [promptFeedback, setPromptFeedback] = useState<Feedback | null>(null);
   const [isTesting, setIsTesting] = useState(false);
   const [isSavingConnection, setIsSavingConnection] = useState(false);
@@ -252,7 +250,6 @@ export function SettingsWorkspace({
       }
 
       setTestToken(payload.testToken);
-      setLastConnectionTest({ passed: true, time: new Date().toLocaleString("zh-CN", { hour12: false }) });
       setTestedSnapshot(currentSnapshot);
       setConnectionFeedback({
         tone: "success",
@@ -261,7 +258,6 @@ export function SettingsWorkspace({
     } catch (error) {
       setTestToken(null);
       setTestedSnapshot(null);
-      setLastConnectionTest({ passed: false, time: new Date().toLocaleString("zh-CN", { hour12: false }) });
       setConnectionFeedback({
         tone: "error",
         message:
@@ -290,7 +286,6 @@ export function SettingsWorkspace({
       if (!verifiedToken) {
         const tested = await fetch("/api/settings/test", {method:"POST",headers:{"Content-Type":"application/json","x-csrf-token":csrfToken},body:JSON.stringify(currentSnapshot)});
         const result = await tested.json();
-        setLastConnectionTest({ passed: !!(tested.ok && result.ok && result.testToken), time: new Date().toLocaleString("zh-CN", { hour12: false }) });
         if (!tested.ok || !result.ok || !result.testToken) throw new Error(result.error ?? "连接检测失败，请检查接口与密钥。");
         verifiedToken = result.testToken;
       }
@@ -549,6 +544,7 @@ export function SettingsWorkspace({
               <input
                 id="ai-model"
                 name="ai-model"
+                list="ai-model-options"
                 value={model}
                 onChange={(event) => setModel(event.target.value)}
                 maxLength={160}
@@ -572,19 +568,13 @@ export function SettingsWorkspace({
               </button>
             </div>
             {models.length > 0 ? (
-              <select
-                aria-label="选择模型"
-                value={models.includes(model) ? model : ""}
-                onChange={(event) => setModel(event.target.value)}
-                className="settings-input"
-              >
-                <option value="">选择模型</option>
+              <datalist id="ai-model-options">
                 {models.map((modelName) => (
                   <option key={modelName} value={modelName}>
                     {modelName}
                   </option>
                 ))}
-              </select>
+              </datalist>
             ) : null}
             {modelFeedback ? (
               <p
@@ -679,7 +669,6 @@ export function SettingsWorkspace({
             {isSavingConnection ? "检测并保存中…" : "保存配置"}
           </button>
         </div>
-        {lastConnectionTest && <p className="mt-3 text-sm text-graphite">本页最近检测：{lastConnectionTest.passed ? "通过" : "失败"} · {lastConnectionTest.time}，仅针对当时输入的配置。</p>}
         {connectionFeedback ? (
           <p
             aria-live="polite"
@@ -695,7 +684,7 @@ export function SettingsWorkspace({
         <div className="settings-card-head">
           <h2 className="text-xl font-semibold text-charcoal">规划风格提示词</h2>
           <span data-testid="prompt-readiness" data-revision={settings.prompts.version} className="settings-chip" data-tone={settings.prompts.basePrompt !== DEFAULT_BASE_PROMPT || settings.prompts.systemPrompt !== DEFAULT_SYSTEM_PROMPT ? "success" : "neutral"}>
-            {settings.prompts.basePrompt !== DEFAULT_BASE_PROMPT || settings.prompts.systemPrompt !== DEFAULT_SYSTEM_PROMPT ? "● 自定义已生效" : "● 默认准则就绪"}
+            {settings.prompts.basePrompt !== DEFAULT_BASE_PROMPT || settings.prompts.systemPrompt !== DEFAULT_SYSTEM_PROMPT ? "自定义已生效" : "默认准则就绪"}
           </span>
         </div>
         <div className="settings-prompt-fields mt-5">
@@ -789,7 +778,6 @@ export function SettingsWorkspace({
       <MapSettings csrfToken={csrfToken}/>
       <div className="settings-panel-sources settings-source-stack">
         <WeatherSettings csrfToken={csrfToken}/>
-        <section className="dashboard-card settings-direct-sources"><h2>路线与图库</h2><SourceCheck name="OSRM · 路线" source="osrm" csrfToken={csrfToken}/><SourceCheck name="Wikimedia Commons · 图库" source="commons" csrfToken={csrfToken}/></section>
         <section id="search-settings" className="settings-search dashboard-card">
         <div className="settings-search-heading settings-card-head">
           <h2 className="text-xl font-semibold text-charcoal">来源搜索</h2>
@@ -801,18 +789,8 @@ export function SettingsWorkspace({
           </span>
         </div>
 
-        <div className="settings-search-fields mt-5 grid gap-5 sm:grid-cols-2">
-          <label htmlFor="search-provider" className="block text-base font-semibold text-charcoal">
-            提供方
-            <select
-              id="search-provider"
-              value="duckduckgo"
-              disabled
-              className="mt-3 min-h-12 w-full rounded-md border border-sand bg-graphite/10 px-4 py-3 text-base leading-7 text-graphite"
-            >
-              <option value="duckduckgo">DuckDuckGo</option>
-            </select>
-          </label>
+        <p id="search-provider" className="settings-help">DuckDuckGo</p>
+        <div className="settings-search-fields settings-field">
           <label htmlFor="search-language" className="block text-base font-semibold text-charcoal">
             搜索语言
             <select
@@ -868,19 +846,8 @@ export function SettingsWorkspace({
       </div>
     </div>,
     gallery: <SettingsGallery/>,
-    "data-management": <><div className="settings-backup"><BackupManager csrfToken={csrfToken}/></div>
-      <section className="dashboard-card settings-health-overview">
-        <h2>配置与运行信息</h2>
-        <div className="settings-health-summary">
-          <p className="source-ready">服务状态以最近检测结果为准</p>
-          <div className="source-capsules settings-health-capsules">
-            <span>{settings.passwordConfigured ? "个人密码已启用" : "个人密码未设置"}</span>
-            <span>服务密钥受保护</span>
-          </div>
-          <a className="settings-health-link settings-btn" data-variant="text" href="/runtime">查看运行状态 ↗</a>
-        </div>
-      </section>
-      <section className="settings-session dashboard-card">
+    "data-management": <><BackupManager csrfToken={csrfToken}/>
+      <section className="settings-session dashboard-card settings-health-overview">
         <div>
           <h2 className="text-xl font-semibold text-charcoal">会话</h2>
           <p className="settings-help">
@@ -889,6 +856,11 @@ export function SettingsWorkspace({
           <p className="settings-help">
             本机直接访问默认免密直通；个人密码用于远程访问或本机锁定状态下的安全保护。
           </p>
+          <h2>配置与运行信息</h2>
+          <p className="source-ready">服务状态以最近检测结果为准</p>
+          <p className="settings-help settings-health-summary">{settings.passwordConfigured ? "个人密码已启用" : "个人密码未设置"}</p>
+          <p className="settings-help settings-health-capsules">服务密钥受保护</p>
+          <a className="settings-health-link settings-btn" data-variant="text" href="/runtime">查看运行状态 ↗</a>
         </div>
         <button
           type="button"

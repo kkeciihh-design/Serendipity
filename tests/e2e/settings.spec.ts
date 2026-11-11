@@ -119,8 +119,12 @@ test("configures a personal password and a working AI connection", async ({
   await page.locator("#ai-api-key").fill(testApiKey);
   await page.getByRole("button", { name: "获取模型" }).click();
   await expect(page.getByText("已获取 2 个模型。")).toBeVisible();
-  await page.getByLabel("选择模型").selectOption("e2e-model");
-  await expect(page.locator("#ai-model")).toHaveValue("e2e-model");
+  await page.locator("#ai-model").fill("e2e-model");
+  await expect.poll(async () => ({
+    value: await page.locator("#ai-model").inputValue(),
+    list: await page.locator("#ai-model").getAttribute("list"),
+    candidates: await page.locator("#ai-model-options option").evaluateAll(options => options.map(option => option.getAttribute("value")).sort()),
+  })).toEqual({ value: "e2e-model", list: "ai-model-options", candidates: ["e2e-alt-model", "e2e-model"] });
 
   await page.getByRole("button", { name: "保存配置" }).click();
   await expect(page.getByText("配置已保存。连接检测仅代表检测时的结果。", { exact: true })).toBeVisible();
@@ -179,7 +183,7 @@ test("prompts save, restore defaults, and leave trips unchanged", async ({
   await page.getByLabel("规划准则", { exact: true }).fill("测试系统 Prompt");
   await page.getByRole("button", { name: "保存偏好" }).click();
   await expect(page.getByText("旅行偏好已保存。")).toBeVisible();
-  await expect(page.getByTestId("prompt-readiness")).toHaveText("● 自定义已生效");
+  await expect(page.getByTestId("prompt-readiness")).toHaveText("自定义已生效");
   await expect(page.getByTestId("prompt-readiness")).toHaveAttribute("data-revision", "2");
 
   await page.getByRole("button", { name: "恢复默认" }).click();
@@ -190,7 +194,7 @@ test("prompts save, restore defaults, and leave trips unchanged", async ({
   await page.getByRole("button", { name: "恢复默认" }).click();
   await page.getByRole("button", { name: "保存偏好" }).click();
   await expect(page.getByText("旅行偏好已保存。")).toBeVisible();
-  await expect(page.getByTestId("prompt-readiness")).toHaveText("● 默认准则就绪");
+  await expect(page.getByTestId("prompt-readiness")).toHaveText("默认准则就绪");
   await expect(page.getByTestId("prompt-readiness")).toHaveAttribute("data-revision", "3");
 
   const unchangedTripResponse = await request.get(`/api/trips/${trip.id}`);
