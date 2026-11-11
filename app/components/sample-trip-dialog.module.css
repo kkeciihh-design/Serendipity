@@ -2,7 +2,9 @@
   position: fixed;
   inset: 0;
   width: 100%;
+  max-width: none;
   height: 100dvh;
+  max-height: none;
   margin: 0;
   padding: 0;
   overflow: hidden;
@@ -143,25 +145,27 @@
 
 @media (width < 40rem) {
   .dialog { width: calc(100% - var(--space-6)); height: calc(100dvh - var(--space-8)); }
-  .windowHeader { padding: var(--space-1) var(--space-2) var(--space-1) var(--space-5); }
-  .windowHeader > p { gap: var(--space-2); }
+  .windowHeader { position: absolute; top: var(--space-2); right: var(--space-2); z-index: var(--z-sticky); padding: 0; border: 0; }
+  .windowHeader > p { display: none; }
   .headerLatin { display: none; }
-  .planningFooter { display: block; }
+  .planningFooter { display: block; padding: var(--space-2) var(--space-4); }
   .planningFooter > p { display: none; }
   .planButton { width: 100%; padding: var(--space-2) var(--space-4); }
-  .cover { min-height: calc(var(--space-24) + var(--space-12)); }
+  .cover { min-height: calc(var(--space-24) + var(--space-12)); padding: var(--space-3) var(--space-5); }
   .cover h2 { font-size: var(--fs-h2); line-height: var(--lh-h2); }
   .eyebrow { margin-bottom: var(--space-2); }
-  .overview { grid-template-columns: 1fr; }
+  .overview { grid-template-columns: 1fr; gap: var(--space-1); padding: var(--space-2) var(--space-4); }
   .overview > div { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); }
   .overview dd { margin-top: 0; text-align: right; }
-  .sectionTabs { justify-content: space-between; }
-  .sectionTabs button { min-height: var(--touch-min); gap: var(--space-1); padding-inline: var(--space-1); }
-  .sectionTabs svg { width: var(--icon-sm); height: var(--icon-sm); }
+  .sectionTabs { justify-content: space-between; gap: var(--space-1); padding-inline: var(--space-4) calc(var(--touch-min) + var(--space-4)); }
+  .sectionTabs button { min-height: var(--touch-min); gap: var(--space-1); padding-inline: 0; }
+  .sectionTabs svg { display: none; }
+  .content { padding: var(--space-3) var(--space-4); }
   .dayTabs { margin-bottom: var(--space-2); }
-  .dayTabs button { min-height: var(--touch-min); justify-content: center; padding: var(--space-2); }
+  .dayTabs button { min-height: var(--touch-min); justify-content: center; padding: var(--space-2) var(--space-1); white-space: nowrap; }
   .dayTabs button > span { display: none; }
   .dayIntro h3 { margin-top: 0; }
+  .dayIntro h3, .dayCount { font-size: var(--fs-h3); line-height: var(--lh-h3); }
   .dayIntro .smallLabel { display: none; }
   .dayContext { margin-top: var(--space-1); }
   .dayContext > summary, .transferDetails > summary { display: flex; min-height: var(--touch-min); align-items: center; justify-content: space-between; gap: var(--space-2); list-style: none; color: var(--fg-secondary); font-size: var(--fs-small); line-height: var(--lh-small); cursor: pointer; }
@@ -173,7 +177,7 @@
   .timeline { margin-top: var(--space-2); }
   .timeline > li { grid-template-columns: minmax(0, 1fr); gap: var(--space-1); }
   .time { padding: 0 0 0 var(--space-4); }
-  .stop { padding: 0 0 var(--space-4) var(--space-4); }
+  .stop { padding: 0 0 var(--space-2) var(--space-4); }
   .transferDetails { margin-top: var(--space-2); }
   .transferDetails > summary { width: fit-content; padding: var(--space-1) var(--space-2); border-radius: var(--radius-md); }
   .dayNotes, .logisticsGrid, .preparationGrid { grid-template-columns: 1fr; }

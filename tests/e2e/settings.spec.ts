@@ -238,9 +238,14 @@ test("a fresh local visit opens all settings tabs with native page scrolling", a
   await expect(panel).toHaveCSS("padding-right", "0px");
   await page.getByRole("tab", { name: "03 山河壁纸画廊" }).click();
   await page.getByRole("button", { name: "编辑画面：九寨沟", exact: true }).click();
-  await expect(page.locator(".settings-gallery .studio-collection")).toBeHidden();
+  const collection = page.locator(".settings-gallery .studio-collection");
+  await expect(collection).toHaveJSProperty("open", false);
+  await expect(collection.locator("summary")).toBeVisible();
+  await expect(collection.locator(".gallery-albums")).toBeHidden();
   await page.getByRole("button", { name: "关闭调校", exact: true }).click();
-  await expect(page.locator(".settings-gallery .studio-collection")).toBeVisible();
+  await expect(collection).toHaveJSProperty("open", true);
+  await expect(collection.locator(".gallery-albums")).toBeVisible();
+  await expect(page.locator(".settings-gallery .studio-editor")).toHaveCount(0);
   await page.keyboard.press("Escape");
   await page.getByRole("tab", { name: "04 数据备份与安全" }).click();
   await page.getByRole("button", { name: "退出设置" }).click();

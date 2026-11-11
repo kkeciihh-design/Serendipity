@@ -90,6 +90,12 @@ test("390px sample dialogs show the first two complete stops before any scrollin
     await page.getByRole("button", { name: `查看完整规划：${title}`, exact: true }).click();
     const dialog = page.getByRole("dialog", { name: title, exact: true });
     await expect(dialog).toBeVisible();
+    const mask = await edges(dialog, true);
+    expect(mask.width).toBe(await page.evaluate(() => document.documentElement.getBoundingClientRect().width));
+    expect(mask.height).toBe(844);
+    const close = await edges(dialog.getByRole("button", { name: "关闭完整规划", exact: true }), true);
+    expect(close.width).toBeGreaterThanOrEqual(44);
+    expect(close.height).toBeGreaterThanOrEqual(44);
     const scroller = dialog.locator('[class*="scrollArea"]');
     expect(await scroller.evaluate(element => element.scrollTop)).toBe(0);
     const visibleArea = await edges(scroller, true);
@@ -100,13 +106,23 @@ test("390px sample dialogs show the first two complete stops before any scrollin
       expect(box.bottom).toBeLessThanOrEqual(visibleArea.bottom);
       await expect(stop).toBeInViewport({ ratio: 1 });
       const prose = stop.locator("p").first();
-      await expect(prose).toHaveCSS("font-size", "13px");
+      await expect(prose).toHaveCSS("font-size", "15px");
       expect(await prose.evaluate(element => element.scrollHeight <= element.clientHeight)).toBeTruthy();
     }
     const context = dialog.locator('[class*="dayContext"]').first();
     await expect(context).not.toHaveAttribute("open", "");
+    expect((await edges(context.locator("summary"), true)).height).toBeGreaterThanOrEqual(44);
     await context.locator("summary").click();
     await expect(context.locator("p").first()).toBeVisible();
+    const sections = dialog.getByRole("tablist", { name: "规划内容", exact: true });
+    const budget = sections.getByRole("tab", { name: "预算与准备", exact: true });
+    await budget.click();
+    await expect(budget).toHaveAttribute("aria-selected", "true");
+    const budgetBox = await edges(budget, true);
+    expect(budgetBox.right).toBeLessThanOrEqual(close.left);
+    await sections.getByRole("tab", { name: "交通与住宿", exact: true }).click();
+    await budget.click();
+    await expect(dialog.getByRole("heading", { name: "预算参考", exact: true })).toBeVisible();
     await dialog.getByRole("button", { name: "关闭完整规划", exact: true }).click();
     await expect(dialog).not.toBeVisible();
   }
@@ -142,7 +158,7 @@ test("all four inner pages share the same desktop and mobile content edges", asy
   } finally { await request.delete(`/api/trips/${trip.id}`); }
 });
 
-test("settings cards have equal bounds, matching top rules and secondary-left primary-right actions", async ({ page }) => {
+test("settings cards fit their content with matching top rules and secondary-left primary-right actions", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto("/settings");
   await page.evaluate(() => document.fonts.ready);
@@ -154,20 +170,31 @@ test("settings cards have equal bounds, matching top rules and secondary-left pr
   expect(model.left).toBeGreaterThan(format.right);
   expect(Math.abs(a.width - b.width)).toBeLessThanOrEqual(1);
   expect(Math.abs(a.top - b.top)).toBeLessThanOrEqual(1);
-  expect(Math.abs(a.bottom - b.bottom)).toBeLessThanOrEqual(1);
   for (const card of [ai, prompts]) {
     await expect(card).toHaveCSS("border-top-width", "1px");
     const actions = card.locator(".settings-card-actions");
     await expect(actions.locator("button").nth(1)).toHaveClass(/app-primary-cta/);
-    const first = await edges(actions.locator("button").first()), primary = await edges(actions.locator("button").nth(1));
-    expect(Math.abs(first.width - primary.width)).toBeLessThanOrEqual(1);
+    const first = await edges(actions.locator("button").first(), true), primary = await edges(actions.locator("button").nth(1), true);
+    expect(first.right).toBeLessThan(primary.left);
+    expect(Math.abs((first.top + first.bottom) / 2 - (primary.top + primary.bottom) / 2)).toBeLessThanOrEqual(1);
+    const actionBox = await edges(actions, true), cardBox = await edges(card, true);
+    expect(first.left).toBeGreaterThanOrEqual(actionBox.left);
+    expect(Math.abs(primary.right - actionBox.right)).toBeLessThanOrEqual(1);
+    const fields = await edges(card.locator(".settings-connection-fields, .settings-prompt-fields"), true);
+    const actionMargin = await actions.evaluate(element => parseFloat(getComputedStyle(element).marginTop));
+    expect(actionMargin).toBe(24);
+    expect(Math.abs(actionBox.top - fields.bottom - actionMargin)).toBeLessThanOrEqual(1);
+    const cardInset = await card.evaluate(element => {
+      const css = getComputedStyle(element);
+      return parseFloat(css.paddingBottom) + parseFloat(css.borderBottomWidth);
+    });
+    expect(Math.abs(cardBox.bottom - actionBox.bottom - cardInset)).toBeLessThanOrEqual(1);
   }
   await expect(prompts.getByText(/版本\s*\d/)).toHaveCount(0);
   await expect(page.getByTestId("prompt-readiness")).toHaveText(/^(?:自定义已生效|默认准则就绪)$/);
   await expect(page.getByTestId("prompt-readiness")).toHaveAttribute("data-revision", /\d+/);
   await expect(ai.locator(".settings-card-actions button").first()).toHaveText("连通检测");
   await expect(prompts.locator(".settings-card-actions button").first()).toHaveText("恢复默认");
-  expect(Math.abs((await edges(ai.locator(".settings-card-actions"))).bottom - (await edges(prompts.locator(".settings-card-actions"))).bottom)).toBeLessThanOrEqual(1);
 });
 
 test("settings source cards align at the top and weather ends after its content", async ({ page }) => {
