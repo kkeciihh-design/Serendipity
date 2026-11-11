@@ -3,7 +3,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
-  BookOpenCheck,
   ExternalLink,
   Eye,
   EyeOff,
@@ -792,16 +791,12 @@ export function SettingsWorkspace({
         <WeatherSettings csrfToken={csrfToken} initial={initialSettings.weather}/>
         <section className="dashboard-card settings-direct-sources"><h2>路线与图库</h2><SourceCheck name="OSRM · 路线" source="osrm" csrfToken={csrfToken}/><SourceCheck name="Wikimedia Commons · 图库" source="commons" csrfToken={csrfToken}/></section>
         <section id="search-settings" className="settings-search dashboard-card">
-        <div className="settings-search-heading flex flex-wrap items-center justify-between gap-3">
+        <div className="settings-search-heading settings-card-head">
           <h2 className="text-xl font-semibold text-charcoal">来源搜索</h2>
           <span
-            className={`inline-flex min-h-11 items-center gap-2 rounded-md px-3 py-2 text-sm font-medium ${
-              settings.search.status === "connected"
-                ? "bg-sage-soft text-sage"
-                : "bg-shell text-graphite"
-            }`}
+            className="settings-chip"
+            data-tone={settings.search.status === "connected" ? "success" : "neutral"}
           >
-            <BookOpenCheck aria-hidden="true" className="size-4" />
             {settings.search.status === "connected" ? "● 已配置就绪" : "可选 · 保存后启用"}
           </span>
         </div>
@@ -830,7 +825,7 @@ export function SettingsWorkspace({
                 setSearchTestToken(null);
                 setTestedSearchSnapshot(null);
               }}
-              className="mt-3 min-h-12 w-full rounded-md border border-sand bg-white px-4 py-3 text-base leading-7 text-charcoal focus:border-sage focus:outline-none"
+              className="settings-input mt-3"
             >
               <option value="en">English</option>
               <option value="zh-CN">中文</option>
@@ -838,36 +833,32 @@ export function SettingsWorkspace({
           </label>
         </div>
 
-        <div className="settings-search-actions mt-6 flex flex-col gap-3 sm:flex-row">
+        <div className="settings-search-actions settings-actions">
           <button
             type="button"
             onClick={testSearchConnection}
             disabled={isTestingSearch}
-            className="inline-flex min-h-12 flex-1 items-center justify-center gap-2 rounded-md border border-sage px-5 py-3 text-base font-semibold text-sage transition-colors hover:bg-sage-soft disabled:cursor-not-allowed disabled:border-sand disabled:text-graphite/70"
+            className="settings-btn"
+            data-variant="secondary"
           >
-            <PlugZap aria-hidden="true" className="size-5" />
+            <PlugZap aria-hidden="true" />
             {isTestingSearch ? "正在测试..." : "测试搜索"}
           </button>
           <button
             type="button"
             onClick={saveSearchSettings}
             disabled={isSavingSearch || isTestingSearch}
-            className="app-primary-cta inline-flex min-h-12 flex-1 items-center justify-center gap-2 rounded-md px-5 py-3 text-base font-semibold disabled:cursor-not-allowed"
+            className="app-primary-cta settings-btn"
           >
-            <Save aria-hidden="true" className="size-5" />
+            <Save aria-hidden="true" />
             {isSavingSearch ? "正在保存..." : "保存搜索配置"}
           </button>
         </div>
         {searchFeedback ? (
           <p
             aria-live="polite"
-            className={`mt-4 rounded-md px-4 py-3 text-base leading-7 ${
-              searchFeedback.tone === "error"
-                ? "bg-clay-soft text-clay-ink"
-                : searchFeedback.tone === "success"
-                  ? "bg-sage-soft text-sage"
-                  : "bg-shell text-graphite"
-            }`}
+            className="settings-feedback"
+            data-tone={searchFeedback.tone}
           >
             {searchFeedback.message}
           </p>
@@ -886,16 +877,16 @@ export function SettingsWorkspace({
             <span>{settings.passwordConfigured ? "个人密码已启用" : "个人密码未设置"}</span>
             <span>服务密钥受保护</span>
           </div>
-          <a className="settings-health-link" href="/runtime">查看运行状态 ↗</a>
+          <a className="settings-health-link settings-btn" data-variant="text" href="/runtime">查看运行状态 ↗</a>
         </div>
       </section>
-      <section className="settings-session dashboard-card flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      <section className="settings-session dashboard-card">
         <div>
           <h2 className="text-xl font-semibold text-charcoal">会话</h2>
-          <p className="mt-2 text-sm leading-6 text-graphite">
+          <p className="settings-help">
             设置会话已解锁，结束后可随时重新登录。
           </p>
-          <p className="mt-2 text-sm leading-6 text-graphite">
+          <p className="settings-help">
             本机直接访问默认免密直通；个人密码用于远程访问或本机锁定状态下的安全保护。
           </p>
         </div>
@@ -903,9 +894,10 @@ export function SettingsWorkspace({
           type="button"
           onClick={logout}
           disabled={isLoggingOut}
-          className="inline-flex min-h-12 items-center justify-center gap-2 rounded-md border border-clay px-5 py-3 text-base font-semibold text-clay-ink transition-colors hover:bg-clay-soft disabled:cursor-not-allowed disabled:opacity-70"
+          className="settings-btn"
+          data-variant="secondary"
         >
-          <LogOut aria-hidden="true" className="size-5" />
+          <LogOut aria-hidden="true" />
           {isLoggingOut ? "正在退出..." : "退出设置"}
         </button>
       </section>
