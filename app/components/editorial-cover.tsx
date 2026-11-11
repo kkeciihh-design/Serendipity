@@ -1,19 +1,4 @@
-/**
- * The editorial cover header shared by /trips, /trips/[id], /runtime and
- * /settings.
- *
- * Server-safe on purpose: this component renders a static photograph, real
- * text and at most a link -- it owns no state and no event handler, so it
- * carries no "use client". Whatever interactive chrome a page needs (an
- * optimistic delete button, a refresh link) is passed in as `nav`/`actions`
- * from that page, which stays a server component as well.
- *
- * Layout contract (see app/cover-header.css):
- *   .editorial-cover          the 220-260px band, square bottom edge
- *     .editorial-cover-media  the next/image, absolutely positioned
- *     .editorial-cover-scrim  the frosted dark gradient, aria-hidden
- *     .editorial-cover-inner  nav + heading, sits on the page's own gutter
- */
+/** Shared cover with a photograph, masthead, heading and optional labels. */
 import Image from "next/image";
 import type { ReactNode } from "react";
 import type { GalleryPhoto } from "@/lib/destination-gallery";
@@ -21,7 +6,7 @@ import type { GalleryPhoto } from "@/lib/destination-gallery";
 export type EditorialCoverProps = {
   /** The page masthead row (brand + actions). Rendered inside the band. */
   nav?: ReactNode;
-  /** The small overline above the title, e.g. "YOUR PERSONAL ATLAS · 旅程收藏". */
+  /** The small overline above the title. */
   kicker?: ReactNode;
   /** The page heading. Always real text. Render as <h1> unless the page already
    *  owns the document's h1, in which case it stays visually identical but is
@@ -33,13 +18,13 @@ export type EditorialCoverProps = {
   titleIsNotHeading?: boolean;
   /** One supporting sentence under the title. */
   note?: ReactNode;
-  /** An optional serif pull quote, shown on one ellipsised line. */
+  /** An optional quote, shown on at most two lines. */
   quote?: string;
   /** Attribution for `quote`. */
   quoteLabel?: string;
   /** Short label pills along the bottom of the cover. */
   tags?: string[];
-  /** A quiet secondary link/button row under the title. */
+  /** Secondary links or buttons in the masthead. */
   actions?: ReactNode;
   /** Overrides the cover photograph. Defaults to the active landscape. */
   photo?: GalleryPhoto;
@@ -61,19 +46,17 @@ export function EditorialCover({
   return (
     <header data-surface="stage" className="editorial-cover">
       {photo ? (
-        <div className="absolute inset-0" aria-hidden="true">
-          <Image fill preload sizes="100vw" src={photo.src} alt="" className="h-full w-full object-cover" style={{ objectPosition: photo.position }} />
-        </div>
+        <Image fill preload sizes="100vw" src={photo.src} alt="" className="object-cover" style={{ objectPosition: photo.position }} />
       ) : null}
-      <div className="editorial-cover-scrim absolute inset-0" style={{ zIndex: 0 }} aria-hidden="true" />
+      <div className="editorial-cover-scrim" aria-hidden="true" />
 
       <div className="editorial-cover-inner page-container">
-        <div className="mb-6 flex items-center justify-between gap-4 border-b border-white/15 pb-4">
-          <div className="flex min-w-0 items-center gap-4">{nav}</div>
-          <div className="flex shrink-0 items-center gap-2.5">{actions}</div>
+        <div className="editorial-cover-masthead">
+          <div className="flex min-w-0 flex-wrap items-center gap-3">{nav}</div>
+          {actions ? <div className="flex flex-wrap items-center gap-2">{actions}</div> : null}
         </div>
 
-        <div className="flex flex-col justify-between gap-4 md:flex-row md:items-end">
+        <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_auto] md:items-end">
           <div className="min-w-0">
             {kicker ? <p className="editorial-cover-kicker">{kicker}</p> : null}
             <TitleTag className="editorial-cover-title">
@@ -81,21 +64,21 @@ export function EditorialCover({
             </TitleTag>
             {note ? <p className="editorial-cover-note">{note}</p> : null}
             {quote ? (
-              <p className="editorial-cover-quote">
+              <p className="editorial-cover-quote" title={quote}>
                 {quote}
-                {quoteLabel ? <span className="ml-2 text-[13px] text-white/70">{quoteLabel}</span> : null}
+                {quoteLabel ? <span className="ml-2 text-caption text-stage-fg-tertiary">{quoteLabel}</span> : null}
               </p>
             ) : null}
           </div>
 
           {tags?.length ? (
-            <div className="flex shrink-0 flex-wrap items-center gap-2.5">
-              {tags.map((tag) => (
-                <span key={tag} className="rounded-full border border-white/20 bg-white/15 px-3.5 py-1.5 text-sm text-white">
+            <ul className="flex flex-wrap gap-2">
+              {tags.map((tag, index) => (
+                <li key={`${index}-${tag}`} className="editorial-cover-chip">
                   {tag}
-                </span>
+                </li>
               ))}
-            </div>
+            </ul>
           ) : null}
         </div>
       </div>

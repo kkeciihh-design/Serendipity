@@ -23,9 +23,9 @@ export default async function PdfPage({ params }: { params: Promise<{ id: string
   const photo = coverPhotoForDestination(snapshot?.destination, request.originalRequest);
 
   return (
-    <main className="min-h-dvh bg-cream">
+    <main className="bg-cream">
       <EditorialCover photo={photo} nav={<TripWorkshopNav tripId={id} />} title="PDF旅行手册" note={<>把每日地图、安排、红线和旅行准备装订成册。保存一份，安心出发。<span className="mt-1 block text-sm text-white/75">{displayTitle}</span></>} />
-      <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-8">
+      <div className="page-container pt-8 pb-6 max-md:pt-6 sm:pb-8">
         <TripExportNav tripId={id} current="pdf" />
         <PdfPanel tripId={id} />
       </div>

@@ -158,7 +158,7 @@ test("390px 首屏可读日程，版本、快照及导出集中在底部更多",
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(`/trips/${seed.tripId}`);
   await page.evaluate(() => document.fonts.ready);
-  const navigation = page.getByRole("navigation", { name: "旅行底部导航", exact: true });
+  const navigation = page.getByRole("navigation", { name: "行程视图", exact: true });
   await expect(navigation).toBeVisible();
   await expect(navigation.getByRole("button")).toHaveCount(5);
   await expect(page.getByRole("tablist", { name: "计划视图", exact: true })).toHaveCount(0);
@@ -170,7 +170,7 @@ test("390px 首屏可读日程，版本、快照及导出集中在底部更多",
   await expect(firstCard).toBeAttached();
   await expect.poll(() => page.evaluate(() => {
     const card = document.querySelector('[data-testid="timeline-event-card"]')?.getBoundingClientRect();
-    const nav = document.querySelector('nav[aria-label="旅行底部导航"]')?.getBoundingClientRect();
+    const nav = document.querySelector('nav[aria-label="行程视图"]')?.getBoundingClientRect();
     return Boolean(card && nav && window.scrollY === 0 && card.top >= 0 && card.bottom <= nav.top);
   })).toBe(true);
   await expect(firstCard.getByRole("button", { name: /^第 1 项：/ })).toBeInViewport();

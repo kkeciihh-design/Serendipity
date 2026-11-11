@@ -23,9 +23,9 @@ export default async function MobilePage({ params }: { params: Promise<{ id: str
   const photo = coverPhotoForDestination(snapshot?.destination, request.originalRequest);
 
   return (
-    <main className="min-h-dvh bg-cream">
+    <main className="bg-cream">
       <EditorialCover photo={photo} nav={<TripWorkshopNav tripId={id} />} title="手机一页版" note={<>把每天的行动安排存成一份随身资料。按天跳转，断网也能阅读；旅行更新后可以重新生成。<span className="mt-1 block text-sm text-white/75">{displayTitle}</span></>} />
-      <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-8">
+      <div className="page-container pt-8 pb-6 max-md:pt-6 sm:pb-8">
         <TripExportNav tripId={id} current="mobile" />
         <MobileExportPanel tripId={id} />
       </div>

@@ -23,9 +23,9 @@ export default async function LongImagePage({ params }: { params: Promise<{ id: 
   const photo = coverPhotoForDestination(snapshot?.destination, request.originalRequest);
 
   return (
-    <main className="min-h-dvh bg-cream">
+    <main className="bg-cream">
       <EditorialCover photo={photo} nav={<TripWorkshopNav tripId={id} />} title="旅行长图" note={<>把时间轴、位置、红线和预算保存成清晰竖图。按顺序翻阅，旅途中随时查看。<span className="mt-1 block text-sm text-white/75">{displayTitle}</span></>} />
-      <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-8">
+      <div className="page-container pt-8 pb-6 max-md:pt-6 sm:pb-8">
         <TripExportNav tripId={id} current="image" />
         <LongImagePanel tripId={id} />
       </div>

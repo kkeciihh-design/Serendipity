@@ -51,9 +51,9 @@ test("T20: denied geolocation, manual arrival/completion, refresh/reopen and mob
   await page.reload(); await expect(page.getByText(/已完成 1 \//)).toBeVisible();
   const reopened = await browser.newPage(); await open(reopened, trip.id); await expect(reopened.getByText(/已完成 1 \//)).toBeVisible(); await reopened.close();
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.getByRole("navigation", { name: "旅行底部导航" }).getByRole("link", { name: "地图", exact: true }).click();
+  await page.getByRole("navigation", { name: "行程视图" }).getByRole("link", { name: "地图", exact: true }).click();
   await expect(page.getByRole("tabpanel", { name: "地图", exact: true })).toBeVisible();
-  const nav = page.getByRole("navigation", { name: "旅行底部导航" });
+  const nav = page.getByRole("navigation", { name: "行程视图" });
   for (const [label, name] of [["清单", "出发前清单"], ["预算", "预算"], ["更多", "更多"], ["行程", "每日时间轴"]]) {
     await nav.getByRole("button", { name: label, exact: true }).click(); await expect(page.getByRole("tabpanel", { name, exact: true })).toBeVisible();
   }

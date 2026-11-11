@@ -12,7 +12,7 @@ export async function openPlanTools(page: Page) {
   await tools.waitFor({ state: "attached" });
   // Desktop CSS can settle just after hydration; only use the mobile entry
   // point when its navigation is actually present in the current layout.
-  const navigation = page.getByRole("navigation", { name: "旅行底部导航", exact: true });
+  const navigation = page.getByRole("navigation", { name: "行程视图", exact: true });
   await page.getByRole("button", { name: "查看生成此计划时的需求", exact: true }).or(navigation).first().waitFor({ state: "visible" });
   if (await navigation.isVisible() && !await tools.isVisible()) {
     await navigation
@@ -23,7 +23,7 @@ export async function openPlanTools(page: Page) {
 
 export async function selectPlanView(page: Page, view: Exclude<PlanView, "more">) {
   await page.locator("#plan-views").waitFor({ state: "attached" });
-  const navigation = page.getByRole("navigation", { name: "旅行底部导航", exact: true });
+  const navigation = page.getByRole("navigation", { name: "行程视图", exact: true });
   const tab = page.getByRole("tab", { name: viewLabels[view], exact: true });
   await tab.or(navigation).first().waitFor({ state: "visible" });
   if (await navigation.isVisible()) {

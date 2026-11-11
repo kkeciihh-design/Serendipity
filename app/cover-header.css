@@ -1,6 +1,6 @@
+@layer components {
 .editorial-cover {
   position: relative;
-  z-index: var(--z-base);
   min-height: var(--cover-min-h);
   isolation: isolate;
   overflow: hidden;
@@ -17,7 +17,17 @@
 .editorial-cover-inner {
   position: relative;
   z-index: var(--z-raised);
+  display: grid;
+  gap: var(--space-6);
   padding-block: var(--space-6) var(--space-10);
+}
+
+.editorial-cover-masthead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3) var(--space-4);
 }
 
 .editorial-cover-kicker {
@@ -47,6 +57,10 @@
   font-family: var(--ff-sans);
   font-size: var(--fs-body);
   line-height: var(--lh-body);
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
 }
 
 .editorial-cover-quote {
@@ -56,18 +70,41 @@
   margin-top: var(--space-3);
   max-width: var(--w-measure);
   overflow: hidden;
-  padding-left: var(--space-3);
   color: var(--stage-fg-secondary);
-  font-family: var(--ff-serif);
+  font-family: var(--ff-sans);
   font-size: var(--fs-small);
   line-height: var(--lh-small);
 }
+
+.editorial-cover-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--chip-h);
+  padding-inline: var(--space-3);
+  border: 1px solid var(--stage-line);
+  border-radius: var(--radius-full);
+  background: var(--stage-fill);
+  color: var(--stage-fg);
+  font-size: var(--fs-label);
+  font-weight: var(--fw-medium);
+  -webkit-backdrop-filter: var(--glass-dark-filter);
+  backdrop-filter: var(--glass-dark-filter);
+  transition: background-color var(--dur-fast) var(--ease-standard), border-color var(--dur-fast) var(--ease-standard);
+}
+
+:is(a, button).editorial-cover-chip { min-height: var(--control-h-md); padding-inline: var(--space-4); }
+:is(a, button).editorial-cover-chip:hover { background: var(--stage-fill-hover); border-color: var(--stage-line-strong); }
+:is(a, button).editorial-cover-chip:active { background: var(--stage-fill); }
+.editorial-cover-chip[data-tone="danger"]:hover { background: var(--danger-solid); border-color: var(--danger-solid); }
 
 .detail-page { position: relative; }
 .detail-page .detail-content { position: relative; z-index: var(--z-raised); }
 
 .trip-cover-inner { @apply page-container; }
+}
 
 @media (width < 48rem) {
-  .editorial-cover-inner { padding-block: var(--space-4) var(--space-6); }
+  .editorial-cover-inner { gap: var(--space-4); padding-block: var(--space-4) var(--space-6); }
+  :is(a, button).editorial-cover-chip { min-height: var(--touch-min); }
 }
