@@ -38,22 +38,21 @@ export function MapSettings({ csrfToken }: { csrfToken: string }) {
     catch (error) { setFeedback(error instanceof Error ? error.message : "保存失败，原配置保留。"); }
     finally { setBusy(false); }
   };
-  const button = "min-h-12 rounded-md border border-sage px-4 py-2 text-sm font-semibold text-sage disabled:opacity-50";
-  return <section id="map-settings" className="rounded-lg border border-sand/80 bg-white p-5 sm:p-6" aria-label="地图服务设置">
-    <div className="flex flex-wrap justify-between gap-3"><h2 className="text-xl font-semibold text-charcoal">地图</h2><span className="rounded bg-sage-soft px-3 py-2 text-sm text-sage">{settings?.provider === "amap" ? "高德地图" : "OpenStreetMap"}</span></div>
+  return <section id="map-settings" className="dashboard-card" aria-label="地图服务设置">
+    <div className="settings-card-head"><h2>地图</h2><span className="settings-chip" data-tone="success">{settings?.provider === "amap" ? "高德地图" : "OpenStreetMap"}</span></div>
     <SourceCheck source="osm" name="OpenStreetMap · 地图" csrfToken={csrfToken}/><SourceCheck source="nominatim" name="Nominatim · 地理编码" csrfToken={csrfToken}/><div className="source-capsules"><span>OpenStreetMap</span><span>地点搜索</span><span>需联网</span></div>
-    <details className="source-details"><summary>使用范围与许可</summary><p>适合本机个人旅行规划。公共地点搜索由 Nominatim 提供，手动提交、每秒最多一次，缓存 24 小时。请使用公共地标；不提供批量离线下载。</p><div className="mt-2 flex flex-wrap gap-4 text-sm text-sage"><a className="underline" href="https://operations.osmfoundation.org/policies/nominatim/" target="_blank" rel="noreferrer">搜索使用规则</a><a className="underline" href="https://operations.osmfoundation.org/policies/tiles/" target="_blank" rel="noreferrer">地图使用规则</a><a className="underline" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">署名与许可</a></div></details>
-    <div className="mt-4 flex flex-wrap gap-3">
-      {settings?.provider === "amap" ? <button disabled={busy} onClick={() => void save(true)} className={button}>切回免费地图</button> : <button disabled={busy || !settings} className={button} onClick={() => { setTestToken(""); setReady(false); setFreePreview(true); setPreviewId((value) => value + 1); }}>测试免费地图加载</button>}
+    <details className="source-details settings-advanced"><summary>使用范围与许可</summary><p>适合本机个人旅行规划。公共地点搜索由 Nominatim 提供，手动提交、每秒最多一次，缓存 24 小时。请使用公共地标；不提供批量离线下载。</p><div className="settings-links"><a href="https://operations.osmfoundation.org/policies/nominatim/" target="_blank" rel="noreferrer">搜索使用规则</a><a href="https://operations.osmfoundation.org/policies/tiles/" target="_blank" rel="noreferrer">地图使用规则</a><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">署名与许可</a></div></details>
+    <div className="settings-actions">
+      {settings?.provider === "amap" ? <button disabled={busy} onClick={() => void save(true)} className="settings-btn" data-variant="secondary">切回免费地图</button> : <button disabled={busy || !settings} className="settings-btn" data-variant="secondary" onClick={() => { setTestToken(""); setReady(false); setFreePreview(true); setPreviewId((value) => value + 1); }}>测试免费地图加载</button>}
     </div>
-    {freePreview ? <div className="mt-4"><MapCanvas key={previewId} markers={emptyMarkers} focusEventId={null} onReady={setReady} /><p role="status" className="mt-2 text-sm">{ready ? "免费地图已加载，可拖动、缩放。地点搜索在旅行详情中按需使用。" : "等待地图加载…"}</p></div> : null}
-    <details className="mt-5 border-t border-sand pt-4"><summary className="min-h-11 cursor-pointer py-2 text-base font-semibold text-charcoal">可选：高德地图</summary>
-      <p className="mt-2 text-sm leading-6 text-graphite">当前免费方案无需填写。高德需自行取得对应类型的 Key，并核对账号额度、域名和用途权限。已保存项可留空沿用；服务端密钥不会发送给地图页面。</p>
-      <a href="https://console.amap.com/dev/key/app" target="_blank" rel="noreferrer" className="mt-2 inline-block text-sm text-sage underline">高德控制台</a>
-      <div className="mt-3 grid gap-3">{fields.map(([name, label]) => <label key={name} className="text-sm font-medium text-charcoal">{label}<input type="password" autoComplete="new-password" value={keys[name]} disabled={busy} maxLength={160} className="mt-1 min-h-12 w-full rounded-md border border-sand bg-white px-3" onChange={(event) => { setKeys({ ...keys, [name]: event.target.value }); setTestToken(""); setReady(false); }} /></label>)}</div>
-      <div className="mt-4 flex flex-wrap gap-3"><button type="button" className={button} disabled={busy} onClick={() => void test()}>{busy ? "处理中…" : "测试高德配置"}</button><button type="button" className={button} disabled={busy || !ready || !testToken} onClick={() => void save()}>保存并使用高德</button></div>
-      {testToken ? <div className="mt-4"><MapCanvas key={previewId} markers={emptyMarkers} focusEventId={null} preview onReady={setReady} /><p className="mt-2 text-sm">{ready ? "浏览器地图已加载，可以保存。" : "等待浏览器地图测试；失败时不会覆盖当前配置。"}</p></div> : null}
+    {freePreview ? <div className="mt-4"><MapCanvas key={previewId} markers={emptyMarkers} focusEventId={null} onReady={setReady} /><p role="status" className="settings-help mt-2">{ready ? "免费地图已加载，可拖动、缩放。地点搜索在旅行详情中按需使用。" : "等待地图加载…"}</p></div> : null}
+    <details className="settings-advanced"><summary>可选：高德地图</summary>
+      <p className="settings-help">当前免费方案无需填写。高德需自行取得对应类型的 Key，并核对账号额度、域名和用途权限。已保存项可留空沿用；服务端密钥不会发送给地图页面。</p>
+      <a href="https://console.amap.com/dev/key/app" target="_blank" rel="noreferrer" className="settings-links">高德控制台</a>
+      <div className="mt-3 grid gap-3">{fields.map(([name, label]) => <label key={name} className="settings-field">{label}<input type="password" autoComplete="new-password" value={keys[name]} disabled={busy} maxLength={160} className="settings-input" onChange={(event) => { setKeys({ ...keys, [name]: event.target.value }); setTestToken(""); setReady(false); }} /></label>)}</div>
+      <div className="settings-actions"><button type="button" className="settings-btn" data-variant="secondary" disabled={busy} onClick={() => void test()}>{busy ? "处理中…" : "测试高德配置"}</button><button type="button" className="app-primary-cta settings-btn" disabled={busy || !ready || !testToken} onClick={() => void save()}>保存并使用高德</button></div>
+      {testToken ? <div className="mt-4"><MapCanvas key={previewId} markers={emptyMarkers} focusEventId={null} preview onReady={setReady} /><p className="settings-help mt-2">{ready ? "浏览器地图已加载，可以保存。" : "等待浏览器地图测试；失败时不会覆盖当前配置。"}</p></div> : null}
     </details>
-    {feedback ? <p role="status" className="mt-4 rounded bg-shell p-3 text-sm leading-6 text-graphite">{feedback}</p> : null}
+    {feedback ? <p role="status" className="settings-feedback">{feedback}</p> : null}
   </section>;
 }

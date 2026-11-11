@@ -788,7 +788,7 @@ export function SettingsWorkspace({
     sources: <div className="settings-sources">
       <MapSettings csrfToken={csrfToken}/>
       <div className="settings-panel-sources settings-source-stack">
-        <WeatherSettings csrfToken={csrfToken} initial={initialSettings.weather}/>
+        <WeatherSettings csrfToken={csrfToken}/>
         <section className="dashboard-card settings-direct-sources"><h2>路线与图库</h2><SourceCheck name="OSRM · 路线" source="osrm" csrfToken={csrfToken}/><SourceCheck name="Wikimedia Commons · 图库" source="commons" csrfToken={csrfToken}/></section>
         <section id="search-settings" className="settings-search dashboard-card">
         <div className="settings-search-heading settings-card-head">
