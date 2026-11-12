@@ -35,11 +35,11 @@ async function seedLayoutTrip(request: APIRequestContext) {
   return trip.id;
 }
 
-test("桌面首屏沿左侧编排并留出右侧风景，窄屏居中且铭牌不被遮挡", async ({ page }) => {
+test("桌面首屏沿左侧编排并留出右侧风景，窄屏沿左侧编排且铭牌不被遮挡", async ({ page }) => {
   await page.goto("/?gallery=sanqingshan&rotation=off");
   for (const width of [1000, 1024, 1080, 1440, 1920]) {
     await page.setViewportSize({ width, height: 1000 });
-    for (const mode of ["实景画廊模式", "素描手账模式"]) {
+    for (const mode of ["实景", "素描"]) {
       await page.getByRole("button", { name: mode, exact: true }).click();
       await page.evaluate(() => document.fonts.ready);
       const title = await bounds(page.locator(".home-cover-title"));
@@ -54,14 +54,13 @@ test("桌面首屏沿左侧编排并留出右侧风景，窄屏居中且铭牌�
         }
       }
       if (width < 1024) {
-        const root = await bounds(page.locator("html"));
-        const layoutCenter = (root.left + root.right) / 2;
-        await test.info().attach(`home-centering-${width}-${mode}`, {
-          body: JSON.stringify({ viewportWidth: width, clientWidth: await page.evaluate(() => document.documentElement.clientWidth), root, title, composer }),
+        const story = await bounds(page.locator(".home-cover-story"));
+        await test.info().attach(`home-alignment-${width}-${mode}`, {
+          body: JSON.stringify({ viewportWidth: width, clientWidth: await page.evaluate(() => document.documentElement.clientWidth), story, title, composer }),
           contentType: "application/json",
         });
-        if (width < 1024) expect(Math.abs((title.left + title.right) / 2 - layoutCenter)).toBeLessThanOrEqual(1);
-        expect(Math.abs((composer.left + composer.right) / 2 - layoutCenter)).toBeLessThanOrEqual(1);
+        expect(Math.abs(title.left - story.left)).toBeLessThanOrEqual(1);
+        expect(Math.abs(composer.left - story.left)).toBeLessThanOrEqual(1);
       }
       expect(title.bottom).toBeLessThan(composer.top);
       expect(composer.width).toBeLessThanOrEqual(680);
@@ -82,7 +81,7 @@ test("桌面首屏沿左侧编排并留出右侧风景，窄屏居中且铭牌�
       await expect(page.locator(".home-showcase")).toHaveCSS("background-color", "rgb(247, 246, 241)");
       await expect(page.locator(".home-showcase")).toHaveCSS("background-image", "none");
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
-      if (width === 1440) await page.screenshot({ path: test.info().outputPath(mode === "实景画廊模式" ? "home-photo.png" : "home-sketch.png"), fullPage: false });
+      if (width === 1440) await page.screenshot({ path: test.info().outputPath(mode === "实景" ? "home-photo.png" : "home-sketch.png"), fullPage: false });
     }
   }
 });

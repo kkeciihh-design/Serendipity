@@ -118,7 +118,8 @@ test("画廊保存中锁定编辑，停止等待后保留草稿并能读取保�
   });
   try {
     await page.goto("/?rotation=off");
-    await page.getByRole("button", { name: /灵感造景/ }).click();
+    await page.locator(".home-rotation > summary").click();
+    await page.locator('[data-review="open-studio"]').click();
     const place = destinationGallery[0];
     await page.getByRole("button", { name: `编辑画面：${place.name}`, exact: true }).click();
     const editor = page.getByRole("region", { name: `编辑画面：${place.name}`, exact: true });
@@ -144,7 +145,7 @@ test("填入灵感可以撤销，长需求会自动增高", async ({ page }) => 
   const text = "我和家人计划去杭州，慢慢游览，每天保留休息时间。".repeat(15);
   await input.fill(text);
   expect((await input.boundingBox())!.height).toBeGreaterThan(100);
-  await page.getByRole("button", { name: "以此地开启规划", exact: true }).click();
+  await page.getByRole("button", { name: "想去这里", exact: true }).click();
   await expect(input).not.toHaveValue(text);
   await page.getByRole("button", { name: /撤销/ }).click();
   await expect(input).toHaveValue(text);
@@ -214,16 +215,17 @@ test("未定位活动保留非地理顺序图，预算左栏展示分类汇总�
   await page.screenshot({ path: test.info().outputPath("restored-budget.png"), fullPage: true });
 });
 
-test("首页铭牌、控制坞常驻，轮换按钮按三档循环并保留隐藏选择器", async ({ page }) => {
+test("首页铭牌、控制坞常驻，换景间隔按三档（保留隐藏选择器）", async ({ page }) => {
   await page.goto("/?rotation=off");
-  await expect(page.locator(".home-cover-description")).toHaveText("写下心动的山海、同行的人与偏爱的节奏，让散落的灵感自然生长为妥帖的旅途。");
+  await expect(page.locator(".home-cover-description")).toHaveText("写下想去的地方、同行的人和喜欢的节奏，排成每天能照着走的行程。");
   await expect(page.locator(".home-place-note")).toBeVisible();
   await expect(page.locator(".home-gallery-dock")).toBeVisible();
   await expect(page.locator(".home-wallpaper, .home-place-story")).toHaveCount(0);
-  const interval = page.getByRole("button", { name: "切换轮换间隔", exact: true });
-  for (const [value, label] of [["60000", "1分钟"], ["300000", "5分钟"], ["30000", "30秒"]]) {
-    await interval.click();
-    await expect(interval).toHaveText(label);
-    await expect(page.getByLabel("轮换间隔", { exact: true })).toHaveValue(value);
+  await page.locator(".home-rotation > summary").click();
+  const interval = page.getByLabel("换景间隔", { exact: true });
+  for (const [value, label] of [["60000", "1 分钟"], ["300000", "5 分钟"], ["30000", "30 秒"]]) {
+    await interval.selectOption(value);
+    await expect(interval.locator("option:checked")).toHaveText(label);
+    await expect(interval).toHaveValue(value);
   }
 });

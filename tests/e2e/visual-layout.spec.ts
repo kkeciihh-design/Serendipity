@@ -18,7 +18,7 @@ test("bright mountain covers keep the complete two-line fieldnote and a balanced
   await expect(page.getByTestId("home-gallery")).toHaveAttribute("data-destination", "sanqingshan");
   await page.evaluate(() => document.fonts.ready);
   for (const mode of ["photo", "sketch"] as const) {
-    await page.getByRole("button", { name: mode === "photo" ? "实景画廊模式" : "素描手账模式", exact: true }).click();
+    await page.getByRole("button", { name: mode === "photo" ? "实景" : "素描", exact: true }).click();
     const nameplate = page.getByTestId("destination-nameplate"), dock = page.locator(".home-gallery-dock");
     await expect(nameplate).toHaveCSS("border-width", "0px");
     await expect(nameplate).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
@@ -32,9 +32,9 @@ test("bright mountain covers keep the complete two-line fieldnote and a balanced
     const noteSize = await note.evaluate(element => ({ height: element.getBoundingClientRect().height, lineHeight: parseFloat(getComputedStyle(element).lineHeight) }));
     expect(noteSize.height).toBeGreaterThan(noteSize.lineHeight);
     expect(noteSize.height).toBeLessThanOrEqual(noteSize.lineHeight * 2 + 1);
-    await expect(page.locator(".home-browse-link")).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+    await expect(page.locator(".home-browse-link")).toHaveCount(0);
   }
-  await page.getByRole("button", { name: "实景画廊模式", exact: true }).click();
+  await page.getByRole("button", { name: "实景", exact: true }).click();
   await expect(page.getByTestId("sample-trip-card").first().locator("img")).toHaveAttribute("src", /west-lake-panorama/);
 });
 

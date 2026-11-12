@@ -57,14 +57,18 @@ test("automation keeps a deterministic cover, explicit URLs choose a scene", asy
   await page.clock.fastForward(310000); await expect(page.getByTestId("home-gallery")).toHaveAttribute("data-destination","dunhuang");
 });
 
-test("normal browser restores its cover, rotates at either interval, and pauses",async({page})=>{
+test("normal browser restores its cover, starts rotation disabled, rotates at either interval, and pauses",async({page})=>{
   await page.addInitScript(()=>Object.defineProperty(navigator,"webdriver",{get:()=>false}));
   await page.clock.install(); await page.goto("/"); await openWallpaper(page); await expect(page.getByTestId("home-gallery")).toHaveAttribute("data-destination","jiuzhaigou");
-  await page.getByRole("heading",{level:1}).click();
+  await expect(page.getByRole("switch",{name:"自动换景",exact:true})).toHaveAttribute("aria-checked","false");
+  await page.locator(".home-showcase").click({position:{x:1,y:1}});
+  await page.clock.fastForward(30010); await expect(page.getByTestId("home-gallery")).toHaveAttribute("data-destination","jiuzhaigou");
+  await page.getByRole("switch",{name:"自动换景",exact:true}).click();
+  await page.locator(".home-showcase").click({position:{x:1,y:1}});
   await page.clock.fastForward(30010); await expect(page.getByTestId("home-gallery")).toHaveAttribute("data-destination","west-lake");
-  await page.getByRole("switch",{name:"自动轮换"}).click(); await page.clock.fastForward(60000); await expect(page.getByTestId("home-gallery")).toHaveAttribute("data-destination","west-lake");
+  await page.getByRole("switch",{name:"自动换景",exact:true}).click(); await page.clock.fastForward(60000); await expect(page.getByTestId("home-gallery")).toHaveAttribute("data-destination","west-lake");
   await page.reload(); await openWallpaper(page); await expect(page.getByTestId("home-gallery")).toHaveAttribute("data-destination","west-lake");
-  await page.getByRole("switch",{name:"自动轮换"}).click(); await page.getByLabel("轮换间隔",{exact:true}).selectOption("300000"); await page.getByRole("heading",{level:1}).click();
+  await page.getByRole("switch",{name:"自动换景",exact:true}).click(); await page.getByLabel("换景间隔",{exact:true}).selectOption("300000"); await page.locator(".home-showcase").click({position:{x:1,y:1}});
   await page.clock.fastForward(30010); await expect(page.getByTestId("home-gallery")).toHaveAttribute("data-destination","west-lake");
   await page.clock.fastForward(270010); await expect(page.getByTestId("home-gallery")).toHaveAttribute("data-destination","li-river");
   await page.reload(); await openWallpaper(page); await expect(page.getByTestId("home-gallery")).toHaveAttribute("data-destination","li-river");
@@ -73,7 +77,7 @@ test("normal browser restores its cover, rotates at either interval, and pauses"
 test("creation with an uploaded photograph persists both modes, preserves trip input, and deletes cleanly",async({page,request})=>{
   test.setTimeout(90000);
   await page.goto("/"); await openWallpaper(page); await page.getByTestId("trip-request-input").fill("保留我正在写的旅行想法");
-  await page.getByRole("button",{name:/灵感造景/}).click();
+  await page.locator('[data-review="open-studio"]').click();
   const dialog=page.getByRole("dialog",{name:"一句向往，自成画境"});
   await expect(page.getByLabel("向往的景点")).toBeFocused();
   await page.getByLabel("向往的景点").fill("长白山天池");
@@ -103,9 +107,9 @@ test("creation with an uploaded photograph persists both modes, preserves trip i
   await expect(page.getByTestId("home-gallery")).toHaveAttribute("data-aesthetic","photo");
   const photo=await request.get(place.photo.src); expect(photo.status()).toBe(200); expect(photo.headers()["content-type"]).toContain("image/webp");
   const id=place.id;
-  await page.getByRole("button",{name:"素描手账模式"}).click(); await expect(page.getByTestId("hero-landscape").locator("svg")).toHaveAttribute("data-landscape-scene",id!);
+  await page.getByRole("button",{name:"素描"}).click(); await expect(page.getByTestId("hero-landscape").locator("svg")).toHaveAttribute("data-landscape-scene",id!);
   await page.reload(); await openWallpaper(page); await expect(page.getByTestId("home-gallery")).toHaveAttribute("data-destination",id!);
-  await page.getByRole("button",{name:/灵感造景/}).click(); await page.getByRole("button",{name:"移除画境：长白山天池"}).click(); await expect(page.getByRole("button",{name:"移除画境：长白山天池"})).toHaveCount(0);
+  await page.locator('[data-review="open-studio"]').click(); await page.getByRole("button",{name:"移除画境：长白山天池"}).click(); await expect(page.getByRole("button",{name:"移除画境：长白山天池"})).toHaveCount(0);
   expect((await request.get(`/api/gallery/${id}/photo`)).status()).toBe(404);
 });
 
@@ -129,7 +133,7 @@ test("synthetic atmosphere API result applies its sketch and survives a reload",
   });
   await page.route(`**${place.photo.src}`,route=>route.fulfill({contentType:"image/svg+xml",body:atmosphericSvg(visual)}));
   await page.goto("/"); await openWallpaper(page);
-  await page.getByRole("button",{name:/灵感造景/}).click();
+  await page.locator('[data-review="open-studio"]').click();
   const dialog=page.getByRole("dialog",{name:"一句向往，自成画境"});
   await page.getByLabel("向往的景点").fill(place.name);
   await page.getByRole("button",{name:"生成我的画境"}).click();
@@ -150,7 +154,7 @@ test("synthetic atmosphere API result applies its sketch and survives a reload",
 
 test("mobile studio is keyboard dismissible, input failures are recoverable",async({page})=>{
   await page.setViewportSize({width:390,height:844});await page.goto("/"); await openWallpaper(page);
-  const trigger=page.getByRole("button",{name:/灵感造景/});await trigger.click();
+  const trigger=page.locator('[data-review="open-studio"]');await trigger.click();
   await page.getByLabel("向往的景点").fill("苏州拙政园");
   await page.route("**/api/gallery",route=>route.request().method()==="POST"?route.fulfill({status:500,json:{error:"保存失败，请重试"}}):route.continue());
   await page.getByRole("button",{name:"生成我的画境"}).click();await expect(page.getByRole("dialog").getByRole("alert")).toContainText("保存失败"); await expect(page.getByLabel("向往的景点")).toHaveValue("苏州拙政园");
@@ -195,6 +199,6 @@ test("Jiuzhaigou tuning persists the sketch and changes photography only after a
 });
 
 async function openWallpaper(page: import("@playwright/test").Page) {
-  const menu = page.locator(".home-wallpaper");
+  const menu = page.locator(".home-rotation");
   if (await menu.count() && await menu.getAttribute("open") === null) await menu.locator("summary").first().click();
 }

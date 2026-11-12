@@ -4,8 +4,8 @@ import { useUnavailableAI } from "./workspace-helpers";
 
 test.beforeEach(async ({ page }) => useUnavailableAI(page));
 
-const headline = "从一句向往出发，把心之所向写成笃定的旅程";
-const headlineLines = ["从一句向往出发", "把心之所向写成笃定的旅程"];
+const headline = "从一句向往出发 写成一趟笃定的旅程";
+const headlineLines = ["从一句向往出发", "写成一趟笃定的旅程"];
 const placeholder = "想去哪里走走？比如：和伴侣去成都三天，预算 3000 元，吃地道小馆，慢慢逛。";
 const sampleDisclaimer = "* 以下为内置精选样本，展示行程结构与核验维度";
 const quickPrompts = [
@@ -29,12 +29,11 @@ test("首页以首屏输入舱开始，保留导航、可访问说明与图片�
 
   await expect(page.getByRole("heading", { level: 1, name: headline, exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { level: 2, name: "一趟好旅行，当有清晰的脉络", exact: true })).toBeVisible();
-  await expect(page.getByText("个人旅行规划工作室", { exact: true })).toBeVisible();
-  await expect(page.getByText("写下心动的山海、同行的人与偏爱的节奏，让散落的灵感自然生长为妥帖的旅途。", { exact: true })).toBeVisible();
+  await expect(page.getByText("私人旅行手账", { exact: true })).toBeVisible();
+  await expect(page.getByText("写下想去的地方、同行的人和喜欢的节奏，排成每天能照着走的行程。", { exact: true })).toBeVisible();
 
   for (const [name, href] of [
     ["我的旅行", "/trips"],
-    ["运行状态", "/runtime"],
     ["个人设置", "/settings"],
   ]) {
     const link = page.getByRole("link", { name, exact: true });
@@ -42,6 +41,7 @@ test("首页以首屏输入舱开始，保留导航、可访问说明与图片�
     await expect(link).toHaveAttribute("href", href);
   }
   await expect(page.getByRole("link", { name: "个人设置", exact: true })).toHaveAttribute("title", "个人设置");
+  await expect(page.getByRole("link", { name: "运行状态", exact: true })).toHaveCount(0);
 
   const composer = page.getByTestId("hero-composer");
   const input = composer.getByRole("textbox", { name: "开始一段新旅程", exact: true });
@@ -65,10 +65,9 @@ test("首页以首屏输入舱开始，保留导航、可访问说明与图片�
   await expect(license).toHaveAttribute("href", "https://commons.wikimedia.org/wiki/File:%E4%B9%9D%E5%AF%A8%E6%B2%9F%E4%BA%94%E8%8A%B1%E6%B5%B7%E5%85%A8%E6%99%AF_Jiuzhaigou_Five_Flower_Lake_Panorama.jpg");
 });
 
-test("顶部导航继续打开旅行列表、运行状态与设置", async ({ page }) => {
+test("顶部导航继续打开旅行列表与设置", async ({ page }) => {
   const destinations = [
     { name: "我的旅行", path: "/trips", heading: "我的旅行" },
-    { name: "运行状态", path: "/runtime", heading: "运行状态与数据" },
     { name: "个人设置", path: "/settings", heading: "个人设置" },
   ];
   for (const destination of destinations) {
