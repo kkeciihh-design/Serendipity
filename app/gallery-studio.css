@@ -153,6 +153,12 @@
   .studio-editor-actions .app-primary-cta { flex: 1 1 100%; }
 }
 
+.settings-gallery .gallery-studio .studio-body .studio-editor { padding: 0; }
+.settings-gallery .gallery-studio .studio-body .studio-editor-fields { gap: var(--space-5); margin-top: 0; }
+.settings-gallery .gallery-studio .studio-body .studio-editor-fields legend { margin-bottom: var(--space-2); }
+.settings-gallery .gallery-studio .studio-body .studio-chips button { padding-block: 0; padding-inline: var(--space-3); }
+@media (width < 48rem) { .settings-gallery .gallery-studio .studio-body .studio-chips button { min-height: var(--touch-min); } }
+
 .gallery-albums { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-4); margin-top: var(--space-4); }
 .gallery-thumbnail { position: relative; aspect-ratio: 3 / 2; overflow: hidden; border-radius: var(--radius-lg); background: var(--bg-sunken); transition: box-shadow var(--dur-fast) var(--ease-standard); }
 .gallery-thumbnail:hover { box-shadow: var(--elev-2); }
