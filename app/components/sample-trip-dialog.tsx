@@ -151,24 +151,24 @@ export function SampleTripDialog({ trip, mode, onClose, onStartPlanning }: {
                 <div><h3>{item.title}</h3></div>
               </div>
               <details className={styles.dayContext} open={!compact}>
-                <summary>今日动线与节奏</summary>
+                <summary>今天怎么走</summary>
                 <p className={styles.route}><MapPin size={15} aria-hidden="true" />{item.route}</p>
                 <p className={styles.rhythm}>{item.rhythm}</p>
               </details>
-              <ol className={styles.timeline} aria-label={`${trip.destination}${item.day}分时安排`}>
+              <ol className={styles.timeline} aria-label={`${trip.destination}${item.day}的安排`}>
                 {item.stops.map((stop) => <li key={`${stop.time}-${stop.title}`}>
                   <span className={styles.time}>{stop.time}</span>
-                  <div className={styles.stop}><h4>{stop.title}</h4><p>{stop.detail}</p>{stop.transfer ? <details className={styles.transferDetails} open={!compact}><summary><ArrowRight size={12} aria-hidden="true" />接驳与用时</summary><p className={styles.transfer}>{stop.transfer}</p></details> : null}</div>
+                  <div className={styles.stop}><h4>{stop.title}</h4><p>{stop.detail}</p>{stop.transfer ? <details className={styles.transferDetails} open={!compact}><summary><ArrowRight size={12} aria-hidden="true" />怎么过去</summary><p className={styles.transfer}>{stop.transfer}</p></details> : null}</div>
                 </li>)}
               </ol>
               <div className={styles.dayNotes}>
-                <div><Coffee size={17} strokeWidth={1.5} aria-hidden="true" /><div><h4>好好吃饭</h4><p>{item.meals}</p></div></div>
+                <div><Coffee size={17} strokeWidth={1.5} aria-hidden="true" /><div><h4>吃什么</h4><p>{item.meals}</p></div></div>
                 <div><BedDouble size={17} strokeWidth={1.5} aria-hidden="true" /><div><h4>{index === trip.days.length - 1 ? "行李与返程" : "今晚住哪里"}</h4><p>{item.stay}</p></div></div>
               </div>
               </> : null}
             </div>)}
             <div data-review="sample-day-footer" className={styles.dayFooter}>
-              <button type="button" onClick={() => { if (dayIndex < trip.days.length - 1) { setDayIndex(dayIndex + 1); scrollToContent(); } else chooseSection(1); }}>{dayIndex < trip.days.length - 1 ? `下一天 · ${trip.days[dayIndex + 1].day}` : "看看交通与住宿"}<ChevronRight size={15} aria-hidden="true" /></button>
+              <button type="button" onClick={() => { if (dayIndex < trip.days.length - 1) { setDayIndex(dayIndex + 1); scrollToContent(); } else chooseSection(1); }}>{dayIndex < trip.days.length - 1 ? `看${trip.days[dayIndex + 1].day}` : "看看交通与住宿"}<ChevronRight size={15} aria-hidden="true" /></button>
             </div>
             </> : null}
           </div>
@@ -182,7 +182,7 @@ export function SampleTripDialog({ trip, mode, onClose, onStartPlanning }: {
               <section className={styles.infoCard}><BedDouble size={20} strokeWidth={1.4} aria-hidden="true" /><h4>住宿建议</h4><strong>{trip.stay.area}</strong><p>{trip.stay.reason}</p><p className={styles.secondary}>{trip.stay.tip}</p></section>
               <section className={styles.infoCard}><Luggage className={styles.iconMd} strokeWidth={1.4} aria-hidden="true" /><h4>返程安排</h4><p>{trip.departure}</p></section>
             </div>
-            <section className={styles.ticketNote}><h4>门票核验</h4><p>{trip.tickets}</p></section>
+            <section className={styles.ticketNote}><h4>出发前确认门票</h4><p>{trip.tickets}</p></section>
             </> : null}
           </div>
 
@@ -199,12 +199,12 @@ export function SampleTripDialog({ trip, mode, onClose, onStartPlanning }: {
             </div>
             </> : null}
           </div>
-          <p id={`${id}-note`} className={styles.sampleNote}>Serendipity 杂志精选提案 · 时段与预算供启程参考，出发前可根据当季开放与车次自由微调。</p>
+          <p id={`${id}-note`} className={styles.sampleNote}>时间和花费只是参考，出发前按当季开放时间和车次再调整。</p>
         </div>
       </div>
       <footer className={styles.planningFooter}>
-        <p>把这份灵感，写成你的旅程<span>填入旅行想法后，还可以自由调整。</span></p>
-        <button type="button" className={`${styles.planButton} ${styles["app-primary-cta"]} app-primary-cta`} onClick={onStartPlanning}>以此样本开启规划</button>
+        <p>把这份样本的需求填进首页输入框，改几句就能开始。</p>
+        <button type="button" className={`${styles.planButton} ${styles["app-primary-cta"]} app-primary-cta`} onClick={onStartPlanning}>规划类似旅程</button>
       </footer>
       </div>
     </dialog>

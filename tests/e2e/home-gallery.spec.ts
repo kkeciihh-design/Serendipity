@@ -213,7 +213,7 @@ for (const scenario of [
       await expect(page.getByTestId("trip-request-feedback")).toBeVisible();
       await page.getByRole("button", { name: `查看完整规划：${sample.title}`, exact: true }).click();
       const dialog = page.getByRole("dialog", { name: sample.title, exact: true });
-      const startPlanning = dialog.getByRole("button", { name: "以此样本开启规划", exact: true });
+      const startPlanning = dialog.getByRole("button", { name: "规划类似旅程", exact: true });
       await expect(dialog.getByTestId("sample-trip-cover")).toHaveAttribute("data-aesthetic", scenario.mode);
       await expect(startPlanning).toBeInViewport({ ratio: 1 });
       await dialog.getByRole("tab", { name: "预算与准备", exact: true }).click();
@@ -278,7 +278,7 @@ test("保存期间的画境与目的地操作不会替换正在保存的原话�
     await page.getByRole("button", { name: "想去这里", exact: true }).click();
     await page.getByRole("button", { name: "查看完整规划：杭州两日轻松漫步", exact: true }).click();
     const sampleDialog = page.getByRole("dialog", { name: "杭州两日轻松漫步", exact: true });
-    await sampleDialog.getByRole("button", { name: "以此样本开启规划", exact: true }).click();
+    await sampleDialog.getByRole("button", { name: "规划类似旅程", exact: true }).click();
     await expect(sampleDialog).toHaveCount(0);
     await expect(input).toHaveValue(original);
     await expect(page.getByTestId("create-trip-submit")).toBeDisabled();

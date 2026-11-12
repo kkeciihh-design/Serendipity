@@ -59,7 +59,11 @@
 .studio-view-switch { display: inline-flex; gap: 2px; padding: 3px; border: 1px solid var(--line-default); border-radius: var(--radius-full); background: var(--bg-sunken); }
 .studio-view-switch button { min-height: 34px; padding: 5px 12px; border-radius: var(--radius-full); color: var(--fg-secondary); font-size: var(--fs-label); white-space: nowrap; cursor: pointer; }
 .studio-view-switch button[aria-pressed="true"] { background: var(--bg-surface); color: var(--fg-primary); box-shadow: var(--elev-1); }
-.gallery-notice { margin-top: 13px; padding: 10px 12px; border: 1px solid var(--line-default); border-radius: var(--radius-md); background: var(--bg-canvas); color: var(--fg-secondary); font-size: var(--fs-caption); }
+.gallery-notice { margin-top: 13px; padding: 10px 12px; border: 1px solid var(--line-default); border-radius: var(--radius-md); background: var(--success-bg); color: var(--success-fg); font-size: var(--fs-caption); }
+.settings-gallery .gallery-section-heading { display: flex; align-items: flex-end; justify-content: space-between; gap: var(--space-4); }
+.settings-gallery .gallery-section-heading p { color: var(--fg-tertiary); font-size: var(--fs-small); }
+.settings-gallery .gallery-section-heading > button { min-height: var(--control-h-md); border-radius: var(--radius-lg); }
+@media (width < 48rem) { .settings-gallery .gallery-section-heading { flex-wrap: wrap; } .settings-gallery .gallery-section-heading > button { flex-basis: 100%; } }
 .studio-editor { margin-top: 22px; }
 .studio-editor-preview img { width: 100%; height: 100%; object-fit: cover; }
 .studio-editor-preview svg { display: block; width: 100%; height: 100%; }

@@ -165,7 +165,7 @@ export function GalleryStudio({ places, onApply, embedded = false, dialogOnly = 
     finally { setRepairing(""); }
   }
   const albums = <div className="gallery-albums">{places.map(place => <article key={place.id} className="gallery-album" data-place={place.name}>
-    <button type="button" className={`gallery-thumbnail gallery-thumbnail-${view}`} aria-label={`设为首页风景：${place.name}`} onClick={() => apply(place)}>
+    <button type="button" className={`gallery-thumbnail gallery-thumbnail-${view}`} aria-label={embedded ? `设为首页风景并回到首页：${place.name}` : `设为首页风景：${place.name}`} onClick={() => apply(place)}>
       {view === "photo" && <Image src={place.photo.src} alt={place.photo.alt} fill unoptimized sizes="220px" />}
       {view === "sketch" && <LandscapeSketch scene={place.id} parameters={place.visual} name={place.name} fit="meet" />}
       <span>{place.name}</span>
@@ -177,9 +177,9 @@ export function GalleryStudio({ places, onApply, embedded = false, dialogOnly = 
   </article>)}</div>;
   const viewbar = <div className="studio-gallery-toolbar"><div className="studio-view-switch" role="group" aria-label="风景样式">
     {(["photo", "sketch"] as const).map(item => <button key={item} type="button" aria-pressed={view === item} onClick={() => setView(item)}>{item === "photo" ? "实景" : "素描"}</button>)}
-  </div><span>点一张，设为首页风景。</span></div>;
+  </div><span>{embedded ? "点一张，换上它并回到首页。" : "点一张，设为首页风景。"}</span></div>;
   return <>
-    {embedded ? <section id="gallery-collection" className="dashboard-card"><div className="gallery-section-heading"><div><h2 className="sr-only">山河壁纸画廊</h2><p>{places.length} 幅山河画境 · 实景与东方素描</p></div><button className="studio-primary app-primary-cta" onClick={() => show(true)}><Plus/>灵感造景</button></div>{notice && <p className="gallery-notice" role="status">{notice}</p>}{error && <p role="alert">{error}</p>}{viewbar}{albums}</section> : null}
+    {embedded ? <section id="gallery-collection" className="dashboard-card"><div className="gallery-section-heading"><div><p>共 {places.length} 处，每处都有实景和素描。</p></div><button className="app-primary-cta" onClick={() => show(true)}><Plus/>新建风景</button></div>{notice && <p className="gallery-notice" role="status">{notice}</p>}{error && <p className="studio-error" role="alert">{error}</p>}{viewbar}{albums}</section> : null}
     {/* Native dialog handles Escape through onCancel; backdrop click is optional. */}
     {/* eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-noninteractive-element-interactions */}
     {open && <dialog data-review="studio-dialog" ref={dialogRef} className="gallery-studio-mask fixed inset-0 z-50 m-0 h-dvh max-h-none w-full max-w-none overflow-hidden bg-transparent p-0" aria-labelledby={editing ? "gallery-editor-title" : "gallery-studio-title"} onCancel={event => { event.preventDefault(); requestClose(); }}

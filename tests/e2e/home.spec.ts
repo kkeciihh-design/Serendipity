@@ -148,7 +148,7 @@ test("三份精选样本在原页打开完整规划卡片，逐日行程与出�
     }
 
     await sections.getByRole("tab", { name: "交通与住宿", exact: true }).click();
-    for (const heading of ["交通接驳", "门票核验", "住宿建议"]) {
+    for (const heading of ["交通接驳", "出发前确认门票", "住宿建议"]) {
       await expect(dialog.getByText(heading, { exact: true })).toBeVisible();
     }
     await sections.getByRole("tab", { name: "预算与准备", exact: true }).click();
