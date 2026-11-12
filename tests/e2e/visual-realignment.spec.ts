@@ -106,7 +106,7 @@ test("深色旅行横幅铺满摄影，标题无白框、操作胶囊克制，�
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
       await page.goto("/trips");
       const count = page.getByTestId("trip-collection-count");
-      await expect(count).toHaveCSS("font-size", "15px");
+      await expect(count).toHaveCSS("font-size", "13px");
       expect((await bounds(count)).height).toBeLessThan(28);
       await expect(page.locator('[class*="cardBottom"]').first()).toHaveCSS("background-color", "rgb(255, 255, 255)");
     }

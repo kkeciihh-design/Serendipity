@@ -236,7 +236,6 @@
 @media (hover: none) { .keyboardHint > span:first-child { display: none; } }
 @media (width < 40rem) {
   .inner { padding: var(--space-3) var(--space-4); }
-  .textarea { font-size: var(--fs-input-touch); }
   .actions { grid-template-columns: minmax(0, 1fr) auto; }
   .saveButton { grid-column: 1 / -1; }
   .quickPrompts { flex-wrap: nowrap; overflow-x: auto; scroll-snap-type: x proximity; padding-bottom: var(--space-1); }
