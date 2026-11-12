@@ -3,7 +3,6 @@
 import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import dynamic from "next/dynamic";
-import { ArrowUpRight } from "lucide-react";
 import { samplePhotography } from "@/lib/destination-gallery";
 import type { SampleTrip } from "@/lib/home-samples";
 import { LandscapeSketch } from "./landscape-sketch";
@@ -15,12 +14,10 @@ export type { SampleTrip } from "@/lib/home-samples";
 
 export function SampleTripCard({
   trip,
-  issue,
   mode = "photo",
   onStartPlanning,
 }: {
   trip: SampleTrip;
-  issue?: string;
   mode?: "photo" | "sketch";
   onStartPlanning: () => void;
 }) {
@@ -37,7 +34,7 @@ export function SampleTripCard({
   }, [open, onStartPlanning]);
   return (
     <>
-    <article className={`sample-trip-card ${styles.card}`} data-testid="sample-trip-card">
+    <article className={styles.card} data-testid="sample-trip-card" onPointerEnter={() => { void import("./sample-trip-dialog"); }} onFocusCapture={() => { void import("./sample-trip-dialog"); }}>
       <button
         type="button"
         data-review="open-sample"
@@ -54,15 +51,14 @@ export function SampleTripCard({
       >
         <div className={styles.landscape} aria-hidden="true">
           {mode === "photo" && photo ? (
-            <Image fill src={photo.src} alt="" sizes="(max-width: 800px) 100vw, 400px" className={styles.photo} style={{ objectPosition: photo.position }} />
+            <Image fill src={photo.src} alt="" sizes="(max-width: 767px) 100vw, (max-width: 1023px) 42vw, 400px" className={styles.photo} style={{ objectPosition: photo.position }} />
           ) : (
             <LandscapeSketch name={trip.destination} scene={trip.destinationLatin.toLowerCase()} crop="card" className={styles.sketch} />
           )}
         </div>
         <div className={styles.ticketHeader}>
           <p className={styles.destination}>
-            {issue ? <span className={styles.issue}>{issue} / </span> : null}
-            {trip.destinationLatin} <span className={styles.city}>· {trip.destination}</span>
+            {trip.destination}
           </p>
           <span className={styles.duration}>{trip.duration}</span>
         </div>
@@ -81,11 +77,10 @@ export function SampleTripCard({
         <p className={styles.description}>{trip.style}</p>
         <div className={styles.summary} aria-hidden="true">
             <span>查看完整规划</span>
-            <ArrowUpRight aria-hidden="true" className={styles.arrow} />
         </div>
       </div>
     </article>
-    {open ? <SampleTripDialog trip={trip} issue={issue} mode={mode} onClose={() => setOpen(false)} onStartPlanning={() => { startPlanningAfterClose.current = true; setOpen(false); }} /> : null}
+    {open ? <SampleTripDialog trip={trip} mode={mode} onClose={() => setOpen(false)} onStartPlanning={() => { startPlanningAfterClose.current = true; setOpen(false); }} /> : null}
     </>
   );
 }

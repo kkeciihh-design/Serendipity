@@ -1,5 +1,7 @@
 .card {
   position: relative;
+  display: flex;
+  flex-direction: column;
   min-width: 0;
   overflow: hidden;
   border: 1px solid var(--line-default);
@@ -12,25 +14,25 @@
 
 .preview {
   position: relative;
-  min-height: 236px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: var(--space-16);
+  aspect-ratio: 8 / 5;
   padding: var(--space-5);
   overflow: hidden;
   isolation: isolate;
-  border-bottom: 1px solid var(--line-hairline);
   color: var(--stage-fg);
   background: var(--stage-bg);
 }
 
 .landscape { position: absolute; inset: 0; z-index: -2; pointer-events: none; }
 .photo { object-fit: cover; transition: transform var(--dur-slow) var(--ease-standard); }
-.card:hover .photo { transform: scale(1.045); }
 .sketch { display: block; width: 100%; height: 100%; }
 .sketch :is(path, circle) { vector-effect: non-scaling-stroke; }
 .preview::after { position: absolute; inset: 0; z-index: var(--z-below); background: var(--stage-gradient); content: ""; pointer-events: none; }
-.preview .miniTimeline { position: relative; margin-top: 96px; }
 
 .ticketHeader {
-  position: relative;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -49,14 +51,14 @@
 
 .duration {
   flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
   min-height: var(--chip-h);
-  padding: 3px var(--space-3);
+  padding-inline: var(--space-3);
   border: 1px solid var(--stage-line);
   border-radius: var(--radius-full);
-  color: var(--stage-fg);
   background: var(--stage-fill);
   font-size: var(--fs-caption);
-  line-height: var(--lh-caption);
   white-space: nowrap;
 }
 
@@ -85,7 +87,6 @@
 }
 
 .previewDay {
-  min-height: 15px;
   color: var(--stage-fg-secondary);
   font-family: var(--ff-serif);
   font-size: var(--fs-caption);
@@ -93,7 +94,6 @@
 }
 
 .previewDot {
-  position: relative;
   width: var(--space-2);
   height: var(--space-2);
   margin-block: var(--space-2);
@@ -102,20 +102,23 @@
 }
 
 .previewTitle {
-  color: var(--stage-fg);
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
   font-size: var(--fs-small);
   font-weight: var(--fw-medium);
   line-height: var(--lh-small);
-  white-space: nowrap;
 }
 
 .body {
-  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
   padding: var(--space-5);
 }
 
 .title {
-  color: var(--fg-primary);
   font-family: var(--ff-serif);
   font-size: var(--fs-h3);
   font-weight: var(--fw-semibold);
@@ -124,12 +127,10 @@
 }
 
 .description {
-  min-height: 50px;
   margin-top: var(--space-2);
   color: var(--fg-secondary);
   font-size: var(--fs-body);
   line-height: var(--lh-body);
-  text-wrap: pretty;
 }
 
 .openButton {
@@ -142,6 +143,8 @@
   cursor: pointer;
 }
 
+.card:has(.openButton:active) { transform: none; box-shadow: var(--elev-1); }
+
 .card:has(.openButton:focus-visible) {
   box-shadow: var(--ring-focus);
 }
@@ -151,88 +154,43 @@
 .summary {
   display: flex;
   min-height: var(--control-h-sm);
-  margin: 18px 0 0;
-  padding: var(--space-4) 0 18px;
+  margin-top: auto;
+  padding-top: var(--space-4);
   align-items: center;
-  justify-content: space-between;
-  gap: 14px;
   color: var(--accent);
   font-size: var(--fs-label);
   font-weight: var(--fw-medium);
-  line-height: var(--lh-label);
 }
 
-.card:hover .body .summary,
+.card:hover .summary,
 .card:has(.openButton:focus-visible) .summary {
   color: var(--accent-hover);
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 
-.arrow {
-  flex-shrink: 0;
-  width: 36px;
-  height: 36px;
-  padding: 8px;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-full);
-  background: var(--bg-canvas);
-  color: var(--accent);
-  stroke-width: 1.5;
-  transition: transform 220ms ease, color 220ms ease, background 220ms ease, border-color 220ms ease;
-}
-.card:has(.openButton:focus-visible) .arrow { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
 @media (hover: hover) {
   .card:hover {
     border-color: var(--line-strong);
-    transform: translateY(-6px);
+    transform: translateY(-2px);
     box-shadow: var(--elev-2);
   }
 
-  .card:hover .arrow {
-    border-color: var(--accent);
-    background: var(--accent);
-    color: var(--accent-fg);
-    transform: translate(2px, -2px);
-  }
+  .card:hover .photo { transform: scale(1.02); }
 }
 
 @media (48rem <= width < 64rem) {
-  .preview {
-    padding-inline: 17px;
-  }
-
-  .body {
-    padding-inline: 17px;
-  }
-
-  .destination {
-    letter-spacing: 0;
-  }
-
-  .duration {
-    padding-inline: 6px;
-  }
-
-  .previewTitle {
-    white-space: normal;
-  }
-}
-
-@media (width < 40rem) {
-  .description {
-    min-height: 0;
-  }
+  .card { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .card,
-  .photo,
-  .arrow {
+  .photo {
     transition: none;
   }
 
   .card:hover,
-  .card:hover .photo,
-  .card:hover .arrow {
+  .card:hover .photo {
     transform: none;
   }
 }

@@ -181,43 +181,35 @@ export function HomeGallery() {
       </section>
 
       <section id="sample-trips" className="home-showcase" aria-labelledby="lookbook-title">
-        <div className="home-container">
+        <div className="page-container">
           <div className="home-section-heading">
-            <div>
-              <p className="home-section-kicker"><span aria-hidden="true">THE CURATED LOOKBOOK</span><span>精选旅程</span></p>
-              <h2 id="lookbook-title" className="home-section-title">一趟好旅行，当有清晰的脉络</h2>
-              <p className="home-section-note">
-                从每日动线、交通接驳到待核实的门票细节，翻阅三份精选样本，感受旅途如何被井然梳理。
-              </p>
-            </div>
-            <span className="home-section-folio" aria-hidden="true">01 — 03<span>三座城，三种出发的心情</span></span>
+            <h2 id="lookbook-title" className="home-section-title">三份示范行程</h2>
+            <p className="home-section-note">
+              每份都排好了每天几点去哪、怎么过去、花多少钱，点开看看完整的样子。
+            </p>
           </div>
           <div className="home-sample-grid">
-            {sampleTrips.map((trip, index) => (
-              <SampleTripCard key={trip.destination} trip={trip} mode={mode} issue={String(index + 1).padStart(2, "0")} onStartPlanning={() => formRef.current?.fillInspiration(trip.planningRequest)} />
+            {sampleTrips.map((trip) => (
+              <SampleTripCard key={trip.destination} trip={trip} mode={mode} onStartPlanning={() => formRef.current?.fillInspiration(trip.planningRequest)} />
             ))}
           </div>
-          <p className="home-sample-footnote">* 以下为内置精选样本，展示行程结构与核验维度</p>
         </div>
       </section>
 
       <footer className="home-footer">
-        <div className="home-container">
-          <div className="home-footer-signature" aria-hidden="true">
-            <span>Serendipity</span><span>山水之间，自有方向。</span>
-          </div>
+        <div className="page-container">
           <div className="home-footer-colophon">
-            <p>{mode === "photo" ? `当前风景：${destination.name} · 摄影 ${destination.photo.author} · ${destination.photo.license}` : `当前画境：${destination.name} · Serendipity 原创东方线描`}</p>
-            <a href={destination.photo.source} className="home-license-link">
+            <p>{mode === "photo" ? `首页照片：${destination.name}，${destination.photo.author} 摄，${destination.photo.license}` : `首页素描：${destination.name}，原创插画`}</p>
+            {mode === "photo" && <a href={destination.photo.source} className="home-license-link" target="_blank" rel="noreferrer">
               查看图片许可<ExternalLink aria-hidden="true" size={12} />
-            </a>
+            </a>}
           </div>
           <details className="home-gallery-credits">
-            <summary>图库来源与创作说明</summary>
-            <p>摄影经缩放与格式优化，页面另叠加暗调渐变；原作及其修改版遵循所列许可。素描为独立创作的矢量风景意象，不用于实景导航。铭牌时节为旅行建议。</p>
+            <summary>图片来源</summary>
+            <p>照片经过缩放和调暗，原图和修改版都遵循下面列出的许可。素描是原创插画，不代表实景。</p>
             <ul>
               {[...places.map((place) => ({ name: place.name, photo: place.photo })), ...Object.entries(samplePhotography).map(([name, photo]) => ({ name, photo }))].map(({ name, photo }, index) => (
-                <li key={`${name}-${index}`}><span>{name} · {photo.author}</span><a href={photo.source}>原作来源</a><a href={photo.licenseUrl}>{photo.license}</a></li>
+                <li key={`${name}-${index}`}><span>{name}，{photo.author}</span><a href={photo.source} target="_blank" rel="noreferrer">原图</a><a href={photo.licenseUrl} target="_blank" rel="noreferrer">{photo.license}</a></li>
               ))}
             </ul>
           </details>

@@ -7,7 +7,6 @@ test.beforeEach(async ({ page }) => useUnavailableAI(page));
 const headline = "从一句向往出发 写成一趟笃定的旅程";
 const headlineLines = ["从一句向往出发", "写成一趟笃定的旅程"];
 const placeholder = "想去哪里走走？比如：和伴侣去成都三天，预算 3000 元，吃地道小馆，慢慢逛。";
-const sampleDisclaimer = "* 以下为内置精选样本，展示行程结构与核验维度";
 const quickPrompts = [
   "12月初去成都玩三天，两个人，预算3000元",
   "周末去杭州住一晚，想绕西湖安静走走",
@@ -28,7 +27,7 @@ test("首页以首屏输入舱开始，保留导航、可访问说明与图片�
   await page.goto("/");
 
   await expect(page.getByRole("heading", { level: 1, name: headline, exact: true })).toBeVisible();
-  await expect(page.getByRole("heading", { level: 2, name: "一趟好旅行，当有清晰的脉络", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 2, name: "三份示范行程", exact: true })).toBeVisible();
   await expect(page.getByText("私人旅行手账", { exact: true })).toBeVisible();
   await expect(page.getByText("写下想去的地方、同行的人和喜欢的节奏，排成每天能照着走的行程。", { exact: true })).toBeVisible();
 
@@ -58,8 +57,8 @@ test("首页以首屏输入舱开始，保留导航、可访问说明与图片�
   await expect(page.getByTestId("create-trip-submit")).toHaveAccessibleName(/开启旅程规划/);
   await expect(page.getByTestId("create-trip-submit")).toBeEnabled();
 
-  await expect(page.getByText("从每日动线、交通接驳到待核实的门票细节，翻阅三份精选样本，感受旅途如何被井然梳理。", { exact: true })).toBeVisible();
-  await expect(page.getByText(sampleDisclaimer, { exact: true })).toBeVisible();
+  await expect(page.getByText("每份都排好了每天几点去哪、怎么过去、花多少钱，点开看看完整的样子。", { exact: true })).toBeVisible();
+  await expect(page.locator(".home-sample-footnote")).toHaveCount(0);
   const license = page.getByRole("link", { name: "查看图片许可", exact: true });
   await expect(license).toBeVisible();
   await expect(license).toHaveAttribute("href", "https://commons.wikimedia.org/wiki/File:%E4%B9%9D%E5%AF%A8%E6%B2%9F%E4%BA%94%E8%8A%B1%E6%B5%B7%E5%85%A8%E6%99%AF_Jiuzhaigou_Five_Flower_Lake_Panorama.jpg");
@@ -166,7 +165,7 @@ test("三份精选样本在原页打开完整规划卡片，逐日行程与出�
     await expect(dialog).not.toBeVisible();
     await expect(trigger).toBeFocused();
     await expect(page).toHaveURL(originalUrl);
-    await expect(page.getByText(sampleDisclaimer, { exact: true })).toBeVisible();
+    await expect(page.locator(".home-sample-footnote")).toHaveCount(0);
   }
 });
 
