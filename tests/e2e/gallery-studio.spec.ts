@@ -61,14 +61,14 @@ test("normal browser restores its cover, starts rotation disabled, rotates at ei
   await page.addInitScript(()=>Object.defineProperty(navigator,"webdriver",{get:()=>false}));
   await page.clock.install(); await page.goto("/"); await openWallpaper(page); await expect(page.getByTestId("home-gallery")).toHaveAttribute("data-destination","jiuzhaigou");
   await expect(page.getByRole("switch",{name:"自动换景",exact:true})).toHaveAttribute("aria-checked","false");
-  await page.locator(".home-showcase").click({position:{x:1,y:1}});
+  await page.getByRole("heading",{name:"三份示范行程",exact:true}).click();
   await page.clock.fastForward(30010); await expect(page.getByTestId("home-gallery")).toHaveAttribute("data-destination","jiuzhaigou");
   await page.getByRole("switch",{name:"自动换景",exact:true}).click();
-  await page.locator(".home-showcase").click({position:{x:1,y:1}});
+  await page.getByRole("heading",{name:"三份示范行程",exact:true}).click();
   await page.clock.fastForward(30010); await expect(page.getByTestId("home-gallery")).toHaveAttribute("data-destination","west-lake");
   await page.getByRole("switch",{name:"自动换景",exact:true}).click(); await page.clock.fastForward(60000); await expect(page.getByTestId("home-gallery")).toHaveAttribute("data-destination","west-lake");
   await page.reload(); await openWallpaper(page); await expect(page.getByTestId("home-gallery")).toHaveAttribute("data-destination","west-lake");
-  await page.getByRole("switch",{name:"自动换景",exact:true}).click(); await page.getByLabel("换景间隔",{exact:true}).selectOption("300000"); await page.locator(".home-showcase").click({position:{x:1,y:1}});
+  await page.getByRole("switch",{name:"自动换景",exact:true}).click(); await page.getByLabel("换景间隔",{exact:true}).selectOption("300000"); await page.getByRole("heading",{name:"三份示范行程",exact:true}).click();
   await page.clock.fastForward(30010); await expect(page.getByTestId("home-gallery")).toHaveAttribute("data-destination","west-lake");
   await page.clock.fastForward(270010); await expect(page.getByTestId("home-gallery")).toHaveAttribute("data-destination","li-river");
   await page.reload(); await openWallpaper(page); await expect(page.getByTestId("home-gallery")).toHaveAttribute("data-destination","li-river");
