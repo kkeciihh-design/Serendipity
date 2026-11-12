@@ -226,20 +226,21 @@ test("runtime cards stretch to equal row heights with visible storage status pil
 test("West Lake tuning preview, randomize button and verified candidates share both edges", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto("/settings#gallery");
-  await page.getByRole("button", { name: "编辑画面：西湖", exact: true }).click();
+  await page.getByRole("button", { name: "编辑风景：西湖", exact: true }).click();
   const editor = page.locator(".studio-editor");
   await expect(editor.getByText("多源开源风光 · 精选图库 / Openverse / Commons", { exact: true })).toBeVisible();
   await expect(editor.getByRole("button", { name: "换一批", exact: true })).toBeEnabled();
   for (const width of [1440, 1920, 700, 390]) {
     await page.setViewportSize({ width, height: 1000 });
     const preview = await edges(editor.locator(".studio-editor-preview"));
-    for (const selector of [".studio-randomize", ".studio-sliders", ".studio-candidates"]) aligned(preview, await edges(editor.locator(selector), true));
+    const fields = await edges(editor.locator(".studio-editor-fields"));
+    for (const selector of [".studio-randomize", ".studio-sliders", ".studio-candidates"]) aligned(fields, await edges(editor.locator(selector), true));
     const frames = editor.locator(".studio-editor-preview figure > div");
     const first = await edges(frames.first(), true), last = await edges(frames.last(), true);
     expect(Math.abs(first.width - last.width)).toBeLessThanOrEqual(1);
     expect(Math.abs(first.height - last.height)).toBeLessThanOrEqual(1);
     aligned(preview, { left: first.left, right: last.right });
-    if (width <= 760) {
+    if (width >= 768) {
       aligned(preview, first);
       aligned(preview, last);
       expect(last.top).toBeGreaterThan(first.bottom);

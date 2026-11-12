@@ -78,10 +78,10 @@ test("creation with an uploaded photograph persists both modes, preserves trip i
   test.setTimeout(90000);
   await page.goto("/"); await openWallpaper(page); await page.getByTestId("trip-request-input").fill("保留我正在写的旅行想法");
   await page.locator('[data-review="open-studio"]').click();
-  const dialog=page.getByRole("dialog",{name:"一句向往，自成画境"});
-  await expect(page.getByLabel("向往的景点")).toBeFocused();
-  await page.getByLabel("向往的景点").fill("长白山天池");
-  await page.getByLabel("上传画境照片",{exact:true}).setInputFiles(path.resolve("public/images/gallery/changbai-lake.webp"));
+  const dialog=page.getByRole("dialog",{name:"新建一处风景"});
+  await expect(page.getByLabel("地点名称")).toBeFocused();
+  await page.getByLabel("地点名称").fill("长白山天池");
+  await page.getByLabel("上传照片",{exact:true}).setInputFiles(path.resolve("public/images/gallery/changbai-lake.webp"));
   await expect(page.getByRole("button",{name:"移除所选照片",exact:true})).toBeVisible();
   // Exercise real upload/storage with local fieldnotes, independent of external services.
   const { getSettingsRecord } = await import("../../lib/settings");
@@ -90,7 +90,7 @@ test("creation with an uploaded photograph persists both modes, preserves trip i
   await database.appSettings.update({where:{id:"singleton"},data:{provider:null}});
   try {
     const generated=page.waitForResponse(response=>response.request().method()==="POST"&&response.url().endsWith("/api/gallery"));
-    await page.getByRole("button",{name:"生成我的画境"}).click();
+    await page.getByRole("button",{name:"生成这处风景"}).click();
     const response=await generated;
     expect(response.status()).toBe(201);
     place=(await response.json()).place;
@@ -102,14 +102,14 @@ test("creation with an uploaded photograph persists both modes, preserves trip i
   }
   await expect(dialog.locator(".studio-result")).toBeVisible({timeout:45000});
   await expect(dialog.locator(".studio-preview-pair img")).toBeVisible(); await expect(dialog.locator(".studio-preview-pair svg")).toBeVisible();
-  await page.getByRole("button",{name:"前往首页欣赏 →"}).click(); await expect(page.getByTestId("trip-request-input")).toHaveValue("保留我正在写的旅行想法");
+  await page.getByRole("button",{name:"回首页看看"}).click(); await expect(page.getByTestId("trip-request-input")).toHaveValue("保留我正在写的旅行想法");
   await expect(page.getByTestId("home-gallery")).toHaveAttribute("data-destination",place.id);
   await expect(page.getByTestId("home-gallery")).toHaveAttribute("data-aesthetic","photo");
   const photo=await request.get(place.photo.src); expect(photo.status()).toBe(200); expect(photo.headers()["content-type"]).toContain("image/webp");
   const id=place.id;
   await page.getByRole("button",{name:"素描"}).click(); await expect(page.getByTestId("hero-landscape").locator("svg")).toHaveAttribute("data-landscape-scene",id!);
   await page.reload(); await openWallpaper(page); await expect(page.getByTestId("home-gallery")).toHaveAttribute("data-destination",id!);
-  await page.locator('[data-review="open-studio"]').click(); await page.getByRole("button",{name:"移除画境：长白山天池"}).click(); await expect(page.getByRole("button",{name:"移除画境：长白山天池"})).toHaveCount(0);
+  await page.locator('[data-review="open-studio"]').click(); await page.getByRole("button",{name:"移除风景：长白山天池"}).click(); await expect(page.getByRole("button",{name:"移除风景：长白山天池"})).toHaveCount(0);
   expect((await request.get(`/api/gallery/${id}/photo`)).status()).toBe(404);
 });
 
@@ -134,14 +134,14 @@ test("synthetic atmosphere API result applies its sketch and survives a reload",
   await page.route(`**${place.photo.src}`,route=>route.fulfill({contentType:"image/svg+xml",body:atmosphericSvg(visual)}));
   await page.goto("/"); await openWallpaper(page);
   await page.locator('[data-review="open-studio"]').click();
-  const dialog=page.getByRole("dialog",{name:"一句向往，自成画境"});
-  await page.getByLabel("向往的景点").fill(place.name);
-  await page.getByRole("button",{name:"生成我的画境"}).click();
-  await expect(dialog.locator(".studio-result")).toContainText("光影意象（非实拍）");
+  const dialog=page.getByRole("dialog",{name:"新建一处风景"});
+  await page.getByLabel("地点名称").fill(place.name);
+  await page.getByRole("button",{name:"生成这处风景"}).click();
+  await expect(dialog.locator(".studio-result")).toContainText("没找到实拍照片，这张是示意图。");
   const gallery=page.getByTestId("home-gallery");
   await expect(gallery).toHaveAttribute("data-destination",place.id);
   await expect(gallery).toHaveAttribute("data-aesthetic","sketch");
-  await dialog.getByRole("button",{name:"前往首页欣赏 →"}).click();
+  await dialog.getByRole("button",{name:"回首页看看"}).click();
   await expect(dialog).toHaveCount(0);
   await expect(gallery).toHaveAttribute("data-destination",place.id);
   await expect(gallery).toHaveAttribute("data-aesthetic","sketch");
@@ -155,9 +155,9 @@ test("synthetic atmosphere API result applies its sketch and survives a reload",
 test("mobile studio is keyboard dismissible, input failures are recoverable",async({page})=>{
   await page.setViewportSize({width:390,height:844});await page.goto("/"); await openWallpaper(page);
   const trigger=page.locator('[data-review="open-studio"]');await trigger.click();
-  await page.getByLabel("向往的景点").fill("苏州拙政园");
+  await page.getByLabel("地点名称").fill("苏州拙政园");
   await page.route("**/api/gallery",route=>route.request().method()==="POST"?route.fulfill({status:500,json:{error:"保存失败，请重试"}}):route.continue());
-  await page.getByRole("button",{name:"生成我的画境"}).click();await expect(page.getByRole("dialog").getByRole("alert")).toContainText("保存失败"); await expect(page.getByLabel("向往的景点")).toHaveValue("苏州拙政园");
+  await page.getByRole("button",{name:"生成这处风景"}).click();await expect(page.getByRole("dialog").getByRole("alert")).toContainText("保存失败"); await expect(page.getByLabel("地点名称")).toHaveValue("苏州拙政园");
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true);
   await page.keyboard.press("Escape");await expect(page.getByRole("dialog")).toHaveCount(0);await expect(trigger).toBeFocused();
 });
@@ -165,7 +165,7 @@ test("mobile studio is keyboard dismissible, input failures are recoverable",asy
 test("Jiuzhaigou tuning persists the sketch and changes photography only after an explicit save", async ({ page }) => {
   test.setTimeout(90000);
   await page.goto("/settings#gallery");
-  await page.getByRole("button", { name: "编辑画面：九寨沟", exact: true }).click();
+  await page.getByRole("button", { name: "编辑风景：九寨沟", exact: true }).click();
   const editor = page.locator(".studio-editor");
   await expect(editor.locator(".studio-candidates img")).toHaveCount(4);
   await expect(editor.locator(".studio-editor-preview img")).toBeVisible();
@@ -177,7 +177,7 @@ test("Jiuzhaigou tuning persists the sketch and changes photography only after a
   expect((await visualSaved).status()).toBe(200);
   await expect(page.locator(".settings-gallery .studio-collection")).toBeVisible();
   await page.reload(); await openWallpaper(page);
-  await page.getByRole("button", { name: "编辑画面：九寨沟", exact: true }).click();
+  await page.getByRole("button", { name: "编辑风景：九寨沟", exact: true }).click();
   await expect(editor.getByLabel("山势起伏", { exact: true })).toHaveValue("92");
   await expect(editor.locator('[data-landscape-motif="boat"]')).toHaveCount(1);
   await expect(editor.locator(".studio-editor-preview img")).toHaveAttribute("src", originalPhoto!);
@@ -188,7 +188,7 @@ test("Jiuzhaigou tuning persists the sketch and changes photography only after a
   const savedPlace = (await (await photoSaved).json()).place;
   expect(savedPlace.photo.src).toContain("/api/gallery/jiuzhaigou/photo");
   await page.reload(); await openWallpaper(page);
-  await page.getByRole("button", { name: "编辑画面：九寨沟", exact: true }).click();
+  await page.getByRole("button", { name: "编辑风景：九寨沟", exact: true }).click();
   const regenerated = page.waitForResponse(response => response.url().endsWith("/api/gallery/jiuzhaigou/refresh"), { timeout: 45000 });
   await editor.getByRole("button", { name: "重新生成实景与风物志", exact: true }).click();
   const regeneratedPlace = (await (await regenerated).json()).place;
