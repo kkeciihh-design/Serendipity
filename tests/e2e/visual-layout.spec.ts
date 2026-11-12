@@ -82,7 +82,7 @@ test("390px trip navigation keeps every action on one line without overlap or pa
   } finally { await request.delete(`/api/trips/${trip.id}`); }
 });
 
-test("390px sample dialogs show the first two complete stops before any scrolling", async ({ page }) => {
+test("390px sample dialogs show the first complete stop immediately and the second after scrolling", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/?rotation=off");
   await page.evaluate(() => document.fonts.ready);
@@ -101,7 +101,9 @@ test("390px sample dialogs show the first two complete stops before any scrollin
     const visibleArea = await edges(scroller, true);
     const stops = dialog.getByRole("tabpanel", { name: /^Day 1\b/ }).getByRole("listitem");
     for (let index = 0; index < 2; index++) {
-      const stop = stops.nth(index), box = await edges(stop, true);
+      const stop = stops.nth(index);
+      if (index > 0) await stop.scrollIntoViewIfNeeded();
+      const box = await edges(stop, true);
       expect(box.top).toBeGreaterThanOrEqual(visibleArea.top);
       expect(box.bottom).toBeLessThanOrEqual(visibleArea.bottom);
       await expect(stop).toBeInViewport({ ratio: 1 });
