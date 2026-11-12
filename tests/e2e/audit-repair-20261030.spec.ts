@@ -123,18 +123,18 @@ test("画廊保存中锁定编辑，停止等待后保留草稿并能读取保�
     const place = destinationGallery[0];
     await page.getByRole("button", { name: `编辑风景：${place.name}`, exact: true }).click();
     const editor = page.getByRole("region", { name: `编辑风景：${place.name}`, exact: true });
-    await editor.getByLabel("山势起伏", { exact: true }).fill("73");
-    await editor.getByRole("button", { name: "保存画面", exact: true }).click();
+    await editor.getByLabel("山势高低", { exact: true }).fill("73");
+    await editor.getByRole("button", { name: "保存修改", exact: true }).click();
     await expect.poll(() => writes).toBe(1);
-    await expect(editor.getByLabel("山势起伏", { exact: true })).toBeDisabled();
-    await expect(editor.getByRole("button", { name: "随机调整构图", exact: true })).toBeDisabled();
-    await editor.getByRole("button", { name: "停止等待并保留草稿", exact: true }).click();
+    await expect(editor.getByLabel("山势高低", { exact: true })).toBeDisabled();
+    await expect(editor.getByRole("button", { name: "随机换个构图", exact: true })).toBeDisabled();
+    await editor.getByRole("button", { name: "停止等待", exact: true }).click();
     await expect(editor.getByRole("alert")).toContainText("已停止等待，不确定有没有存上。草稿还在，先看看已保存的内容再决定。");
-    await expect(editor.getByLabel("山势起伏", { exact: true })).toHaveValue("73");
-    await expect(editor.getByLabel("山势起伏", { exact: true })).toBeEnabled();
+    await expect(editor.getByLabel("山势高低", { exact: true })).toHaveValue("73");
+    await expect(editor.getByLabel("山势高低", { exact: true })).toBeEnabled();
     await editor.getByRole("button", { name: "看看已保存的内容", exact: true }).click();
-    await expect(editor.getByText(/当前编辑草稿保持不变/)).toBeVisible();
-    await expect(editor.getByLabel("山势起伏", { exact: true })).toHaveValue("73");
+    await expect(editor.getByText("这是已保存的样子，草稿没有变。刚停止等待的话，稍后再看一次。", { exact: true })).toBeVisible();
+    await expect(editor.getByLabel("山势高低", { exact: true })).toHaveValue("73");
     await page.keyboard.press("Escape"); await expect(page.getByRole("dialog")).toHaveCount(0);
   } finally { release(); }
 });

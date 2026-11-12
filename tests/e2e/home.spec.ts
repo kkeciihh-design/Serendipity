@@ -248,7 +248,8 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 540, height: 900 }
     await page.mouse.move(1, 1);
     await page.mouse.wheel(0, -600);
     await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(scrollAtOpen);
-    await page.mouse.click(1, 1);
+    if (viewport.width < 640) await dialog.getByRole("button", { name: "关闭完整规划", exact: true }).click();
+    else await page.mouse.click(1, 1);
     await expect(dialog).not.toBeVisible();
     await expect(trigger).toBeFocused();
     await expect(page).toHaveURL(originalUrl);

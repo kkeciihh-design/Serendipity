@@ -228,7 +228,7 @@ test("West Lake tuning preview, randomize button and verified candidates share b
   await page.goto("/settings#gallery");
   await page.getByRole("button", { name: "编辑风景：西湖", exact: true }).click();
   const editor = page.locator(".studio-editor");
-  await expect(editor.getByText("多源开源风光 · 精选图库 / Openverse / Commons", { exact: true })).toBeVisible();
+  await expect(editor.getByText("来自开源图库，看不中可以换一批。", { exact: true })).toBeVisible();
   await expect(editor.getByRole("button", { name: "换一批", exact: true })).toBeEnabled();
   for (const width of [1440, 1920, 700, 390]) {
     await page.setViewportSize({ width, height: 1000 });
