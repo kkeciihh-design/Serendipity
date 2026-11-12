@@ -3,7 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowRight, ArrowUpRight, BrushCleaning, CalendarDays, MapPinned, Trash2, X } from "lucide-react";
+import { ArrowRight, BrushCleaning, CalendarDays, Check, MapPinned, Trash2, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { businessFetch } from "@/lib/business-fetch";
 import { coverPhotoForDestination } from "@/lib/cover-destination";
@@ -21,6 +21,7 @@ type TripCard = {
   days: number | null;
   dates: string;
   status: string;
+  statusTone: string;
   isReady: boolean;
   stops: string[];
 };
@@ -42,6 +43,11 @@ export function TripCollection({ trips }: { trips: TripCard[] }) {
   const pendingRef = useRef(false);
   const cleanupPendingRef = useRef(false);
   const visibleTrips = trips.filter((trip) => !deletedIds.includes(trip.id));
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => setAnnouncement(""), 3000);
+    return () => window.clearTimeout(timer);
+  }, [announcement]);
 
   useEffect(() => {
     if (!deletingTrip) return;
@@ -100,17 +106,17 @@ export function TripCollection({ trips }: { trips: TripCard[] }) {
       });
       if (!response.ok) {
         const payload = await response.json().catch(() => null) as { error?: string } | null;
-        throw new Error(payload?.error ?? "清理失败，旅行资料保持不变，请稍后重试。");
+        throw new Error(payload?.error ?? "没能清理草稿，旅行都还在。稍后再试一次。");
       }
       const payload = await response.json() as { deletedCount: number; deletedTripIds: string[] };
       setDeletedIds((ids) => Array.from(new Set([...ids, ...payload.deletedTripIds])));
       setAnnouncement(payload.deletedCount
-        ? `已清理 ${payload.deletedCount} 份重复或空白草稿。`
-        : "当前没有需要清理的重复或空白草稿。");
+        ? `已清理 ${payload.deletedCount} 份草稿`
+        : "没有重复或空白的草稿");
       setIsCleanupOpen(false);
       router.refresh();
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "清理失败，旅行资料保持不变，请稍后重试。");
+      setError(cause instanceof Error ? cause.message : "没能清理草稿，旅行都还在。稍后再试一次。");
     } finally {
       cleanupPendingRef.current = false;
       setIsCleaning(false);
@@ -128,14 +134,14 @@ export function TripCollection({ trips }: { trips: TripCard[] }) {
       // A trip removed in another tab should also disappear from this list.
       if (!response.ok && response.status !== 404) {
         const payload = await response.json().catch(() => null) as { error?: string } | null;
-        throw new Error(payload?.error ?? "删除失败，这趟旅行仍然保留，请稍后重试。");
+        throw new Error(payload?.error ?? "没能删除，这趟旅行还在。稍后再试一次。");
       }
       setDeletedIds((ids) => [...ids, trip.id]);
       setAnnouncement(`已删除「${trip.title}」。`);
       setDeletingTrip(null);
       router.refresh();
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "删除失败，这趟旅行仍然保留，请稍后重试。");
+      setError(cause instanceof Error ? cause.message : "没能删除，这趟旅行还在。稍后再试一次。");
     } finally {
       pendingRef.current = false;
       setIsDeleting(false);
@@ -144,65 +150,57 @@ export function TripCollection({ trips }: { trips: TripCard[] }) {
 
   return (
     <>
-    <section className={styles.collection} aria-labelledby="trips-title">
+    <section className={`${styles.collection} page-container pt-8 pb-16`} aria-labelledby="trips-title">
       <div className={styles.collectionHead}>
         <div className={styles.collectionHeading}>
-          <h1 ref={headingRef} id="trips-title" tabIndex={-1} aria-label="我的旅行" className={styles.title}><span>TRAVEL ARCHIVE</span><span>· 旅行收藏夹</span></h1>
-          <p className={styles.collectionCount} data-testid="trip-collection-count" aria-live="polite">共 <span>{String(visibleTrips.length).padStart(2, "0")}</span> 趟旅行，等待出发</p>
+          <h1 ref={headingRef} id="trips-title" tabIndex={-1} className={styles.title}>我的旅行</h1>
+          <p className={styles.collectionCount} data-testid="trip-collection-count" aria-live="polite">共 {visibleTrips.length} 趟</p>
         </div>
         {visibleTrips.length > 0 ? <button
           type="button"
           className={styles.cleanupButton}
-          aria-label="清理重复与空白草稿"
           disabled={isCleaning}
           onClick={() => { setError(null); setIsCleanupOpen(true); }}
         >
-          <BrushCleaning aria-hidden="true" size={14} />整理重复草稿
+          <BrushCleaning aria-hidden="true" className="size-(--icon-sm)" />清理草稿
         </button> : null}
       </div>
-      <p className="sr-only" role="status">{announcement}</p>
+      <p className={styles.notice} role="status">{announcement ? <Check aria-hidden="true" className="size-(--icon-sm)" /> : null}{announcement}</p>
 
       {visibleTrips.length === 0 ? (
         <div className={styles.emptyState}>
-          <MapPinned aria-hidden="true" size={30} />
-          <h2>还没有保存的旅行</h2>
-          <p>从一句向往开始，让 AI 为你排好下一趟旅程。</p>
-          <Link href="/#trip-input" className={styles.newTrip}>开始创建旅行<ArrowRight aria-hidden="true" size={15} /></Link>
+          <MapPinned aria-hidden="true" className="size-(--icon-lg)" />
+          <h2>还没有旅行计划</h2>
+          <p>说一句想去哪儿，从这里开始。</p>
+          <Link href="/#trip-input" className="app-primary-cta">写下第一趟旅行<ArrowRight aria-hidden="true" className="size-(--icon-sm)" /></Link>
         </div>
       ) : (
-        <>
         <ul className={styles.tripGrid}>
-          {visibleTrips.map((trip, index) => {
+          {visibleTrips.map((trip) => {
             // Resolved once per card: the same landscape drives both the image
             // and its object-position.
             const cover = trip.coverPhoto ?? coverPhotoForDestination(trip.destination, trip.originalQuote);
             return (
             <li key={trip.id}>
               <article className={styles.tripCard} data-trip-id={trip.id}>
-                <Link href={`/trips/${trip.id}`} className={styles.cardLink}>
-                  {/* Row 1: the destination's own photograph, exactly as the home
-                      page's sample cards open. The frosted pills sit on the top
-                      edge and the three-stop preview axis sits on the bottom
-                      edge, both inside the same 168px band. */}
+                <Link href={`/trips/${trip.id}`} tabIndex={-1} className={styles.cardLink}>
                   <div className={styles.cardPhoto}>
-                    <Image fill sizes="(max-width: 680px) 100vw, (max-width: 1000px) 50vw, 400px" src={cover.src} alt="" className={styles.cardPhotoImage} style={{ objectPosition: cover.position }} />
+                    <Image fill sizes="(width < 40rem) 100vw, (width < 64rem) 50vw, 400px" src={cover.src} alt="" className={styles.cardPhotoImage} style={{ objectPosition: cover.position }} />
                     <div className={styles.cardTopline}>
                       <span className={styles.destinationLine}>
-                        <span className={styles.folio}>JOURNEY {String(index + 1).padStart(2, "0")}</span>
-                        {trip.stops.length >= 3 && !(trip.tripTitle || trip.title).includes(trip.destination) ? <><span aria-hidden="true">·</span><span className={styles.destinationName}>{trip.destination}</span></> : null}
+                        {trip.stops.length >= 3 && !(trip.tripTitle || trip.title).includes(trip.destination) ? <span className={styles.destinationName}>{trip.destination}</span> : null}
                       </span>
                       <span className={styles.cardPills}>
-                        {trip.days ? <span className={styles.dayPill}>{trip.days} 天</span> : null}
-                        <span className={`${styles.status} ${trip.isReady ? styles.statusReady : ""}`}>{trip.status}</span>
+                        {trip.days ? <span className={styles.pill} data-tone="draft">{trip.days} 天</span> : null}
+                        <span className={styles.pill} data-tone={trip.statusTone}>{trip.status}</span>
                       </span>
                     </div>
                     {trip.stops.length >= 3 ? (
-                      <ol className={styles.miniTimeline} aria-label={`${trip.destination}路线预览，前 ${trip.stops.length} 站`}>
-                        {trip.stops.map((stop, stopIndex) => (
+                      <ol className={styles.miniTimeline} aria-label={`${trip.destination}的前 ${trip.stops.length} 站`}>
+                        {trip.stops.map((stop) => (
                           <li key={stop}>
                             <span className={styles.previewStop}>{stop}</span>
                             <span className={styles.previewDot} aria-hidden="true" />
-                            <span className={styles.previewIndex}>{String(stopIndex + 1).padStart(2, "0")}</span>
                           </li>
                         ))}
                       </ol>
@@ -213,26 +211,23 @@ export function TripCollection({ trips }: { trips: TripCard[] }) {
                     {trip.originalQuote !== trip.title ? <blockquote className={styles.cardDescription} title={trip.originalQuote} aria-label="出发灵感">“{trip.originalQuote}”</blockquote> : null}
                   </div>
                 </Link>
+                {cover.identity ? <p className={`${styles.photoCredit} text-caption text-ink-tertiary`}>照片：<a href={cover.source} target="_blank" rel="noreferrer" className="underline underline-offset-2">{cover.author}</a>，<a href={cover.licenseUrl} target="_blank" rel="noreferrer" className="underline underline-offset-2">{cover.license}</a><span title={cover.modification}>，已裁切</span></p> : cover.src.endsWith("/neutral-cover.svg") ? <p className={`${styles.photoCredit} text-caption text-ink-tertiary`}>示意图</p> : null}
                 <div className={styles.cardBottom}>
-                  {cover.identity ? <p className="text-xs text-stone-500">照片：<a href={cover.source} target="_blank" rel="noreferrer" className="underline">{cover.author}</a> · <a href={cover.licenseUrl} target="_blank" rel="noreferrer" className="underline">{cover.license}</a><span title={cover.modification}> · 已缩放裁切</span></p> : cover.src.endsWith("/neutral-cover.svg") ? <p className="text-xs text-stone-500">中性旅行意象 · 非目的地实景</p> : null}
-                  <div className={styles.cardBottomMeta}>
-                    <span className={styles.tripFacts}><CalendarDays aria-hidden="true" size={13} />{trip.dates}</span>
-                    <button type="button" className={styles.deleteButton} aria-label={`删除旅行：${trip.title}`} onClick={() => { setError(null); setDeletingTrip(trip); }}><Trash2 aria-hidden="true" size={13} />删除</button>
-                  </div>
-                  <Link href={`/trips/${trip.id}`} className={styles.openLink}>打开继续<ArrowUpRight aria-hidden="true" size={16} /></Link>
+                  <span className={styles.tripFacts}><CalendarDays aria-hidden="true" className="size-(--icon-sm)" />{trip.dates}</span>
+                  <button type="button" className={styles.deleteButton} aria-label={`删除旅行：${trip.title}`} onClick={() => { setError(null); setDeletingTrip(trip); }}><Trash2 aria-hidden="true" className="size-(--icon-sm)" />删除</button>
+                  <Link href={`/trips/${trip.id}`} className={styles.openLink}>打开行程<ArrowRight aria-hidden="true" className="size-(--icon-sm)" /></Link>
                 </div>
               </article>
             </li>
             );
           })}
         </ul>
-        </>
       )}
 
       {deletingTrip ? (
         <dialog ref={dialogRef} role="alertdialog" aria-modal="true" aria-labelledby="delete-collection-trip-title" aria-describedby="delete-collection-trip-description" className={styles.deleteDialog} onCancel={(event) => { event.preventDefault(); dismissDelete(); }}>
-          <div className={styles.dialogHeading}><h2 id="delete-collection-trip-title">删除这趟旅行？</h2><button type="button" className={styles.dialogClose} aria-label="关闭删除确认" disabled={isDeleting} onClick={dismissDelete}><X aria-hidden="true" size={18} /></button></div>
-          <p id="delete-collection-trip-description">「{deletingTrip.title}」及其行程版本将被删除，此操作无法恢复。</p>
+          <div className={styles.dialogHeading}><h2 id="delete-collection-trip-title">删除「{deletingTrip.title}」？</h2><button type="button" className={styles.dialogClose} aria-label="关闭" disabled={isDeleting} onClick={dismissDelete}><X aria-hidden="true" size={18} /></button></div>
+          <p id="delete-collection-trip-description">这趟旅行的所有行程版本会一起删除，删除后无法恢复。</p>
           {error ? <p role="alert" className={styles.deleteError}>{error}</p> : null}
           <div className={styles.dialogActions}>
             <button ref={cancelButtonRef} type="button" className={styles.cancelButton} disabled={isDeleting} onClick={dismissDelete}>保留旅行</button>
@@ -252,10 +247,10 @@ export function TripCollection({ trips }: { trips: TripCard[] }) {
           onCancel={(event) => { event.preventDefault(); dismissCleanup(); }}
         >
           <div className={styles.dialogHeading}>
-            <h2 id="cleanup-duplicate-trips-title">清理重复与空白草稿？</h2>
-            <button type="button" className={styles.dialogClose} aria-label="关闭清理确认" disabled={isCleaning} onClick={dismissCleanup}><X aria-hidden="true" size={18} /></button>
+            <h2 id="cleanup-duplicate-trips-title">清理重复和空白的草稿？</h2>
+            <button type="button" className={styles.dialogClose} aria-label="关闭" disabled={isCleaning} onClick={dismissCleanup}><X aria-hidden="true" size={18} /></button>
           </div>
-          <p id="cleanup-duplicate-trips-description">同名或同原话的旅行会保留最新且已生成计划的一份；未生成计划的空白草稿会一并删除。此操作无法恢复。</p>
+          <p id="cleanup-duplicate-trips-description">名字或原话相同的旅行只留最新、已排好行程的一份，还没开始规划的空白草稿会删除。删除后无法恢复。</p>
           {error ? <p role="alert" className={styles.deleteError}>{error}</p> : null}
           <div className={styles.dialogActions}>
             <button ref={cleanupCancelButtonRef} type="button" className={styles.cancelButton} disabled={isCleaning} onClick={dismissCleanup}>保留全部</button>

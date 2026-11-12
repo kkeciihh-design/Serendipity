@@ -30,7 +30,7 @@ test("旅行列表与详情共用精简标题，原始想法只作为引文", as
   await expect(card.getByRole("heading", { name: displayTitle, exact: true })).toBeVisible();
   await expect(card.getByLabel("出发灵感")).toHaveText(`“${originalRequest}”`);
   await expect(card.getByRole("button", { name: `删除旅行：${displayTitle}`, exact: true })).toBeVisible();
-  await card.getByRole("link", { name: "打开继续", exact: true }).click();
+  await card.getByRole("link", { name: "打开行程", exact: true }).click();
   await expect(page.getByRole("heading", { level: 1, name: displayTitle, exact: true })).toBeVisible();
 });
 
@@ -54,7 +54,7 @@ test("列表删除可取消，只移除所选旅行且总数立即更新并跨�
   await expect(dialog).toHaveCount(0);
   await expect(deleteButton).toBeFocused();
   expect((await request.get(`/api/trips/${trip.id}`)).status()).toBe(200);
-  await expect(page.getByTestId("trip-collection-count")).toHaveText(`共 ${String(beforeCount).padStart(2, "0")} 趟旅行，等待出发`);
+  await expect(page.getByTestId("trip-collection-count")).toHaveText(`共 ${beforeCount} 趟`);
 
   await deleteButton.click();
   await page.keyboard.press("Escape");
@@ -64,13 +64,14 @@ test("列表删除可取消，只移除所选旅行且总数立即更新并跨�
   await dialog.getByRole("button", { name: "确认删除", exact: true }).click();
   await expect(dialog).toHaveCount(0);
   await expect(card).toHaveCount(0);
-  await expect(page.getByTestId("trip-collection-count")).toHaveText(`共 ${String(beforeCount - 1).padStart(2, "0")} 趟旅行，等待出发`);
+  await expect(page.getByRole("status")).toHaveText(`已删除「${trip.title}」。`);
+  await expect(page.getByTestId("trip-collection-count")).toHaveText(`共 ${beforeCount - 1} 趟`);
   await expect(page.locator(`article[data-trip-id="${retainedTrip.id}"]`)).toBeVisible();
   expect((await request.get(`/api/trips/${trip.id}`)).status()).toBe(404);
   expect((await request.get(`/api/trips/${retainedTrip.id}`)).status()).toBe(200);
   await page.reload();
   await expect(card).toHaveCount(0);
-  await expect(page.getByTestId("trip-collection-count")).toHaveText(`共 ${String(beforeCount - 1).padStart(2, "0")} 趟旅行，等待出发`);
+  await expect(page.getByTestId("trip-collection-count")).toHaveText(`共 ${beforeCount - 1} 趟`);
 });
 
 test("列表删除失败时保留旅行与总数，可在同一确认框重试", async ({ page, request }) => {
@@ -91,13 +92,13 @@ test("列表删除失败时保留旅行与总数，可在同一确认框重试",
   await dialog.getByRole("button", { name: "确认删除", exact: true }).click();
   await expect(dialog.getByRole("alert")).toHaveText("删除失败，数据库暂时不可写，请稍后重试。");
   await expect(card).toBeAttached();
-  await expect(page.getByTestId("trip-collection-count")).toHaveText(`共 ${String(beforeCount).padStart(2, "0")} 趟旅行，等待出发`);
+  await expect(page.getByTestId("trip-collection-count")).toHaveText(`共 ${beforeCount} 趟`);
   expect((await request.get(`/api/trips/${trip.id}`)).status()).toBe(200);
   shouldFail = false;
   await dialog.getByRole("button", { name: "确认删除", exact: true }).click();
   await expect(dialog).toHaveCount(0);
   await expect(card).toHaveCount(0);
-  await expect(page.getByTestId("trip-collection-count")).toHaveText(`共 ${String(beforeCount - 1).padStart(2, "0")} 趟旅行，等待出发`);
+  await expect(page.getByTestId("trip-collection-count")).toHaveText(`共 ${beforeCount - 1} 趟`);
 });
 
 test("旅行可保存、打开、修改并跨刷新保留", async ({ page }) => {
@@ -172,7 +173,7 @@ test("确认删除只删除当前旅行", async ({ page }) => {
   await page
     .getByRole("article")
     .filter({ hasText: "成都三日美食与周边" })
-    .getByRole("link", { name: "打开继续" })
+    .getByRole("link", { name: "打开行程" })
     .click();
 
   await page.getByRole("button", { name: /^修改旅行标题/ }).click();
@@ -314,7 +315,7 @@ test("响应式布局可读且无横向溢出", async ({ page }) => {
     await page
       .getByRole("article")
       .filter({ hasText: "响应式布局专属两日漫步" })
-      .getByRole("link", { name: "打开继续" })
+      .getByRole("link", { name: "打开行程" })
       .click();
     await expect(page.getByTestId("compact-trip-header")).toBeVisible();
     await expect(page.locator("#trip-title")).not.toBeVisible();

@@ -1,51 +1,46 @@
-.page { min-height: 100dvh; display: flex; flex-direction: column; color: var(--fg-primary); background: var(--bg-canvas); }
 .detailPage { min-height: 100dvh; color: var(--fg-primary); background: var(--bg-canvas); }
-.pageBody { width: 100%; flex: 1; display: flex; flex-direction: column; }
-.newTrip { display: inline-flex; min-height: var(--control-h-md); align-items: center; justify-content: center; gap: var(--space-2); padding: var(--space-2) var(--space-4); border: 1px solid var(--accent); border-radius: var(--radius-full); background: var(--accent); color: var(--accent-fg); font-size: var(--fs-label); transition: background-color var(--dur-base) var(--ease-standard), border-color var(--dur-base) var(--ease-standard); }
-.newTrip:hover { border-color: var(--accent-hover); background: var(--accent-hover); }
-.collection { flex: 1; width: min(100% - 2 * var(--gutter), var(--w-page)); margin-inline: auto; padding-block: var(--space-8) var(--space-16); display: flex; flex-direction: column; }
+.collection { display: flex; flex: 1; flex-direction: column; padding-block: var(--space-8) var(--space-16); }
 .collectionHead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3) var(--space-6); width: 100%; padding-block: var(--space-5); border-bottom: 1px solid var(--line-hairline); }
 .collectionHeading { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-2) var(--space-4); }
 .title { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: 0; font-family: var(--ff-serif); color: var(--fg-primary); font-size: var(--fs-title); font-weight: var(--fw-semibold); line-height: var(--lh-title); letter-spacing: var(--ls-label); }
-.title > span:first-child { color: var(--accent); font-family: var(--ff-serif); font-size: var(--fs-small); letter-spacing: var(--ls-eyebrow); }
-.collectionCount { display: inline-flex; align-items: baseline; gap: var(--space-1); color: var(--fg-secondary); font-size: var(--fs-small); line-height: var(--lh-small); text-align: left; font-variant-numeric: tabular-nums; }
-.collectionCount > span { display: inline-flex; align-items: center; justify-content: center; padding: 0 var(--space-2); border-radius: var(--radius-md); background: var(--accent-soft); color: var(--accent); font-family: var(--ff-sans); font-size: var(--fs-body); font-weight: var(--fw-semibold); }
-.cleanupButton { display: inline-flex; min-height: var(--control-h-sm); align-items: center; justify-content: center; gap: var(--space-2); padding: var(--space-2) var(--space-3); border: 1px solid var(--line-default); border-radius: var(--radius-full); background: var(--bg-surface); color: var(--fg-tertiary); font-size: var(--fs-label); transition: background-color var(--dur-base) var(--ease-standard), border-color var(--dur-base) var(--ease-standard); }
-.cleanupButton:hover:not(:disabled) { border-color: var(--line-strong); background: var(--bg-hover); }
-.cleanupButton:focus-visible { outline: 2px solid var(--focus-color); outline-offset: 2px; }
-.cleanupButton:disabled { cursor: wait; opacity: .65; }
-.tripGrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-6); margin-top: var(--space-5); list-style: none; }
-.tripCard { display: flex; min-width: 0; height: 100%; flex-direction: column; container-type: inline-size; overflow: hidden; border: 1px solid var(--line-hairline); border-radius: var(--radius-xl); background: var(--bg-surface); box-shadow: var(--elev-1); transition: border-color var(--dur-fast) var(--ease-standard), box-shadow var(--dur-fast) var(--ease-standard); }
-.tripCard:hover { border-color: var(--line-default); box-shadow: var(--elev-2); }
-.cardPhoto { position: relative; display: flex; height: 204px; flex-direction: column; justify-content: space-between; padding: var(--space-4) var(--space-5); color: var(--stage-fg); background: var(--stage-bg); isolation: isolate; }
-.cardPhotoImage { z-index: -2; object-fit: cover; filter: saturate(1.04) contrast(1.02); }
+.collectionCount { color: var(--fg-secondary); font-size: var(--fs-small); line-height: var(--lh-small); font-variant-numeric: tabular-nums; }
+.cleanupButton { display: inline-flex; min-height: var(--control-h-sm); align-items: center; justify-content: center; gap: var(--space-1); padding-inline: var(--space-3); border-radius: var(--radius-full); color: var(--fg-tertiary); font-size: var(--fs-label); transition: background-color var(--dur-base) var(--ease-standard); }
+.cleanupButton:hover:not(:disabled) { background: var(--bg-hover); color: var(--fg-secondary); }
+.cleanupButton:disabled { cursor: progress; color: var(--fg-disabled); }
+.notice { display: inline-flex; align-items: center; gap: var(--space-1); margin-top: var(--space-3); font-size: var(--fs-small); color: var(--success-fg); }
+.tripGrid { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-6); margin-top: var(--space-6); list-style: none; }
+.tripCard { display: flex; min-width: 0; height: 100%; flex-direction: column; overflow: hidden; border: 1px solid var(--line-hairline); border-radius: var(--radius-xl); background: var(--bg-surface); box-shadow: var(--elev-1); transition: box-shadow var(--dur-fast) var(--ease-standard), border-color var(--dur-fast) var(--ease-standard); }
+@media (hover: hover) { .tripCard:hover { border-color: var(--line-default); box-shadow: var(--elev-2); } }
+.tripCard:has(.cardLink:focus-visible) { box-shadow: var(--ring-focus); }
+.cardPhoto { position: relative; display: flex; aspect-ratio: 16 / 9; flex-direction: column; justify-content: space-between; padding: var(--space-4) var(--space-5); color: var(--stage-fg); background: var(--stage-bg); isolation: isolate; }
+.cardPhotoImage { z-index: -2; object-fit: cover; }
 .cardPhoto::after { position: absolute; inset: 0; z-index: var(--z-below); background: var(--stage-gradient); content: ""; pointer-events: none; }
-.cardLink { display: flex; flex: 1; flex-direction: column; color: inherit; }
-.cardBody { display: flex; flex: 1; flex-direction: column; padding: var(--space-5) var(--space-5) 0; }
+.cardLink { display: flex; flex: 1; flex-direction: column; color: inherit; outline: none; }
+.cardBody { display: flex; flex: 1; flex-direction: column; gap: var(--space-2); padding: var(--space-5) var(--space-5) var(--space-4); }
 .cardTopline { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
-.folio { color: var(--stage-fg-secondary); font-family: var(--ff-sans); font-size: var(--fs-caption); letter-spacing: var(--ls-eyebrow); white-space: nowrap; }
 .cardPills { display: flex; flex: none; min-width: 0; align-items: center; gap: var(--space-2); }
-.status { flex: none; padding: var(--space-1) var(--space-3); border: 1px solid var(--stage-line); border-radius: var(--radius-full); background: var(--stage-fill); color: var(--stage-fg); font-size: var(--fs-caption); white-space: nowrap; backdrop-filter: var(--glass-dark-filter); }
-.statusReady { border-color: var(--stage-line-strong); background: var(--stage-fill-hover); color: var(--stage-fg); }
+.pill { display: inline-flex; align-items: center; gap: var(--space-1); height: var(--chip-h); padding-inline: var(--space-3); border: 1px solid var(--stage-line); border-radius: var(--radius-full); background: var(--stage-glass); backdrop-filter: var(--glass-dark-filter); color: var(--stage-fg); font-size: var(--fs-caption); white-space: nowrap; }
+.pill[data-tone="ready"] { border-color: transparent; background: var(--stage-fg); color: var(--stage-bg); }
+.pill[data-tone="attention"]::before { width: var(--space-2); height: var(--space-2); border-radius: var(--radius-full); background: var(--stage-accent); content: ""; }
 .destinationLine { display: flex; min-width: 0; align-items: center; gap: var(--space-2); color: var(--stage-fg-secondary); font-size: var(--fs-caption); }
 .destinationName { overflow: hidden; color: var(--stage-fg); text-overflow: ellipsis; white-space: nowrap; }
-.dayPill { flex: none; padding: var(--space-1) var(--space-3); border: 1px solid var(--stage-line); border-radius: var(--radius-full); background: var(--stage-fill); color: var(--stage-fg); font-size: var(--fs-caption); line-height: var(--lh-caption); white-space: nowrap; backdrop-filter: var(--glass-dark-filter); }
 .miniTimeline { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); list-style: none; }
 .miniTimeline > li { position: relative; display: flex; min-width: 0; flex-direction: column; align-items: flex-start; }
 .miniTimeline > li:not(:last-child)::after { position: absolute; top: 33px; right: 6px; left: 12px; border-top: 1px dashed var(--stage-line); content: ""; }
-.previewIndex { min-height: 13px; color: var(--stage-fg-tertiary); font-family: var(--ff-sans); font-size: var(--fs-caption); line-height: var(--lh-caption); }
 .previewDot { position: relative; width: 6px; height: 6px; margin-block: var(--space-2); border-radius: var(--radius-full); background: var(--stage-fg); }
 .previewStop { max-width: 100%; overflow: hidden; color: var(--stage-fg); font-size: var(--fs-caption); line-height: var(--lh-caption); text-overflow: ellipsis; white-space: nowrap; }
 .cardPhotoDestination { display: flex; flex: 1; align-items: center; justify-content: center; margin: 0; color: var(--stage-fg); font-family: var(--ff-serif); font-size: var(--fs-title); letter-spacing: var(--ls-label); }
-.cardTitle { margin-top: 0; font-family: var(--ff-serif); color: var(--fg-primary); font-size: var(--fs-h3); font-weight: var(--fw-medium); line-height: var(--lh-h3); overflow-wrap: anywhere; }
-.cardDescription { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; margin-top: var(--space-3); padding-left: var(--space-3); border-left: 2px solid var(--line-default); overflow: hidden; color: var(--fg-secondary); font-family: var(--ff-serif); font-style: italic; font-size: var(--fs-small); line-height: var(--lh-small); }
-.tripFacts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); color: var(--fg-secondary); font-size: var(--fs-small); line-height: var(--lh-small); }
-.cardBottom { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); margin: var(--space-5) 0 0; padding: var(--space-3) var(--space-5); border-top: 1px solid var(--line-hairline); background: var(--bg-surface); }
-.cardBottomMeta { display: flex; min-width: 0; align-items: center; gap: var(--space-3); }
-.openLink { display: inline-flex; min-height: var(--control-h-sm); flex: none; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-3); border-radius: var(--radius-full); background: var(--accent-soft); color: var(--accent); font-size: var(--fs-label); font-weight: var(--fw-semibold); }
-.deleteButton { display: inline-flex; min-height: var(--control-h-sm); align-items: center; gap: var(--space-2); padding: var(--space-1) var(--space-2); border: 1px solid transparent; border-radius: var(--radius-md); background: transparent; color: var(--fg-tertiary); font-size: var(--fs-label); cursor: pointer; transition: color var(--dur-base) var(--ease-standard), background-color var(--dur-base) var(--ease-standard); }
+.cardTitle { margin-top: 0; font-family: var(--ff-serif); color: var(--fg-primary); font-size: var(--fs-h3); font-weight: var(--fw-medium); line-height: var(--lh-h3); overflow-wrap: anywhere; text-wrap: balance; }
+.cardDescription { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; color: var(--fg-secondary); font-size: var(--fs-small); line-height: var(--lh-small); }
+.photoCredit { padding: 0 var(--space-5) var(--space-2); font-size: var(--fs-caption); color: var(--fg-tertiary); }
+.tripFacts { grid-column: 1 / -1; display: flex; align-items: center; gap: var(--space-1); min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--fg-secondary); font-size: var(--fs-small); line-height: var(--lh-small); font-variant-numeric: tabular-nums; }
+.cardBottom { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--space-2) var(--space-3); padding: var(--space-3) var(--space-5) var(--space-4); border-top: 1px solid var(--line-hairline); background: var(--bg-surface); }
+.openLink { justify-self: end; display: inline-flex; min-height: var(--control-h-sm); flex: none; align-items: center; gap: var(--space-1); padding-inline: var(--space-3); border: 1px solid transparent; border-radius: var(--radius-full); background: var(--accent-soft); color: var(--accent); font-size: var(--fs-label); font-weight: var(--fw-semibold); white-space: nowrap; }
+.openLink:hover { border-color: var(--accent-line); }
+.openLink:active { background: var(--bg-selected); border-color: var(--accent); }
+.deleteButton { justify-self: start; display: inline-flex; flex: none; min-height: var(--control-h-sm); align-items: center; gap: var(--space-1); padding-inline: var(--space-2); border-radius: var(--radius-md); color: var(--fg-tertiary); font-size: var(--fs-label); white-space: nowrap; cursor: pointer; transition: color var(--dur-base) var(--ease-standard), background-color var(--dur-base) var(--ease-standard); }
 .deleteButton:hover { background: var(--danger-bg); color: var(--danger-fg); }
-.deleteButton:focus-visible, .openLink:focus-visible, .cardLink:focus-visible { outline: 2px solid var(--focus-color); outline-offset: 2px; }
+.deleteButton:active { background: var(--danger-line); }
 .deleteDialog { width: min(var(--w-dialog-sm), calc(100vw - 2 * var(--gutter))); max-height: calc(100dvh - 2 * var(--space-6)); margin: auto; padding: var(--space-6); border: 1px solid var(--line-hairline); border-radius: var(--radius-2xl); background: var(--bg-surface); color: var(--fg-primary); box-shadow: var(--elev-4); }
 .deleteDialog::backdrop { background: var(--scrim); backdrop-filter: blur(3px); }
 .dialogHeading { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); }
@@ -65,35 +60,11 @@
 .emptyState h2 { margin-top: var(--space-5); font-family: var(--ff-serif); font-size: var(--fs-h2); }
 .emptyState p { margin-top: var(--space-2); color: var(--fg-secondary); font-size: var(--fs-small); }
 .emptyState a { margin-top: var(--space-6); }
-.footer { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); width: 100%; max-width: var(--w-page); margin-inline: auto; padding: var(--space-6) var(--space-10); border-top: 1px solid var(--line-default); color: var(--fg-tertiary); }
-.footer > span:first-child { font-family: var(--ff-serif); font-size: var(--fs-h2); }
-.footer > span + span { font-family: var(--ff-serif); font-size: var(--fs-caption); letter-spacing: var(--ls-eyebrow); }
-@media (width < 64rem) { .tripGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@media (width < 48rem) { .footer { padding-inline: var(--space-5); } }
+@media (width >= 40rem) { .tripGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (width >= 64rem) { .tripGrid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (width < 40rem) {
-  .page :global(.editorial-cover-inner) > div:first-child { flex-wrap: wrap; gap: var(--space-2); }
-  .page :global(.editorial-cover-inner) > div:first-child > div { gap: var(--space-2); }
-  .page :global(.editorial-cover-inner) > div:first-child > div:first-child > span { display: none; }
-  .page :global(.editorial-cover-inner) > div:first-child a { flex-shrink: 0; min-height: var(--control-h-md); padding: var(--space-2) var(--space-3); font-size: var(--fs-caption); white-space: nowrap; }
-  .collection { padding-block: var(--space-6) var(--space-12); }
   .collectionHead { padding-block: var(--space-3); gap: var(--space-3); }
-  .newTrip { padding-inline: var(--space-3); font-size: var(--fs-caption); }
-  .collectionCount { font-size: var(--fs-caption); }
-  .tripGrid { grid-template-columns: 1fr; gap: var(--space-5); }
-  .miniTimeline > li:not(:last-child)::after { top: 31px; right: 4px; left: 10px; }
   .cardPhotoDestination { font-size: var(--fs-body); }
-  .cardBody { padding: var(--space-4) var(--space-5) 0; }
-  .cardBottom { margin: var(--space-4) 0 0; padding: var(--space-3) var(--space-5); }
-}
-
-/* A narrow card also occurs in tablet and laptop grids. Give its date a full
-   line before the two actions instead of compressing their text into columns. */
-@container (max-width: 370px) {
-  .cardBottom { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-2); }
-  .cardBottomMeta { display: contents; }
-  .cardBottom .tripFacts { grid-column: 1 / -1; min-width: 0; flex-wrap: nowrap; gap: var(--space-2); }
-  .cardBottom .deleteButton { justify-self: start; white-space: nowrap; }
-  .cardBottom .openLink { grid-column: 2; white-space: nowrap; }
 }
 
 @media (prefers-reduced-motion: reduce) {

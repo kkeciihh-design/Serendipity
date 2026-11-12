@@ -12,7 +12,6 @@ import { listSavedDestinationCovers } from "@/lib/gallery-service";
 import { coverPhotoForDestination } from "@/lib/cover-destination";
 import { EditorialCover } from "@/app/components/editorial-cover";
 import { TripCollection } from "./trip-collection";
-import styles from "./trips.module.css";
 
 export const dynamic = "force-dynamic";
 
@@ -44,7 +43,8 @@ export default async function TripsPage() {
       days: tripSummaryDays(snapshot),
       dates: tripSummaryDates(snapshot),
       travelers: tripSummaryTravelers(snapshot, confirmed || !plan ? originalRequest : undefined),
-      status: plan ? needsUpdate ? "行程待更新" : "行程已就绪" : confirmed ? "需求已确认" : trip.request?.extractedRequest ? "待完善需求" : "旅行灵感",
+      status: plan ? needsUpdate ? "待重新规划" : "行程已排好" : confirmed ? "待规划" : trip.request?.extractedRequest ? "待补充信息" : "旅行灵感",
+      statusTone: plan ? (needsUpdate ? "attention" : "ready") : "draft",
       isReady: Boolean(plan && !needsUpdate),
       versionNumber: plan?.versionNumber ?? null,
       stops: stopPreview(parsePlanEvents(plan?.events)),
@@ -52,9 +52,7 @@ export default async function TripsPage() {
   });
 
   return (
-    <main className={styles.page}>
-      {/* The count is part of the cover subtitle; the collection starts
-          directly on the warm-white work surface below. */}
+    <main>
       <EditorialCover
         photo={pageCoverPhoto("trips")}
         title="我的旅行"
@@ -62,30 +60,28 @@ export default async function TripsPage() {
         // (trips.spec.ts drives it), so the cover repeats the words without
         // emitting a second top-level heading.
         titleIsNotHeading
-        note={`把想去的地方写成值得期待的每一天 · 共 ${trips.length} 趟旅行`}
+        note="行程只存在这台电脑上。"
         nav={
           <>
-            <Link className="inline-flex items-center gap-2 rounded-full bg-white/12 px-4 py-1.5 text-sm font-medium text-white transition hover:bg-white/20" href="/">
+            <Link className="inline-flex h-(--control-h-sm) items-center gap-1.5 rounded-full border border-stage-line bg-stage-fill px-3 text-small text-stage-fg hover:bg-stage-fill-hover" href="/">
               ← 返回首页
             </Link>
-            <span className="font-serif text-sm tracking-wide text-white/75">Serendipity · 个人旅行规划工作室</span>
+            <span className="hidden lg:inline text-caption text-stage-fg-tertiary">Serendipity · 个人旅行规划工作室</span>
           </>
         }
         actions={
           <>
-            <Link className="inline-flex items-center gap-2 rounded-full bg-white/12 px-4 py-1.5 text-sm font-medium text-white transition hover:bg-white/20" href="/#trip-input">
+            <Link className="inline-flex h-(--control-h-sm) items-center gap-1.5 rounded-full border border-stage-line bg-stage-fg px-3 text-small text-stage-bg hover:bg-stage-fg-secondary" href="/#trip-input">
               <FilePlus2 aria-hidden="true" size={14} />新建旅行
             </Link>
-            <Link className="inline-flex items-center gap-2 rounded-full bg-white/12 px-4 py-1.5 text-sm font-medium text-white transition hover:bg-white/20" href="/settings" title="个人设置" aria-label="个人设置">
+            <Link className="inline-flex h-(--control-h-sm) items-center gap-1.5 rounded-full border border-stage-line bg-stage-fill px-3 text-small text-stage-fg hover:bg-stage-fill-hover" href="/settings">
               <Settings aria-hidden="true" size={14} />个人设置
             </Link>
           </>
         }
       />
 
-      <div className={styles.pageBody}>
-        <TripCollection trips={cards} />
-        <footer className={styles.footer}><span>Serendipity</span><span>山水之间，自有方向。</span></footer>
-      </div></main>
+      <TripCollection trips={cards} />
+    </main>
   );
 }
