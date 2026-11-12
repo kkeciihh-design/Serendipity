@@ -6,9 +6,9 @@ test.beforeEach(async ({ page }) => useUnavailableAI(page));
 
 const headline = "从一句向往出发 写成一趟笃定的旅程";
 const headlineLines = ["从一句向往出发", "写成一趟笃定的旅程"];
-const placeholder = "想去哪里走走？比如：和伴侣去成都三天，预算 3000 元，吃地道小馆，慢慢逛。";
+const placeholder = "想去哪儿、玩几天、和谁去、预算多少，写一句就行。";
 const quickPrompts = [
-  "12月初去成都玩三天，两个人，预算3000元",
+  "12 月初去成都玩三天，两个人，预算 3000 元",
   "周末去杭州住一晚，想绕西湖安静走走",
   "青岛三天两晚看海，喜欢老建筑和海鲜",
 ];
@@ -49,12 +49,12 @@ test("首页以首屏输入舱开始，保留导航、可访问说明与图片�
   await expect(input).toHaveAttribute("id", "trip-request");
   await expect(input).toHaveAttribute("name", "trip-request");
   await expect(page.getByPlaceholder(placeholder, { exact: true })).toHaveCount(1);
-  await expect(input).toHaveAccessibleDescription("Enter 开启规划 · Shift + Enter 换行 行程保存在本机；AI 规划会使用已配置的服务。");
+  await expect(input).toHaveAccessibleDescription("按 Enter 开始规划，Shift + Enter 换行 行程只存在这台电脑上，规划时会用你在设置里选的 AI 服务。");
   await expect(page.getByTestId("trip-character-count")).toHaveText("0 / 3000");
   await expect(page.getByTestId("trip-request-feedback")).toHaveCount(0);
   await expect(composer.getByRole("alert")).toHaveCount(0);
   await expect(composer.getByRole("button", { name: "填入灵感示例", exact: true })).toBeEnabled();
-  await expect(page.getByTestId("create-trip-submit")).toHaveAccessibleName(/开启旅程规划/);
+  await expect(page.getByTestId("create-trip-submit")).toHaveAccessibleName(/开始规划/);
   await expect(page.getByTestId("create-trip-submit")).toBeEnabled();
 
   await expect(page.getByText("每份都排好了每天几点去哪、怎么过去、花多少钱，点开看看完整的样子。", { exact: true })).toBeVisible();
@@ -270,6 +270,7 @@ test("填入灵感示例只填充原话并聚焦，字数按 Unicode 字符显�
 
   await input.fill("杭州🌿\n散步");
   await expect(page.getByTestId("trip-character-count")).toHaveText("6 / 3000");
+  await expect(page.getByRole("button", { name: "还原", exact: true })).toHaveCount(0);
   await expect(page).toHaveURL(/\/$/);
   expect(posts).toHaveLength(0);
 });
@@ -340,8 +341,8 @@ test("Shift+Enter 与输入法候选确认不保存，普通 Enter 原样保存�
 });
 
 for (const invalid of [
-  { name: "空白", value: " \n\t ", feedback: "请先写下你的旅行想法。空格和换行不能作为完整输入。" },
-  { name: "3001 字超长", value: "旅".repeat(3001), feedback: "内容过长：当前 3001 字，最多 3000 字。请缩短后再保存；已输入内容会保留。" },
+  { name: "空白", value: " \n\t ", feedback: "先写一句想去哪儿，再开始规划。" },
+  { name: "3001 字超长", value: "旅".repeat(3001), feedback: "写得有点长：现在 3001 字，最多 3000 字。删减一些再开始规划，已写的内容不会丢。" },
 ]) {
   test(invalid.name + "仅在提交后显示错误并保留原话，重新输入后清除", async ({ page }) => {
     const posts = collectDraftPosts(page);
@@ -368,7 +369,7 @@ for (const invalid of [
   });
 }
 
-test("移动端浮动错误提示可关闭且不遮挡输入", async ({ page }) => {
+test("移动端卡内错误提示可关闭且不遮挡输入", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/");
   const input = page.getByTestId("trip-request-input");
@@ -376,7 +377,7 @@ test("移动端浮动错误提示可关闭且不遮挡输入", async ({ page }) 
   await page.getByTestId("create-trip-submit").click();
   const feedback = page.getByTestId("trip-request-feedback");
   await expect(feedback).toBeInViewport({ ratio: 1 });
-  await feedback.getByRole("button", { name: "关闭提示", exact: true }).click();
+  await feedback.getByRole("button", { name: "关闭", exact: true }).click();
   await expect(feedback).toHaveCount(0);
   await expect(input).toHaveValue("  ");
   await expect(input).toBeEditable();
@@ -394,6 +395,7 @@ test("网络失败保留输入并允许重新提交", async ({ page }) => {
   await page.getByTestId("create-trip-submit").click();
   await expect(page.getByTestId("trip-request-feedback")).toBeVisible();
   await expect(input).toHaveValue(originalRequest);
+  await expect(input).toHaveAttribute("aria-invalid", "false");
   await expect(input).toBeFocused();
   await expect(page.getByTestId("create-trip-submit")).toBeEnabled();
   await expect(page).toHaveURL(/\/$/);
@@ -425,6 +427,7 @@ test("保存期间重复提交只写入一份旅行草稿", async ({ page }) => 
   try {
     await started;
     await expect(page.getByTestId("create-trip-submit")).toBeDisabled();
+    await expect(page.getByTestId("create-trip-submit")).toHaveAttribute("aria-busy", "true");
     await input.press("Enter");
     await page.getByTestId("hero-composer").evaluate((form) => (form as HTMLFormElement).requestSubmit());
     await expect(input).toHaveValue("仅保存一次的杭州周末漫步");

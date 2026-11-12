@@ -70,10 +70,10 @@ test("桌面首屏沿左侧编排并留出右侧风景，窄屏沿左侧编排�
       const prompts = page.getByTestId("quick-prompt");
       await expect(prompts).toHaveCount(3);
       const boxes = await Promise.all((await prompts.all()).map(bounds));
-      expect(Math.max(...boxes.map((box) => box.top)) - Math.min(...boxes.map((box) => box.top))).toBeLessThanOrEqual(1);
-      expect(boxes[1].left).toBeGreaterThanOrEqual(boxes[0].right);
-      expect(boxes[2].left).toBeGreaterThanOrEqual(boxes[1].right);
-      if (width >= 1024) expect(boxes[2].right).toBeLessThanOrEqual(composer.right);
+      expect(boxes.map((box) => box.top)).toEqual(boxes.map((box) => box.top).sort((a, b) => a - b));
+      expect(boxes[1].top === boxes[0].top ? boxes[1].left : boxes[1].top).toBeGreaterThanOrEqual(boxes[1].top === boxes[0].top ? boxes[0].right : boxes[0].bottom);
+      expect(boxes[2].top === boxes[1].top ? boxes[2].left : boxes[2].top).toBeGreaterThanOrEqual(boxes[2].top === boxes[1].top ? boxes[1].right : boxes[1].bottom);
+      if (width >= 1024) expect(Math.max(...boxes.map((box) => box.right))).toBeLessThanOrEqual(composer.right);
       const showcase = await bounds(page.locator(".home-showcase"));
       for (const control of [page.getByTestId("destination-nameplate"), page.locator(".home-gallery-dock")]) {
         expect((await bounds(control)).bottom).toBeLessThanOrEqual(showcase.top);

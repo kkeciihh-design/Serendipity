@@ -4,7 +4,6 @@ import { AlertCircle, ArrowRight, LoaderCircle, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
-import { createPortal } from "react-dom";
 import { businessFetch } from "@/lib/business-fetch";
 import { AUTO_PLANNING_STAGES, AutoPlanningError, autoPlanningRecoveryUrl, createTripWithPlan, type AutoPlanningStage } from "@/lib/trip-auto-planning";
 import styles from "./trip-draft-form.module.css";
@@ -14,7 +13,7 @@ const exampleRequest = `我想在 11 月中旬去杭州玩两天，从上海出�
 两个人预算 1500 元，喜欢自然风景和老街，不想每天赶太多景点。
 第二天下午要返程，最好留出买特产和走到车站的时间。`;
 const quickPrompts = [
-  "12月初去成都玩三天，两个人，预算3000元",
+  "12 月初去成都玩三天，两个人，预算 3000 元",
   "周末去杭州住一晚，想绕西湖安静走走",
   "青岛三天两晚看海，喜欢老建筑和海鲜",
 ];
@@ -42,20 +41,20 @@ export function TripDraftForm({ ref }: { ref?: Ref<TripDraftFormHandle> }) {
     const input = textareaRef.current;
     if (!input) return;
     input.style.height = "auto";
-    input.style.height = Math.min(280, Math.max(64, input.scrollHeight)) + "px";
+    input.style.height = input.scrollHeight + "px";
   }, [requestText]);
 
   const submitDraft = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (isSavingRef.current) return;
     if (!requestText.trim()) {
-      setErrorMessage("请先写下你的旅行想法。空格和换行不能作为完整输入。");
+      setErrorMessage("先写一句想去哪儿，再开始规划。");
       textareaRef.current?.focus();
       return;
     }
     if (isOverLength) {
       setErrorMessage(
-        `内容过长：当前 ${characterCount} 字，最多 ${MAX_DRAFT_LENGTH} 字。请缩短后再保存；已输入内容会保留。`,
+        `写得有点长：现在 ${characterCount} 字，最多 ${MAX_DRAFT_LENGTH} 字。删减一些再开始规划，已写的内容不会丢。`,
       );
       textareaRef.current?.focus();
       return;
@@ -85,7 +84,7 @@ export function TripDraftForm({ ref }: { ref?: Ref<TripDraftFormHandle> }) {
       setErrorMessage(
         error instanceof Error
           ? error.message
-          : "保存失败。你输入的内容没有丢，请稍后重试。",
+          : "没能开始规划，你写的内容还在。稍后再试一次。",
       );
       isSavingRef.current = false;
       setIsSaving(false);
@@ -115,11 +114,11 @@ export function TripDraftForm({ ref }: { ref?: Ref<TripDraftFormHandle> }) {
 
   return (
     <div id="trip-input" className={styles.studio}>
-      <form ref={formRef} onSubmit={submitDraft} className={styles.card} data-testid="hero-composer" aria-label="开始一段新旅程" aria-busy={isSaving}>
+      <form ref={formRef} onSubmit={submitDraft} className={styles.card} data-testid="hero-composer" aria-label="新建旅行" aria-busy={isSaving}>
         <div className={styles.inner}>
           <div className={styles.header}>
             <label htmlFor="trip-request" className={styles.label}>
-              <span aria-hidden="true">✦</span> 开始一段新旅程
+              开始一段新旅程
             </label>
             <button type="button" onClick={() => fillInspiration(exampleRequest)} disabled={isSaving} className={styles.exampleButton}>
               填入灵感示例
@@ -131,58 +130,56 @@ export function TripDraftForm({ ref }: { ref?: Ref<TripDraftFormHandle> }) {
             name="trip-request"
             data-testid="trip-request-input"
             value={requestText}
-            onChange={(event) => { setRequestText(event.target.value); setErrorMessage(null); }}
+            onChange={(event) => { setRequestText(event.target.value); setErrorMessage(null); setPreviousDraft(null); }}
             onKeyDown={handleKeyDown}
             onCompositionStart={() => { isComposingRef.current = true; }}
             onCompositionEnd={() => { isComposingRef.current = false; }}
             readOnly={isSaving}
             rows={2}
             aria-describedby={`trip-request-hint${isSaving ? " trip-planning-progress" : ""}${errorMessage ? " trip-request-feedback" : ""}`}
-            aria-invalid={isOverLength || Boolean(errorMessage)}
+            aria-invalid={isOverLength || (!requestText.trim() && Boolean(errorMessage))}
             className={styles.textarea}
-            placeholder="想去哪里走走？比如：和伴侣去成都三天，预算 3000 元，吃地道小馆，慢慢逛。"
+            placeholder="想去哪儿、玩几天、和谁去、预算多少，写一句就行。"
           />
-          {previousDraft !== null && <p role="status" className="flex flex-wrap items-center gap-3 text-sm">
+          {previousDraft !== null && <p role="status" className={styles.restoreNote}>
             已填入灵感
-            <button type="button" disabled={isSaving} className="min-h-11 underline" onClick={() => { setRequestText(previousDraft); setPreviousDraft(null); textareaRef.current?.focus(); }}>撤销填入</button>
+            <button type="button" disabled={isSaving} onClick={() => { setRequestText(previousDraft); setPreviousDraft(null); textareaRef.current?.focus(); }}>还原</button>
           </p>}
           <div className={styles.actions}>
             <p id="trip-request-hint" className={styles.keyboardHint}>
-              <span>Enter 开启规划 · Shift + Enter 换行</span><span>行程保存在本机；AI 规划会使用已配置的服务。</span>
+              <span>按 Enter 开始规划，Shift + Enter 换行</span><span>行程只存在这台电脑上，规划时会用你在设置里选的 AI 服务。</span>
             </p>
             <span className={`${styles.counter} ${isOverLength ? styles.overLength : ""}`} data-testid="trip-character-count" aria-label={`已输入 ${characterCount} 字，最多 ${MAX_DRAFT_LENGTH} 字`}>
               {characterCount} / {MAX_DRAFT_LENGTH}
             </span>
-            <button type="submit" disabled={isSaving} className={`${styles.saveButton} app-primary-cta`} data-testid="create-trip-submit">
-              {isSaving ? <><LoaderCircle aria-hidden="true" size={16} className={styles.spinner} />正在规划…</> : <>{savedTripId && savedOriginalRef.current === requestText ? "继续生成行程" : "开启旅程规划"}<ArrowRight aria-hidden="true" size={16} /></>}
+            <button type="submit" disabled={isSaving} aria-busy={isSaving} className={`${styles.saveButton} app-primary-cta`} data-testid="create-trip-submit">
+              {isSaving ? <><LoaderCircle aria-hidden="true" size={16} className="animate-spin" />正在规划…</> : <>{savedTripId && savedOriginalRef.current === requestText ? "继续规划" : "开始规划"}<ArrowRight aria-hidden="true" size={16} /></>}
             </button>
           </div>
           {isSaving ? (
             <div id="trip-planning-progress" className={styles.planningProgress} role="status" aria-live="polite" data-testid="trip-planning-progress" data-stage={planningStage}>
               <div><span>{AUTO_PLANNING_STAGES[stageIndex].label}</span><span>{stageIndex + 1} / {AUTO_PLANNING_STAGES.length}</span></div>
               <div className={styles.progressTrack} aria-hidden="true">{AUTO_PLANNING_STAGES.map((stage, index) => <span key={stage.id} data-active={index <= stageIndex} />)}</div>
-              <p>将自动生成完整行程，日期与偏好稍后都可以调整。</p>
+              <p>会排出逐日行程，日期和偏好之后都能改。</p>
+            </div>
+          ) : null}
+          {errorMessage ? (
+            <div id="trip-request-feedback" role="alert" data-testid="trip-request-feedback" className={styles.feedback}>
+              <AlertCircle aria-hidden="true" size={18} />
+              <p>{errorMessage}{savedTripId ? <> <Link href={`/trips/${savedTripId}`}>打开刚保存的行程</Link></> : null}</p>
+              <button type="button" aria-label="关闭" onClick={() => setErrorMessage(null)}><X aria-hidden="true" size={16} /></button>
             </div>
           ) : null}
         </div>
       </form>
 
-      <div className={styles.quickPrompts} role="group" aria-label="一键灵感">
+      <div className={styles.quickPrompts} role="group" aria-label="灵感示例">
         {quickPrompts.map((prompt) => (
           <button key={prompt} type="button" disabled={isSaving} onClick={() => fillInspiration(prompt)} className={styles.prompt} data-testid="quick-prompt">
             {prompt}
           </button>
         ))}
       </div>
-
-      {errorMessage ? createPortal(
-        <div id="trip-request-feedback" role="alert" data-testid="trip-request-feedback" className={styles.feedback}>
-          <AlertCircle aria-hidden="true" size={18} />
-          <p>{errorMessage}{savedTripId ? <> <Link href={`/trips/${savedTripId}`}>打开已保存旅行</Link></> : null}</p>
-          <button type="button" aria-label="关闭提示" onClick={() => setErrorMessage(null)}><X aria-hidden="true" size={16} /></button>
-        </div>,
-        document.body,
-      ) : null}
     </div>
   );
 }

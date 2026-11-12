@@ -45,21 +45,18 @@
   letter-spacing: var(--ls-label);
 }
 
-.label > span {
-  font-size: var(--fs-body);
-  color: var(--stage-accent);
-}
-
 .exampleButton {
   display: inline-flex;
   min-height: var(--control-h-sm);
   align-items: center;
-  padding: var(--space-1) var(--space-3);
-  border: 1px solid var(--stage-line);
+  padding-inline: var(--space-3);
+  border: 0;
   border-radius: var(--radius-full);
   color: var(--stage-fg-secondary);
-  background: var(--stage-fill);
+  background: transparent;
   font-size: var(--fs-label);
+  text-decoration: underline;
+  text-underline-offset: 3px;
   font-weight: var(--fw-medium);
   white-space: nowrap;
   cursor: pointer;
@@ -68,14 +65,17 @@
 
 .exampleButton:hover:not(:disabled) {
   background: var(--stage-fill-hover);
-  border-color: var(--stage-line-strong);
+  color: var(--stage-fg);
 }
+
+.exampleButton:active:not(:disabled) { background: var(--stage-fill); }
 
 .textarea {
   display: block;
   width: 100%;
-  height: 64px;
-  min-height: 64px;
+  min-height: calc(2lh + var(--space-2));
+  max-height: 10lh;
+  overflow-y: auto;
   min-width: 0;
   margin: 0 0 var(--space-2);
   padding: 0;
@@ -99,8 +99,14 @@
 
 .textarea:focus-visible { outline: none; }
 
+.card[aria-busy="true"] .textarea { color: var(--stage-fg-secondary); }
+
+.restoreNote { display: flex; align-items: center; gap: var(--space-2); font-size: var(--fs-small); color: var(--stage-fg-secondary); }
+.restoreNote > button { min-height: var(--touch-min); color: var(--stage-fg); text-decoration: underline; text-underline-offset: 3px; }
+
 .actions {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
   align-items: center;
   gap: var(--space-3);
   padding-top: var(--space-3);
@@ -152,8 +158,6 @@
 
 .planningProgress {
   margin-top: var(--space-3);
-  padding-top: var(--space-3);
-  border-top: 1px solid var(--stage-line);
   color: var(--stage-fg-secondary);
   font-size: var(--fs-caption);
   line-height: var(--lh-caption);
@@ -161,12 +165,14 @@
 .planningProgress > div:first-child { display: flex; justify-content: space-between; gap: var(--space-3); font-weight: var(--fw-semibold); }
 .planningProgress > div:first-child > span:last-child { color: var(--stage-fg-secondary); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .progressTrack { display: flex; gap: var(--space-1); margin-block: var(--space-2); }
-.progressTrack > span { height: var(--space-1); flex: 1; border-radius: var(--radius-full); background: var(--stage-line); }
+.progressTrack > span { height: var(--space-1); flex: 1; border-radius: var(--radius-full); background: var(--stage-line);
+  transition: background-color var(--dur-base) var(--ease-standard); }
 .progressTrack > span[data-active="true"] { background: var(--stage-accent); }
 .planningProgress > p { color: var(--stage-fg-secondary); font-size: var(--fs-caption); }
 
 .quickPrompts {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: center;
   gap: var(--space-2);
@@ -200,16 +206,13 @@
   background: var(--stage-fill-hover);
 }
 
+.prompt:active:not(:disabled) { background: var(--stage-fill); }
+
 .feedback {
-  position: fixed;
-  z-index: var(--z-toast);
-  left: 50%;
-  bottom: max(var(--space-6), env(safe-area-inset-bottom));
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: var(--space-2);
-  width: max-content;
-  max-width: min(var(--w-dialog-md), calc(100vw - 2 * var(--space-4)));
+  margin-top: var(--space-3);
   padding: var(--space-3) var(--space-4);
   border: 1px solid var(--danger-line);
   border-radius: var(--radius-lg);
@@ -218,35 +221,24 @@
   font-size: var(--fs-small);
   line-height: var(--lh-small);
   text-align: left;
-  transform: translateX(-50%);
 }
 .feedback > svg { flex-shrink: 0; }
 .feedback > p { min-width: 0; overflow-wrap: anywhere; }
 .feedback a { text-decoration: underline; text-underline-offset: 3px; }
 .feedback > button { display: grid; flex-shrink: 0; width: var(--control-h-sm); height: var(--control-h-sm); place-items: center; border-radius: var(--radius-full); cursor: pointer; }
 .feedback > button:hover { background: var(--bg-hover); }
-.feedback > button:focus-visible { outline-color: var(--danger-fg); }
-.spinner { animation: spin 1s linear infinite; }
-@keyframes spin { to { transform: rotate(360deg); } }
 
 @media (width >= 64rem) {
   .studio { max-width: var(--w-measure); }
   .card { margin-inline: 0; }
   .quickPrompts { align-items: stretch; justify-content: flex-start; max-width: var(--w-measure); margin-inline: 0; }
-  .prompt { flex: 1; min-width: 0; white-space: normal; }
 }
-@media (width < 64rem) {
-  .quickPrompts { justify-content: flex-start; width: 100%; max-width: var(--w-measure); padding-right: var(--space-6); overflow-x: auto; scrollbar-width: none; scroll-snap-type: x proximity; }
-  .quickPrompts::-webkit-scrollbar { display: none; }
-  .prompt { flex-shrink: 0; scroll-snap-align: start; }
-}
+@media (hover: none) { .keyboardHint > span:first-child { display: none; } }
 @media (width < 40rem) {
-  .studio { margin-top: var(--space-3); }
   .inner { padding: var(--space-3) var(--space-4); }
-  .header { gap: var(--space-2); }
   .textarea { font-size: var(--fs-input-touch); }
-  .actions { flex-wrap: wrap; gap: var(--space-2) var(--space-3); }
-  .keyboardHint { flex-basis: 100%; }
-  .counter { margin-right: auto; }
-  .saveButton { padding-inline: var(--space-5); }
+  .actions { grid-template-columns: minmax(0, 1fr) auto; }
+  .saveButton { grid-column: 1 / -1; }
+  .quickPrompts { flex-wrap: nowrap; overflow-x: auto; scroll-snap-type: x proximity; padding-bottom: var(--space-1); }
+  .prompt { flex: none; scroll-snap-align: start; }
 }
