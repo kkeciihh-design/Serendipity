@@ -336,7 +336,7 @@ test("shows a generated basic plan and keeps costs visibly unverified", async ({
   await openRequirements(page);
   await openAdjustments(page);
   await page.locator("#request-destination").fill("株洲");
-  await expect(page.getByText("保存后将重新确认")).toBeVisible();
+  await expect(page.getByText("有修改未保存")).toBeVisible();
   await expect(page.getByText("有修改未保存")).toBeVisible();
   await openAdjustments(page);
   await expect(

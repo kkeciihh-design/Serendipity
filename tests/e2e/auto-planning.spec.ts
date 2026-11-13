@@ -183,11 +183,11 @@ test("retrying an unconfirmed saved idea synchronizes the new confirmed revision
   await expect(page.getByTestId("plan-version-select")).toHaveText("第 1 版");
   await expect(page.locator("#request-destination")).not.toBeVisible();
   await openRequirements(page);
-  await expect(page.getByRole("heading", { name: "修订 3｜已确认", exact: true })).toBeVisible();
+  await expect(page.locator('#request-workspace [title="第 3 次修改"]')).toHaveText("已确认");
   await expect(page.locator("#trip-request-original")).toHaveValue(original);
   await expect(page.locator("#request-destination")).toHaveValue("杭州");
   await expect(page.locator("#request-budget")).toHaveValue("3000");
-  await expect(page.locator("#request-interests")).toHaveValue("自然风景、老街");
+  await expect(page.locator("#request-interests")).toHaveValue("自然风景\n老街");
   await expect(page.getByRole("button", { name: "确认这些需求", exact: true })).toBeEnabled();
   await expect(page.getByRole("button", { name: "保存需求", exact: true })).toBeDisabled();
   await expect(page.getByText("当前计划待更新", { exact: true })).toHaveCount(0);
@@ -216,7 +216,7 @@ test("a retry refresh advances the saved revision while retaining edits typed du
   } finally { release(); }
   await expect(page.getByTestId("plan-version-select")).toHaveText("第 1 版");
   await openRequirements(page);
-  await expect(page.getByRole("heading", { name: "修订 3｜已确认", exact: true })).toBeVisible();
+  await expect(page.locator('#request-workspace [title="第 3 次修改"]')).toHaveText("有修改未保存");
   await expect(page.locator("#request-destination")).toHaveValue("杭州与周边，尚未保存");
   await expect(page.locator("#request-interests")).toHaveValue("茶园、古街");
   await expect(page.locator("#request-budget")).toHaveValue("3456");

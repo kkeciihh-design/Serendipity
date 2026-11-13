@@ -6,12 +6,12 @@ import {
   Bot,
   CircleAlert,
   Clock3,
-  ListChecks,
   Save,
+  X,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { coordinateBudgetPolicy, readBudgetPolicy, withBudgetTarget } from "@/lib/budget-policy";
+import { coordinateBudgetPolicy, readBudgetPolicy, withBudgetTarget, type BudgetAmount } from "@/lib/budget-policy";
 import {
   emptyRequestSnapshot,
   REQUEST_FIELD_KEYS,
@@ -45,15 +45,28 @@ const countCharacters = (text: string) => Array.from(text).length;
 const sameJson = (left: unknown, right: unknown) =>
   JSON.stringify(left) === JSON.stringify(right);
 
-const requestFieldLabels: Record<(typeof REQUEST_FIELD_KEYS)[number], string> = { destination: "目的地", startDate: "出发日期", endDate: "结束日期", travelerCount: "出行人数", budgetAmountCents: "预算金额", budgetScope: "预算范围", pace: "旅行节奏", interests: "兴趣偏好", accommodation: "住宿偏好", constraints: "出行限制" };
+const requestFieldLabels: Record<(typeof REQUEST_FIELD_KEYS)[number], string> = { destination: "目的地", startDate: "出发日期", endDate: "返程日期", travelerCount: "出行人数", budgetAmountCents: "预算目标", budgetScope: "预算类型", pace: "旅行节奏", interests: "兴趣偏好", accommodation: "住宿偏好", constraints: "出行限制" };
 
-const sourceLabels: Record<string, string> = {
-  unspecified: "未确认",
-  ai_extracted: "AI 提取",
-  program_derived: "程序解析",
-  default_assumption: "默认假设",
-  user_confirmed: "用户填写",
-};
+function sourceHint(kind: RequestSnapshot["fieldSources"][RequestFieldKey]) {
+  return {
+    unspecified: null,
+    ai_extracted: "AI 推断",
+    program_derived: "自动识别",
+    default_assumption: "默认值",
+    user_confirmed: null,
+  }[kind];
+}
+
+function sourceText(source: BudgetAmount["source"] | undefined) {
+  return source ? {
+    legacy_text: `原话「${source.quote}」`,
+    ai_extracted: `原话「${source.quote}」`,
+    user_confirmed: "你在这里填写",
+    legacy_field: "原来填写的预算",
+    program_derived: "自动识别",
+    default_assumption: "默认值",
+  }[source.kind] : "未设置";
+}
 
 async function readApiError(response: Response) {
   const payload = (await response.json().catch(() => null)) as {
@@ -73,9 +86,11 @@ export function TripRequestWorkspace({
   initialRequest,
   onStateChange,
   onRecordChange,
+  onClose,
 }: {
   initialRequest: TripRequestClient;
   onRecordChange?: (record: TripRequestClient) => void;
+  onClose?: () => void;
   onStateChange?: (state: {
     requestRevision: number;
     confirmed: boolean;
@@ -91,10 +106,10 @@ export function TripRequestWorkspace({
     initialRequest.extractedRequest ?? emptyRequestSnapshot(),
   );
   const [interestsText, setInterestsText] = useState(
-    (initialRequest.extractedRequest?.interests ?? []).join("、"),
+    (initialRequest.extractedRequest?.interests ?? []).join("\n"),
   );
   const [constraintsText, setConstraintsText] = useState(
-    (initialRequest.extractedRequest?.constraints ?? []).join("、"),
+    (initialRequest.extractedRequest?.constraints ?? []).join("\n"),
   );
   const [budgetText, setBudgetText] = useState(
     initialRequest.extractedRequest?.budgetAmountCents !== null &&
@@ -124,17 +139,17 @@ export function TripRequestWorkspace({
   const originalDirty = originalRequest !== record.originalRequest;
   const snapshotDirty =
     !sameJson(snapshot, savedSnapshot) ||
-    (interestsText !== snapshot.interests.join("、") && !sameJson(
+    (interestsText !== snapshot.interests.join("\n") && !sameJson(
       snapshot.interests,
       interestsText
-        .split(/[、,，;]/)
+        .split(/\n|[、；;]/)
         .map((item) => item.trim())
         .filter(Boolean),
     )) ||
-    (constraintsText !== snapshot.constraints.join("、") && !sameJson(
+    (constraintsText !== snapshot.constraints.join("\n") && !sameJson(
       snapshot.constraints,
       constraintsText
-        .split(/[、,，;]/)
+        .split(/\n|[、；;]/)
         .map((item) => item.trim())
         .filter(Boolean),
     )) ||
@@ -193,7 +208,7 @@ export function TripRequestWorkspace({
   const updateInterests = (value: string) => {
     setInterestsText(value);
     const items = value
-      .split(/[、,，;]/)
+      .split(/\n|[、；;]/)
       .map((item) => item.trim())
       .filter(Boolean);
     setSnapshot((previous) => ({
@@ -209,7 +224,7 @@ export function TripRequestWorkspace({
   const updateConstraints = (value: string) => {
     setConstraintsText(value);
     const items = value
-      .split(/[、,，;]/)
+      .split(/\n|[、；;]/)
       .map((item) => item.trim())
       .filter(Boolean);
     setSnapshot((previous) => ({
@@ -239,7 +254,7 @@ export function TripRequestWorkspace({
     setSnapshot((previous) => ({ ...previous, budgetPolicy: {
       ...readBudgetPolicy(previous), coordination: "keep_separate", legacyConflicts: undefined,
       hardLimit: amount === null ? null : { amountCents: amount, scope,
-        source: { kind: "user_confirmed", quote: `用户填写不可超过上限 ${amount / 100} 元；${scope === "per_person" ? "人均" : "全程"}` } },
+        source: { kind: "user_confirmed", quote: `你填写的上限 ${amount / 100} 元（${scope === "per_person" ? "人均" : "全程"}）` } },
     } }));
   };
 
@@ -249,10 +264,10 @@ export function TripRequestWorkspace({
       setOriginalRequest(next.originalRequest);
       setSnapshot(next.extractedRequest ?? emptyRequestSnapshot());
       setInterestsText(
-        (next.extractedRequest?.interests ?? []).join("、"),
+        (next.extractedRequest?.interests ?? []).join("\n"),
       );
       setConstraintsText(
-        (next.extractedRequest?.constraints ?? []).join("、"),
+        (next.extractedRequest?.constraints ?? []).join("\n"),
       );
       setBudgetText(
         next.extractedRequest?.budgetAmountCents != null
@@ -453,26 +468,19 @@ export function TripRequestWorkspace({
   return (
     <section
       id="request-workspace"
-      className="scroll-mt-24 rounded-2xl border border-sand bg-white p-5 shadow-[0_1px_2px_rgba(35,42,38,0.06)] sm:p-6"
+      className="scroll-mt-6 rounded-xl border border-line-hairline bg-surface p-5 sm:p-8"
     >
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <p className="flex items-center gap-2 text-sm font-medium text-sage">
-            <ListChecks aria-hidden="true" className="size-4" />
-            需求确认区
-          </p>
-          <h2 className="mt-2 text-2xl font-bold leading-8 text-charcoal">
-            修订 {record.requestRevision}
-            {isConfirmed ? "｜已确认" : "｜待确认"}
-          </h2>
-        </div>
+      <header className="flex items-center justify-between gap-3">
+        <div className="flex min-w-0 items-center gap-3">
+          <h2 className="text-h3 text-ink">旅行需求</h2>
         <span
-          className={`inline-flex min-h-11 items-center gap-2 rounded-md px-3 py-2 text-sm font-medium ${
+          title={`第 ${record.requestRevision} 次修改`}
+          className={`inline-flex h-(--chip-h) shrink-0 items-center gap-1.5 rounded-full px-2.5 text-label ${
             hasUnsavedEdits
-              ? "bg-clay-soft text-clay-ink"
+              ? "bg-warning-bg text-warning"
               : isConfirmed
-                ? "bg-sage-soft text-sage"
-                : "bg-shell text-graphite"
+                ? "bg-success-bg text-success"
+                : "bg-sunken text-ink-secondary"
           }`}
         >
           {hasUnsavedEdits ? (
@@ -483,16 +491,18 @@ export function TripRequestWorkspace({
             <Clock3 aria-hidden="true" className="size-4" />
           )}
           {hasUnsavedEdits
-            ? "保存后将重新确认"
+            ? "有修改未保存"
             : isConfirmed
-              ? `确认于修订 ${record.confirmedRevision}`
-              : "等待用户确认"}
+              ? "已确认"
+              : "待你确认"}
         </span>
-      </div>
+        </div>
+        {onClose ? <button type="button" onClick={onClose} aria-label="收起需求" className="inline-flex size-(--control-h-md) items-center justify-center rounded-full text-ink-secondary hover:bg-hover hover:text-ink active:bg-pressed"><X className="size-5" aria-hidden="true" /></button> : null}
+      </header>
 
       <label
         htmlFor="trip-request-original"
-        className="mt-6 block text-lg font-semibold text-charcoal"
+        className="mt-6 block text-title text-ink"
       >
         旅行想法原话
       </label>
@@ -503,71 +513,76 @@ export function TripRequestWorkspace({
         rows={6}
         aria-describedby="trip-request-count request-workspace-feedback"
         aria-invalid={isRequestTooLong}
-        className="mt-3 min-h-36 w-full resize-y rounded-md border border-sand bg-white px-4 py-3 text-base leading-8 text-charcoal focus:border-sage focus:outline-none"
+        className="field-control mt-2 h-auto min-h-30 resize-y py-3 leading-(--lh-body-lg) transition-colors focus-visible:border-accent focus-visible:shadow-ring-focus focus-visible:outline-none disabled:cursor-not-allowed disabled:border-transparent aria-[invalid=true]:border-danger"
       />
+      <div className="mt-2 flex items-start justify-between gap-3 text-small">
+      <span />
       <p
         id="trip-request-count"
-        className={`mt-2 text-sm leading-6 ${
-          isRequestTooLong ? "text-clay-ink" : "text-graphite"
+        className={`shrink-0 tabular-nums ${
+          isRequestTooLong ? "text-danger" : "text-ink-tertiary"
         }`}
       >
-        当前 {characterCount}/{MAX_REQUEST_LENGTH} 字。修改后需重新确认需求，才能用于生成计划。
+        当前 {characterCount}/{MAX_REQUEST_LENGTH} 字。
       </p>
+      </div>
 
-      <div className="mt-6 grid gap-5 lg:grid-cols-2">
-        <div>
-          <label htmlFor="request-destination" className="text-base font-semibold text-charcoal">
-            目的地
+      <fieldset className="mt-6 grid gap-x-4 gap-y-5 sm:mt-8 sm:grid-cols-2 lg:grid-cols-4">
+        <legend className="mb-4 text-title text-ink">行程</legend>
+        <div className="lg:col-span-2">
+          <div className="flex items-baseline justify-between gap-2">
+          <label htmlFor="request-destination" className="text-label text-ink">
+            {requestFieldLabels.destination}
           </label>
+          {sourceHint(snapshot.fieldSources.destination) ? <span className="text-caption text-ink-tertiary">{sourceHint(snapshot.fieldSources.destination)}</span> : null}
+          </div>
           <input
             id="request-destination"
+            placeholder="如：泉州"
             value={snapshot.destination ?? ""}
             onChange={(event) => setSnapshotField("destination", event.target.value || null)}
-            className="mt-2 min-h-12 w-full rounded-md border border-sand bg-white px-4 py-3 text-base text-charcoal focus:border-sage focus:outline-none"
+            className="field-control mt-2 transition-colors focus-visible:shadow-ring-focus focus-visible:outline-none disabled:cursor-not-allowed disabled:border-transparent aria-[invalid=true]:border-danger"
           />
-          <p className="mt-1 text-sm text-graphite">
-            来源：{sourceLabels[snapshot.fieldSources.destination] ?? "未确认"}
-          </p>
         </div>
 
-        <div className="grid gap-3 sm:grid-cols-2">
           <div>
-            <label htmlFor="request-start-date" className="text-base font-semibold text-charcoal">
-              出发日期
+            <div className="flex items-baseline justify-between gap-2">
+            <label htmlFor="request-start-date" className="text-label text-ink">
+              {requestFieldLabels.startDate}
             </label>
+            {sourceHint(snapshot.fieldSources.startDate) ? <span className="text-caption text-ink-tertiary">{sourceHint(snapshot.fieldSources.startDate)}</span> : null}
+            </div>
             <input
               type="date"
               id="request-start-date"
               value={snapshot.startDate ?? ""}
               onChange={(event) => setSnapshotField("startDate", event.target.value || null)}
-              className="mt-2 min-h-12 w-full rounded-md border border-sand bg-white px-4 py-3 text-base text-charcoal focus:border-sage focus:outline-none"
+              className="field-control mt-2 transition-colors focus-visible:shadow-ring-focus focus-visible:outline-none disabled:cursor-not-allowed disabled:border-transparent aria-[invalid=true]:border-danger"
             />
-            <p className="mt-1 text-sm text-graphite">
-              来源：{sourceLabels[snapshot.fieldSources.startDate] ?? "未确认"}
-            </p>
           </div>
           <div>
-            <label htmlFor="request-end-date" className="text-base font-semibold text-charcoal">
-              返回日期
+            <div className="flex items-baseline justify-between gap-2">
+            <label htmlFor="request-end-date" className="text-label text-ink">
+              {requestFieldLabels.endDate}
             </label>
+            {sourceHint(snapshot.fieldSources.endDate) ? <span className="text-caption text-ink-tertiary">{sourceHint(snapshot.fieldSources.endDate)}</span> : null}
+            </div>
             <input
               type="date"
               id="request-end-date"
               value={snapshot.endDate ?? ""}
               onChange={(event) => setSnapshotField("endDate", event.target.value || null)}
-              className="mt-2 min-h-12 w-full rounded-md border border-sand bg-white px-4 py-3 text-base text-charcoal focus:border-sage focus:outline-none"
+              className="field-control mt-2 transition-colors focus-visible:shadow-ring-focus focus-visible:outline-none disabled:cursor-not-allowed disabled:border-transparent aria-[invalid=true]:border-danger"
             />
-            <p className="mt-1 text-sm text-graphite">
-              来源：{sourceLabels[snapshot.fieldSources.endDate] ?? "未确认"}
-            </p>
           </div>
-        </div>
 
-        <div className="grid gap-3 sm:grid-cols-2">
           <div>
-            <label htmlFor="request-travelers" className="text-base font-semibold text-charcoal">
-              人数
+            <div className="flex items-baseline justify-between gap-2">
+            <label htmlFor="request-travelers" className="text-label text-ink">
+              {requestFieldLabels.travelerCount}
             </label>
+            {sourceHint(snapshot.fieldSources.travelerCount) ? <span className="text-caption text-ink-tertiary">{sourceHint(snapshot.fieldSources.travelerCount)}</span> : null}
+            </div>
             <input
               type="number"
               min={1}
@@ -580,13 +595,16 @@ export function TripRequestWorkspace({
                   event.target.value ? Number(event.target.value) : null,
                 )
               }
-              className="mt-2 min-h-12 w-full rounded-md border border-sand bg-white px-4 py-3 text-base text-charcoal focus:border-sage focus:outline-none"
+              className="field-control mt-2 transition-colors focus-visible:shadow-ring-focus focus-visible:outline-none disabled:cursor-not-allowed disabled:border-transparent aria-[invalid=true]:border-danger"
             />
           </div>
           <div>
-            <label htmlFor="request-pace" className="text-base font-semibold text-charcoal">
-              节奏
+            <div className="flex items-baseline justify-between gap-2">
+            <label htmlFor="request-pace" className="text-label text-ink">
+              {requestFieldLabels.pace}
             </label>
+            {sourceHint(snapshot.fieldSources.pace) ? <span className="text-caption text-ink-tertiary">{sourceHint(snapshot.fieldSources.pace)}</span> : null}
+            </div>
             <select
               id="request-pace"
               value={snapshot.pace ?? "balanced"}
@@ -596,20 +614,24 @@ export function TripRequestWorkspace({
                   event.target.value as RequestSnapshot["pace"],
                 )
               }
-              className="mt-2 min-h-12 w-full rounded-md border border-sand bg-white px-4 py-3 text-base text-charcoal focus:border-sage focus:outline-none"
+              className="field-control mt-2 transition-colors focus-visible:shadow-ring-focus focus-visible:outline-none disabled:cursor-not-allowed disabled:border-transparent aria-[invalid=true]:border-danger"
             >
               <option value="relaxed">轻松</option>
               <option value="balanced">均衡</option>
               <option value="packed">紧凑</option>
             </select>
           </div>
-        </div>
+      </fieldset>
 
-        <div className="grid gap-3 sm:grid-cols-2">
+      <fieldset className="mt-6 grid gap-x-4 gap-y-5 sm:mt-8 sm:grid-cols-2 lg:grid-cols-4">
+        <legend className="mb-4 text-title text-ink">预算</legend>
           <div>
-            <label htmlFor="request-budget" className="text-base font-semibold text-charcoal">
-              预算目标（元）
+            <div className="flex items-baseline justify-between gap-2">
+            <label htmlFor="request-budget" className="text-label text-ink">
+              {requestFieldLabels.budgetAmountCents}（元）
             </label>
+            {sourceHint(snapshot.fieldSources.budgetAmountCents) ? <span className="text-caption text-ink-tertiary">{sourceHint(snapshot.fieldSources.budgetAmountCents)}</span> : null}
+            </div>
             <input
               type="number"
               min={0}
@@ -617,13 +639,17 @@ export function TripRequestWorkspace({
               id="request-budget"
               value={budgetText}
               onChange={(event) => updateBudget(event.target.value)}
-              className="mt-2 min-h-12 w-full rounded-md border border-sand bg-white px-4 py-3 text-base text-charcoal focus:border-sage focus:outline-none"
+              className="field-control mt-2 transition-colors focus-visible:shadow-ring-focus focus-visible:outline-none disabled:cursor-not-allowed disabled:border-transparent aria-[invalid=true]:border-danger"
             />
+            <p className="mt-2 text-caption text-ink-tertiary">依据：{sourceText(policy.target?.source)}</p>
           </div>
           <div>
-            <label htmlFor="request-budget-scope" className="text-base font-semibold text-charcoal">
-              预算口径
+            <div className="flex items-baseline justify-between gap-2">
+            <label htmlFor="request-budget-scope" className="text-label text-ink">
+              {requestFieldLabels.budgetScope}
             </label>
+            {sourceHint(snapshot.fieldSources.budgetScope) ? <span className="text-caption text-ink-tertiary">{sourceHint(snapshot.fieldSources.budgetScope)}</span> : null}
+            </div>
             <select
               id="request-budget-scope"
               value={snapshot.budgetScope ?? "total"}
@@ -631,91 +657,108 @@ export function TripRequestWorkspace({
                 ...withBudgetTarget(previous, previous.budgetAmountCents, event.target.value as "total" | "per_person"),
                 fieldSources: { ...previous.fieldSources, budgetScope: "user_confirmed" },
               }))}
-              className="mt-2 min-h-12 w-full rounded-md border border-sand bg-white px-4 py-3 text-base text-charcoal focus:border-sage focus:outline-none"
+              className="field-control mt-2 transition-colors focus-visible:shadow-ring-focus focus-visible:outline-none disabled:cursor-not-allowed disabled:border-transparent aria-[invalid=true]:border-danger"
             >
               <option value="total">全程总预算</option>
               <option value="per_person">人均预算</option>
             </select>
-            <p className="mt-1 text-sm text-graphite">
-              来源：{sourceLabels[snapshot.fieldSources.budgetScope] ?? "未确认"}
-            </p>
           </div>
-        </div>
 
-        <fieldset data-review="budget-policy" className="rounded-md border border-sand bg-shell p-4 lg:col-span-2">
-          <legend className="px-1 text-base font-semibold text-charcoal">目标与不可超过上限</legend>
-          <p className="text-sm leading-6 text-graphite">目标是期望花费；上限会阻止超额方案。两者可以采用不同金额和口径，改目标不会自动改上限。</p>
-          <div className="mt-3 grid gap-3 sm:grid-cols-2">
-            <label className="text-sm font-medium text-charcoal">不可超过（元，留空表示未设）
-              <input type="number" min={0} step="0.01" aria-label="不可超过金额" value={policy.hardLimit ? formatMoney(policy.hardLimit.amountCents) : ""}
-                onChange={(event) => updateHardLimit(event.target.value)} className="mt-2 min-h-12 w-full rounded-md border border-sand bg-white px-4 py-3" />
+        <fieldset data-review="budget-policy" className="grid gap-x-4 gap-y-5 sm:grid-cols-2 lg:col-span-4">
+          <legend className="mb-1 text-body font-medium text-ink">预算上限</legend>
+          <p className="col-span-full -mt-3 text-small text-ink-secondary">目标是想花多少，上限是最多花多少；超过上限的方案不会采用。</p>
+            <label className="text-label text-ink">上限金额（元）
+              <input type="number" min={0} step="0.01" placeholder="留空表示不设上限" value={policy.hardLimit ? formatMoney(policy.hardLimit.amountCents) : ""}
+                onChange={(event) => updateHardLimit(event.target.value)} className="field-control mt-2 transition-colors focus-visible:shadow-ring-focus focus-visible:outline-none disabled:cursor-not-allowed disabled:border-transparent aria-[invalid=true]:border-danger" />
             </label>
-            <label className="text-sm font-medium text-charcoal">上限口径
-              <select aria-label="上限口径" value={policy.hardLimit?.scope ?? "total"} disabled={!policy.hardLimit}
+            <label className="text-label text-ink">上限类型
+              <select value={policy.hardLimit?.scope ?? "total"} disabled={!policy.hardLimit}
                 onChange={(event) => updateHardLimit(String(policy.hardLimit!.amountCents / 100), event.target.value as "total" | "per_person")}
-                className="mt-2 min-h-12 w-full rounded-md border border-sand bg-white px-4 py-3">
-                <option value="total">全程总额</option><option value="per_person">人均金额</option>
+                className="field-control mt-2 transition-colors focus-visible:shadow-ring-focus focus-visible:outline-none disabled:cursor-not-allowed disabled:border-transparent aria-[invalid=true]:border-danger">
+                <option value="total">全程总预算</option><option value="per_person">人均预算</option>
               </select>
             </label>
-          </div>
-          <p className="mt-2 text-sm leading-6 text-graphite">目标出处：{policy.target?.source.quote ?? "尚未设置"}。上限出处：{policy.hardLimit?.source.quote ?? "尚未设置"}。</p>
-          {policy.legacyConflicts?.length ? <p role="alert" className="mt-2 text-sm text-clay-ink">旧预算上限有冲突：{policy.legacyConflicts.join("；")}。请明确填写上限。</p> : null}
-          {policy.coordination === "needs_confirmation" ? <p role="alert" className="mt-2 text-sm text-clay-ink">目标已修改，请选择上限是否同步后保存。</p> : null}
-          <div className="mt-3 flex flex-wrap gap-3">
-            <button type="button" onClick={() => setSnapshot((previous) => ({ ...previous, budgetPolicy: coordinateBudgetPolicy(readBudgetPolicy(previous), "keep_separate") }))}
-              className="min-h-11 rounded-md border border-sand bg-white px-4 py-2 text-sm">保留独立上限</button>
-            <button type="button" disabled={!policy.target} onClick={() => setSnapshot((previous) => ({ ...previous, budgetPolicy: coordinateBudgetPolicy(readBudgetPolicy(previous), "sync_target") }))}
-              className="min-h-11 rounded-md border border-sand bg-white px-4 py-2 text-sm disabled:opacity-50">将上限同步为目标</button>
-          </div>
-          {policy.coordination === "keep_separate" ? <p className="mt-2 text-sm text-sage">已选择保留独立口径。</p> : policy.coordination === "sync_target" ? <p className="mt-2 text-sm text-sage">已选择同步上限；保存并确认后生效。</p> : null}
+          <p className="col-span-full text-caption text-ink-tertiary">依据：{sourceText(policy.hardLimit?.source)}</p>
+          {policy.legacyConflicts?.length ? <p role="alert" className="col-span-full flex items-center gap-2 rounded-md bg-warning-bg px-3 py-2 text-small text-warning"><CircleAlert aria-hidden="true" className="size-4" />原话里写了几个不同的上限：{policy.legacyConflicts.join("；")}。填一个你认可的上限。</p> : null}
+          {policy.target && policy.hardLimit ? <fieldset className="col-span-full">
+            <legend className="sr-only">上限与目标的关系</legend>
+            {policy.coordination === "needs_confirmation" ? <p role="alert" className="mb-2 flex items-center gap-2 rounded-md bg-warning-bg px-3 py-2 text-small text-warning"><CircleAlert aria-hidden="true" className="size-4" />预算目标改了，上限要不要跟着改？</p> : null}
+            <div className="inline-flex rounded-lg bg-sunken p-1">
+              {([["keep_separate", `上限保持 ${formatMoney(policy.hardLimit.amountCents)} 元`], ["sync_target", "上限改成和目标一样"]] as const).map(([choice, label]) =>
+                <label key={choice} className="inline-flex h-(--control-h-sm) cursor-pointer items-center rounded-md border border-transparent px-3 text-small text-ink-secondary transition-colors hover:text-ink has-[:checked]:border-line has-[:checked]:bg-surface has-[:checked]:font-medium has-[:checked]:text-ink has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-(--focus-color)">
+                  <input type="radio" name="budget-coordination" className="sr-only" checked={policy.coordination === choice} disabled={choice === "sync_target" && !policy.target} onChange={() => setSnapshot((previous) => ({ ...previous, budgetPolicy: coordinateBudgetPolicy(readBudgetPolicy(previous), choice) }))} />{label}
+                </label>)}
+            </div>
+            {policy.coordination === "sync_target" ? <p className="mt-2 text-caption text-ink-tertiary">保存并确认后生效。</p> : null}
+          </fieldset> : null}
         </fieldset>
+      </fieldset>
 
+      <fieldset className="mt-6 grid gap-x-4 gap-y-5 sm:mt-8 lg:grid-cols-2">
+        <legend className="mb-4 text-title text-ink">偏好与限制</legend>
         <div>
-          <label htmlFor="request-interests" className="text-base font-semibold text-charcoal">
-            兴趣
+          <div className="flex items-baseline justify-between gap-2">
+          <label htmlFor="request-interests" className="text-label text-ink">
+            {requestFieldLabels.interests}
           </label>
-          <input
+          {sourceHint(snapshot.fieldSources.interests) ? <span className="text-caption text-ink-tertiary">{sourceHint(snapshot.fieldSources.interests)}</span> : null}
+          </div>
+          <textarea
             id="request-interests"
+            rows={2}
+            placeholder="每行一项，如：古城漫步、闽南小吃"
             value={interestsText}
             onChange={(event) => updateInterests(event.target.value)}
-            className="mt-2 min-h-12 w-full rounded-md border border-sand bg-white px-4 py-3 text-base text-charcoal focus:border-sage focus:outline-none"
+            className="field-control mt-2 h-auto field-sizing-content min-h-24 resize-y py-3 transition-colors focus-visible:shadow-ring-focus focus-visible:outline-none disabled:cursor-not-allowed disabled:border-transparent aria-[invalid=true]:border-danger"
           />
         </div>
 
         <div>
-          <label htmlFor="request-accommodation" className="text-base font-semibold text-charcoal">
-            住宿要求
+          <div className="flex items-baseline justify-between gap-2">
+          <label htmlFor="request-accommodation" className="text-label text-ink">
+            {requestFieldLabels.accommodation}
           </label>
+          {sourceHint(snapshot.fieldSources.accommodation) ? <span className="text-caption text-ink-tertiary">{sourceHint(snapshot.fieldSources.accommodation)}</span> : null}
+          </div>
           <input
             id="request-accommodation"
+            placeholder="如：住老城区，安静，能寄存行李"
             value={snapshot.accommodation ?? ""}
             onChange={(event) => setSnapshotField("accommodation", event.target.value || null)}
-            className="mt-2 min-h-12 w-full rounded-md border border-sand bg-white px-4 py-3 text-base text-charcoal focus:border-sage focus:outline-none"
+            className="field-control mt-2 transition-colors focus-visible:shadow-ring-focus focus-visible:outline-none disabled:cursor-not-allowed disabled:border-transparent aria-[invalid=true]:border-danger"
           />
         </div>
 
         <div className="lg:col-span-2">
-          <label htmlFor="request-constraints" className="text-base font-semibold text-charcoal">
-            限制
+          <div className="flex items-baseline justify-between gap-2">
+          <label htmlFor="request-constraints" className="text-label text-ink">
+            {requestFieldLabels.constraints}
           </label>
-          <input
+          {sourceHint(snapshot.fieldSources.constraints) ? <span className="text-caption text-ink-tertiary">{sourceHint(snapshot.fieldSources.constraints)}</span> : null}
+          </div>
+          <textarea
             id="request-constraints"
+            rows={2}
+            placeholder="每行一项，如：11月9日 16:00 前到泉州站"
             value={constraintsText}
             onChange={(event) => updateConstraints(event.target.value)}
-            className="mt-2 min-h-12 w-full rounded-md border border-sand bg-white px-4 py-3 text-base text-charcoal focus:border-sage focus:outline-none"
+            className="field-control mt-2 h-auto field-sizing-content min-h-24 resize-y py-3 transition-colors focus-visible:shadow-ring-focus focus-visible:outline-none disabled:cursor-not-allowed disabled:border-transparent aria-[invalid=true]:border-danger"
           />
         </div>
-      </div>
+      </fieldset>
 
-      <div data-review="request-contingencies" className="mt-4 rounded-md bg-shell p-4">
-        <h3 className="text-base font-semibold text-charcoal">条件安排</h3>
-        {snapshot.contingencies?.length ? <ul className="mt-2 space-y-2 text-sm leading-6 text-graphite">{snapshot.contingencies.map(item => <li key={item.id}>
-          {item.targetDate ?? "日期待确定"} · {item.status === "disabled" ? "已停用" : "条件待判断"} · {item.quote}
-          <span className="block">仅在有适用天气依据时提供替换预览，不自动修改行程。</span>
-          <label className="mr-3">目标日期<input type="date" aria-label={`条件日期 ${item.id}`} value={item.targetDate ?? ""} onChange={event => setSnapshot({ ...snapshot, contingencies: snapshot.contingencies!.map(condition => condition.id === item.id ? { ...condition, targetDate: event.target.value || null, dayNumber: null } : condition) })} /></label>
-          <label><input type="checkbox" checked={item.status !== "disabled"} onChange={event => setSnapshot({ ...snapshot, contingencies: snapshot.contingencies!.map(condition => condition.id === item.id ? { ...condition, status: event.target.checked ? "pending" : "disabled" } : condition) })} />启用此条件意图</label>
-        </li>)}</ul> : <p className="mt-2 text-sm text-graphite">暂无结构化条件；可在原话或限制中写明“第二日下雨则改室内”后保存。</p>}
-      </div>
+      <section data-review="request-contingencies" aria-labelledby="request-contingencies-title" className="mt-8 border-t border-line-hairline pt-6">
+        <h3 id="request-contingencies-title" className="text-title text-ink">条件安排</h3>
+        <p className="mt-1 text-small text-ink-secondary">有天气依据时才会给出替换建议，不会自动改行程。</p>
+        {snapshot.contingencies?.length ? <ul className="mt-3 divide-y divide-line-hairline">{snapshot.contingencies.map(item => <li key={item.id} className={`grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-2 py-3 ${item.status === "disabled" ? "text-ink-tertiary" : "text-ink"}`}>
+          <input id={`contingency-${item.id}`} type="checkbox" className="mt-1 size-4 accent-(--accent)" checked={item.status !== "disabled"} onChange={event => setSnapshot({ ...snapshot, contingencies: snapshot.contingencies!.map(condition => condition.id === item.id ? { ...condition, status: event.target.checked ? "pending" : "disabled" } : condition) })} />
+          <label htmlFor={`contingency-${item.id}`} className="text-body">{item.quote}</label>
+          <div className="col-start-2 flex flex-wrap items-center gap-2">
+          <label className={`text-label ${item.status === "disabled" ? "text-ink-tertiary" : "text-ink-secondary"}`}>适用日期<input type="date" aria-label={`适用日期：${item.quote}`} className="field-control mt-2 transition-colors focus-visible:shadow-ring-focus focus-visible:outline-none disabled:cursor-not-allowed disabled:border-transparent aria-[invalid=true]:border-danger sm:w-48" value={item.targetDate ?? ""} onChange={event => setSnapshot({ ...snapshot, contingencies: snapshot.contingencies!.map(condition => condition.id === item.id ? { ...condition, targetDate: event.target.value || null, dayNumber: null } : condition) })} /></label>
+          {item.status !== "disabled" ? <span className="inline-flex h-6 items-center rounded-full bg-warning-bg px-2 text-caption text-warning">看天气再定</span> : null}
+          </div>
+        </li>)}</ul> : <p className="mt-2 text-small text-ink-secondary">还没有条件安排。可以在原话里写一句「第二天下雨就改去室内」。</p>}
+      </section>
       {questionRows.length > 0 ? (
         <div className="mt-6 rounded-md bg-shell p-4">
           <h3 className="text-base font-semibold text-charcoal">

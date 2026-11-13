@@ -56,7 +56,7 @@ test("requirement summary saves, confirms, and requires reconfirmation after edi
 
   await page.goto(`/trips/${trip.id}`);
   await openRequirements(page);
-  await expect(page.getByRole("heading", { name: /修订 2｜待确认/ })).toBeVisible();
+  await expect(page.locator('#request-workspace [title="第 2 次修改"]')).toHaveText("待你确认");
   await expect(page.locator("#request-destination")).toHaveValue("长沙");
   await expect(page.locator("#request-start-date")).toHaveValue(dates.startDate);
   await expect(page.locator("#request-budget")).toHaveValue("1500");
@@ -64,13 +64,13 @@ test("requirement summary saves, confirms, and requires reconfirmation after edi
   await expect(page.getByText(/原话没有说明节奏/)).toBeVisible();
 
   await page.getByRole("button", { name: "确认这些需求" }).click();
-  await expect(page.getByRole("heading", { name: /修订 2｜已确认/ })).toBeVisible();
+  await expect(page.locator('#request-workspace [title="第 2 次修改"]')).toHaveText("已确认");
   await expect(
     page.getByText(/修订 2 已确认，可以生成旅行计划/),
   ).toBeVisible();
 
   await page.locator("#request-destination").fill("长沙和株洲");
-  await expect(page.getByText("保存后将重新确认")).toBeVisible();
+  await expect(page.getByText("有修改未保存")).toBeVisible();
   await page.getByRole("button", { name: "保存需求" }).click();
   await expect(
     page.getByText(/需求修订 3 已保存，需要重新确认/),
@@ -85,12 +85,12 @@ test("requirement summary saves, confirms, and requires reconfirmation after edi
   expect(staleConfirm.error).toContain("旧页面的确认请求");
 
   await page.getByRole("button", { name: "确认这些需求" }).click();
-  await expect(page.getByRole("heading", { name: /修订 3｜已确认/ })).toBeVisible();
+  await expect(page.locator('#request-workspace [title="第 3 次修改"]')).toHaveText("已确认");
 
   await page.reload();
   await openRequirements(page);
   await expect(page.locator("#request-destination")).toHaveValue("长沙和株洲");
-  await expect(page.getByRole("heading", { name: /修订 3｜已确认/ })).toBeVisible();
+  await expect(page.locator('#request-workspace [title="第 3 次修改"]')).toHaveText("已确认");
 });
 
 test("shows clear AI failures and invalid request handling", async ({
@@ -217,7 +217,7 @@ test("a late extraction result does not overwrite unsaved page edits", async ({
   await openRequirements(page);
   await page.getByRole("button", { name: "AI 理解需求" }).click();
   await page.locator("#request-destination").fill("长沙和株洲");
-  await expect(page.getByText("保存后将重新确认")).toBeVisible();
+  await expect(page.getByText("有修改未保存")).toBeVisible();
 
   const preparedDraft = await request.patch(`/api/trips/${trip.id}/request`, {
     data: {
@@ -256,7 +256,7 @@ test("a late extraction result does not overwrite unsaved page edits", async ({
   await expect(
     page.getByText(/屏幕上的编辑未被覆盖，请核对后保存/),
   ).toBeVisible({ timeout: 3000 });
-  await expect(page.getByRole("heading", { name: /修订 2｜待确认/ })).toBeVisible();
+  await expect(page.locator('#request-workspace [title="第 2 次修改"]')).toHaveText("待你确认");
 
   await page.getByRole("button", { name: "保存需求" }).click();
   await expect(
