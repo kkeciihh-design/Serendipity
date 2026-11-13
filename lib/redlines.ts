@@ -1,6 +1,11 @@
 // All arithmetic uses epoch milliseconds and durations in seconds. No model,
 // network, system clock or time-zone-dependent Date getters in this module.
 export const REDLINE_ALGORITHM = "redline-15.1";
+export function formatCountdown(seconds: number) {
+  if (seconds >= 3600) return `${Math.floor(seconds / 3600)} 小时 ${Math.floor(seconds % 3600 / 60)} 分`;
+  return `${Math.ceil(seconds / 60)} 分钟`;
+}
+
 export type TimingRoute = {
   kind: "fixed" | "timed";
   durationSeconds: number | null;

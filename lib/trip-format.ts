@@ -4,6 +4,13 @@ export function formatDayDate(date: string) {
   return `${month}月${day}日 ${weekday}`;
 }
 
+export function formatMoment(at: string | null) {
+  if (at === null) return "还不确定";
+  const local = new Date(Date.parse(at) + 8 * 3600_000).toISOString();
+  const [, month, day] = local.slice(0, 10).split("-").map(Number);
+  return `${month}月${day}日 ${local.slice(11, 16)}`;
+}
+
 export function formatTripDateTime(date: Date) {
   return new Intl.DateTimeFormat("zh-CN", {
     year: "numeric",

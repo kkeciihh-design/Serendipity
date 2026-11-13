@@ -35,11 +35,13 @@ async function seed(request: APIRequestContext, mode: "walking" | "public_transi
   expect(saved.status()).toBe(200);
   return { id: trip.id as string, date: snapshot.startDate!, plan: (await saved.json()).plan };
 }
-const panel = (page: Page) => page.getByRole("region", { name: "时间红线", exact: true });
+const panel = (page: Page) => page.getByRole("region", { name: "出门时间", exact: true });
 async function open(page: Page, id: string, view: "transport" | "timeline" = "transport") {
   await page.goto(`/trips/${id}?view=${view}`);
-  await expect(panel(page).getByText(/建议最晚 .*08:55/)).toBeVisible();
-  await panel(page).getByText("红线详情与计算依据", { exact: true }).click();
+  await expect(panel(page).getByText(/^最晚 .*08:55 出门$/)).toBeVisible();
+  if (view === "timeline") await page.getByRole("tab", { name: "门到门交通", exact: true }).click();
+  await panel(page).getByText("怎么算的", { exact: true }).click();
+  await panel(page).getByText("调整缓冲时间", { exact: true }).click();
 }
 
 test("a distant feasible departure stays quiet in the timeline and remains available in transport", async ({ page, request }) => {
@@ -49,7 +51,7 @@ test("a distant feasible departure stays quiet in the timeline and remains avail
   expect((await calculated).status()).toBe(200);
   await expect(panel(page)).toHaveCount(0);
   await page.getByRole("tab", { name: "门到门交通", exact: true }).click();
-  await expect(panel(page).getByText(/建议最晚 .*08:55/)).toBeVisible();
+  await expect(panel(page).getByText(/^最晚 .*08:55 出门$/)).toBeVisible();
   await page.getByRole("tab", { name: "每日行程", exact: true }).click();
   await expect(panel(page)).toHaveCount(0);
 });
@@ -63,40 +65,43 @@ test("saves changed conditions, replaces calculation version, refreshes and reta
   await open(page, trip.id);
   await expect(panel(page).getByRole("heading", { name: "从建议出发时刻正向复核" })).toBeVisible();
   await expect(panel(page).getByRole("heading", { name: "从真实当前时间正向检查" })).toBeVisible();
-  await panel(page).getByLabel("额外机动缓冲（分钟）", { exact: true }).fill("20");
-  await expect(panel(page).getByText("条件已改，旧红线失效", { exact: true })).toBeVisible();
-  await expect(panel(page).getByText(/未保存的耗时估算：.*08:45/)).toBeVisible();
-  await panel(page).getByRole("combobox", { name: "行李条件", exact: true }).selectOption("none");
-  await panel(page).getByRole("button", { name: "保存条件并重算" }).click();
-  await expect(panel(page).getByText(/建议最晚 .*08:45/)).toBeVisible();
+  await panel(page).getByLabel("再多留一点时间", { exact: true }).fill("20");
+  await expect(panel(page).getByText("条件改了，保存后重新计算", { exact: true })).toBeVisible();
+  await expect(panel(page).getByText(/按新条件估算，最晚 .*08:45 出门/)).toBeVisible();
+  await panel(page).getByRole("combobox", { name: "行李", exact: true }).selectOption("none");
+  await panel(page).getByRole("button", { name: "保存并重新计算" }).click();
+  await expect(panel(page).getByText(/^最晚 .*08:45 出门$/)).toBeVisible();
   await page.reload();
-  await expect(panel(page).getByText(/建议最晚 .*08:45/)).toBeVisible();
-  await panel(page).getByText("红线详情与计算依据", { exact: true }).click();
-  await expect(panel(page).getByRole("combobox", { name: "行李条件", exact: true })).toHaveValue("none");
+  await expect(panel(page).getByText(/^最晚 .*08:45 出门$/)).toBeVisible();
+  await panel(page).getByText("怎么算的", { exact: true }).click();
+  await panel(page).getByText("调整缓冲时间", { exact: true }).click();
+  await expect(panel(page).getByRole("combobox", { name: "行李", exact: true })).toHaveValue("none");
   const after = await request.get(`/api/trips/${trip.id}/plans/3/redlines`);
   const result: RedlineResult = (await after.json()).redlines[0];
   expect(result.calculationVersion).not.toBe(before.calculationVersion);
   expect(result.bufferSeconds).toBe(1200);
   await page.goto(`/trips/${trip.id}?planVersion=2&view=transport`);
-  await expect(panel(page).getByText(/建议最晚 .*08:55/)).toBeVisible();
-  await panel(page).getByText("红线详情与计算依据", { exact: true }).click();
-  await expect(panel(page).getByLabel("额外机动缓冲（分钟）", { exact: true })).toBeDisabled();
-  await expect(panel(page).getByRole("button", { name: "保存条件并重算" })).toHaveCount(0);
+  await expect(panel(page).getByText(/^最晚 .*08:55 出门$/)).toBeVisible();
+  await panel(page).getByText("怎么算的", { exact: true }).click();
+  await panel(page).getByText("调整缓冲时间", { exact: true }).click();
+  await expect(panel(page).getByLabel("再多留一点时间", { exact: true })).toBeDisabled();
+  await expect(panel(page).getByRole("button", { name: "保存并重新计算" })).toHaveCount(0);
 });
 
 test("a failed save preserves edited values, retries, and a cancelled ticket removes its redline", async ({ page, request }) => {
   const trip = await seed(request); await open(page, trip.id);
   await page.route("**/tickets", (route) => route.fulfill({ status: 503, json: { error: "演示保存失败" } }));
-  await panel(page).getByLabel("首次到访（加 5 分钟）").check();
-  await panel(page).getByRole("button", { name: "保存条件并重算" }).click();
+  await panel(page).getByLabel("第一次去（多留 5 分钟）").check();
+  await panel(page).getByRole("button", { name: "保存并重新计算" }).click();
   await expect(panel(page).getByRole("alert")).toHaveText("演示保存失败");
-  await expect(panel(page).getByLabel("首次到访（加 5 分钟）")).toBeChecked();
+  await expect(panel(page).getByLabel("第一次去（多留 5 分钟）")).toBeChecked();
   await page.unroute("**/tickets");
-  await panel(page).getByRole("button", { name: "保存条件并重算" }).click();
-  await expect(panel(page).getByText(/建议最晚 .*08:50/)).toBeVisible();
+  await panel(page).getByRole("button", { name: "保存并重新计算" }).click();
+  await expect(panel(page).getByText(/^最晚 .*08:50 出门$/)).toBeVisible();
   expect((await request.post(`/api/trips/${trip.id}/plans/3/tickets`, { data: { action: "cancel", ticketId: trip.plan.tickets[0].id, acknowledged: true } })).status()).toBe(200);
   await page.reload();
-  await expect(panel(page)).toHaveCount(0);
+  await expect(panel(page)).toBeVisible();
+  await expect(panel(page).getByText("还没有可用的车票或机票。录入车次和出发地点后，这里会算出最晚几点出门。", { exact: true })).toBeVisible();
 });
 
 test("clock resumes at foreground, exact zero is red, and 09:00/09:06 show distinct states", async ({ page, request }) => {
@@ -116,17 +121,18 @@ test("clock resumes at foreground, exact zero is red, and 09:00/09:06 show disti
   await expect(panel(page).locator("article")).toHaveAttribute("data-urgency", "red");
   await page.clock.setSystemTime(new Date(`${trip.date}T09:00:00+08:00`));
   await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
-  await expect(panel(page).getByText("已过建议出门时间，余量不足", { exact: true })).toBeVisible();
+  await expect(panel(page).getByText("已过建议出门时间，时间很紧", { exact: true })).toBeVisible();
   await page.clock.setSystemTime(new Date(`${trip.date}T09:06:00+08:00`));
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
-  await expect(panel(page).getByText("按当前假定截止和预计耗时无法衔接，截止仍待核实", { exact: true })).toBeVisible();
+  await expect(panel(page).getByText("按估算赶不上，截止时间也还要再确认", { exact: true })).toBeVisible();
 });
 
 test("manual timed routes remain pending; layout and server clock failures are visible", async ({ page, request }) => {
   const trip = await seed(request, "public_transit");
-  await page.goto(`/trips/${trip.id}`);
-  await expect(panel(page).getByText("待确认建议", { exact: true })).toBeVisible();
-  await panel(page).getByText("红线详情与计算依据", { exact: true }).click();
+  await page.goto(`/trips/${trip.id}?view=transport`);
+  await expect(panel(page).locator("article > div.min-w-0 > span").filter({ hasText: /^待确认$/ })).toBeVisible();
+  await panel(page).getByText("怎么算的", { exact: true }).click();
+  await panel(page).getByText("调整缓冲时间", { exact: true }).click();
   await expect(panel(page).getByText(/缺少未来时刻路线能力/)).toBeVisible();
   await fs.mkdir(evidence, { recursive: true });
   for (const width of [390, 768, 1440]) {
@@ -137,10 +143,10 @@ test("manual timed routes remain pending; layout and server clock failures are v
   await page.route("**/redlines", (route) => route.fulfill({ status: 503, json: { error: "暂时离线" } }));
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
   await expect(panel(page).getByText(/无法校时，时间仅供参考/)).toBeVisible();
-  await expect(panel(page).getByRole("button", { name: "重试计算" })).toBeVisible();
+  await expect(panel(page).getByRole("button", { name: "重新计算" })).toBeVisible();
   await page.unroute("**/redlines");
-  await panel(page).getByRole("button", { name: "重试计算" }).click();
-  await expect(panel(page).getByText("待确认建议", { exact: true })).toBeVisible();
+  await panel(page).getByRole("button", { name: "重新计算" }).click();
+  await expect(panel(page).locator("article > div.min-w-0 > span").filter({ hasText: /^待确认$/ })).toBeVisible();
 });
 
 test("origin, route duration and replacement ticket recalculate without accepting stale versions", async ({ page, request }) => {
@@ -149,12 +155,12 @@ test("origin, route duration and replacement ticket recalculate without acceptin
   const update = await request.post(`/api/trips/${trip.id}/plans/2/tickets`, { data: { action: "update_details", acknowledged: true, ticketId: ticket.id,
     ticket: { ...ticket, chainOriginName: "新的合成起点", accessDurationMinutes: 65 } } });
   expect(update.status()).toBe(200);
-  await page.reload(); await expect(panel(page).getByText(/建议最晚 .*08:45/)).toBeVisible();
+  await page.reload(); await expect(panel(page).getByText(/^最晚 .*08:45 出门$/)).toBeVisible();
   await expect(panel(page).getByText(/新的合成起点 →/)).toBeVisible();
   const replacement = await request.post(`/api/trips/${trip.id}/plans/3/tickets`, { data: { action: "replace", acknowledged: true, ticketId: ticket.id,
     replacement: { ...ticket, serviceNumber: "G替换15", departureTime: "11:35", arrivalTime: "12:35" } } });
   expect(replacement.status()).toBe(200);
-  await page.reload(); await expect(panel(page).getByText(/建议最晚 .*09:55/)).toBeVisible();
+  await page.reload(); await expect(panel(page).getByText(/^最晚 .*09:55 出门$/)).toBeVisible();
   await expect(panel(page).getByRole("article")).toHaveCount(1);
   const stale = await request.post(`/api/trips/${trip.id}/plans/2/tickets`, { data: { action: "cancel", ticketId: ticket.id, acknowledged: true } });
   expect(stale.status()).toBe(409);

@@ -46,19 +46,21 @@ async function seed(request: APIRequestContext, lateDeparture: boolean) {
 test("preparation edits reveal redline conflicts after save and refresh while the old version keeps its earlier end", async ({ page, request }) => {
   const trip = await seed(request, true);
   await page.goto(`/trips/${trip.id}`);
-  const redline = page.getByRole("region", { name: "时间红线", exact: true });
+  const redline = page.getByRole("region", { name: "出门时间", exact: true });
   await page.getByRole("tab", { name: "门到门交通", exact: true }).click();
-  await expect(redline.getByText(/建议最晚 .*08:55/)).toBeVisible();
+  await expect(redline.getByText(/^最晚 .*08:55 出门$/)).toBeVisible();
   await page.getByRole("tab", { name: "每日行程", exact: true }).click();
   await page.getByRole("button", { name: /^第 \d+ 项：出行准备$/ }).click();
   await page.getByLabel("时长（分钟）", { exact: true }).fill("70");
   await page.getByRole("button", { name: "保存修改", exact: true }).click();
+  await expect(redline.getByRole("article")).toBeVisible();
+  await page.getByRole("tab", { name: "门到门交通", exact: true }).click();
   await expect(redline.getByText(/上一项结束于 .*09:10.*晚于建议出发/)).toBeVisible();
   await page.reload();
   await expect(redline.getByText(/上一项结束于 .*09:10.*晚于建议出发/)).toBeVisible();
-  await expect(redline.getByText("待确认建议", { exact: true })).toBeVisible();
+  await expect(redline.locator("article > div.min-w-0 > span").filter({ hasText: /^待确认$/ })).toBeVisible();
   await page.goto(`/trips/${trip.id}?planVersion=2&view=transport`);
-  await expect(redline.getByText(/建议最晚 .*08:55/)).toBeVisible();
+  await expect(redline.getByText(/^最晚 .*08:55 出门$/)).toBeVisible();
   await expect(redline.getByText(/上一项结束于 .*09:10/)).toHaveCount(0);
 });
 
