@@ -82,7 +82,7 @@ async function saveReference(page: Page, card: Locator, version: number) {
   const saved = page.waitForResponse((response) => response.request().method() === "PATCH" && response.url().endsWith("/routes"));
   await card.getByRole("button", { name: /^(保存人工参考|重新确认并保存)$/ }).click();
   expect((await saved).status()).toBe(200);
-  await expect(page.getByTestId("plan-version-select")).toHaveText(`版本 V${version} · 编辑 0`);
+  await expect(page.getByTestId("plan-version-select")).toHaveText(`第 ${version} 版`);
 }
 
 async function savedVersion(tripId: string, versionNumber: number) {

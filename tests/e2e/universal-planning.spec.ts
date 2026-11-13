@@ -103,7 +103,7 @@ for (const [provider, city] of [
     await page.goto("/");
     await page.getByTestId("trip-request-input").fill(`我和朋友两个人去${city}玩两天，从成都出发，我们预算3000元。请给出具体交通换乘、景区步道、预约渠道、特色美食和住宿片区。`);
     await page.getByTestId("create-trip-submit").click();
-    await expect(page.getByTestId("plan-version-select")).toHaveText("版本 V1 · 编辑 0", { timeout: 30000 });
+    await expect(page.getByTestId("plan-version-select")).toHaveText("第 1 版", { timeout: 30000 });
     const id = new URL(page.url()).pathname.split("/").at(-1)!;
     const response = await request.get(`/api/trips/${id}/plans`);
     expect(response.ok()).toBe(true);

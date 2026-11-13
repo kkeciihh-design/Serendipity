@@ -76,7 +76,7 @@ test("real local photographs and trip reasons remain usable at three widths; a r
   await expect(dialog.getByRole("button", { name: "应用这项替换", exact: true })).toBeEnabled();
   await page.screenshot({ path: path.join(evidence, "replacement-preview.png"), fullPage: false });
   await dialog.getByRole("button", { name: "应用这项替换", exact: true }).click();
-  await expect(page.getByTestId("plan-version-select")).toHaveText("版本 V2 · 编辑 0");
+  await expect(page.getByTestId("plan-version-select")).toHaveText("第 2 版");
   const saved = await db.planVersion.findUniqueOrThrow({ where: { tripId_versionNumber: { tripId: trip.id, versionNumber: 2 } } });
   const events = JSON.parse(saved.events);
   const changed = events.find((event: { id: string }) => event.id === "d1-activity");
@@ -168,7 +168,7 @@ test("read and save failures expose retry without losing the current choice", as
   await expect(dialog.getByRole("alert")).toContainText("保存暂不可用");
   expect(await db.planVersion.count({ where: { tripId: trip.id } })).toBe(1);
   await keep.click();
-  await expect(page.getByTestId("plan-version-select")).toHaveText("版本 V2 · 编辑 0");
+  await expect(page.getByTestId("plan-version-select")).toHaveText("第 2 版");
   expect(await db.planVersion.count({ where: { tripId: trip.id } })).toBe(2);
 });
 

@@ -150,7 +150,7 @@ test("same image skipped, companion kept and selected replacement/refund reuse s
   await importer.getByRole("button", { name: "前往退票事实确认" }).click();
   await refund.getByRole("checkbox", { name: "我已在官方平台办妥这张票的退票" }).check();
   await refund.getByRole("button", { name: "确认记录退票" }).click();
-  await expect(page.getByTestId("plan-version-select")).toHaveText("版本 V5 · 编辑 0");
+  await expect(page.getByTestId("plan-version-select")).toHaveText("第 5 版");
   row = await current(id); tickets = JSON.parse(row.tickets);
   expect(tickets.find((t) => t.id === replacement.id)?.status).toBe("cancelled"); expect(tickets.find((t) => t.id === companion.id)).toEqual(companion);
   const redlines = await (await request.get(`/api/trips/${id}/plans/5/redlines`)).json(); expect(redlines.redlines).toHaveLength(1);

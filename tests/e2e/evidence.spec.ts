@@ -132,7 +132,7 @@ for (const outcome of ["success", "failure"] as const) {
       const payload = await (await saveResponse).json();
       expect(payload.plan.evidenceFacts.find((fact: EvidenceFactClient) => fact.field === "opening_hours"))
         .toMatchObject({ lastRefreshStatus: "needs_review", effectiveStatus: "stale" });
-      await expect(page.getByTestId("plan-version-select")).toHaveText(edit === "note" ? "版本 V1 · 编辑 1" : "版本 V2 · 编辑 0");
+      await expect(page.getByTestId("plan-version-select")).toHaveText(edit === "note" ? "第 1 版" : "第 2 版");
       await expect(museumEvidenceBadge(page)).toHaveAttribute("data-status", "stale");
       await expect(museumEvidenceBadge(page)).toHaveText("需复核");
       const historyBefore = await prisma.evidenceFact.findUniqueOrThrow({ where: { id: oldFact.id } });
@@ -153,7 +153,7 @@ for (const outcome of ["success", "failure"] as const) {
       if (edit === "note") {
         await page.locator('input[type="time"]').fill("10:15");
         await page.getByRole("button", { name: "保存修改", exact: true }).click();
-        await expect(page.getByTestId("plan-version-select")).toHaveText("版本 V2 · 编辑 0");
+        await expect(page.getByTestId("plan-version-select")).toHaveText("第 2 版");
       }
       await page.goto(`/trips/${trip.id}?planVersion=1`);
       const historical = await openHours(page);

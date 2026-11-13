@@ -72,7 +72,7 @@ test("chooses a specific station, persists a new version and keeps history read 
   const saved = page.waitForResponse((response) => response.request().method() === "PATCH" && response.url().endsWith("/places"));
   await page.getByRole("button", { name: "确认地点并保存新版本" }).click();
   expect((await saved).status()).toBe(200);
-  await expect(page.getByTestId("plan-version-select")).toHaveText("版本 V2 · 编辑 0");
+  await expect(page.getByTestId("plan-version-select")).toHaveText("第 2 版");
   await expect(page.getByText("用户已确认地点", { exact: true })).toBeVisible();
   await page.reload(); await page.getByRole("tab", { name: "地图", exact: true }).click();
   await expect(page.getByText("深圳市龙华区深圳北站", { exact: false })).toBeVisible();
@@ -169,7 +169,7 @@ test("map numbers and timeline selections stay linked across edits and days", as
   await page.getByLabel("开始时间").fill("14:30");
   await page.getByLabel("时长（分钟）", { exact: true }).fill("120");
   await page.getByRole("button", { name: "保存修改" }).click();
-  await expect(page.getByTestId("plan-version-select")).toHaveText("版本 V2 · 编辑 0");
+  await expect(page.getByTestId("plan-version-select")).toHaveText("第 2 版");
   await page.getByRole("tab", { name: "地图", exact: true }).click();
   await expect(page.getByRole("button", { name: "查看日程：⑥Example Museum" })).toBeVisible();
 
@@ -186,7 +186,7 @@ test("map numbers and timeline selections stay linked across edits and days", as
   await expect(page.getByRole("heading", { name: /编辑：可选加项/ })).toBeVisible();
   await page.getByRole("button", { name: "移除安排" }).click();
   await page.getByRole("button", { name: "确认移除安排" }).click();
-  await expect(page.getByTestId("plan-version-select")).toHaveText("版本 V3 · 编辑 0");
+  await expect(page.getByTestId("plan-version-select")).toHaveText("第 3 版");
   await expect(page.getByRole("heading", { name: /编辑：可选加项/ })).toHaveCount(0);
   await expect(page.locator("#plan-event-edit-title")).toHaveCount(0);
 
@@ -225,7 +225,7 @@ test("unavailable public transit retains ordered illustrative links without clai
   const routeCard = page.locator("article").filter({ hasText: "③早餐 → ④Example Museum" });
   await expect(routeCard.getByText("暂无可用路线", { exact: false })).toBeVisible();
   await expect(routeCard.getByText("当前免费地图方案没有公共交通路线服务", { exact: false })).toBeVisible();
-  await expect(page.getByTestId("plan-version-select")).toHaveText("版本 V2 · 编辑 0");
+  await expect(page.getByTestId("plan-version-select")).toHaveText("第 2 版");
   const mapFrame = page.frameLocator('iframe[title="行程地点地图"]');
   await expect.poll(() => mapFrame.locator(".serendipity-map-route-arrow").count()).toBeGreaterThan(0);
   expect(await mapFrame.locator("path.leaflet-interactive[stroke-dasharray]").count()).toBeGreaterThan(0);

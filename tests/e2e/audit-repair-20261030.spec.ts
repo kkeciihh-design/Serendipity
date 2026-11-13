@@ -16,7 +16,7 @@ async function seed(page: Page, request: APIRequestContext) {
 test("需求菜单一次打开并聚焦，标题初值与显示一致且保存反馈留在表单内", async ({ page, request }) => {
   const trip = await seed(page, request);
   await page.goto(`/trips/${trip.tripId}`);
-  await page.getByText("调整 / 重排行程", { exact: true }).click();
+  await page.getByText("调整行程", { exact: true }).click();
   await page.getByRole("link", { name: "修改需求", exact: true }).click();
   const requirements = page.locator("#trip-requirements-panel");
   await expect(requirements).toBeVisible();

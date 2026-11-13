@@ -7,10 +7,11 @@ import {
   ChevronDown,
   ChevronRight,
   Download,
+  LoaderCircle,
   PencilLine,
   SlidersHorizontal,
   Sparkles,
-  XCircle,
+  X,
 } from "lucide-react";
 import Link from "next/link";
 import dynamic from "next/dynamic";
@@ -210,7 +211,7 @@ export function PlanOverview({
 
   useEffect(() => {
     if (!feedback || feedback.tone === "error" || isGenerating) return;
-    const timer = window.setTimeout(() => setFeedback(null), 4500);
+    const timer = window.setTimeout(() => setFeedback(null), 3000);
     return () => window.clearTimeout(timer);
   }, [feedback, isGenerating]);
 
@@ -289,8 +290,8 @@ export function PlanOverview({
       setFeedback({
         tone: "error",
         message: requestState.hasUnsavedEdits
-          ? "请先保存并确认最新需求，再生成基础行程。"
-          : "只有当前已确认的需求修订才能生成计划。",
+          ? "先保存并确认需求，再生成行程。"
+          : "需求确认后才能生成行程。",
       });
       return;
     }
@@ -300,7 +301,7 @@ export function PlanOverview({
     setIsGenerating(true);
     setFeedback({
       tone: "info",
-      message: "正在生成基础行程...页面会保留当前计划，失败不会覆盖。",
+      message: "正在生成行程…原来的版本会一直保留。",
     });
     try {
       if (!requestState.confirmed) {
@@ -309,7 +310,7 @@ export function PlanOverview({
         generatedCallbackRef.current?.();
         router.replace(`/trips/${tripId}`, { scroll: false });
         router.refresh();
-        setFeedback({ tone: "success", message: "行程已生成，旅程准备就绪。" });
+        setFeedback({ tone: "success", message: "已生成行程" });
         return;
       }
       const payload = await generatePlanWithRetry({ tripId,
@@ -326,14 +327,14 @@ export function PlanOverview({
           : "success",
         message:
           payload.plan.validationResults.warnings.length > 0
-            ? `计划版本 ${payload.plan.versionNumber} 已保存，但存在 ${payload.plan.validationResults.warnings.length} 条需要注意的提醒。`
-            : `计划版本 ${payload.plan.versionNumber} 已保存。`,
+            ? `已生成第 ${payload.plan.versionNumber} 版，有 ${payload.plan.validationResults.warnings.length} 处需要留意。`
+            : `已生成第 ${payload.plan.versionNumber} 版`,
       });
     } catch (error) {
       if (controller.signal.aborted) {
         setFeedback({
           tone: "info",
-          message: "已取消等待生成结果。未收到响应不能确认是否已保存，请重新读取当前计划核对。",
+          message: "已停止等待。新的一版可能还在生成，稍后刷新页面看看。",
         });
         return;
       }
@@ -342,7 +343,7 @@ export function PlanOverview({
         message:
           error instanceof Error
             ? error.message
-            : "基础行程生成失败，已有计划没有被覆盖。",
+            : "没能生成行程，原来的版本没有变，稍后再试。",
       });
     } finally {
       abortControllerRef.current = null;
@@ -427,34 +428,32 @@ export function PlanOverview({
       className={styles.workspace}
     >
       {displayPlan && requiresUpdate ? (
-        <p className="mt-4 rounded-md bg-clay-soft px-4 py-3 text-base leading-7 text-clay-ink">
-          最新需求已经变化；本页仍完整展示这个计划自己的确认快照。请回到需求确认区核对、确认新修订，再生成新计划版本。
+        <p className="mt-4 flex flex-wrap items-center gap-3 rounded-lg border border-warning-line bg-warning-bg px-4 py-3 text-body text-ink">
+          需求改过了，这一版还是按原来的需求排的。
+          {requestState.confirmed ? <button type="button" onClick={generatePlan} disabled={!canGenerate} className="inline-flex h-(--control-h-md) items-center rounded-lg border border-line bg-surface px-4 text-body font-medium text-ink hover:bg-hover">按新需求重新生成</button>
+            : <button type="button" onClick={openRequirements} className="inline-flex h-(--control-h-md) items-center rounded-lg border border-line bg-surface px-4 text-body font-medium text-ink hover:bg-hover">去确认需求</button>}
         </p>
       ) : null}
 
       {feedback && displayPlan ? <div
-        role="status"
+        role={feedback.tone === "error" ? "alert" : "status"}
         aria-live="polite"
-        className={`${styles.feedback} ${
-          feedback?.tone === "error"
-            ? "bg-clay-soft text-clay-ink"
-            : feedback?.tone === "success"
-              ? "bg-sage-soft text-sage"
-              : "bg-shell text-graphite"
-        }`}
+        data-tone={feedback.tone}
+        className={styles.feedback}
       >
         {feedback.message}
+        {feedback.tone === "error" ? <button type="button" aria-label="关闭提示" onClick={() => setFeedback(null)} className="inline-flex h-(--control-h-sm) items-center rounded-md px-3"><X aria-hidden="true" className="size-4" /></button> : null}
       </div> : null}
 
       {displayPlan ? (
         <>
           <RedlinePanel key={`${displayPlan.id}/${displayPlan.editRevision ?? 0}`} tripId={tripId} plan={displayPlan} onSaved={handlePlanSaved} onlyRisks={activeTab !== "transport"} />
           {displayPlan.validationResults.errors.length > 0 ? (
-            <div className="mt-4 rounded-md border border-clay bg-clay-soft p-4">
-              <h3 className="text-base font-semibold text-clay-ink">
-                当前存在硬冲突或待补数据
+            <div className="mt-4 rounded-lg border border-danger-line bg-danger-bg p-4">
+              <h3 className="text-body font-semibold text-danger-fg">
+                这一版还有 {displayPlan.validationResults.errors.length} 处要处理
               </h3>
-              <ul className="mt-2 space-y-1 text-sm leading-6 text-charcoal">
+              <ul className="mt-2 space-y-1 text-small leading-6 text-ink">
                 {displayPlan.validationResults.errors.map((error) => (
                   <li key={error}>{error}</li>
                 ))}
@@ -467,68 +466,68 @@ export function PlanOverview({
             <div id="plan-tools" className={styles.planTools} data-mobile-open={activeTab === "more"} role={activeTab === "more" ? "region" : undefined} aria-labelledby={activeTab === "more" ? "plan-tools-title" : undefined}>
             <h3 id="plan-tools-title" className={styles.mobileToolsTitle} aria-label="更多">旅行工具</h3>
             <div className={styles.overviewToolbar}>
-              <div className={styles.versionTools}>
-                <details name="trip-plan-actions" data-toolbar-menu className={styles.versionMenu}>
-                  <summary data-testid="plan-version-select" aria-label={`版本 V${displayPlan.versionNumber}`}>版本 V{displayPlan.versionNumber} · 编辑 {displayPlan.editRevision ?? 0}<ChevronDown size={14} aria-hidden="true" /></summary>
-                  <div className={styles.versionOptions}>{versionHistory.map((plan) => <a key={plan.id} href={`/trips/${tripId}?planVersion=${plan.versionNumber}&view=${activeTab}&day=${selectedDayNumber}`} aria-current={plan.versionNumber === displayPlan.versionNumber ? "true" : undefined}>V{plan.versionNumber}<span>{plan.isCurrent ? "当前版本" : "历史版本"}</span></a>)}</div>
-                </details>
-                {(!displayPlan.isCurrent || requiresUpdate) ? <span className={styles.statusNote}>{statusLabel}</span> : null}
-                {requestState.hasUnsavedEdits ? <span className={styles.statusNote}>需求修改未保存</span> : null}
-              </div>
               <button type="button" className={styles.snapshotToggle} aria-expanded={snapshotOpen} aria-controls="plan-request-snapshot" onClick={() => setSnapshotOpen(!snapshotOpen)}>
-                查看生成此计划时的需求<ChevronDown aria-hidden="true" className="size-4" />
+                这一版依据的需求<ChevronDown aria-hidden="true" className="size-4" />
               </button>
               <div className={styles.toolbar}>
-                {displayPlan.isCurrent && <Link href={`/trips/${tripId}/execute`} className={styles.primaryAction}>进入旅行执行模式</Link>}
+                <div className={styles.versionTools}>
+                  <details name="trip-plan-actions" data-toolbar-menu className={styles.versionMenu}>
+                    <summary data-testid="plan-version-select">第 {displayPlan.versionNumber} 版<ChevronDown aria-hidden="true" className="size-4" /></summary>
+                    <div className={styles.versionOptions}>{versionHistory.map((plan) => <a key={plan.id} href={`/trips/${tripId}?planVersion=${plan.versionNumber}&view=${activeTab}&day=${selectedDayNumber}`} aria-current={plan.versionNumber === displayPlan.versionNumber ? "true" : undefined}>第 {plan.versionNumber} 版<span>{plan.isCurrent ? "当前版本" : "历史版本"}</span></a>)}</div>
+                  </details>
+                  {(!displayPlan.isCurrent || requiresUpdate) ? <span className="inline-flex h-6 items-center rounded-full bg-warning-bg px-2 text-caption text-warning">{statusLabel}</span> : null}
+                </div>
                 <details name="trip-plan-actions" data-toolbar-menu className={styles.actionMenu}>
-                  <summary><SlidersHorizontal aria-hidden="true" className="size-4" />调整 / 重排行程<ChevronDown aria-hidden="true" className="size-4" /></summary>
+                  <summary><SlidersHorizontal aria-hidden="true" className="size-4" />调整行程<ChevronDown aria-hidden="true" className="size-4" /></summary>
                   <div className={styles.actionMenuPanel}>
-                    <button type="button" onClick={() => { setActiveTab("replan"); document.getElementById("plan-views")?.scrollIntoView({ behavior: "smooth", block: "start" }); }} className={styles.menuItem}>AI 重新规划</button>
-                    <button type="button" onClick={generatePlan} disabled={!canGenerate} className={styles.menuItem}><Sparkles aria-hidden="true" className="size-5" />{isGenerating ? `正在生成... ${elapsedSeconds} 秒` : `生成新计划版本 V${(currentVersionNumber ?? 0) + 1}`}</button>
-                    <a href="#request-workspace" onClick={(event) => { event.preventDefault(); openRequirements(); }} className={styles.menuItem}><PencilLine aria-hidden="true" className="size-5" />修改需求</a>
+                    <button type="button" onClick={generatePlan} disabled={!canGenerate} className={styles.menuItem}><Sparkles aria-hidden="true" className="size-4 shrink-0" /><span>{isGenerating ? "正在生成…" : "重新生成一版"}</span><small>按当前需求重排，原来的版本会保留</small></button>
+                    <a href="#request-workspace" onClick={(event) => { event.preventDefault(); openRequirements(); }} className={styles.menuItem}><PencilLine aria-hidden="true" className="size-4 shrink-0" /><span>修改需求</span><small>在上方展开需求</small></a>
                   </div>
                 </details>
                 {displayPlan.isCurrent ? <details name="trip-plan-actions" data-toolbar-menu className={styles.actionMenu}>
-                  <summary><Download aria-hidden="true" className="size-4" />导出随身资料<ChevronDown aria-hidden="true" className="size-4" /></summary>
+                  <summary><Download aria-hidden="true" className="size-4" />导出<ChevronDown aria-hidden="true" className="size-4" /></summary>
                   <div className={styles.actionMenuPanel}>
-                    <Link href={`/trips/${tripId}/mobile`} className={styles.menuItem}>手机一页版 · 离线保存</Link>
-                    <Link href={`/trips/${tripId}/text`} className={styles.menuItem}>文字导出 · 复制与下载</Link>
-                    <Link href={`/trips/${tripId}/pdf`} className={styles.menuItem}>PDF旅行手册 · 保存与打印</Link>
-                    <Link href={`/trips/${tripId}/image`} className={styles.menuItem}>旅行长图 · 保存图片</Link>
+                    <Link href={`/trips/${tripId}/mobile`} className={styles.menuItem}><Download aria-hidden="true" className="size-4 shrink-0" /><span>手机一页版</span><small>离线也能打开</small></Link>
+                    <Link href={`/trips/${tripId}/text`} className={styles.menuItem}><Download aria-hidden="true" className="size-4 shrink-0" /><span>文字版</span><small>复制或下载</small></Link>
+                    <Link href={`/trips/${tripId}/pdf`} className={styles.menuItem}><Download aria-hidden="true" className="size-4 shrink-0" /><span>PDF 旅行手册</span><small>打印或保存</small></Link>
+                    <Link href={`/trips/${tripId}/image`} className={styles.menuItem}><Download aria-hidden="true" className="size-4 shrink-0" /><span>旅行长图</span><small>保存为图片</small></Link>
                   </div>
                 </details> : null}
-                {isGenerating ? (
-                  <button type="button" onClick={cancelGeneration} className="inline-flex min-h-12 items-center justify-center gap-2 rounded-md border border-clay px-5 py-3 text-base font-semibold text-clay-ink transition-colors hover:bg-clay-soft"><XCircle aria-hidden="true" className="size-5" />取消生成</button>
-                ) : null}
+                {displayPlan.isCurrent && <Link href={`/trips/${tripId}/execute`} className={styles.primaryAction}>开始旅行</Link>}
               </div>
 
             </div>
 
+            {isGenerating ? <div role="status" className="mt-2 flex items-center gap-3 rounded-lg bg-sunken px-3 py-2 text-small text-ink-secondary">
+              <LoaderCircle aria-hidden="true" className="size-4 animate-spin motion-reduce:animate-none" />正在生成新的一版… {elapsedSeconds} 秒
+              <button type="button" onClick={cancelGeneration} className="ml-auto inline-flex h-(--control-h-sm) items-center rounded-md px-3 text-small font-medium text-ink-secondary hover:bg-hover hover:text-ink">停止等待</button>
+            </div> : null}
+
             <div id="plan-request-snapshot" className={styles.snapshotPanel} hidden={!snapshotOpen}>
-                <dl className="grid gap-x-5 gap-y-4 rounded-2xl border border-[#18221D]/10 bg-white p-5 shadow-sm sm:grid-cols-2 lg:grid-cols-3">
+                <dl className="grid gap-x-6 gap-y-4 rounded-xl border border-line-hairline bg-surface p-5 sm:grid-cols-2 lg:grid-cols-3">
                   <div>
-                    <dt className="text-sm text-graphite">旅行标题</dt>
-                    <dd className="mt-1 break-words text-base font-semibold text-charcoal">{tripTitle}</dd>
+                    <dt className="text-label text-ink-secondary">旅行标题</dt>
+                    <dd className="mt-1 break-words text-body font-medium text-ink">{tripTitle}</dd>
                   </div>
                   <div>
-                    <dt className="text-sm text-graphite">目的地</dt>
-                    <dd className="mt-1 break-words text-base font-semibold text-charcoal">{displayPlan.requestSnapshot.destination ?? "未确认"}</dd>
+                    <dt className="text-label text-ink-secondary">目的地</dt>
+                    <dd className="mt-1 break-words text-body font-medium text-ink">{displayPlan.requestSnapshot.destination ?? "还没定"}</dd>
                   </div>
                   <div>
-                    <dt className="text-sm text-graphite">日期</dt>
-                    <dd className="mt-1 text-base font-semibold text-charcoal">{formatRequestDateRange(displayPlan.requestSnapshot)}</dd>
+                    <dt className="text-label text-ink-secondary">日期</dt>
+                    <dd className="mt-1 text-body font-medium text-ink">{formatRequestDateRange(displayPlan.requestSnapshot)}</dd>
                   </div>
                   <div>
-                    <dt className="text-sm text-graphite">人数</dt>
-                    <dd className="mt-1 text-base font-semibold text-charcoal">{formatTravelerCount(displayPlan.requestSnapshot)}</dd>
+                    <dt className="text-label text-ink-secondary">人数</dt>
+                    <dd className="mt-1 text-body font-medium text-ink">{formatTravelerCount(displayPlan.requestSnapshot)}</dd>
                   </div>
                   <div>
-                    <dt className="text-sm text-graphite">节奏</dt>
-                    <dd className="mt-1 text-base font-semibold text-charcoal">{formatPlanPace(displayPlan.requestSnapshot)}</dd>
+                    <dt className="text-label text-ink-secondary">节奏</dt>
+                    <dd className="mt-1 text-body font-medium text-ink">{formatPlanPace(displayPlan.requestSnapshot)}</dd>
                   </div>
                   <div>
-                    <dt className="text-sm text-graphite">费用</dt>
-                    <dd className="mt-1 text-base font-semibold text-charcoal">{budgetSummary ? `${formatBudgetTarget(displayPlan.requestSnapshot)}｜预计 ${formatMoneyRange(budgetSummary.totalMinCents, budgetSummary.totalMaxCents)}｜${overspendStatusLabels[budgetSummary.overspendStatus]}` : "费用待核算"}</dd>
+                    <dt className="text-label text-ink-secondary">费用</dt>
+                    <dd className="mt-1 text-body font-medium text-ink">{budgetSummary ? `${formatBudgetTarget(displayPlan.requestSnapshot)}，预计 ${formatMoneyRange(budgetSummary.totalMinCents, budgetSummary.totalMaxCents)}（${overspendStatusLabels[budgetSummary.overspendStatus]}）` : "还没有费用估算"}</dd>
                   </div>
                 </dl>
 
@@ -602,14 +601,14 @@ export function PlanOverview({
         </>
       ) : (
         <div className={styles.emptyPlan}>
-          <div className={styles.emptyIcon}><Sparkles size={30} strokeWidth={1.3} aria-hidden="true" /></div>
-          <p className={styles.eyebrow}>A JOURNEY IN THE MAKING</p>
-          <h3>你的旅行想法，已妥善收藏</h3>
-          <p>{planningNotice || "行程还在等待成形。轻点下方按钮，我们会接着为你安排一路的风景与停留。"}</p>
-          <button type="button" onClick={generatePlan} disabled={!canGenerate} className={styles.primaryAction}><Sparkles size={17} aria-hidden="true" />{isGenerating ? `正在生成... ${elapsedSeconds} 秒` : "一键重试生成行程"}</button>
-          {isGenerating ? <button type="button" onClick={cancelGeneration} className={styles.textAction}>取消生成</button> : null}
+          <div className={styles.emptyIcon}><Sparkles size={24} aria-hidden="true" /></div>
+          <h2>你的旅行想法，已妥善收藏</h2>
+          <p>还没有生成行程。确认需求后，点下面的按钮开始。</p>
+          {planningNotice ? <p role="note" title={planningNotice} className="mt-3 line-clamp-2 rounded-md bg-warning-bg px-3 py-2 text-small text-warning">{planningNotice}</p> : null}
+          <button type="button" onClick={generatePlan} disabled={!canGenerate} className={styles.primaryAction}>{isGenerating ? <><LoaderCircle aria-hidden="true" className="size-4 animate-spin motion-reduce:animate-none" />正在生成行程… {elapsedSeconds} 秒</> : "生成行程"}</button>
+          {isGenerating ? <button type="button" onClick={cancelGeneration} className={styles.textAction}>停止等待</button> : null}
           {feedback ? <p role={feedback.tone === "error" ? "alert" : "status"} className={feedback.tone === "error" ? styles.emptyError : styles.emptyStatus}>{feedback.message}</p> : null}
-          <span className={styles.emptyFootnote}>需要调整想法时，可使用右上角的「修改需求 / 重新生成」。</span>
+          <button type="button" onClick={openRequirements} className={styles.textAction}>先修改需求</button>
         </div>
       )}
       {displayPlan && <TripBottomNav tripId={tripId} active={activeTab} onSelect={selectView} />}

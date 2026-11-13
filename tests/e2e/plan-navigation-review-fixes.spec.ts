@@ -164,8 +164,8 @@ test("390px 首屏可读日程，版本、快照及导出集中在底部更多",
   await expect(page.getByRole("tablist", { name: "计划视图", exact: true })).toHaveCount(0);
   await expect(page.getByRole("tablist", { name: "计划视图", exact: true, includeHidden: true })).toBeHidden();
   await expect(page.locator('[data-testid="plan-version-select"]:visible')).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "查看生成此计划时的需求", exact: true })).toHaveCount(0);
-  await expect(page.locator("summary:visible").filter({ hasText: "导出随身资料" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "这一版依据的需求", exact: true })).toHaveCount(0);
+  await expect(page.locator("summary:visible").filter({ hasText: "导出" })).toHaveCount(0);
   const firstCard = page.getByTestId("timeline-event-card").first();
   await expect(firstCard).toBeAttached();
   await expect.poll(() => page.evaluate(() => {
@@ -182,13 +182,13 @@ test("390px 首屏可读日程，版本、快照及导出集中在底部更多",
   await expect(navigation.getByRole("button", { name: "更多", exact: true })).toHaveAttribute("aria-current", "page");
   await expect(more.getByTestId("plan-version-select")).toBeVisible();
   await page.screenshot({ path: test.info().outputPath("mobile-more.png"), fullPage: false });
-  const snapshot = more.getByRole("button", { name: "查看生成此计划时的需求", exact: true });
+  const snapshot = more.getByRole("button", { name: "这一版依据的需求", exact: true });
   await expect(snapshot).toBeVisible();
   await snapshot.click();
   await expect(page.locator("#plan-request-snapshot")).toBeVisible();
-  const exports = more.locator("summary").filter({ hasText: "导出随身资料" });
+  const exports = more.locator("summary").filter({ hasText: "导出" });
   await exports.click();
-  await expect(more.getByRole("link", { name: "手机一页版 · 离线保存", exact: true })).toBeVisible();
+  await expect(more.getByRole("link", { name: "手机一页版 离线也能打开", exact: true })).toBeVisible();
   await exports.click();
 
   await more.getByRole("button", { name: "住宿推荐", exact: true }).click();

@@ -13,7 +13,7 @@ export async function openPlanTools(page: Page) {
   // Desktop CSS can settle just after hydration; only use the mobile entry
   // point when its navigation is actually present in the current layout.
   const navigation = page.getByRole("navigation", { name: "行程视图", exact: true });
-  await page.getByRole("button", { name: "查看生成此计划时的需求", exact: true }).or(navigation).first().waitFor({ state: "visible" });
+  await page.getByRole("button", { name: "这一版依据的需求", exact: true }).or(navigation).first().waitFor({ state: "visible" });
   if (await navigation.isVisible() && !await tools.isVisible()) {
     await navigation
       .getByRole("button", { name: "更多", exact: true }).click();
@@ -44,13 +44,13 @@ export async function openRequirements(page: Page) {
 
 export async function openAdjustments(page: Page) {
   await openPlanTools(page);
-  const toggle = page.locator("summary").filter({ hasText: "调整 / 重排行程" });
+  const toggle = page.locator("summary").filter({ hasText: "调整行程" });
   if (!await toggle.locator("..").evaluate((element) => element.hasAttribute("open"))) await toggle.click();
 }
 
 export async function openSnapshot(page: Page) {
   await openPlanTools(page);
-  const toggle = page.getByRole("button", { name: "查看生成此计划时的需求", exact: true });
+  const toggle = page.getByRole("button", { name: "这一版依据的需求", exact: true });
   if (await toggle.getAttribute("aria-expanded") === "false") await toggle.click();
 }
 

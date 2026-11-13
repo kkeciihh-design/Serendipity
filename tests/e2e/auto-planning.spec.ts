@@ -80,7 +80,7 @@ test("one click persists the confirmed revision and complete plan, with compact 
     await expect(page.getByTestId("trip-planning-progress")).toContainText("正在为你排布每日行程");
   } finally { releasePlanning(); }
   await expect(page).toHaveURL(/\/trips\/[^/?]+$/, { timeout: 30000 });
-  await expect(page.getByTestId("plan-version-select")).toHaveText(/版本 V1/);
+  await expect(page.getByTestId("plan-version-select")).toHaveText(/第 1 版/);
   await expect(page.getByRole("heading", { name: "杭州 · 三日轻松漫游", exact: true })).toBeVisible();
   await expect(page.getByTestId("compact-trip-header")).toContainText(originalIdea);
   await expect(page.getByTestId("compact-trip-header")).not.toContainText("需求有未保存修改");
@@ -114,11 +114,11 @@ test("one click persists the confirmed revision and complete plan, with compact 
   await expect(page.getByText("暂无待处理红线", { exact: false })).toHaveCount(0);
   await page.evaluate(() => document.fonts.ready);
   await page.screenshot({ path: path.join(evidence, "trip-detail-desktop.png"), fullPage: true });
-  const exportToggle = page.locator("summary").filter({ hasText: "导出随身资料" });
-  const exportLink = page.getByRole("link", { name: "文字导出 · 复制与下载", exact: true });
+  const exportToggle = page.locator("summary").filter({ hasText: "导出" });
+  const exportLink = page.getByRole("link", { name: "文字版 复制或下载", exact: true });
   await expect(exportLink).not.toBeVisible();
   await exportToggle.click();
-  for (const [name, suffix] of [["文字导出 · 复制与下载", "text"], ["手机一页版 · 离线保存", "mobile"], ["旅行长图 · 保存图片", "image"], ["PDF旅行手册 · 保存与打印", "pdf"]]) {
+  for (const [name, suffix] of [["文字版 复制或下载", "text"], ["手机一页版 离线也能打开", "mobile"], ["旅行长图 保存为图片", "image"], ["PDF 旅行手册 打印或保存", "pdf"]]) {
     await expect(page.getByRole("link", { name, exact: true })).toHaveAttribute("href", `/trips/${id}/${suffix}`);
     await expect(page.getByRole("link", { name, exact: true })).toBeVisible();
   }
@@ -130,7 +130,7 @@ test("one click persists the confirmed revision and complete plan, with compact 
   await openRequirements(page);
   await expect(page.locator("#request-destination")).toHaveValue("尚未保存的杭州周边");
   await page.reload();
-  await expect(page.getByTestId("plan-version-select")).toHaveText(/版本 V1/);
+  await expect(page.getByTestId("plan-version-select")).toHaveText(/第 1 版/);
   await expect(page.locator("#request-destination")).not.toBeVisible();
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(page.getByTestId("compact-trip-header")).toBeVisible();
@@ -156,7 +156,7 @@ test("missing AI configuration preserves the saved idea while keeping requiremen
   await expect(page).not.toHaveURL(/editRequirements/);
   await expect(page.locator("#trip-request-original")).not.toBeVisible();
   await expect(page.locator("#request-destination")).not.toBeVisible();
-  await expect(page.getByRole("button", { name: "一键重试生成行程", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "生成行程", exact: true })).toBeVisible();
   await expect(page.getByText(/AI 服务尚未配置/)).toBeVisible();
   await openRequirements(page);
   await expect(page.locator("#trip-request-original")).toHaveValue("去杭州玩3天，保留我的旅行想法");
@@ -179,8 +179,8 @@ test("retrying an unconfirmed saved idea synchronizes the new confirmed revision
   expect(before.confirmedRevision).toBeNull();
 
   await page.unroute("**/api/trips/*/request/extract");
-  await page.getByRole("button", { name: "一键重试生成行程", exact: true }).click();
-  await expect(page.getByTestId("plan-version-select")).toHaveText("版本 V1 · 编辑 0");
+  await page.getByRole("button", { name: "生成行程", exact: true }).click();
+  await expect(page.getByTestId("plan-version-select")).toHaveText("第 1 版");
   await expect(page.locator("#request-destination")).not.toBeVisible();
   await openRequirements(page);
   await expect(page.getByRole("heading", { name: "修订 3｜已确认", exact: true })).toBeVisible();
@@ -191,7 +191,7 @@ test("retrying an unconfirmed saved idea synchronizes the new confirmed revision
   await expect(page.getByRole("button", { name: "确认这些需求", exact: true })).toBeEnabled();
   await expect(page.getByRole("button", { name: "保存需求", exact: true })).toBeDisabled();
   await expect(page.getByText("当前计划待更新", { exact: true })).toHaveCount(0);
-  await expect(page.getByText(/最新需求已经变化/)).toHaveCount(0);
+  await expect(page.getByText(/需求改过了，这一版还是按原来的需求排的。/)).toHaveCount(0);
 });
 
 test("a retry refresh advances the saved revision while retaining edits typed during generation", async ({ page }) => {
@@ -206,7 +206,7 @@ test("a retry refresh advances the saved revision while retaining edits typed du
   const gate = new Promise<void>((resolve) => { release = resolve; });
   await page.route("**/api/trips/*/plans/generate", async (route) => { await gate; await route.continue(); });
   const planning = page.waitForRequest((request) => request.url().endsWith("/plans/generate"));
-  await page.getByRole("button", { name: "一键重试生成行程", exact: true }).click();
+  await page.getByRole("button", { name: "生成行程", exact: true }).click();
   try {
     await planning;
     await openRequirements(page);
@@ -214,7 +214,7 @@ test("a retry refresh advances the saved revision while retaining edits typed du
     await page.locator("#request-interests").fill("茶园、古街");
     await page.locator("#request-budget").fill("3456");
   } finally { release(); }
-  await expect(page.getByTestId("plan-version-select")).toHaveText("版本 V1 · 编辑 0");
+  await expect(page.getByTestId("plan-version-select")).toHaveText("第 1 版");
   await openRequirements(page);
   await expect(page.getByRole("heading", { name: "修订 3｜已确认", exact: true })).toBeVisible();
   await expect(page.locator("#request-destination")).toHaveValue("杭州与周边，尚未保存");
@@ -240,7 +240,7 @@ test("two generation timeouts retain confirmed requirements in a folded workspac
   await expect(page).toHaveURL(/\/trips\/[^/?]+\?planningNotice=/);
   await expect(page).not.toHaveURL(/editRequirements/);
   await expect(page.locator("#request-destination")).not.toBeVisible();
-  await expect(page.getByRole("button", { name: "一键重试生成行程", exact: true })).toBeEnabled();
+  await expect(page.getByRole("button", { name: "生成行程", exact: true })).toBeEnabled();
   expect(generationCalls).toBe(2);
   const id = new URL(page.url()).pathname.split("/").at(-1)!;
   const row = await db.tripRequest.findUniqueOrThrow({ where: { tripId: id } });
@@ -248,13 +248,13 @@ test("two generation timeouts retain confirmed requirements in a folded workspac
   expect(await db.planVersion.count({ where: { tripId: id } })).toBe(0);
   await page.unroute("**/api/trips/*/plans/generate");
   await page.screenshot({ path: path.join(evidence, "trip-detail-timeout-recovery.png"), fullPage: true });
-  await page.getByRole("button", { name: "一键重试生成行程", exact: true }).click();
-  await expect(page.getByTestId("plan-version-select")).toHaveText(/版本 V1/);
+  await page.getByRole("button", { name: "生成行程", exact: true }).click();
+  await expect(page.getByTestId("plan-version-select")).toHaveText(/第 1 版/);
   await expect(page).not.toHaveURL(/editRequirements|planningNotice/);
   await expect(page.locator("#request-destination")).not.toBeVisible();
   await expect(page.getByText(/AI 服务暂时不可用/)).toHaveCount(0);
   await page.reload();
-  await expect(page.getByTestId("plan-version-select")).toHaveText(/版本 V1/);
+  await expect(page.getByTestId("plan-version-select")).toHaveText(/第 1 版/);
   await expect(page.locator("#request-destination")).not.toBeVisible();
 });
 
@@ -268,7 +268,7 @@ test("one transient network failure silently retries generation without displayi
   await page.goto("/");
   await page.getByTestId("trip-request-input").fill("我想去杭州玩三天，体验西湖和老街");
   await page.getByTestId("create-trip-submit").click();
-  await expect(page.getByTestId("plan-version-select")).toHaveText(/版本 V1/, { timeout: 30000 });
+  await expect(page.getByTestId("plan-version-select")).toHaveText(/第 1 版/, { timeout: 30000 });
   await expect(page).not.toHaveURL(/planningNotice|editRequirements/);
   await expect(page.locator("#request-destination")).not.toBeVisible();
   expect(attempts).toBe(2);
@@ -287,7 +287,7 @@ test("a lost generation response reuses the committed plan instead of writing an
   await page.goto("/");
   await page.getByTestId("trip-request-input").fill("我和伴侣两个人去杭州玩三天，沿着西湖轻松散步");
   await page.getByTestId("create-trip-submit").click();
-  await expect(page.getByTestId("plan-version-select")).toHaveText(/版本 V1/, { timeout: 30000 });
+  await expect(page.getByTestId("plan-version-select")).toHaveText(/第 1 版/, { timeout: 30000 });
   await expect(page).not.toHaveURL(/planningNotice|editRequirements/);
   await expect(page.locator("#request-destination")).not.toBeVisible();
   expect(attempts).toBe(1);

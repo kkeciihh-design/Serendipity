@@ -319,10 +319,10 @@ test("shows a generated basic plan and keeps costs visibly unverified", async ({
   await expect(
     page.getByRole("heading", { name: "你的旅行想法，已妥善收藏" }),
   ).toBeVisible();
-  await page.getByRole("button", { name: /^(生成基础行程|一键重试生成行程)$/ }).click();
+  await page.getByRole("button", { name: /^(生成基础行程|生成行程)$/ }).click();
 
   await expect(
-    page.getByTestId("plan-version-select").filter({ hasText: "版本 V1" }),
+    page.getByTestId("plan-version-select").filter({ hasText: "第 1 版" }),
   ).toBeVisible();
   await openSnapshot(page);
   await expect(page.getByText(/预计 120 元/)).toBeVisible();
@@ -331,16 +331,16 @@ test("shows a generated basic plan and keeps costs visibly unverified", async ({
   await expect(page.getByText("120 元").first()).toBeVisible();
   await expect(page.locator("[data-timeline-level=experience]").first()).toBeVisible();
   await expect(page.getByText("确认去返程车票")).toBeVisible();
-  await expect(page.getByText(/计划版本 1 已保存/)).toBeVisible();
+  await expect(page.getByText(/已生成第 1 版/)).toBeVisible();
 
   await openRequirements(page);
   await openAdjustments(page);
   await page.locator("#request-destination").fill("株洲");
   await expect(page.getByText("保存后将重新确认")).toBeVisible();
-  await expect(page.getByText("需求修改未保存")).toBeVisible();
+  await expect(page.getByText("有修改未保存")).toBeVisible();
   await openAdjustments(page);
   await expect(
-    page.getByRole("button", { name: /^生成新计划版本 V\d+$/ }),
+    page.getByRole("button", { name: /^重新生成一版 按当前需求重排，原来的版本会保留$/ }),
   ).toBeDisabled();
 });
 
@@ -470,9 +470,9 @@ test("overview switches days and plan versions without mixing request snapshots"
   });
 
   await page.goto(`/trips/${tripId}`);
-  await page.getByRole("button", { name: /^(生成基础行程|一键重试生成行程)$/ }).click();
+  await page.getByRole("button", { name: /^(生成基础行程|生成行程)$/ }).click();
   await expect(
-    page.getByTestId("plan-version-select").filter({ hasText: "版本 V1" }),
+    page.getByTestId("plan-version-select").filter({ hasText: "第 1 版" }),
   ).toBeVisible();
   await openSnapshot(page);
   await expect(
@@ -510,9 +510,9 @@ test("overview switches days and plan versions without mixing request snapshots"
   await expect(page.getByText("当前计划待更新")).toBeVisible();
 
   await openAdjustments(page);
-  await page.getByRole("button", { name: /^生成新计划版本 V\d+$/ }).click();
+  await page.getByRole("button", { name: /^重新生成一版 按当前需求重排，原来的版本会保留$/ }).click();
   await expect(
-    page.getByTestId("plan-version-select").filter({ hasText: "版本 V2" }),
+    page.getByTestId("plan-version-select").filter({ hasText: "第 2 版" }),
   ).toBeVisible();
   await expect(page.getByText("株洲").first()).toBeVisible();
   await expect(page.getByText("当前计划待更新")).toHaveCount(0);
@@ -543,14 +543,14 @@ test("generation failures keep the old preview and retry after cancel", async ({
   });
 
   await page.goto(`/trips/${tripId}`);
-  const generateButton = page.getByRole("button", { name: /^(生成基础行程|一键重试生成行程)$/ });
+  const generateButton = page.getByRole("button", { name: /^(生成基础行程|生成行程)$/ });
   await generateButton.click();
-  const cancelButton = page.getByRole("button", { name: "取消生成" });
+  const cancelButton = page.getByRole("button", { name: "停止等待" });
   await expect(cancelButton).toBeVisible();
   await expect(page.getByRole("button", { name: /正在生成/ })).toBeDisabled();
   await cancelButton.click();
   releaseFirstRoute?.();
-  await expect(page.getByText("已取消等待生成结果。未收到响应不能确认是否已保存，请重新读取当前计划核对。")).toBeVisible();
+  await expect(page.getByText("已停止等待。新的一版可能还在生成，稍后刷新页面看看。")).toBeVisible();
   await expect(
     page.getByRole("heading", { name: "你的旅行想法，已妥善收藏" }),
   ).toBeVisible();
@@ -612,7 +612,7 @@ test("timeline edits, locks, cancellation, and cross-midnight times persist", as
 
     await page.getByLabel("保持锁定（取消后可与此次修改一并保存）", { exact: true }).uncheck();
     await page.getByRole("button", { name: "保存修改" }).click();
-    await expect(page.getByTestId("plan-version-select")).toHaveText("版本 V2 · 编辑 1");
+    await expect(page.getByTestId("plan-version-select")).toHaveText("第 2 版");
     await expect(page.getByLabel("锁定这项安排")).not.toBeChecked();
     await expect(page.locator('input[type="time"]')).toBeEnabled();
     await expect(page.locator('input[type="time"]')).toHaveValue("23:00");
@@ -626,7 +626,7 @@ test("timeline edits, locks, cancellation, and cross-midnight times persist", as
 
     await page.getByRole("button", { name: "移除安排" }).click();
     await page.getByRole("button", { name: "确认移除安排" }).click();
-    await expect(page.getByTestId("plan-version-select")).toHaveText("版本 V3 · 编辑 0");
+    await expect(page.getByTestId("plan-version-select")).toHaveText("第 3 版");
     await expect(page.getByRole("button", { name: /可选城市展览/ })).toHaveCount(0);
 
     const layout = await page.evaluate(() => ({
@@ -656,7 +656,7 @@ test("legacy duration cannot move times on note or lock edits, and protected reg
     await page.getByRole("button", { name: "保存修改" }).click();
     await expect(page.getByText("已保存至计划 V2 · 编辑 0。")).toBeVisible();
     await openAdjustments(page);
-    await page.getByRole("button", { name: "生成新计划版本 V3" }).click();
+    await page.getByRole("button", { name: "重新生成一版 按当前需求重排，原来的版本会保留" }).click();
     await expect(page.getByText(/重新生成可能覆盖这些事实，已保留当前计划/)).toBeVisible();
     expect(await prisma.planVersion.count({ where: { tripId } })).toBe(2);
     expect(await prisma.planEditRevision.count({ where: { planVersionId: historyBefore.id } })).toBe(1);
@@ -888,9 +888,9 @@ test("budget tab shows totals from the plan snapshot and persists confirmed amou
     ).toBeVisible();
 
     await page.getByTestId("plan-version-select").click();
-    await page.getByRole("link", { name: /^V1\s*历史版本$/ }).click();
+    await page.getByRole("link", { name: /^第 1 版\s*历史版本$/ }).click();
     await expect(
-      page.getByTestId("plan-version-select").filter({ hasText: "版本 V1" }),
+      page.getByTestId("plan-version-select").filter({ hasText: "第 1 版" }),
     ).toBeVisible();
     await page.getByRole("tab", { name: "预算" }).click();
     await expect(page.getByText("历史版本费用只读")).toBeVisible();
