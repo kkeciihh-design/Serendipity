@@ -55,7 +55,7 @@ test("T20: denied geolocation, manual arrival/completion, refresh/reopen and mob
   await expect(page.getByRole("tabpanel", { name: "地图", exact: true })).toBeVisible();
   const nav = page.getByRole("navigation", { name: "行程视图" });
   for (const [label, name] of [["清单", "出发前清单"], ["预算", "预算"], ["更多", "更多"], ["行程", "每日行程"]]) {
-    await nav.getByRole("button", { name: label, exact: true }).click(); await expect(page.getByRole("tabpanel", { name, exact: true })).toBeVisible();
+    await nav.getByRole("button", { name: label, exact: true }).click(); await expect(page.getByRole(label === "更多" ? "region" : "tabpanel", { name, exact: true })).toBeVisible();
   }
   const row = await db.trip.findUniqueOrThrow({ where: { id: trip.id }, include: { request: true, currentPlanVersion: true } });
   await fs.writeFile(path.join(evidence, "synthetic-demo.json"), JSON.stringify(row, null, 2));

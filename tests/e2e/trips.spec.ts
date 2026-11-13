@@ -24,14 +24,14 @@ test("旅行列表与详情共用精简标题，原始想法只作为引文", as
 
   await page.goto(`/trips/${trip.id}`);
   const displayTitle = "杭州西湖 · 三日轻松漫游";
-  await expect(page.getByRole("heading", { level: 1, name: displayTitle, exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: `修改旅行标题：${displayTitle}`, exact: true })).toBeVisible();
   await page.goto("/trips");
   const card = page.locator(`article[data-trip-id="${trip.id}"]`);
   await expect(card.getByRole("heading", { name: displayTitle, exact: true })).toBeVisible();
   await expect(card.getByLabel("出发灵感")).toHaveText(`“${originalRequest}”`);
   await expect(card.getByRole("button", { name: `删除旅行：${displayTitle}`, exact: true })).toBeVisible();
   await card.getByRole("link", { name: "打开行程", exact: true }).click();
-  await expect(page.getByRole("heading", { level: 1, name: displayTitle, exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: `修改旅行标题：${displayTitle}`, exact: true })).toBeVisible();
 });
 
 test("列表删除可取消，只移除所选旅行且总数立即更新并跨刷新保留", async ({ page, request }) => {
@@ -120,13 +120,13 @@ test("旅行可保存、打开、修改并跨刷新保留", async ({ page }) => 
 
   await expect(page).toHaveURL(/\/trips\/[^/?]+\?/);
   await expect(
-    page.getByRole("heading", { name: "杭州两日轻松漫步", exact: true }),
+    page.getByRole("heading", { name: "修改旅行标题：杭州两日轻松漫步", exact: true }),
   ).toBeVisible();
   await expect(page.locator("#trip-request-original")).toHaveValue(originalText);
 
   await page.reload();
   await expect(
-    page.getByRole("heading", { name: "杭州两日轻松漫步", exact: true }),
+    page.getByRole("heading", { name: "修改旅行标题：杭州两日轻松漫步", exact: true }),
   ).toBeVisible();
 
   await expect(page.locator("#trip-request-original")).toHaveValue(originalText);
@@ -205,7 +205,7 @@ test("详情页顶栏的删除键可删除已生成行程的旅行", async ({ pa
 
   await page.goto(`/trips/${trip.id}`);
   const displayTitle = "泉州 · 三日人文漫游";
-  await expect(page.getByRole("heading", { level: 1, name: displayTitle, exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: `修改旅行标题：${displayTitle}`, exact: true })).toBeVisible();
   await page.getByRole("button", { name: `删除这趟旅行：${displayTitle}`, exact: true }).click();
   const dialog = page.getByRole("alertdialog");
   await expect(dialog).toContainText(displayTitle);
@@ -241,13 +241,13 @@ test("R30-09 标题保存响应保留等待期间的新输入，后续保存可�
     await expect(input).toBeEditable();
     await input.fill("保存期间继续输入的新标题");
   } finally { release(); }
-  await expect(page.getByRole("heading", { name: "第一版标题", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "修改旅行标题：第一版标题", exact: true })).toBeVisible();
   await expect(input).toHaveValue("保存期间继续输入的新标题");
   await expect(page.getByText("标题有修改未保存", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "保存标题", exact: true })).toBeEnabled();
   expect((await (await request.get(`/api/trips/${trip.id}`)).json()).trip.title).toBe("第一版标题");
   await page.getByRole("button", { name: "保存标题", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "保存期间继续输入的新标题", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "修改旅行标题：保存期间继续输入的新标题", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "保存标题", exact: true })).toBeDisabled();
   await page.reload();
   await expect(input).toHaveValue("保存期间继续输入的新标题");

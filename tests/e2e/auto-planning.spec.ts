@@ -81,7 +81,7 @@ test("one click persists the confirmed revision and complete plan, with compact 
   } finally { releasePlanning(); }
   await expect(page).toHaveURL(/\/trips\/[^/?]+$/, { timeout: 30000 });
   await expect(page.getByTestId("plan-version-select")).toHaveText(/第 1 版/);
-  await expect(page.getByRole("heading", { name: "杭州 · 三日轻松漫游", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "修改旅行标题：杭州 · 三日轻松漫游", exact: true })).toBeVisible();
   await expect(page.getByTestId("compact-trip-header")).toContainText(originalIdea);
   await expect(page.getByTestId("compact-trip-header")).not.toContainText("需求有修改未保存");
   const id = new URL(page.url()).pathname.split("/").at(-1)!;

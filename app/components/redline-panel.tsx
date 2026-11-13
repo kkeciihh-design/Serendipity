@@ -22,7 +22,7 @@ function CheckDetails({ check, title }: { check: ForwardCheck | null; title: str
   return <tr className="border-b border-line-hairline">
     <th scope="row" className="py-3 pr-3 text-left"><h5 className="text-small font-medium text-ink">{title}</h5></th>
     <td className="py-3 text-small tabular-nums text-ink-secondary">{check ? `${formatMoment(check.departureAt)} 出发：` : "缺少路线或截止时间，还算不出来。"}</td>
-    <td className="py-3 text-small text-ink-secondary">{check ? <span className={`${chip} ${check.status === "feasible" ? "bg-success-bg text-success" : check.status === "unknown" ? "bg-sunken text-ink-secondary" : "bg-warning-bg text-warning"}`}>{statusText[check.status]}</span> : null}</td>
+    <td className="py-3 text-small text-ink-secondary">{check ? <span className={`inline-flex min-h-(--chip-h) items-center rounded-full px-2.5 py-1 text-caption font-medium ${check.status === "feasible" ? "bg-success-bg text-success" : check.status === "unknown" ? "bg-sunken text-ink-secondary" : "bg-warning-bg text-warning"}`}>{statusText[check.status]}</span> : null}</td>
   </tr>;
 }
 
@@ -145,8 +145,8 @@ export function RedlinePanel({ tripId, plan, onSaved, onlyRisks = false }: { tri
         {!onlyRisks ? <div className="col-span-3 min-w-0">
         {!dirty ? <p className="mt-2 text-small font-medium text-ink-secondary">{statusText[current.status]}{r.conflicts.length ? "；和前后安排有冲突" : ""}</p> : null}
         {r.conflicts.length ? <ul className="mt-2 text-small text-danger">{r.conflicts.map((c) => <li key={c}>{c}</li>)}</ul> : null}
-        <div className="mt-3 flex flex-wrap items-start gap-x-6">
-        <details className="min-w-0 flex-1"><summary className={`${btnText} cursor-pointer`}>怎么算的</summary>
+        <div className="mt-3 grid items-start gap-x-6 sm:grid-cols-2">
+        <details className="min-w-0"><summary className={`${btnText} cursor-pointer`}>怎么算的</summary>
           <p className="text-small leading-6 text-ink-secondary">{r.reason} {r.necessarySeconds === null ? "路上要多久还不确定" : `路上约 ${Math.round(r.necessarySeconds / 60)} 分钟`}，另留 {r.bufferSeconds / 60} 分钟余量。</p>
           <ul className="mt-2 space-y-1 text-small">{r.input.buffers.map((b) => <li key={b.id}>{b.label} {b.seconds / 60} 分钟：{b.reason}</li>)}{r.input.assumptions.map((a) => <li key={a}>{a}</li>)}</ul>
           <p className="mt-3 break-words text-sm">路线来自{r.input.route.source}，按 {formatMoment(r.input.route.applicableAt)} 出发查询，适用 {formatMoment(r.input.route.validFrom)}–{formatMoment(r.input.route.validUntil)}。</p>
@@ -165,7 +165,7 @@ export function RedlinePanel({ tripId, plan, onSaved, onlyRisks = false }: { tri
           {ticket.mode === "train" ? <a className="mt-2 inline-flex min-h-11 items-center text-sm text-sage underline" href="https://www.12306.cn/" target="_blank" rel="noreferrer">去 12306 查看车票</a> : <a className="mt-2 inline-flex min-h-11 items-center text-sm text-sage underline" href="https://www.umetrip.com/" target="_blank" rel="noreferrer">去航旅纵横查看航班</a>}
           <p className="mt-4 text-caption text-ink-tertiary">{formatMoment(r.calculatedAt)} 算的</p>
         </details>
-        <details className="min-w-0 flex-1"><summary className={`${btnText} cursor-pointer`}>调整缓冲时间</summary>
+        <details className="min-w-0"><summary className={`${btnText} cursor-pointer`}>调整缓冲时间</summary>
           <Preferences ticket={ticket} result={r} plan={plan} tripId={tripId} onSaved={onSaved} onDirty={(changed) => setDirtyIds((ids) => changed ? [...new Set([...ids, ticket.id])] : ids.filter((id) => id !== ticket.id))} />
         </details>
         </div></div> : null}

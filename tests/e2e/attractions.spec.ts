@@ -44,7 +44,10 @@ async function seed(request: APIRequestContext, options: { city?: string; shortW
 }
 
 async function timeline(page: Page, id: string) {
+  const loaded = page.waitForResponse(response => response.request().method() === "GET" && response.url().includes(`/api/trips/${id}/plans/`) && new URL(response.url()).pathname.endsWith("/attractions"));
   await page.goto(`/trips/${id}`);
+  // The server-rendered trigger can be visible before the card hydrates.
+  await loaded;
   await page.getByRole("tab", { name: "每日行程", exact: true }).click();
 }
 const endpoint = (id: string, version = 1) => `/api/trips/${id}/plans/${version}/attractions`;

@@ -75,7 +75,7 @@ test("saves changed conditions, replaces calculation version, refreshes and reta
   await open(page, trip.id);
   await expect(panel(page).getByRole("heading", { name: "按建议时间出门" })).toBeVisible();
   await expect(panel(page).getByRole("heading", { name: "现在出门" })).toBeVisible();
-  await panel(page).getByLabel("再多留一点时间", { exact: true }).fill("20");
+  await panel(page).getByRole("spinbutton", { name: "再多留一点时间", exact: true }).fill("20");
   await expect(panel(page).getByText("条件改了，保存后重新计算", { exact: true })).toBeVisible();
   await expect(panel(page).getByText(/按新条件估算，最晚 .*08:45 出门/)).toBeVisible();
   await panel(page).getByRole("combobox", { name: "行李", exact: true }).selectOption("none");
@@ -94,7 +94,7 @@ test("saves changed conditions, replaces calculation version, refreshes and reta
   await expect(panel(page).getByText(/^最晚 .*08:55 出门$/)).toBeVisible();
   await panel(page).getByText("怎么算的", { exact: true }).click();
   await panel(page).getByText("调整缓冲时间", { exact: true }).click();
-  await expect(panel(page).getByLabel("再多留一点时间", { exact: true })).toBeDisabled();
+  await expect(panel(page).getByRole("spinbutton", { name: "再多留一点时间", exact: true })).toBeDisabled();
   await expect(panel(page).getByRole("button", { name: "保存并重新计算" })).toHaveCount(0);
 });
 
@@ -148,6 +148,14 @@ test("manual timed routes remain pending; layout and server clock failures are v
   for (const width of [390, 768, 1440]) {
     await page.setViewportSize({ width, height: 1000 });
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    if (width === 390) {
+      const calculation = await panel(page).getByText("怎么算的", { exact: true }).locator("..").boundingBox();
+      const preferences = await panel(page).getByText("调整缓冲时间", { exact: true }).locator("..").boundingBox();
+      const bounds = await panel(page).boundingBox();
+      expect(calculation!.width).toBeGreaterThan(bounds!.width * 0.8);
+      expect(preferences!.width).toBeGreaterThan(bounds!.width * 0.8);
+      expect(preferences!.y).toBeGreaterThanOrEqual(calculation!.y + calculation!.height);
+    }
     await panel(page).screenshot({ path: path.join(evidence, `redline-${width}.png`) });
   }
   await page.route("**/redlines", (route) => route.fulfill({ status: 503, json: { error: "暂时离线" } }));

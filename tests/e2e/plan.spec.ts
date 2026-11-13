@@ -856,7 +856,7 @@ test("budget tab shows totals from the plan snapshot and persists confirmed amou
     await openSnapshot(page);
     await expect(page.getByText("当前计划待更新")).toBeVisible();
     await expect(
-      page.getByText(/预算目标 1500 元（全程总预算）｜预计 1286 元/),
+      page.locator("#plan-request-snapshot").getByText("预算目标 1500 元（全程总预算），预计 1286 元（有未知金额，暂不能判断）", { exact: true }),
     ).toBeVisible();
 
     await page.getByRole("tab", { name: "预算" }).click();

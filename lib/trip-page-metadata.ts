@@ -7,9 +7,9 @@ import { tripDisplayTitle } from "./trip-title";
 export async function tripPageMetadata(id: string, page: string): Promise<Metadata> {
   await requirePageAppAccess();
   const trip = await getTrip(id);
-  if (!trip) return { title: [page, "Serendipity"].filter(Boolean).join(" · ") };
+  if (!trip) return { title: { absolute: [page, "Serendipity"].filter(Boolean).join(" · ") } };
   const request = await getTripRequestRecord(id);
   const title = tripDisplayTitle({ title: trip.title, originalRequest: request.originalRequest,
     snapshot: request.confirmedRequest ?? request.extractedRequest });
-  return { title: [page, title, "Serendipity"].filter(Boolean).join(" · ") };
+  return { title: { absolute: [page, title, "Serendipity"].filter(Boolean).join(" · ") } };
 }

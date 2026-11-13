@@ -67,7 +67,7 @@ const PlanMap = dynamic(() => import("./plan-map").then(module => module.PlanMap
 const TransportOverview = dynamic(() => import("./transport-overview").then(module => module.TransportOverview), { loading: panelLoading("门到门交通") });
 const AccommodationPanel = dynamic(() => import("./accommodation-panel").then(module => module.AccommodationPanel), { loading: panelLoading("住宿推荐") });
 const ChecklistPanel = dynamic(() => import("./checklist-panel").then(module => module.ChecklistPanel), { loading: panelLoading("出发前清单") });
-const ReplanPanel = dynamic(() => import("./replan-panel").then(module => module.ReplanPanel), { loading: panelLoading("AI 重新规划") });
+const ReplanPanel = dynamic(() => import("./replan-panel").then(module => module.ReplanPanel), { loading: panelLoading("AI 重新规划"), ssr: false });
 const viewTabs = [
   ["timeline", "每日行程"], ["budget", "预算"], ["transport", "门到门交通"], ["accommodation", "住宿推荐"],
   ["map", "地图"], ["checklist", "出发前清单"], ["advisories", "行程提醒"], ["replan", "AI 重新规划"],
