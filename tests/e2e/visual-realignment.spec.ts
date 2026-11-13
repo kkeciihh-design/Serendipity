@@ -99,7 +99,7 @@ test("深色旅行横幅铺满摄影，标题无白框、操作胶囊克制，�
       sameWidth(await bounds(header), await bounds(media));
       await expect(header.locator("h1")).toHaveCSS("color", "rgb(247, 246, 241)");
       await expect(header.locator('[class*="compactCopy"]')).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
-      const action = await bounds(header.getByRole("button", { name: "修改需求 / 重新生成", exact: true }));
+      const action = await bounds(header.getByRole("button", { name: "调整需求", exact: true }));
       expect(action.height).toBeGreaterThanOrEqual(width < 640 ? 36 : 40);
       expect(action.height).toBeLessThanOrEqual(48);
       expect(action.width).toBeLessThan(260);

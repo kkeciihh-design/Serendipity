@@ -83,7 +83,7 @@ test("one click persists the confirmed revision and complete plan, with compact 
   await expect(page.getByTestId("plan-version-select")).toHaveText(/第 1 版/);
   await expect(page.getByRole("heading", { name: "杭州 · 三日轻松漫游", exact: true })).toBeVisible();
   await expect(page.getByTestId("compact-trip-header")).toContainText(originalIdea);
-  await expect(page.getByTestId("compact-trip-header")).not.toContainText("需求有未保存修改");
+  await expect(page.getByTestId("compact-trip-header")).not.toContainText("需求有修改未保存");
   const id = new URL(page.url()).pathname.split("/").at(-1)!;
   const row = await db.tripRequest.findUniqueOrThrow({ where: { tripId: id } });
   expect(row.requestRevision).toBe(3);
@@ -126,7 +126,7 @@ test("one click persists the confirmed revision and complete plan, with compact 
   await openRequirements(page);
   await expect(page.getByRole("button", { name: "确认这些需求", exact: true })).toBeVisible();
   await page.locator("#request-destination").fill("尚未保存的杭州周边");
-  await page.getByRole("button", { name: "修改需求 / 重新生成", exact: true }).click();
+  await page.getByRole("button", { name: "调整需求", exact: true }).click();
   await openRequirements(page);
   await expect(page.locator("#request-destination")).toHaveValue("尚未保存的杭州周边");
   await page.reload();
@@ -163,7 +163,7 @@ test("missing AI configuration preserves the saved idea while keeping requiremen
   await expect(page.getByRole("button", { name: "AI 理解需求", exact: true })).toBeVisible();
   await page.goto(`${new URL(page.url()).pathname}?editRequirements=1`);
   await expect(page.locator("#request-destination")).not.toBeVisible();
-  await expect(page.getByRole("button", { name: "修改需求 / 重新生成", exact: true })).toHaveAttribute("aria-expanded", "false");
+  await expect(page.getByRole("button", { name: "调整需求", exact: true })).toHaveAttribute("aria-expanded", "false");
 });
 
 test("retrying an unconfirmed saved idea synchronizes the new confirmed revision and editable fields", async ({ page }) => {

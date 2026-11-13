@@ -22,14 +22,14 @@ test("需求菜单一次打开并聚焦，标题初值与显示一致且保存�
   await expect(requirements).toBeVisible();
   await expect(requirements.locator("textarea, input, select").first()).toBeFocused();
   await page.getByRole("button", { name: "收起需求编辑" }).click();
-  const title = await page.locator("h1").getAttribute("aria-label");
+  const title = await page.locator("h1").innerText();
   await page.getByRole("button", { name: /^修改旅行标题：/ }).click();
   await expect(page.getByLabel("旅行标题", { exact: true })).toHaveValue(title!);
   await expect(page.getByLabel("旅行标题", { exact: true })).toBeFocused();
   await page.getByLabel("旅行标题", { exact: true }).fill("杭州 · 修复回归");
   await page.getByRole("button", { name: "保存标题", exact: true }).click();
-  await expect(page.locator("form #trip-editor-feedback")).toHaveText("标题已保存。");
-  await expect(page.locator("h1")).toHaveAttribute("aria-label", "杭州 · 修复回归");
+  await expect(page.locator("form #trip-editor-feedback")).toHaveText("已保存");
+  await expect(page.locator("h1")).toHaveText("杭州 · 修复回归");
   await expect(page).toHaveTitle(/杭州 · 修复回归/);
 });
 
@@ -59,12 +59,14 @@ test("移除操作有明确状态，撤销后保存没有删除意图", async ({
   expect(submissions[1].remove).toBe(true);
 });
 
-test("两个删除入口复用原生模态，默认聚焦保留、Escape 归还焦点", async ({ page, request }) => {
+test("单一删除入口在标题编辑开关前后保持原生模态、默认焦点与 Escape 焦点归还", async ({ page, request }) => {
   const trip = await seed(page, request);
   await page.goto(`/trips/${trip.tripId}`);
-  for (const testId of ["trip-detail-delete", "trip-editor-delete"]) {
-    if (testId === "trip-editor-delete") await page.getByRole("button", { name: /^修改旅行标题：/ }).click();
-    const trigger = page.getByTestId(testId);
+  for (const editing of [false, true]) {
+    if (editing) await page.getByRole("button", { name: /^修改旅行标题：/ }).click();
+    await expect(page.getByTestId("trip-editor-delete")).toHaveCount(0);
+    const trigger = page.getByTestId("trip-detail-delete");
+    await expect(trigger).toHaveCount(1);
     await trigger.click();
     const dialog = page.getByRole("alertdialog");
     await expect(dialog).toBeInViewport();

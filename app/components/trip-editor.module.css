@@ -8,7 +8,8 @@
 .detailDeleteAction > svg { width: var(--icon-sm); height: var(--icon-sm); }
 .compactBody { display: flex; min-width: 0; justify-content: space-between; align-items: flex-start; gap: var(--space-6); margin-top: var(--space-5); }
 .compactCopy { min-width: 0; flex: 1; }
-.compactTitle { color: var(--stage-fg); font-family: var(--ff-serif); font-size: var(--fs-h1); font-weight: var(--fw-semibold); line-height: var(--lh-h1); letter-spacing: var(--ls-h1); overflow-wrap: anywhere; }
+.compactTitle { color: var(--stage-fg); font-family: var(--ff-serif); font-size: var(--fs-h1); font-weight: var(--fw-semibold); line-height: var(--lh-h1); letter-spacing: var(--ls-h1); overflow-wrap: anywhere; text-wrap: balance; }
+.compactTitle > button:hover { text-decoration: underline; text-decoration-color: var(--stage-line-strong); text-underline-offset: 6px; }
 .compactQuote { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; max-width: var(--w-measure); overflow: hidden; margin-top: var(--space-2); color: var(--stage-fg-secondary); font-family: var(--ff-serif); font-size: var(--fs-small); line-height: var(--lh-small); overflow-wrap: anywhere; }
 .compactTags { display: flex; min-width: 0; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-top: var(--space-3); }
 .compactTags > span { display: inline-flex; min-width: 0; max-width: 100%; align-items: center; gap: var(--space-1); height: var(--chip-h); padding-inline: var(--space-3); border: 1px solid var(--stage-line); border-radius: var(--radius-full); background: var(--stage-glass); color: var(--stage-fg); backdrop-filter: var(--glass-dark-filter); font-size: var(--fs-caption); line-height: var(--lh-caption); overflow-wrap: anywhere; }
@@ -16,15 +17,16 @@
 .compactTags > .compactHardTime > svg { color: var(--stage-accent); }
 .compactActionPanel { display: flex; min-width: 0; flex-shrink: 0; align-items: flex-start; }
 .compactAction { display: inline-flex; min-height: var(--control-h-md); width: auto; max-width: 100%; align-items: center; justify-content: center; gap: var(--space-2); padding-inline: var(--space-4); border: 1px solid var(--stage-line); border-radius: var(--radius-full); background: var(--stage-fill); color: var(--stage-fg); box-shadow: var(--elev-0); backdrop-filter: var(--glass-dark-filter); font-size: var(--fs-label); font-weight: var(--fw-semibold); line-height: var(--lh-label); white-space: nowrap; cursor: pointer; transition: background-color var(--dur-fast) var(--ease-standard), border-color var(--dur-fast) var(--ease-standard); }
+.compactAction:active { background: var(--stage-fill); }
+.compactAction[aria-expanded="true"] { border-color: var(--stage-line-strong); background: var(--stage-fill-hover); }
 .compactAction:hover { border-color: var(--stage-line-strong); background: var(--stage-fill-hover); }
 .compactAction > svg { flex-shrink: 0; }
 .unsavedNote { display: flex; align-items: center; justify-content: flex-end; gap: var(--space-2); margin-top: var(--space-3); color: var(--stage-fg-secondary); font-size: var(--fs-caption); text-align: right; }
 .unsavedNote::before { width: var(--space-2); height: var(--space-2); border-radius: var(--radius-full); background: var(--stage-accent); content: ""; }
-.titleForm { padding: var(--space-6); border: 1px solid var(--line-hairline); border-radius: var(--radius-xl); background: var(--bg-surface); box-shadow: var(--elev-1); }
+.titleForm { margin-bottom: var(--space-6); padding: var(--space-6); border: 1px solid var(--line-hairline); border-radius: var(--radius-xl); background: var(--bg-surface); box-shadow: var(--elev-1); }
 .closeButton { display: inline-flex; width: var(--control-h-sm); height: var(--control-h-sm); flex-shrink: 0; align-items: center; justify-content: center; border-radius: var(--radius-full); color: var(--fg-tertiary); cursor: pointer; }
 .closeButton:hover { background: var(--bg-hover); color: var(--fg-secondary); }
-.requirementsPanel { scroll-margin-top: var(--space-6); }
-.panelHeading { display: flex; align-items: center; justify-content: space-between; gap: var(--space-5); margin-bottom: var(--space-2); color: var(--fg-secondary); font-size: var(--fs-small); }
+.requirementsPanel { margin-bottom: var(--space-6); scroll-margin-top: var(--space-6); }
 
 @media (width < 40rem) {
   .compactCoverInner { padding-block: var(--space-3); }

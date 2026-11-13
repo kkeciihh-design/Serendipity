@@ -38,7 +38,7 @@ export async function selectPlanView(page: Page, view: Exclude<PlanView, "more">
 }
 
 export async function openRequirements(page: Page) {
-  const toggle = page.getByRole("button", { name: "修改需求 / 重新生成", exact: true });
+  const toggle = page.getByRole("button", { name: "调整需求", exact: true });
   if (await toggle.getAttribute("aria-expanded") === "false") await toggle.click();
 }
 

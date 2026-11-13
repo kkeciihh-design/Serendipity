@@ -140,14 +140,14 @@ test("旅行可保存、打开、修改并跨刷新保留", async ({ page }) => 
     .locator("#trip-request-original")
     .fill(`${originalText}\n第二天下午要返程。`);
   await page.getByRole("button", { name: "保存标题" }).click();
-  await expect(page.getByText("标题已保存。", { exact: true })).toBeVisible();
+  await expect(page.getByText("已保存", { exact: true })).toBeVisible();
 
   await page.getByRole("button", { name: "保存需求" }).click();
   await expect(
     page.getByText(/需求修订 2 已保存，需要重新确认/),
   ).toBeVisible();
 
-  await expect(page.getByText("标题未保存")).toHaveCount(0);
+  await expect(page.getByText("标题有修改未保存")).toHaveCount(0);
 
   await page.reload();
   await expect(page.locator("#trip-title")).toHaveValue("杭州两日修改版");
@@ -177,7 +177,7 @@ test("确认删除只删除当前旅行", async ({ page }) => {
     .click();
 
   await page.getByRole("button", { name: /^修改旅行标题/ }).click();
-  await page.getByTestId("trip-editor-delete").click();
+  await page.getByTestId("trip-detail-delete").click();
   await expect(page.getByRole("alertdialog")).toBeVisible();
 
   await expect(page.getByRole("button", { name: "保留旅行", exact: true })).toBeFocused();
@@ -243,7 +243,7 @@ test("R30-09 标题保存响应保留等待期间的新输入，后续保存可�
   } finally { release(); }
   await expect(page.getByRole("heading", { name: "第一版标题", exact: true })).toBeVisible();
   await expect(input).toHaveValue("保存期间继续输入的新标题");
-  await expect(page.getByText("标题未保存", { exact: true })).toBeVisible();
+  await expect(page.getByText("标题有修改未保存", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "保存标题", exact: true })).toBeEnabled();
   expect((await (await request.get(`/api/trips/${trip.id}`)).json()).trip.title).toBe("第一版标题");
   await page.getByRole("button", { name: "保存标题", exact: true }).click();
@@ -332,7 +332,7 @@ test("未生成的旅行即使携带旧版编辑与超时参数，也只在主�
   expect(created.status()).toBe(201);
   const { trip } = await created.json();
   await page.goto(`/trips/${trip.id}?editRequirements=1&planningNotice=${encodeURIComponent("生成超时，请重试。")}`);
-  const toggle = page.getByRole("button", { name: "修改需求 / 重新生成", exact: true });
+  const toggle = page.getByRole("button", { name: "调整需求", exact: true });
   await expect(toggle).toHaveAttribute("aria-expanded", "false");
   await expect(page.locator("#request-destination")).not.toBeVisible();
   await expect(page.locator("#trip-title")).not.toBeVisible();

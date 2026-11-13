@@ -1,6 +1,5 @@
 "use client";
 import Image from "next/image";
-import { TripDeleteButton } from "../trips/trip-delete-button";
 import { businessFetch } from "@/lib/business-fetch";
 
 import {
@@ -56,7 +55,7 @@ async function readApiError(response: Response) {
   } | null;
   return (
     payload?.error ??
-    `保存失败（HTTP ${response.status}）。你正在编辑的内容没有丢，请稍后重试。`
+    "没能保存标题，你写的内容还在。稍后再试一次。"
   );
 }
 
@@ -111,6 +110,13 @@ export function TripEditor({
     [],
   );
 
+  useEffect(() => {
+    if (feedback && feedback.tone === "success") {
+      const timer = window.setTimeout(() => setFeedback(null), 3000);
+      return () => window.clearTimeout(timer);
+    }
+  }, [feedback]);
+
   const isDirty = title !== titleBase;
   const isTitleTooLong = countCharacters(title.trim()) > MAX_TITLE_LENGTH;
   const currentPlan = plans.find((plan) => plan.isCurrent) ?? plans[0];
@@ -140,25 +146,25 @@ export function TripEditor({
     if (isSaving) {
       setFeedback({
         tone: "error",
-        message: "正在保存标题，请稍候，不要重复点击。",
+        message: "还在保存，稍等一下。",
       });
       return;
     }
     if (title.trim().length === 0) {
-      setFeedback({ tone: "error", message: "旅行标题不能为空。" });
+      setFeedback({ tone: "error", message: "先写个标题再保存。" });
       return;
     }
     if (isTitleTooLong) {
       setFeedback({
         tone: "error",
-        message: `标题过长：最多 ${MAX_TITLE_LENGTH} 字。`,
+        message: `标题最多 ${MAX_TITLE_LENGTH} 个字，删减一些再保存。`,
       });
       return;
     }
 
     const submittedTitle = title;
     setIsSaving(true);
-    setFeedback({ tone: "info", message: "正在保存标题..." });
+    setFeedback({ tone: "info", message: "正在保存…" });
     try {
       const response = await businessFetch(`/api/trips/${trip.id}`, {
         method: "PATCH",
@@ -175,7 +181,7 @@ export function TripEditor({
       setTitle((current) => current === submittedTitle ? payload.trip.title : current);
       setFeedback({
         tone: "success",
-        message: "标题已保存。",
+        message: "已保存",
       });
       router.refresh();
     } catch (error) {
@@ -184,7 +190,7 @@ export function TripEditor({
         message:
           error instanceof Error
             ? error.message
-            : "保存失败。你正在编辑的内容没有丢，请稍后重试。",
+            : "没能保存标题，你写的内容还在。稍后再试一次。",
       });
     } finally {
       setIsSaving(false);
@@ -196,7 +202,7 @@ export function TripEditor({
       <header className={styles.compactHeader} data-testid="compact-trip-header" data-surface="stage">
         {coverPhoto ? (
           <div className={styles.compactCoverMedia} aria-hidden="true">
-            <Image fill preload sizes="100vw" src={coverPhoto.src} alt="" className="h-full w-full object-cover" style={{ objectPosition: coverPhoto.position }} />
+            <Image fill preload sizes="100vw" src={coverPhoto.src} alt="" className="object-cover" style={{ objectPosition: coverPhoto.position }} />
           </div>
         ) : null}
         <div className={styles.compactCoverShade} aria-hidden="true" />
@@ -205,16 +211,16 @@ export function TripEditor({
         <div className={styles.breadcrumbBar}>{navigation}</div>
         <div className={styles.compactBody}>
           <div className={styles.compactCopy}>
-            <h1 className={styles.compactTitle} aria-label={displayTitle}>
-              <button type="button" className="inline-flex min-w-0 w-full items-center gap-2 text-left" ref={titleButtonRef} onClick={openTitle} aria-label={`修改旅行标题：${displayTitle}`}>
-                {displayTitle}<PencilLine aria-hidden="true" className="size-4 shrink-0 text-white/70" />
+            <h1 className={styles.compactTitle}>
+              <button type="button" className="group inline-flex min-w-0 w-fit max-w-full items-center gap-2 text-left" ref={titleButtonRef} onClick={openTitle} aria-label={`修改旅行标题：${displayTitle}`}>
+                {displayTitle}<PencilLine aria-hidden="true" className="size-4 shrink-0 text-stage-fg-tertiary group-hover:text-stage-fg" />
               </button>
             </h1>
             {originalQuote && originalQuote !== displayTitle ? <blockquote className={styles.compactQuote} title={originalQuote} aria-label="出发灵感" data-testid="trip-original-quote">“{originalQuote}”</blockquote> : null}
-            {coverPhoto?.identity ? <p className="text-xs text-white/75">照片：<a href={coverPhoto.source} target="_blank" rel="noreferrer" className="underline">{coverPhoto.author}</a> · <a href={coverPhoto.licenseUrl} target="_blank" rel="noreferrer" className="underline">{coverPhoto.license}</a> · {coverPhoto.modification}</p> : coverPhoto?.src.endsWith("/neutral-cover.svg") ? <p className="text-xs text-white/75">中性旅行意象 · 非目的地实景</p> : null}
-            <span aria-label="当前生效的旅行要素" className={styles.compactTags}>
+
+            <span aria-label="行程概要" className={styles.compactTags}>
               <span><MapPin aria-hidden="true" size={14} className="shrink-0" />{summarySnapshot?.destination ?? "目的地待补充"}</span>
-              <span><CalendarDays aria-hidden="true" size={14} className="shrink-0" />{tripSummaryDates(summarySnapshot)}{summaryDays ? ` · ${summaryDays} 天` : ""}</span>
+              <span><CalendarDays aria-hidden="true" size={14} className="shrink-0" />{tripSummaryDates(summarySnapshot)}{summaryDays ? `，共 ${summaryDays} 天` : ""}</span>
               {summaryTravelers ? <span><Users aria-hidden="true" size={14} className="shrink-0" />{summaryTravelers}</span> : null}
               {summaryBudget ? <span><Wallet aria-hidden="true" size={14} className="shrink-0" />{summaryBudget}</span> : null}
               {getTripHardTimeConstraints(summarySnapshot).map((constraint) => <span className={styles.compactHardTime} key={`${constraint.kind}-${constraint.date}-${constraint.time}`}><Clock3 aria-hidden="true" size={14} className="shrink-0" />{constraint.label}</span>)}
@@ -222,24 +228,25 @@ export function TripEditor({
           </div>
 
           <div className={styles.compactActionPanel}>
-            <button ref={requirementsToggleRef} type="button" onClick={() => requirementsOpen ? setRequirementsOpen(false) : openRequirements()} aria-expanded={requirementsOpen} aria-controls="trip-requirements-panel" className={`${styles.compactAction} backdrop-blur-md`}>
-              <SlidersHorizontal aria-hidden="true" size={14} />修改需求 / 重新生成
-              <ChevronDown aria-hidden="true" size={14} className={requirementsOpen ? "rotate-180" : undefined} />
+            <button ref={requirementsToggleRef} type="button" onClick={() => requirementsOpen ? setRequirementsOpen(false) : openRequirements()} aria-expanded={requirementsOpen} aria-controls="trip-requirements-panel" className={styles.compactAction}>
+              <SlidersHorizontal aria-hidden="true" size={14} />调整需求
+              <ChevronDown aria-hidden="true" size={14} className={`transition-transform duration-(--dur-fast) ${requirementsOpen ? "rotate-180" : ""}`} />
             </button>
           </div>
         </div>
-        {isDirty || requestState.hasUnsavedEdits ? <p className={styles.unsavedNote} role="status">{isDirty ? "标题未保存" : "需求有未保存修改"}{isDirty && requestState.hasUnsavedEdits ? " · 需求有未保存修改" : ""}</p> : null}
+        {isDirty || requestState.hasUnsavedEdits ? <p className={styles.unsavedNote} role="status">{isDirty ? "标题有修改未保存" : "需求有修改未保存"}{isDirty && requestState.hasUnsavedEdits ? "，需求也有修改未保存" : ""}</p> : null}
         </div>
+            {coverPhoto?.identity ? <p className="absolute bottom-(--space-2) right-(--gutter) text-caption text-stage-fg-tertiary">照片：<a href={coverPhoto.source} target="_blank" rel="noreferrer" className="underline">{coverPhoto.author}</a>，<a href={coverPhoto.licenseUrl} target="_blank" rel="noreferrer" className="underline">{coverPhoto.license}</a>，已裁切</p> : coverPhoto?.src.endsWith("/neutral-cover.svg") ? <p className="absolute bottom-(--space-2) right-(--gutter) text-caption text-stage-fg-tertiary">示意图</p> : null}
       </header>
 
       <div className={styles.editorShell}>
-      <div hidden={!isEditingTitle}>
       <form
         onSubmit={saveTitle}
+        hidden={!isEditingTitle}
         className={styles.titleForm}
       >
         <div className="flex items-center justify-between gap-3">
-        <label htmlFor="trip-title" className="text-lg font-semibold text-charcoal">
+        <label htmlFor="trip-title" className="text-title text-ink">
           旅行标题
         </label>
         <button type="button" onClick={() => { setIsEditingTitle(false); titleButtonRef.current?.focus(); }} className={styles.closeButton} aria-label="收起标题编辑"><X aria-hidden="true" size={18} /></button>
@@ -253,38 +260,38 @@ export function TripEditor({
           maxLength={MAX_TITLE_LENGTH * 2}
           aria-invalid={isTitleTooLong || feedback?.tone === "error"}
           aria-describedby={feedback ? "trip-editor-feedback" : undefined}
-          className="mt-3 min-h-12 w-full rounded-md border border-sand bg-white px-4 py-3 text-base leading-7 text-charcoal focus:border-sage focus:outline-none"
+          className="mt-3 h-(--input-h) w-full rounded-lg border border-line bg-surface px-4 text-body text-ink focus-visible:border-accent focus-visible:shadow-ring-focus focus-visible:outline-none aria-invalid:border-danger-line"
         />
-        <div className="mt-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <button
-            type="submit"
-            disabled={isSaving || !isDirty}
-            className="inline-flex min-h-12 items-center justify-center gap-2 rounded-md bg-sage px-5 py-3 text-base font-semibold text-white transition-colors hover:bg-focus disabled:cursor-not-allowed disabled:bg-graphite/70"
-          >
-            <Save aria-hidden="true" className="size-5" />
-            {isSaving ? "正在保存..." : "保存标题"}
-          </button>
-          <span className="text-xs text-graphite">已保存 · {formatTripDateTime(new Date(savedTrip.updatedAt))}</span>
-          <TripDeleteButton tripId={trip.id} tripTitle={displayTitle} label="删除旅行" testId="trip-editor-delete" className="inline-flex min-h-12 items-center justify-center gap-2 rounded-md border border-clay px-5 py-3 text-base font-semibold text-clay-ink hover:bg-clay-soft" />
-        </div>
       {feedback ? <div
         id="trip-editor-feedback"
         aria-live="polite"
-        className={`min-h-11 rounded-md px-4 py-3 text-base leading-7 ${
-          feedback?.tone === "error"
-            ? "bg-clay-soft text-clay-ink"
-            : feedback?.tone === "success"
-              ? "bg-sage-soft text-sage"
-              : "bg-shell text-graphite"
+        className={`mt-2 rounded-md border px-3 py-2 text-small ${
+          feedback.tone === "error"
+            ? "border-danger-line bg-danger-bg text-danger"
+            : feedback.tone === "success"
+              ? "border-success-line bg-success-bg text-success"
+              : "sr-only"
         }`}
       >
         {feedback.message}
       </div> : null}
+        <div className="mt-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <button
+            type="submit"
+            disabled={isSaving || !isDirty}
+            aria-busy={isSaving}
+            className="app-primary-cta inline-flex h-(--control-h-lg) items-center justify-center gap-2 px-5 text-label"
+          >
+            <Save aria-hidden="true" className="size-4" />
+            {isSaving ? "正在保存…" : "保存标题"}
+          </button>
+          <span className="text-caption text-ink-tertiary">上次保存于 {formatTripDateTime(new Date(savedTrip.updatedAt))}</span>
+        </div>
+
       </form>
-      </div>
 
       <div ref={requirementsPanelRef} id="trip-requirements-panel" hidden={!requirementsOpen} className={styles.requirementsPanel}>
-      <div className={styles.panelHeading}><p>按你的心意，微调这趟旅程。</p><button type="button" onClick={() => { setRequirementsOpen(false); requirementsToggleRef.current?.focus(); }} className={styles.closeButton} aria-label="收起需求编辑"><X aria-hidden="true" size={18} /></button></div>
+      <div className="flex justify-end"><button type="button" onClick={() => { setRequirementsOpen(false); requirementsToggleRef.current?.focus(); }} className={styles.closeButton} aria-label="收起需求编辑"><X aria-hidden="true" size={18} /></button></div>
       <TripRequestWorkspace
         initialRequest={request}
         onStateChange={handleRequestStateChange}
