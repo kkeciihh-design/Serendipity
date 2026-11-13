@@ -6,7 +6,7 @@ import { useForegroundRefresh, useTravelClock } from "./use-travel-clock";
 import { useRouter } from "next/navigation";
 import { BadgeCheck, CircleAlert, CircleDashed, Clock3, Plane, TrainFront, TriangleAlert } from "lucide-react";
 import { defaultRedlinePreferences, type RedlinePreferences } from "@/lib/redline-preferences";
-import { formatCountdown, formatRedlineTime, liveRedlineCheck, redlineNeedsAttention, redlineUrgency, reverseCandidate, type ForwardCheck, type RedlineResult } from "@/lib/redlines";
+import { formatCountdown, liveRedlineCheck, redlineNeedsAttention, redlineUrgency, reverseCandidate, type ForwardCheck, type RedlineResult } from "@/lib/redlines";
 import { formatMoment } from "@/lib/trip-format";
 import type { Ticket } from "@/lib/tickets";
 import type { PlanVersionClient } from "./plan-overview";
@@ -76,7 +76,7 @@ function Preferences({ ticket, result, tripId, plan, onSaved, onDirty }: {
     {error ? <p role="alert" className="mt-3 flex items-start gap-3 rounded-lg border border-danger-line bg-danger-bg px-4 py-3 text-small text-danger">{error}</p> : null}
     <footer className="flex flex-wrap items-center justify-end gap-3">
       {dirty ? <p className="mr-auto text-small text-warning">改了还没保存，上面的出门时间暂时不准。{preview ? `按新条件估算，最晚 ${formatMoment(preview)} 出门；保存后会重新核对。` : "保存后会重新算出门时间。"}</p> : null}
-      {plan.isCurrent ? <>{!dirty ? <p className="text-caption text-ink-tertiary">改了条件才能保存</p> : null}<button type="submit" className="app-primary-cta inline-flex h-(--control-h-md) items-center justify-center gap-2 px-4 text-label max-md:h-(--touch-min)" disabled={saving || !dirty}>{saving ? "正在保存…" : "保存并重新计算"}</button></> : <p className="text-small">历史版本只读；红线仅供查看历史依据。</p>}
+      {plan.isCurrent ? <>{!dirty ? <p className="text-caption text-ink-tertiary">改了条件才能保存</p> : null}<button type="submit" className="app-primary-cta inline-flex h-(--control-h-md) items-center justify-center gap-2 px-4 text-label max-md:h-(--touch-min)" disabled={saving || !dirty}>{saving ? "正在保存…" : "保存并重新计算"}</button></> : <p className="text-small">这是旧版本，只能查看当时的出门时间。</p>}
     </footer>
   </form>;
 }
@@ -119,7 +119,7 @@ export function RedlinePanel({ tripId, plan, onSaved, onlyRisks = false }: { tri
       <p className="mt-1 max-w-measure text-small text-ink-secondary">按车票时间倒推，告诉你最晚几点出门。</p></div><span className="text-caption text-ink-tertiary">{clockMessage}</span>
     </header> : null}
     <div className={onlyRisks ? "" : "space-y-8 px-5 pb-5 pt-4 md:px-6 md:pb-6"}>
-    {!plan.isCurrent ? <p className="mt-2 text-small text-ink-secondary">历史版本只读，以下依据不代表当前出行安排。</p> : null}
+    {!plan.isCurrent ? <p className="mt-2 text-small text-ink-secondary">这是旧版本，下面的时间不代表现在的安排。</p> : null}
     {error ? <div role="alert" className="flex items-start gap-3 rounded-lg border border-danger-line bg-danger-bg px-4 py-3 text-small text-danger"><p>{error}</p><button type="button" className={btnText} onClick={() => void refresh()}>重新计算</button></div> : null}
     {!onlyRisks && !results && !error ? <div data-review-loading aria-busy="true" className="space-y-3"><p role="status" className="text-small text-ink-secondary">正在计算出门时间…</p><div className="h-4 w-2/3 animate-pulse rounded-md bg-sunken" /><div className="h-4 w-1/2 animate-pulse rounded-md bg-sunken" /></div> : null}
     {!onlyRisks && results?.length === 0 ? <div className="rounded-lg bg-sunken px-4 py-6 text-center text-small text-ink-secondary">还没有可用的车票或机票。录入车次和出发地点后，这里会算出最晚几点出门。</div> : null}
@@ -147,13 +147,13 @@ export function RedlinePanel({ tripId, plan, onSaved, onlyRisks = false }: { tri
         {r.conflicts.length ? <ul className="mt-2 text-small text-danger">{r.conflicts.map((c) => <li key={c}>{c}</li>)}</ul> : null}
         <div className="mt-3 flex flex-wrap items-start gap-x-6">
         <details className="min-w-0 flex-1"><summary className={`${btnText} cursor-pointer`}>怎么算的</summary>
-          <p className="text-small leading-6 text-ink-secondary">{r.reason} {r.necessarySeconds === null ? "路上要多久还不确定" : `本次候选参考必要耗时 ${r.necessarySeconds / 60} 分钟`}；机动缓冲 {r.bufferSeconds / 60} 分钟。</p>
+          <p className="text-small leading-6 text-ink-secondary">{r.reason} {r.necessarySeconds === null ? "路上要多久还不确定" : `路上约 ${Math.round(r.necessarySeconds / 60)} 分钟`}，另留 {r.bufferSeconds / 60} 分钟余量。</p>
           <ul className="mt-2 space-y-1 text-small">{r.input.buffers.map((b) => <li key={b.id}>{b.label} {b.seconds / 60} 分钟：{b.reason}</li>)}{r.input.assumptions.map((a) => <li key={a}>{a}</li>)}</ul>
-          <p className="mt-3 break-words text-sm">路线依据：{r.input.route.source}。适用时刻：{formatRedlineTime(r.input.route.applicableAt)}；窗口 {formatRedlineTime(r.input.route.validFrom)} 至 {formatRedlineTime(r.input.route.validUntil)}。</p>
-          <div className="mt-2 text-small text-ink-secondary"><h5 className="text-small font-medium text-ink">接驳分项（仅展开，不重复计入总耗时）</h5><p>总耗时已含：{r.input.route.includedTimes.join("、") || "范围待补"}</p>
-          <ol className="divide-y divide-line-hairline text-small tabular-nums">{r.input.route.details.map((s, i) => <li key={i} className="py-2">{s.label} · {s.seconds === null ? "分项耗时未知" : `${s.seconds / 60} 分钟`}</li>)}
+          <p className="mt-3 break-words text-sm">路线来自{r.input.route.source}，按 {formatMoment(r.input.route.applicableAt)} 出发查询，适用 {formatMoment(r.input.route.validFrom)}–{formatMoment(r.input.route.validUntil)}。</p>
+          <div className="mt-2 text-small text-ink-secondary"><h5 className="text-small font-medium text-ink">路上每一段</h5><p>已算进去的：{r.input.route.includedTimes.join("、") || "还不清楚"}</p>
+          <ol className="divide-y divide-line-hairline text-small tabular-nums">{r.input.route.details.map((s, i) => <li key={i} className="py-2">{s.label} · {s.seconds === null ? "时间不清楚" : `${s.seconds / 60} 分钟`}</li>)}
           {check ? <>{check.timeline.map((s) => <li key={s.id} className="py-2">{s.label}：{formatMoment(s.startAt)} → {formatMoment(s.endAt)}</li>)}{check.routeBreakdown.map((s, i) => <li key={`route-${i}`} className="py-2">{s.label}：{formatMoment(s.startAt)} → {formatMoment(s.endAt)}</li>)}</> : null}</ol>
-          {!r.input.route.details.length ? <p>未提供分项，不能凭空拆分总耗时。</p> : null}</div>
+          {!r.input.route.details.length ? <p>没有分段时间。</p> : null}</div>
           {check ? <><p className="mt-2 text-small text-ink-secondary">路线来自{check.route.source}，适用 {formatMoment(check.route.validFrom)}–{formatMoment(check.route.validUntil)}。</p>
           {!check.routeApplicable ? <p className="text-small text-warning">这条路线查的不是这个出发时间，候车时间可能不同。</p> : null}
           <ul className="mt-2 space-y-2 text-small">{check.deadlines.map((d) => <li key={d.id}>
@@ -161,9 +161,9 @@ export function RedlinePanel({ tripId, plan, onSaved, onlyRisks = false }: { tri
             <p className="text-ink-secondary">{d.nature === "confirmed" ? "截止时间已确认" : d.nature === "assumed" ? "截止时间是估的" : "截止时间不清楚"} · {d.source}</p>
           </li>)}</ul></> : null}
           <h5 className="mt-4 text-small font-medium text-ink">每一段的时间</h5>
-          <table className="w-full text-left"><tbody><CheckDetails title="从建议出发时刻正向复核" check={r.suggestedCheck} /><CheckDetails title="从真实当前时间正向检查" check={current} /></tbody></table>
-          {ticket.mode === "train" ? <a className="mt-2 inline-flex min-h-11 items-center text-sm text-sage underline" href="https://www.12306.cn/" target="_blank" rel="noreferrer">前往 12306 核对与处理</a> : <a className="mt-2 inline-flex min-h-11 items-center text-sm text-sage underline" href="https://www.umetrip.com/" target="_blank" rel="noreferrer">前往航旅纵横核对与处理</a>}
-          <p className="mt-4 text-caption text-ink-tertiary">计算版本 {r.calculationVersion} · 复核于 {formatRedlineTime(r.calculatedAt)}</p>
+          <table className="w-full text-left"><tbody><CheckDetails title="按建议时间出门" check={r.suggestedCheck} /><CheckDetails title="现在出门" check={current} /></tbody></table>
+          {ticket.mode === "train" ? <a className="mt-2 inline-flex min-h-11 items-center text-sm text-sage underline" href="https://www.12306.cn/" target="_blank" rel="noreferrer">去 12306 查看车票</a> : <a className="mt-2 inline-flex min-h-11 items-center text-sm text-sage underline" href="https://www.umetrip.com/" target="_blank" rel="noreferrer">去航旅纵横查看航班</a>}
+          <p className="mt-4 text-caption text-ink-tertiary">{formatMoment(r.calculatedAt)} 算的</p>
         </details>
         <details className="min-w-0 flex-1"><summary className={`${btnText} cursor-pointer`}>调整缓冲时间</summary>
           <Preferences ticket={ticket} result={r} plan={plan} tripId={tripId} onSaved={onSaved} onDirty={(changed) => setDirtyIds((ids) => changed ? [...new Set([...ids, ticket.id])] : ids.filter((id) => id !== ticket.id))} />

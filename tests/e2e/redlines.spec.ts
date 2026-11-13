@@ -63,8 +63,8 @@ test("saves changed conditions, replaces calculation version, refreshes and reta
   const before: RedlineResult = (await initial.json()).redlines[0];
   expect(before.necessarySeconds).toBe(5100); expect(before.suggestedAt).toBe(`${trip.date}T00:55:00.000Z`);
   await open(page, trip.id);
-  await expect(panel(page).getByRole("heading", { name: "从建议出发时刻正向复核" })).toBeVisible();
-  await expect(panel(page).getByRole("heading", { name: "从真实当前时间正向检查" })).toBeVisible();
+  await expect(panel(page).getByRole("heading", { name: "按建议时间出门" })).toBeVisible();
+  await expect(panel(page).getByRole("heading", { name: "现在出门" })).toBeVisible();
   await panel(page).getByLabel("再多留一点时间", { exact: true }).fill("20");
   await expect(panel(page).getByText("条件改了，保存后重新计算", { exact: true })).toBeVisible();
   await expect(panel(page).getByText(/按新条件估算，最晚 .*08:45 出门/)).toBeVisible();
