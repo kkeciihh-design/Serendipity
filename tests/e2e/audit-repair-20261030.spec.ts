@@ -147,7 +147,7 @@ test("填入灵感可以撤销，长需求会自动增高", async ({ page }) => 
   expect((await input.boundingBox())!.height).toBeGreaterThan(100);
   await page.getByRole("button", { name: "想去这里", exact: true }).click();
   await expect(input).not.toHaveValue(text);
-  await page.getByRole("button", { name: /撤销/ }).click();
+  await page.getByRole("button", { name: "还原", exact: true }).click();
   await expect(input).toHaveValue(text);
 });
 
