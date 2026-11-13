@@ -149,7 +149,7 @@ test("saving the other tab carries unchanged local drafts across content version
   await expect(page.getByTestId("plan-version-select")).toHaveText("第 3 版");
   await page.getByTestId("plan-version-select").click();
   await expect(page.getByTestId("plan-version-select").locator("..").getByRole("link")).toHaveText([
-    /^V3\s*当前版本$/, /^V2\s*历史版本$/, /^第 1 版\s*历史版本$/,
+    /^第 3 版\s*当前版本$/, /^第 2 版\s*历史版本$/, /^第 1 版\s*历史版本$/,
   ]);
   await openAdjustments(page);
   await expect(page.getByRole("button", { name: "重新生成一版 按当前需求重排，原来的版本会保留", exact: true })).toBeEnabled();

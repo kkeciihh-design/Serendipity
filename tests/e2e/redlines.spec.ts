@@ -39,7 +39,17 @@ const panel = (page: Page) => page.getByRole("region", { name: "出门时间", e
 async function open(page: Page, id: string, view: "transport" | "timeline" = "transport") {
   await page.goto(`/trips/${id}?view=${view}`);
   await expect(panel(page).getByText(/^最晚 .*08:55 出门$/)).toBeVisible();
-  if (view === "timeline") await page.getByRole("tab", { name: "门到门交通", exact: true }).click();
+  if (view === "timeline") {
+    await expect(page.locator("#time-redlines")).toHaveCount(1);
+    const risk = await panel(page).boundingBox();
+    const tools = await page.locator("#plan-tools").boundingBox();
+    const tabs = await page.getByRole("tablist", { name: "计划视图", exact: true }).boundingBox();
+    expect(risk!.y - (tools!.y + tools!.height)).toBeCloseTo(16, 0);
+    expect(tabs!.y - (risk!.y + risk!.height)).toBeCloseTo(16, 0);
+    await page.getByRole("tab", { name: "门到门交通", exact: true }).click();
+  }
+  await expect(page.locator("#time-redlines")).toHaveCount(1);
+  await expect(page.locator("#plan-panel-transport #time-redlines")).toBeVisible();
   await panel(page).getByText("怎么算的", { exact: true }).click();
   await panel(page).getByText("调整缓冲时间", { exact: true }).click();
 }
@@ -121,10 +131,10 @@ test("clock resumes at foreground, exact zero is red, and 09:00/09:06 show disti
   await expect(panel(page).locator("article")).toHaveAttribute("data-urgency", "red");
   await page.clock.setSystemTime(new Date(`${trip.date}T09:00:00+08:00`));
   await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
-  await expect(panel(page).getByText("已过建议出门时间，时间很紧", { exact: true })).toBeVisible();
+  await expect(panel(page).getByRole("row", { name: /^现在出门 / }).getByText("已过建议出门时间，时间很紧", { exact: true })).toBeVisible();
   await page.clock.setSystemTime(new Date(`${trip.date}T09:06:00+08:00`));
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
-  await expect(panel(page).getByText("按估算赶不上，截止时间也还要再确认", { exact: true })).toBeVisible();
+  await expect(panel(page).getByRole("row", { name: /^现在出门 / }).getByText("按估算赶不上，截止时间也还要再确认", { exact: true })).toBeVisible();
 });
 
 test("manual timed routes remain pending; layout and server clock failures are visible", async ({ page, request }) => {

@@ -447,7 +447,6 @@ export function PlanOverview({
 
       {displayPlan ? (
         <>
-          <RedlinePanel key={`${displayPlan.id}/${displayPlan.editRevision ?? 0}`} tripId={tripId} plan={displayPlan} onSaved={handlePlanSaved} onlyRisks={activeTab !== "transport"} />
           {displayPlan.validationResults.errors.length > 0 ? (
             <div className="mt-4 rounded-lg border border-danger-line bg-danger-bg p-4">
               <h3 className="text-body font-semibold text-danger-fg">
@@ -536,6 +535,7 @@ export function PlanOverview({
             {activeTab === "more" && <div className="grid gap-2 py-4">{(["transport", "advisories", "accommodation", "replan"] as const).map(view => <button key={view} type="button" className="flex min-h-(--control-h-lg) items-center justify-between rounded-lg border border-line bg-surface px-4 text-body font-medium text-ink hover:border-line-strong hover:bg-hover active:bg-pressed focus-visible:outline-2 focus-visible:outline-(--focus-color)" onClick={() => selectView(view)}>{viewTabs.find(([key]) => key === view)![1]}<ChevronRight aria-hidden="true" className="size-(--icon-sm)" /></button>)}</div>}
             </div>
 
+            {activeTab !== "transport" ? <RedlinePanel key={`${displayPlan.id}/${displayPlan.editRevision ?? 0}`} tripId={tripId} plan={displayPlan} onSaved={handlePlanSaved} onlyRisks /> : null}
             <div className={styles.workspaceSidebar}>
               <div
                 role="tablist"
@@ -577,6 +577,7 @@ export function PlanOverview({
               ) : null}
             </div>
             <div id="plan-panel-transport" hidden={activeTab !== "transport"} role="tabpanel" aria-labelledby="plan-tab-transport" tabIndex={0}>
+              {activeTab === "transport" ? <RedlinePanel key={`${displayPlan.id}/${displayPlan.editRevision ?? 0}`} tripId={tripId} plan={displayPlan} onSaved={handlePlanSaved} onlyRisks={false} /> : null}
               {(hasOpenedTransport || activeTab === "transport") && <TransportOverview
                 tripId={tripId}
                 plan={displayPlan}
