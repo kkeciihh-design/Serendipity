@@ -3,8 +3,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { readPlanLocation, writePlanLocation, type PlanLocation, type PlanView } from "@/lib/plan-view-state";
 
-export function usePlanLocation(days: readonly { dayNumber: number }[], events: readonly { id: string; dayNumber: number }[]) {
-  const [location, setLocation] = useState<PlanLocation>({ view: "timeline", dayNumber: 1, eventId: null });
+export function usePlanLocation(days: readonly { dayNumber: number }[], events: readonly { id: string; dayNumber: number }[], initialSearch = "") {
+  const [location, setLocation] = useState<PlanLocation>(() => readPlanLocation(new URLSearchParams(initialSearch), days.map(day => day.dayNumber), events));
   const current = useRef(location);
   const available = useRef({ days, events });
   available.current = { days, events };
@@ -16,7 +16,6 @@ export function usePlanLocation(days: readonly { dayNumber: number }[], events: 
       current.current = next;
       setLocation(next);
     };
-    read();
     window.addEventListener("popstate", read);
     return () => window.removeEventListener("popstate", read);
   }, [days, events]);
@@ -35,7 +34,7 @@ export function usePlanLocation(days: readonly { dayNumber: number }[], events: 
   const setView = useCallback((view: PlanView) => update({ view }), [update]);
   const setDay = useCallback((dayNumber: number) => {
     const selected = available.current.events.find(event => event.id === current.current.eventId);
-    update({ dayNumber, eventId: selected?.dayNumber === dayNumber ? selected.id : null });
+    update({ dayNumber, eventId: selected?.dayNumber === dayNumber ? selected.id : null }, true);
   }, [update]);
   const selectEvent = useCallback((eventId: string, view: PlanView, dayNumber: number) => update({ eventId, view, dayNumber }), [update]);
   const clearEvent = useCallback(() => update({ eventId: null }, true), [update]);

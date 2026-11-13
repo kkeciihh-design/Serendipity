@@ -48,7 +48,7 @@ test("recorded configured-model output preserves its detailed itinerary and map 
     await expect(companion.getByTestId("companion-budget-per-person")).toContainText("人均");
     await page.evaluate(() => document.fonts.ready);
     await page.screenshot({ path: path.join(evidence, "live-jiuzhaigou-day1-desktop@2x.png"), fullPage: true });
-    await page.getByRole("button", { name: /^第 2 天｜/ }).click();
+    await page.getByRole("button", { name: /^第 2 天 / }).click();
     await expect(timeline).toContainText("木栈道");
     await expect(timeline).toContainText("预约");
     await expect(timeline).toContainText("五花海");
@@ -65,7 +65,7 @@ test("recorded configured-model output preserves its detailed itinerary and map 
     await fs.writeFile(path.join(evidence, "live-saved-plan.json"), JSON.stringify(await result.json(), null, 2));
     await page.reload();
     await expect(page.getByTestId("plan-version-select")).toHaveText("版本 V1 · 编辑 0");
-    await expect(page.getByRole("button", { name: /^第 2 天｜/ })).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByRole("button", { name: /^第 2 天 / })).toHaveAttribute("aria-pressed", "true");
     await expect(timeline).toContainText("五花海");
     await expectCompanionBasemap(companion);
   } finally {

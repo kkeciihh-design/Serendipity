@@ -119,7 +119,7 @@ test("map network failure leaves the itinerary and retry controls usable", async
   await mapPanel.locator('iframe[title="行程地点地图"]').scrollIntoViewIfNeeded();
   await expect(mapPanel.getByRole("button", { name: "重试地图" })).toBeVisible();
   await expect(page.getByRole("button", { name: "定位：Example Museum", exact: true })).toBeVisible();
-  await page.getByRole("tab", { name: "每日时间轴", exact: true }).click();
+  await page.getByRole("tab", { name: "每日行程", exact: true }).click();
   await expect(page.getByRole("button", { name: /Example Museum/ }).first()).toBeVisible();
   expect(await prisma.planVersion.count({ where: { tripId: trip.id } })).toBe(1);
 });
@@ -156,7 +156,7 @@ test("map numbers and timeline selections stay linked across edits and days", as
   await expect(breakfastPopupButton).toBeVisible();
   await breakfastPopupButton.focus();
   await page.keyboard.press("Enter");
-  await expect(page.getByRole("button", { name: /^第 1 天｜/ })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("button", { name: /^第 1 天 / })).toHaveAttribute("aria-pressed", "true");
   await expect(page.locator("#timeline-event-d1-breakfast > div")).toHaveAttribute("data-selected", "true");
   await expect(page.getByRole("heading", { name: /编辑：早餐/ })).toBeVisible();
   await expect(page.getByRole("button", { name: "第 3 项：早餐" })).toBeVisible();
@@ -165,7 +165,7 @@ test("map numbers and timeline selections stay linked across edits and days", as
   // Leaflet briefly retains the previous popup while its fade-out completes.
   await expect(mapFrame.locator(".serendipity-map-popup strong")).toHaveCount(1);
   await expect(mapFrame.locator(".serendipity-map-popup strong")).toHaveText("Example Museum · 用户已确认");
-  await page.getByRole("tab", { name: "每日时间轴", exact: true }).click();
+  await page.getByRole("tab", { name: "每日行程", exact: true }).click();
   await page.getByLabel("开始时间").fill("14:30");
   await page.getByLabel("时长（分钟）", { exact: true }).fill("120");
   await page.getByRole("button", { name: "保存修改" }).click();
@@ -181,7 +181,7 @@ test("map numbers and timeline selections stay linked across edits and days", as
   const optionalPopupButton = mapFrame.getByRole("button", { name: /6\. 15:00–15:45｜可选加项/ });
   await expect(optionalPopupButton).toBeVisible();
   await optionalPopupButton.click();
-  await expect(page.getByRole("button", { name: /^第 2 天｜/ })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("button", { name: /^第 2 天 / })).toHaveAttribute("aria-pressed", "true");
   await expect(page.locator("#timeline-event-d2-extra > div")).toHaveAttribute("data-selected", "true");
   await expect(page.getByRole("heading", { name: /编辑：可选加项/ })).toBeVisible();
   await page.getByRole("button", { name: "移除安排" }).click();
@@ -207,7 +207,7 @@ test("mobile map summary jumps to the matching day and event", async ({ page, re
   await page.goto(`/trips/${trip.id}`);
   await selectPlanView(page, "map");
   await page.getByRole("button", { name: "查看日程：③早餐" }).click();
-  await expect(page.getByRole("button", { name: /^第 1 天｜/ })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("button", { name: /^第 1 天 / })).toHaveAttribute("aria-pressed", "true");
   await expect(page.locator("#timeline-event-d1-breakfast > div")).toHaveAttribute("data-selected", "true");
   await expect(page.getByRole("heading", { name: /编辑：早餐/ })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);

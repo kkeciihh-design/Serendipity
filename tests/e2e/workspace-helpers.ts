@@ -2,7 +2,7 @@ import type { Page } from "@playwright/test";
 import type { PlanView } from "../../lib/plan-view-state";
 
 const viewLabels = {
-  timeline: "每日时间轴", budget: "预算", transport: "门到门交通", accommodation: "住宿推荐",
+  timeline: "每日行程", budget: "预算", transport: "门到门交通", accommodation: "住宿推荐",
   map: "地图", checklist: "出发前清单", advisories: "行程提醒", replan: "AI 重新规划", more: "更多",
 } satisfies Record<PlanView, string>;
 const mobileViewLabels: Partial<Record<PlanView, string>> = { timeline: "行程", map: "地图", checklist: "清单", budget: "预算" };

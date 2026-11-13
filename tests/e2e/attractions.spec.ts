@@ -45,7 +45,7 @@ async function seed(request: APIRequestContext, options: { city?: string; shortW
 
 async function timeline(page: Page, id: string) {
   await page.goto(`/trips/${id}`);
-  await page.getByRole("tab", { name: "每日时间轴", exact: true }).click();
+  await page.getByRole("tab", { name: "每日行程", exact: true }).click();
 }
 const endpoint = (id: string, version = 1) => `/api/trips/${id}/plans/${version}/attractions`;
 
@@ -85,10 +85,10 @@ test("real local photographs and trip reasons remain usable at three widths; a r
   expect(JSON.parse(saved.places).some((place: { id: string }) => place.id === changed.placeId)).toBe(true);
   expect(await db.planVersion.count({ where: { tripId: trip.id } })).toBe(2);
   await page.reload();
-  await page.getByRole("tab", { name: "每日时间轴", exact: true }).click();
+  await page.getByRole("tab", { name: "每日行程", exact: true }).click();
   await expect(page.getByRole("button", { name: /景点详情.*岳麓书院/ })).toBeVisible();
   await page.goto(`/trips/${trip.id}?planVersion=1`);
-  await page.getByRole("tab", { name: "每日时间轴", exact: true }).click();
+  await page.getByRole("tab", { name: "每日行程", exact: true }).click();
   await page.getByRole("button", { name: /景点详情.*湖南博物院/ }).click();
   await expect(page.getByRole("dialog").getByText(/历史版本/).first()).toBeVisible();
   await fs.writeFile(path.join(evidence, "replacement-result.json"), JSON.stringify({ tripId: trip.id, version: saved.versionNumber, event: changed, costs: JSON.parse(saved.costs), places: JSON.parse(saved.places) }, null, 2));

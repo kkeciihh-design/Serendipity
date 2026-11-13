@@ -50,7 +50,7 @@ test("reminders show dated evidence, remain accessible at three widths and link 
   await page.reload(); await expect(item(page, "opening:d1-activity")).toContainText("已知事项");
   const reopened = await browser.newPage(); await open(reopened, id); await expect(item(reopened, "opening:d1-activity")).toContainText("已知事项"); await reopened.close();
   await item(page, "opening:d1-activity").getByRole("button", { name: "相关活动", exact: true }).click();
-  await expect(page.getByRole("tab", { name: "每日时间轴", exact: true })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("tab", { name: "每日行程", exact: true })).toHaveAttribute("aria-selected", "true");
   await expect(page.locator("#timeline-event-d1-activity")).toContainText("本次开放条件冲突，需调整安排");
   await page.getByRole("tab", { name: "行程提醒", exact: true }).click();
   await item(page, "reservation:d1-activity").getByRole("button", { name: "关联清单", exact: true }).click();

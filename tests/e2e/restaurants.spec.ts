@@ -34,7 +34,7 @@ async function seed(request: APIRequestContext, options: { city?: string; shortW
 }
 async function openMeal(page: Page, id: string, title = restaurantCatalog[0].name) {
   const advisoriesReady = page.waitForResponse((response) => response.request().method() === "GET" && new URL(response.url()).pathname === `/api/trips/${id}/advisories`);
-  await page.goto(`/trips/${id}`); await page.getByRole("tab", { name: "每日时间轴", exact: true }).click();
+  await page.goto(`/trips/${id}`); await page.getByRole("tab", { name: "每日行程", exact: true }).click();
   expect((await advisoriesReady).ok()).toBe(true);
   // Every seed has this lodging reminder; an unmatched restaurant branch has no queue reminder.
   await expect(page.locator("#timeline-event-d1-hotel").getByRole("button", { name: "行程提醒：入住时间尚未确认", exact: true })).toBeVisible();
@@ -66,13 +66,13 @@ test("real meal photograph, sources and one-person/multi-person budgets render a
   await dialog.getByRole("button", { name: "应用用餐调整", exact: true }).click(); await expect(page.getByTestId("plan-version-select")).toHaveText("版本 V2 · 编辑 0");
   const saved = await db.planVersion.findUniqueOrThrow({ where: { tripId_versionNumber: { tripId: trip.id, versionNumber: 2 } } });
   const cost = JSON.parse(saved.costs).find((item: { id: string }) => item.id === "cost-d1-lunch"); expect(cost).toMatchObject({ dinerCount: 3, unitAmountCents: 1850, unitAmountMaxCents: 2500 });
-  await page.reload(); await page.getByRole("tab", { name: "每日时间轴", exact: true }).click();
+  await page.reload(); await page.getByRole("tab", { name: "每日行程", exact: true }).click();
   await page.getByRole("button", { name: `查看餐厅详情：${restaurantCatalog[0].name}`, exact: true }).click();
   await expect(page.getByRole("dialog").getByLabel("本餐人数", { exact: true })).toHaveValue("3");
   await expect(page.getByRole("dialog").getByText(/本餐预计合计/)).toContainText("55.50");
   await page.keyboard.press("Escape");
   await page.getByRole("tab", { name: "预算", exact: true }).click(); await expect(page.getByRole("tabpanel", { name: "预算", exact: true }).getByText(/3 人/).first()).toBeVisible();
-  await page.goto(`/trips/${trip.id}?planVersion=1`); await page.getByRole("tab", { name: "每日时间轴", exact: true }).click(); await page.getByRole("button", { name: `查看餐厅详情：${restaurantCatalog[0].name}`, exact: true }).click();
+  await page.goto(`/trips/${trip.id}?planVersion=1`); await page.getByRole("tab", { name: "每日行程", exact: true }).click(); await page.getByRole("button", { name: `查看餐厅详情：${restaurantCatalog[0].name}`, exact: true }).click();
   await expect(page.getByRole("dialog").getByText(/历史版本只读/).first()).toBeVisible();
   await fs.writeFile(path.join(evidence, "pricing-result.json"), JSON.stringify({ tripId: trip.id, version: saved.versionNumber, cost, requestSnapshot: JSON.parse(saved.requestSnapshot) }, null, 2));
 });
@@ -124,7 +124,7 @@ test("read and save failures allow retry without losing draft pricing; untrusted
     if (route.request().method() === "POST" && route.request().postDataJSON().action === "apply" && failSave) { failSave = false; return route.fulfill({ status: 503, json: { error: "隔离测试：保存暂不可用" } }); }
     await route.continue();
   });
-  await page.goto(`/trips/${trip.id}`); await page.getByRole("tab", { name: "每日时间轴", exact: true }).click(); await page.getByRole("button", { name: `查看餐厅详情：${restaurantCatalog[0].name}`, exact: true }).click();
+  await page.goto(`/trips/${trip.id}`); await page.getByRole("tab", { name: "每日行程", exact: true }).click(); await page.getByRole("button", { name: `查看餐厅详情：${restaurantCatalog[0].name}`, exact: true }).click();
   const dialog = page.getByRole("dialog"); await dialog.getByRole("button", { name: "重试读取" }).click(); await expect(dialog.getByLabel("本餐人数", { exact: true })).toBeEnabled();
   await dialog.getByLabel("本餐人数", { exact: true }).fill("3"); await dialog.getByLabel("人均下限（元）", { exact: true }).fill("30"); await dialog.getByRole("button", { name: "预览本餐人数与预算", exact: true }).click();
   await dialog.getByRole("button", { name: "应用用餐调整", exact: true }).click(); await expect(dialog.getByText("隔离测试：保存暂不可用")).toBeVisible(); await expect(dialog.getByLabel("本餐人数", { exact: true })).toHaveValue("3");

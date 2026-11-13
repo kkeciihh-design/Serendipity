@@ -50,7 +50,7 @@ test("a distant feasible departure stays quiet in the timeline and remains avail
   await expect(panel(page)).toHaveCount(0);
   await page.getByRole("tab", { name: "门到门交通", exact: true }).click();
   await expect(panel(page).getByText(/建议最晚 .*08:55/)).toBeVisible();
-  await page.getByRole("tab", { name: "每日时间轴", exact: true }).click();
+  await page.getByRole("tab", { name: "每日行程", exact: true }).click();
   await expect(panel(page)).toHaveCount(0);
 });
 

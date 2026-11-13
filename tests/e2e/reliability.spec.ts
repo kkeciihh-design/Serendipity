@@ -39,7 +39,7 @@ test.afterAll(async () => {
 test("saving from the explicit current-version URL follows the new version and preserves history", async ({ page }) => {
   const { trip } = await seed();
   await page.goto(`/trips/${trip.id}?planVersion=1`);
-  const timeline = page.getByRole("tabpanel", { name: "每日时间轴", exact: true });
+  const timeline = page.getByRole("tabpanel", { name: "每日行程", exact: true });
   await timeline.getByRole("button", { name: /第 \d+ 项：审查景点/ }).click();
   await timeline.getByRole("textbox", { name: "备注" }).fill("新版本中的备注");
   await timeline.locator('input[type="time"]').fill("10:15");
@@ -63,20 +63,20 @@ test("saving from the explicit current-version URL follows the new version and p
 test("unsaved timeline and cost drafts survive tab, event and day changes", async ({ page }) => {
   const { trip } = await seed();
   await page.goto(`/trips/${trip.id}`);
-  const timeline = page.getByRole("tabpanel", { name: "每日时间轴", exact: true });
+  const timeline = page.getByRole("tabpanel", { name: "每日行程", exact: true });
   await timeline.getByRole("button", { name: /第 \d+ 项：审查景点/ }).click();
   await timeline.getByRole("textbox", { name: "备注" }).fill("未保存的备注");
   await page.getByRole("tab", { name: "预算", exact: true }).click();
   const budget = page.getByRole("tabpanel", { name: "预算", exact: true });
   await budget.getByRole("button", { name: /审查景点/ }).click();
   await budget.getByLabel("单价（元，留空表示未知）").fill("25");
-  await page.getByRole("tab", { name: "每日时间轴", exact: true }).click();
+  await page.getByRole("tab", { name: "每日行程", exact: true }).click();
   await expect(timeline.getByRole("textbox", { name: "备注" })).toHaveValue("未保存的备注");
   await timeline.getByRole("button", { name: /第 \d+ 项：出行准备/ }).click();
   await timeline.getByRole("button", { name: /第 \d+ 项：审查景点/ }).click();
   await expect(timeline.getByRole("textbox", { name: "备注" })).toHaveValue("未保存的备注");
-  await timeline.getByRole("button", { name: /第 2 天｜/ }).click();
-  await timeline.getByRole("button", { name: /第 1 天｜/ }).click();
+  await timeline.getByRole("button", { name: /第 2 天 / }).click();
+  await timeline.getByRole("button", { name: /第 1 天 / }).click();
   await timeline.getByRole("button", { name: /第 \d+ 项：审查景点/ }).click();
   await expect(timeline.getByRole("textbox", { name: "备注" })).toHaveValue("未保存的备注");
   await page.getByRole("tab", { name: "预算", exact: true }).click();
@@ -124,7 +124,7 @@ test("edits typed while saving or confirming a request stay as a new unsaved dra
 test("saving the other tab carries unchanged local drafts across content versions and edit revisions", async ({ page }) => {
   const { trip } = await seed();
   await page.goto(`/trips/${trip.id}`);
-  const timeline = page.getByRole("tabpanel", { name: "每日时间轴", exact: true });
+  const timeline = page.getByRole("tabpanel", { name: "每日行程", exact: true });
   const budget = page.getByRole("tabpanel", { name: "预算", exact: true });
   await timeline.getByRole("button", { name: /第 \d+ 项：审查景点/ }).click();
   await timeline.getByRole("textbox", { name: "备注" }).fill("预算保存后仍需保留");
@@ -133,13 +133,13 @@ test("saving the other tab carries unchanged local drafts across content version
   await budget.getByLabel("单价（元，留空表示未知）").fill("26");
   await budget.getByRole("button", { name: "确认金额", exact: true }).click();
   await expect(page.getByTestId("plan-version-select")).toHaveText("版本 V2 · 编辑 0");
-  await page.getByRole("tab", { name: "每日时间轴", exact: true }).click();
+  await page.getByRole("tab", { name: "每日行程", exact: true }).click();
   await expect(timeline.getByRole("textbox", { name: "备注" })).toHaveValue("预算保存后仍需保留");
   await timeline.getByRole("button", { name: "保存修改", exact: true }).click();
   await expect(page.getByTestId("plan-version-select")).toHaveText("版本 V2 · 编辑 1");
   await page.getByRole("tab", { name: "预算", exact: true }).click();
   await budget.getByLabel("单价（元，留空表示未知）").fill("27");
-  await page.getByRole("tab", { name: "每日时间轴", exact: true }).click();
+  await page.getByRole("tab", { name: "每日行程", exact: true }).click();
   await timeline.getByRole("textbox", { name: "备注" }).fill("新的已保存备注");
   await timeline.getByRole("button", { name: "保存修改", exact: true }).click();
   await expect(page.getByTestId("plan-version-select")).toHaveText("版本 V2 · 编辑 2");
@@ -171,8 +171,8 @@ test("confirmed costs and per-stay nights agree across budget and timeline witho
   await budget.getByLabel("单价（元，留空表示未知）").fill("10");
   await budget.getByRole("button", { name: "确认金额", exact: true }).click();
   await expect(page.getByTestId("plan-version-select")).toHaveText("版本 V3 · 编辑 0");
-  await page.getByRole("tab", { name: "每日时间轴", exact: true }).click();
-  const activity = page.getByRole("tabpanel", { name: "每日时间轴", exact: true }).getByRole("button", { name: /第 \d+ 项：审查景点/ });
+  await page.getByRole("tab", { name: "每日行程", exact: true }).click();
+  const activity = page.getByRole("tabpanel", { name: "每日行程", exact: true }).getByRole("button", { name: /第 \d+ 项：审查景点/ });
   await expect(activity.locator("..").getByTestId("timeline-event-cost")).toHaveText("¥10");
   await activity.click();
   await expect(page.getByRole("region", { name: "来源与可靠性", exact: true })).toContainText("费用：用户已确认");

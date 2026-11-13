@@ -47,8 +47,8 @@ test("390px trip navigation keeps every action on one line without overlap or pa
     await page.goto(`/trips/${trip.id}`);
     await page.evaluate(() => document.fonts.ready);
     const navigation = page.getByRole("navigation", { name: "旅行导航", exact: true });
-    await expect(navigation.getByText("Serendipity · 个人旅行规划工作室", { exact: true })).toBeHidden();
-    const actions = [navigation.getByRole("link", { name: "← 返回列表", exact: true }), navigation.getByRole("link", { name: "返回首页", exact: true }), navigation.getByTestId("trip-detail-delete")];
+    await expect(navigation.getByText("Serendipity", { exact: true })).toBeHidden();
+    const actions = [navigation.getByRole("link", { name: "← 我的旅行", exact: true }), navigation.getByRole("link", { name: "返回首页", exact: true }), navigation.getByTestId("trip-detail-delete")];
     const boxes = [];
     for (const action of actions) {
       await expect(action).toBeVisible();

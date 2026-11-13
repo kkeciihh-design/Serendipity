@@ -1,9 +1,11 @@
 "use client";
 import { businessFetch } from "@/lib/business-fetch";
 import { createTripWithPlan, generatePlanWithRetry } from "@/lib/trip-auto-planning";
+import { formatDayDate } from "@/lib/trip-format";
 
 import {
   ChevronDown,
+  ChevronRight,
   Download,
   PencilLine,
   SlidersHorizontal,
@@ -51,15 +53,22 @@ import type { ReplanGoal } from "@/lib/replan-goal";
 import { usePlanLocation } from "./use-plan-location";
 import styles from "./plan-workspace.module.css";
 
-const panelLoading = () => <p role="status" data-review-loading className="py-6 text-sm text-graphite">正在载入面板…</p>;
-const PlanBudget = dynamic(() => import("./plan-budget").then(module => module.PlanBudget), { loading: panelLoading });
-const PlanMap = dynamic(() => import("./plan-map").then(module => module.PlanMap), { loading: panelLoading });
-const TransportOverview = dynamic(() => import("./transport-overview").then(module => module.TransportOverview), { loading: panelLoading });
-const AccommodationPanel = dynamic(() => import("./accommodation-panel").then(module => module.AccommodationPanel), { loading: panelLoading });
-const ChecklistPanel = dynamic(() => import("./checklist-panel").then(module => module.ChecklistPanel), { loading: panelLoading });
-const ReplanPanel = dynamic(() => import("./replan-panel").then(module => module.ReplanPanel), { loading: panelLoading });
+const panelLoading = (label: string) => function PanelLoading() {
+  return <div role="status" data-review-loading className={`${styles.panelLoading} grid min-h-96 content-start gap-4 py-6`}>
+    <span className="sr-only">正在载入{label}…</span>
+    <div aria-hidden="true" className="h-24 rounded-xl bg-sunken" />
+    <div aria-hidden="true" className="h-48 rounded-xl bg-sunken" />
+    <div aria-hidden="true" className="h-48 rounded-xl bg-sunken" />
+  </div>;
+};
+const PlanBudget = dynamic(() => import("./plan-budget").then(module => module.PlanBudget), { loading: panelLoading("预算") });
+const PlanMap = dynamic(() => import("./plan-map").then(module => module.PlanMap), { loading: panelLoading("地图") });
+const TransportOverview = dynamic(() => import("./transport-overview").then(module => module.TransportOverview), { loading: panelLoading("门到门交通") });
+const AccommodationPanel = dynamic(() => import("./accommodation-panel").then(module => module.AccommodationPanel), { loading: panelLoading("住宿推荐") });
+const ChecklistPanel = dynamic(() => import("./checklist-panel").then(module => module.ChecklistPanel), { loading: panelLoading("出发前清单") });
+const ReplanPanel = dynamic(() => import("./replan-panel").then(module => module.ReplanPanel), { loading: panelLoading("AI 重新规划") });
 const viewTabs = [
-  ["timeline", "每日时间轴"], ["budget", "预算"], ["transport", "门到门交通"], ["accommodation", "住宿推荐"],
+  ["timeline", "每日行程"], ["budget", "预算"], ["transport", "门到门交通"], ["accommodation", "住宿推荐"],
   ["map", "地图"], ["checklist", "出发前清单"], ["advisories", "行程提醒"], ["replan", "AI 重新规划"],
 ] as const;
 const noEvents: PlanEvent[] = [];
@@ -108,6 +117,7 @@ export function PlanOverview({
   onPlanGenerated,
   originalRequest,
   planningNotice,
+  initialSearch = "",
 }: {
   tripId: string;
   tripTitle: string;
@@ -119,6 +129,7 @@ export function PlanOverview({
   onPlanGenerated?: () => void;
   originalRequest: string;
   planningNotice?: string | null;
+  initialSearch?: string;
 }) {
   const router = useRouter();
   const currentPlan = plans.find((plan) => plan.isCurrent) ?? null;
@@ -134,7 +145,7 @@ export function PlanOverview({
   const [savedVersionHistory, setSavedVersionHistory] = useState<PlanVersionSummaryClient[]>([]);
   const displayPlan = previewPlan ?? selectedPlan;
   const days = useMemo(() => displayPlan ? buildPlanOverviewDays(displayPlan.events, displayPlan.requestSnapshot) : [], [displayPlan]);
-  const { view: activeTab, dayNumber: selectedDayNumber, eventId: selectedEventId, setView: setActiveTab, setDay: setSelectedDayNumber, selectEvent, clearEvent } = usePlanLocation(days, displayPlan?.events ?? noEvents);
+  const { view: activeTab, dayNumber: selectedDayNumber, eventId: selectedEventId, setView: setActiveTab, setDay: setSelectedDayNumber, selectEvent, clearEvent } = usePlanLocation(days, displayPlan?.events ?? noEvents, initialSearch);
   const history = planHistory ?? plans;
   const currentVersionNumber = Math.max(currentPlan?.versionNumber ?? 0, ...savedVersionHistory.map(plan => plan.versionNumber)) || null;
   const versionHistory = [...new Map(
@@ -161,6 +172,14 @@ export function PlanOverview({
   const abortControllerRef = useRef<AbortController | null>(null);
   const generatedCallbackRef = useRef(onPlanGenerated);
   const workspaceRef = useRef<HTMLElement>(null);
+
+  useEffect(() => {
+    if (activeTab === "timeline") {
+      for (const button of workspaceRef.current!.querySelectorAll<HTMLButtonElement>('[data-review="plan-days"] button[aria-pressed="true"]')) {
+        button.scrollIntoView({ inline: "nearest", block: "nearest" });
+      }
+    }
+  }, [activeTab, selectedDayNumber]);
 
   useEffect(() => {
     const menus = () => workspaceRef.current?.querySelectorAll<HTMLDetailsElement>("details[data-toolbar-menu]") ?? [];
@@ -444,9 +463,9 @@ export function PlanOverview({
           ) : null}
 
           <div id="plan-views" className={styles.planViews}>
-            {activeTab !== "timeline" && activeTab !== "more" ? <div className={styles.mobileViewHeading}><h3>{viewTabs.find(([view]) => view === activeTab)?.[1]}</h3><button type="button" onClick={() => selectView("more")}>更多工具</button></div> : null}
-            <div id="plan-tools" className={styles.planTools} data-mobile-open={activeTab === "more"} role={activeTab === "more" ? "tabpanel" : undefined} aria-label={activeTab === "more" ? "更多" : undefined}>
-            <h3 className={styles.mobileToolsTitle}>旅行工具</h3>
+            {activeTab !== "timeline" && activeTab !== "more" ? <div className={styles.mobileViewHeading}><h3>{viewTabs.find(([view]) => view === activeTab)?.[1]}</h3></div> : null}
+            <div id="plan-tools" className={styles.planTools} data-mobile-open={activeTab === "more"} role={activeTab === "more" ? "region" : undefined} aria-labelledby={activeTab === "more" ? "plan-tools-title" : undefined}>
+            <h3 id="plan-tools-title" className={styles.mobileToolsTitle} aria-label="更多">旅行工具</h3>
             <div className={styles.overviewToolbar}>
               <div className={styles.versionTools}>
                 <details name="trip-plan-actions" data-toolbar-menu className={styles.versionMenu}>
@@ -515,7 +534,7 @@ export function PlanOverview({
 
             </div>
 
-            {activeTab === "more" && <div className="grid gap-3 py-4">{([["transport", "门到门交通"], ["advisories", "行程提醒"], ["accommodation", "住宿推荐"], ["replan", "AI 重新规划"]] as const).map(([view, title]) => <button key={view} type="button" className="min-h-12 rounded-lg border border-sand bg-white px-4 py-3 text-left font-semibold" onClick={() => selectView(view)}>{title}</button>)}</div>}
+            {activeTab === "more" && <div className="grid gap-2 py-4">{(["transport", "advisories", "accommodation", "replan"] as const).map(view => <button key={view} type="button" className="flex min-h-(--control-h-lg) items-center justify-between rounded-lg border border-line bg-surface px-4 text-body font-medium text-ink hover:border-line-strong hover:bg-hover active:bg-pressed focus-visible:outline-2 focus-visible:outline-(--focus-color)" onClick={() => selectView(view)}>{viewTabs.find(([key]) => key === view)![1]}<ChevronRight aria-hidden="true" className="size-(--icon-sm)" /></button>)}</div>}
             </div>
 
             <div className={styles.workspaceSidebar}>
@@ -533,48 +552,23 @@ export function PlanOverview({
                     event.preventDefault();
                     const next = event.key === "Home" ? 0 : event.key === "End" ? viewTabs.length - 1 : (index + (event.key === "ArrowRight" ? 1 : -1) + viewTabs.length) % viewTabs.length;
                     setActiveTab(viewTabs[next][0]); document.getElementById(`plan-tab-${viewTabs[next][0]}`)?.focus();
-                  }} className={`rounded-lg font-medium transition-all ${activeTab === view ? "bg-sage text-white shadow-sm" : "text-graphite hover:bg-white/70 hover:text-charcoal"}`}>{label}</button>)}
+                  }}>{label}</button>)}
               </div>
-              <p className={styles.workspaceStats}>
-                共 {days.length} 天｜{displayPlan.events.length} 个日程｜
-                {displayPlan.pendingItems.length} 项待确认
-              </p>
             </div>
 
-            <div id="plan-panel-timeline" hidden={activeTab !== "timeline"} role="tabpanel" aria-label="每日时间轴" aria-labelledby="plan-tab-timeline" tabIndex={0}>
-              <div data-review="plan-days" className={styles.chapters} aria-label="选择行程日期">{days.map((day) => <button key={day.dayNumber} type="button" onClick={() => handleDayChange(day.dayNumber)} aria-pressed={day.dayNumber === selectedDay?.dayNumber} aria-label={`第 ${day.dayNumber} 天｜${day.date}｜${day.theme}`} className={styles.chapter}>
-                <span className={styles.chapterNumber}>Day {String(day.dayNumber).padStart(2, "0")}</span><span className={styles.chapterInfo}><strong>{day.theme}</strong><span>{day.date.slice(5).replace("-", ".")} · {day.events.length} 项安排</span></span>
+            <div id="plan-panel-timeline" hidden={activeTab !== "timeline"} role="tabpanel" aria-labelledby="plan-tab-timeline" tabIndex={0}>
+              <div data-review="plan-days" role="group" className={styles.chapters} aria-label="选择行程日期">{days.map((day) => <button key={day.dayNumber} type="button" onClick={() => handleDayChange(day.dayNumber)} aria-pressed={day.dayNumber === selectedDay?.dayNumber} className={styles.chapter}>
+                <span className={styles.chapterLine}><span className={styles.chapterNumber}>第 {day.dayNumber} 天</span><time dateTime={day.date}>{formatDayDate(day.date)}</time></span><strong title={day.theme}>{day.theme}</strong>
               </button>)}</div>
               {selectedDay ? <div className={styles.companionLayout}>
                 <div data-review="plan-day-content" className={styles.timelineColumn}>
-                  <div className={styles.dayHeading}><h4>{selectedDay.theme}</h4><span>{selectedDay.date}</span></div>
+                  <div className={styles.dayHeading}><h2>{selectedDay.theme}</h2><time dateTime={selectedDay.date}>{formatDayDate(selectedDay.date)}</time></div>
                   <PlanTimeline tripId={tripId} plan={displayPlan} day={selectedDay} onSaved={handlePlanSaved} selectedEventId={selectedEventId} highlightedEventId={hoveredEventId} onEventHover={setHoveredEventId} onEventSelect={handleEventSelect} onEventClose={clearEvent} isActive={activeTab === "timeline"} advisories={advisoryData.view?.items ?? []} onAdvisories={openAdvisories} />
                 </div>
                 {activeTab === "timeline" && <PlanCompanion plan={displayPlan} day={selectedDay} selectedEventId={selectedEventId} highlightedEventId={hoveredEventId} onEventHover={setHoveredEventId} advisories={advisoryData} onEventSelect={handleCompanionSelect} onMap={() => setActiveTab("map")} onBudget={() => setActiveTab("budget")} onAdvisories={openAdvisories} />}
               </div> : null}
             </div>
-            <div id="plan-panel-map" hidden={activeTab !== "map"} role="tabpanel" aria-label="地图" aria-labelledby="plan-tab-map" tabIndex={0}>
-              {hasOpenedMap || activeTab === "map" ? (
-              <PlanMap key={`${displayPlan.id}/${displayPlan.editRevision ?? 0}`} tripId={tripId} plan={displayPlan} onSaved={handlePlanSaved} selectedDayNumber={selectedDayNumber} onDayChange={handleDayChange} selectedEventId={selectedEventId} onEventSelect={handleEventSelect} />
-              ) : null}
-            </div>
-            <div id="plan-panel-accommodation" className="plan-accommodation-panel" hidden={activeTab !== "accommodation"} role="tabpanel" aria-label="住宿推荐" aria-labelledby="plan-tab-accommodation" tabIndex={0}>{(hasOpenedAccommodation || activeTab === "accommodation") && <AccommodationPanel key={`${displayPlan.id}/${displayPlan.editRevision ?? 0}`} tripId={tripId} plan={displayPlan} onSaved={handlePlanSaved} selectedEventId={selectedEventId} selectedDayNumber={selectedDayNumber} onEventChange={(id, day) => selectEvent(id, "accommodation", day)} />}</div>
-            <div id="plan-panel-checklist" className="plan-checklist-panel" hidden={activeTab !== "checklist"} role="tabpanel" aria-label="出发前清单" aria-labelledby="plan-tab-checklist" tabIndex={0}>
-              {(hasOpenedChecklist || activeTab === "checklist") && <ChecklistPanel key={`${displayPlan.id}/${displayPlan.editRevision ?? 0}`} tripId={tripId} plan={displayPlan} onEvent={handleEventSelect} advisories={advisoryData.view?.items ?? []} onAdvisories={openAdvisories} focusId={checklistFocusId} />}
-            </div>
-            <div id="plan-panel-advisories" hidden={activeTab !== "advisories"} role="tabpanel" aria-label="行程提醒" aria-labelledby="plan-tab-advisories" tabIndex={0}>{activeTab === "advisories" && <AdvisoryPanel data={advisoryData} plan={displayPlan} onEvent={handleEventSelect} onChecklist={(id) => { setChecklistFocusId(id); setActiveTab("checklist"); }} onReplan={goal => { setReminderGoal({ planId: displayPlan.id, editRevision: displayPlan.editRevision ?? 0, goal }); setActiveTab("replan"); }} />}</div>
-            <div id="plan-panel-replan" className="plan-replan-panel" hidden={activeTab !== "replan"} role="tabpanel" aria-label="AI 重新规划" aria-labelledby="plan-tab-replan" tabIndex={0}>{(hasOpenedReplan || activeTab === "replan") && <ReplanPanel key={`${displayPlan.id}/${displayPlan.editRevision ?? 0}`} tripId={tripId} plan={displayPlan} requestState={requestState} onSaved={handlePlanSaved} onOpenRequirements={openRequirements} initialGoal={reminderGoal?.planId === displayPlan.id && reminderGoal.editRevision === (displayPlan.editRevision ?? 0) ? reminderGoal.goal : null} />}</div>
-            <TripBottomNav tripId={tripId} active={activeTab} onSelect={selectView} />
-            <div id="plan-panel-transport" hidden={activeTab !== "transport"} role="tabpanel" aria-label="门到门交通" aria-labelledby="plan-tab-transport" tabIndex={0}>
-              {(hasOpenedTransport || activeTab === "transport") && <TransportOverview
-                tripId={tripId}
-                plan={displayPlan}
-                onSaved={handlePlanSaved}
-                direction={transportDirection}
-                onDirectionChange={handleTransportDirection}
-              />}
-            </div>
-            <div id="plan-panel-budget" className="plan-budget-panel" hidden={activeTab !== "budget"} role="tabpanel" aria-label="预算" aria-labelledby="plan-tab-budget" tabIndex={0}>
+            <div id="plan-panel-budget" className="plan-budget-panel" hidden={activeTab !== "budget"} role="tabpanel" aria-labelledby="plan-tab-budget" tabIndex={0}>
               {hasOpenedBudget || activeTab === "budget" ? (
               <PlanBudget
                 tripId={tripId}
@@ -583,6 +577,26 @@ export function PlanOverview({
               />
               ) : null}
             </div>
+            <div id="plan-panel-transport" hidden={activeTab !== "transport"} role="tabpanel" aria-labelledby="plan-tab-transport" tabIndex={0}>
+              {(hasOpenedTransport || activeTab === "transport") && <TransportOverview
+                tripId={tripId}
+                plan={displayPlan}
+                onSaved={handlePlanSaved}
+                direction={transportDirection}
+                onDirectionChange={handleTransportDirection}
+              />}
+            </div>
+            <div id="plan-panel-accommodation" className="plan-accommodation-panel" hidden={activeTab !== "accommodation"} role="tabpanel" aria-labelledby="plan-tab-accommodation" tabIndex={0}>{(hasOpenedAccommodation || activeTab === "accommodation") && <AccommodationPanel key={`${displayPlan.id}/${displayPlan.editRevision ?? 0}`} tripId={tripId} plan={displayPlan} onSaved={handlePlanSaved} selectedEventId={selectedEventId} selectedDayNumber={selectedDayNumber} onEventChange={(id, day) => selectEvent(id, "accommodation", day)} />}</div>
+            <div id="plan-panel-map" hidden={activeTab !== "map"} role="tabpanel" aria-labelledby="plan-tab-map" tabIndex={0}>
+              {hasOpenedMap || activeTab === "map" ? (
+              <PlanMap key={`${displayPlan.id}/${displayPlan.editRevision ?? 0}`} tripId={tripId} plan={displayPlan} onSaved={handlePlanSaved} selectedDayNumber={selectedDayNumber} onDayChange={handleDayChange} selectedEventId={selectedEventId} onEventSelect={handleEventSelect} />
+              ) : null}
+            </div>
+            <div id="plan-panel-checklist" className="plan-checklist-panel" hidden={activeTab !== "checklist"} role="tabpanel" aria-labelledby="plan-tab-checklist" tabIndex={0}>
+              {(hasOpenedChecklist || activeTab === "checklist") && <ChecklistPanel key={`${displayPlan.id}/${displayPlan.editRevision ?? 0}`} tripId={tripId} plan={displayPlan} onEvent={handleEventSelect} advisories={advisoryData.view?.items ?? []} onAdvisories={openAdvisories} focusId={checklistFocusId} />}
+            </div>
+            <div id="plan-panel-advisories" hidden={activeTab !== "advisories"} role="tabpanel" aria-labelledby="plan-tab-advisories" tabIndex={0}>{activeTab === "advisories" && <AdvisoryPanel data={advisoryData} plan={displayPlan} onEvent={handleEventSelect} onChecklist={(id) => { setChecklistFocusId(id); setActiveTab("checklist"); }} onReplan={goal => { setReminderGoal({ planId: displayPlan.id, editRevision: displayPlan.editRevision ?? 0, goal }); setActiveTab("replan"); }} />}</div>
+            <div id="plan-panel-replan" className="plan-replan-panel" hidden={activeTab !== "replan"} role="tabpanel" aria-labelledby="plan-tab-replan" tabIndex={0}>{(hasOpenedReplan || activeTab === "replan") && <ReplanPanel key={`${displayPlan.id}/${displayPlan.editRevision ?? 0}`} tripId={tripId} plan={displayPlan} requestState={requestState} onSaved={handlePlanSaved} onOpenRequirements={openRequirements} initialGoal={reminderGoal?.planId === displayPlan.id && reminderGoal.editRevision === (displayPlan.editRevision ?? 0) ? reminderGoal.goal : null} />}</div>
           </div>
 
         </>
@@ -598,6 +612,7 @@ export function PlanOverview({
           <span className={styles.emptyFootnote}>需要调整想法时，可使用右上角的「修改需求 / 重新生成」。</span>
         </div>
       )}
+      {displayPlan && <TripBottomNav tripId={tripId} active={activeTab} onSelect={selectView} />}
     </section>
   );
 }

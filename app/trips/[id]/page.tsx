@@ -1,5 +1,5 @@
 import { tripPageMetadata } from "@/lib/trip-page-metadata";
-export async function generateMetadata({ params }: { params: Promise<{ id: string }> }) { return tripPageMetadata((await params).id, "行程"); }
+export async function generateMetadata({ params }: { params: Promise<{ id: string }> }) { return tripPageMetadata((await params).id, ""); }
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requirePageAppAccess } from "@/lib/page-access";
@@ -13,13 +13,13 @@ import { resolveDestination } from "@/lib/destination-inference";
 import { coverPhotoForDestination } from "@/lib/cover-destination";
 import { listSavedDestinationCovers } from "@/lib/gallery-service";
 import { TripDeleteButton } from "../trip-delete-button";
-import styles from "../trips.module.css";
+import editorStyles from "@/app/components/trip-editor.module.css";
 
 export const dynamic = "force-dynamic";
 
 type TripDetailPageProps = {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ planVersion?: string; planningNotice?: string }>;
+  searchParams: Promise<{ planVersion?: string; planningNotice?: string; view?: string; day?: string; event?: string }>;
 };
 
 export default async function TripDetailPage({
@@ -29,7 +29,8 @@ export default async function TripDetailPage({
   await requirePageAppAccess();
 
   const { id } = await params;
-  const { planVersion, planningNotice } = await searchParams;
+  const { planVersion, planningNotice, view = "", day = "", event = "" } = await searchParams;
+  const initialSearch = new URLSearchParams({ view, day, event }).toString();
   const trip = await getTrip(id);
 
   if (!trip) {
@@ -65,23 +66,20 @@ export default async function TripDetailPage({
   );
 
   return (
-    // The cover-width contract shared with the editorial cover header: the nav
-    // band and the editor header line up on the same 1260px column.
-    <main className={`${styles.detailPage} detail-page`}>
-      <div className={`${styles.detailContent} detail-content`}>
+    <main>
         <TripEditor
           coverPhoto={coverPhoto}
           navigation={
-            <nav className="mb-4 flex flex-nowrap items-center justify-between gap-2 border-b border-white/15 pb-4 sm:gap-4" aria-label="旅行导航">
+            <nav className="flex items-center justify-between gap-3 border-b border-stage-line pb-3" aria-label="旅行导航">
               <div className="flex min-w-0 items-center gap-4">
-                <Link className="inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded-full bg-white/12 px-3 py-1 text-xs font-medium text-white transition hover:bg-white/20 sm:px-4 sm:py-1.5 sm:text-sm" href="/trips">
-                  ← 返回列表
+                <Link className="relative inline-flex h-(--control-h-sm) shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-stage-line bg-stage-fill px-3 text-small text-stage-fg hover:bg-stage-fill-hover before:absolute before:-inset-1.5" href="/trips">
+                  ← 我的旅行
                 </Link>
-                <span className="hidden truncate font-serif text-sm tracking-wide text-white/75 sm:inline">Serendipity · 个人旅行规划工作室</span>
+                <span className="hidden truncate text-caption text-stage-fg-tertiary lg:inline">Serendipity</span>
               </div>
               <div className="flex shrink-0 items-center gap-1.5 sm:gap-2.5">
-                <Link href="/" className="inline-flex items-center gap-2 whitespace-nowrap rounded-full bg-white/12 px-2.5 py-1.5 text-xs font-medium text-white backdrop-blur-md transition hover:bg-white/20 sm:px-4 sm:text-sm">返回首页</Link>
-                <TripDeleteButton tripId={trip.id} tripTitle={displayTitle} className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full bg-white/12 px-2.5 py-1.5 text-xs font-medium text-white backdrop-blur-md transition hover:bg-white/20 sm:px-4 sm:text-sm" />
+                <Link href="/" className="relative inline-flex h-(--control-h-sm) items-center whitespace-nowrap px-2 text-small text-stage-fg-secondary hover:text-stage-fg before:absolute before:-inset-1.5">返回首页</Link>
+                <TripDeleteButton tripId={trip.id} tripTitle={displayTitle} className={`${editorStyles.detailDeleteAction} relative inline-flex h-(--control-h-sm) items-center gap-1.5 whitespace-nowrap rounded-full px-2 text-small text-stage-fg-tertiary hover:bg-stage-fill hover:text-stage-fg before:absolute before:-inset-1.5`} />
               </div>
             </nav>
           }
@@ -95,9 +93,9 @@ export default async function TripDetailPage({
           plans={plansWithEvidence}
           planHistory={planHistory}
           selectedVersionNumber={selectedVersionNumber}
-          planningNotice={typeof planningNotice === "string" ? planningNotice.slice(0, 600) : null}
+          initialSearch={initialSearch}
+          planningNotice={typeof planningNotice === "string" ? planningNotice.slice(0, 120) : null}
         />
-      </div>
     </main>
   );
 }

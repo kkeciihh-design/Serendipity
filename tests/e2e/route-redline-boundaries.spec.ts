@@ -49,7 +49,7 @@ test("preparation edits reveal redline conflicts after save and refresh while th
   const redline = page.getByRole("region", { name: "时间红线", exact: true });
   await page.getByRole("tab", { name: "门到门交通", exact: true }).click();
   await expect(redline.getByText(/建议最晚 .*08:55/)).toBeVisible();
-  await page.getByRole("tab", { name: "每日时间轴", exact: true }).click();
+  await page.getByRole("tab", { name: "每日行程", exact: true }).click();
   await page.getByRole("button", { name: /^第 \d+ 项：出行准备$/ }).click();
   await page.getByLabel("时长（分钟）", { exact: true }).fill("70");
   await page.getByRole("button", { name: "保存修改", exact: true }).click();

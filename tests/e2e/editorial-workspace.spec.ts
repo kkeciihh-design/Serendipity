@@ -53,6 +53,10 @@ test("the sticky companion draws daily pins and routes on its basemap and select
   await controlledBasemap(page);
   await page.goto(`/trips/${tripId}`);
   await page.evaluate(() => document.fonts.ready);
+  const firstDate = page.locator('[data-review="plan-days"] button[aria-pressed="true"] time');
+  await expect(firstDate).toHaveText(/^\d{1,2}月\d{1,2}日 周[日一二三四五六]$/);
+  await expect(page.locator('[data-review="plan-day-content"] > div > time').first()).toHaveText(await firstDate.innerText());
+  await expect(page).toHaveTitle("杭州 · 两日轻松漫游 · Serendipity");
   const companion = page.getByRole("complementary", { name: "当日伴随看板" });
   const map = await expectCompanionBasemap(companion, 1);
   await expect(map.locator('.serendipity-map-pin[title="柳浪闻莺 · 用户已确认"]')).toBeVisible();
@@ -62,7 +66,7 @@ test("the sticky companion draws daily pins and routes on its basemap and select
   await expect(map.locator(".serendipity-map-route-arrow").first()).toBeVisible();
   const tabs = page.getByRole("tablist", { name: "计划视图" });
   await expect(tabs.getByRole("tab")).toHaveCount(8);
-  for (const name of ["每日时间轴", "地图", "预算", "门到门交通", "住宿推荐", "出发前清单", "行程提醒", "AI 重新规划"]) {
+  for (const name of ["每日行程", "地图", "预算", "门到门交通", "住宿推荐", "出发前清单", "行程提醒", "AI 重新规划"]) {
     await expect(tabs.getByRole("tab", { name, exact: true })).toBeVisible();
   }
   await expect(companion).toHaveCSS("position", "sticky");
@@ -74,14 +78,17 @@ test("the sticky companion draws daily pins and routes on its basemap and select
   await page.evaluate(() => window.scrollBy(0, 80));
   await expect.poll(() => companion.evaluate((element, top) => Math.abs(element.getBoundingClientRect().top - top), pinnedTop)).toBeLessThan(2);
 
-  await page.getByRole("button", { name: /^第 2 天｜/ }).click();
+  await page.getByRole("button", { name: /^第 2 天 / }).click();
+  const secondDate = page.locator('[data-review="plan-days"] button[aria-pressed="true"] time');
+  await expect(secondDate).toHaveText(/^\d{1,2}月\d{1,2}日 周[日一二三四五六]$/);
+  await expect(page.locator('[data-review="plan-day-content"] > div > time').first()).toHaveText(await secondDate.innerText());
   await expect(companion).toContainText("THE DAILY ROUTE · 02");
   await expectCompanionBasemap(companion, 1);
   await expect(map.locator('.serendipity-map-pin[title="柳浪闻莺 · 用户已确认"]')).toHaveCount(0);
   const villagePin = map.locator('.serendipity-map-pin[title="龙井村 · 用户已确认"]');
   await expect(villagePin).toBeVisible();
   await villagePin.click();
-  await expect(tabs.getByRole("tab", { name: "每日时间轴", exact: true })).toHaveAttribute("aria-selected", "true");
+  await expect(tabs.getByRole("tab", { name: "每日行程", exact: true })).toHaveAttribute("aria-selected", "true");
   await expect(page.locator("#timeline-event-d2-activity > div")).toHaveAttribute("data-selected", "true");
   await expect(page.getByRole("heading", { name: "编辑：龙井村寻茶" })).toBeVisible();
   expect(await db.planVersion.count({ where: { tripId } })).toBe(1);
@@ -102,8 +109,8 @@ test("tablet and mobile retain both companion and chapters without horizontal pa
     const companionBounds = await companion.boundingBox();
     expect(companionBounds!.y).toBeGreaterThan(timelineBounds!.y + timelineBounds!.height);
   }
-  await page.getByRole("button", { name: /^第 2 天｜/ }).click();
-  await expect(page.getByRole("button", { name: /^第 2 天｜/ })).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("button", { name: /^第 2 天 / }).click();
+  await expect(page.getByRole("button", { name: /^第 2 天 / })).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByRole("button", { name: /^第 \d+ 项：龙井村寻茶$/ })).toBeVisible();
   await expect(companion).toContainText("THE DAILY ROUTE · 02");
   const map = await expectCompanionBasemap(companion, 1);

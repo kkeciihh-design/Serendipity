@@ -1,3 +1,9 @@
+export function formatDayDate(date: string) {
+  const [, month, day] = date.split("-").map(Number);
+  const weekday = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"][new Date(`${date}T00:00:00Z`).getUTCDay()];
+  return `${month}月${day}日 ${weekday}`;
+}
+
 export function formatTripDateTime(date: Date) {
   return new Intl.DateTimeFormat("zh-CN", {
     year: "numeric",

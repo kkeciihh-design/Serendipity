@@ -67,6 +67,7 @@ export function TripEditor({
   planHistory,
   selectedVersionNumber,
   planningNotice = null,
+  initialSearch = "",
   navigation,
   coverPhoto,
 }: {
@@ -76,6 +77,7 @@ export function TripEditor({
   planHistory?: PlanVersionSummaryClient[];
   selectedVersionNumber: number | null;
   planningNotice?: string | null;
+  initialSearch?: string;
   navigation?: ReactNode;
   coverPhoto?: GalleryPhoto;
 }) {
@@ -190,8 +192,8 @@ export function TripEditor({
   };
 
   return (
-    <div className={styles.editor}>
-      <header className={styles.compactHeader} data-testid="compact-trip-header">
+    <>
+      <header className={styles.compactHeader} data-testid="compact-trip-header" data-surface="stage">
         {coverPhoto ? (
           <div className={styles.compactCoverMedia} aria-hidden="true">
             <Image fill preload sizes="100vw" src={coverPhoto.src} alt="" className="h-full w-full object-cover" style={{ objectPosition: coverPhoto.position }} />
@@ -294,6 +296,7 @@ export function TripEditor({
         tripId={trip.id}
         tripTitle={displayTitle}
         originalRequest={currentRequest.originalRequest}
+        initialSearch={initialSearch}
         planningNotice={planningNoticeDismissed ? null : planningNotice}
         plans={plans}
         planHistory={planHistory}
@@ -311,6 +314,6 @@ export function TripEditor({
 
 
       </div>
-    </div>
+    </>
   );
 }

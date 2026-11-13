@@ -6,16 +6,20 @@
 .planViews { min-width: 0; margin-top: 0; scroll-margin-top: var(--space-4); }
 .planTools { scroll-margin-top: var(--space-4); }
 .mobileToolsTitle, .mobileViewHeading { display: none; }
-.planViews > [role="tabpanel"]:focus-visible { outline: 2px solid var(--focus-color); outline-offset: 4px; border-radius: var(--radius-md); }
-.viewTabs { display: inline-flex; flex-wrap: wrap; max-width: 100%; gap: var(--space-1); border: 1px solid var(--line-default); border-radius: var(--radius-full); padding: var(--space-1); background: var(--bg-sunken); }
-.viewTabs > button { min-height: var(--control-h-md); padding: var(--space-2) var(--space-3); border-radius: var(--radius-full); color: var(--fg-secondary); font-size: var(--fs-small); line-height: var(--lh-small); white-space: nowrap; transition: background-color var(--dur-fast) var(--ease-standard), color var(--dur-fast) var(--ease-standard), box-shadow var(--dur-fast) var(--ease-standard); }
-.viewTabs > button[aria-selected="true"] { border-radius: var(--radius-full); background: var(--bg-selected); color: var(--accent); }
-.viewTabs > button[aria-selected="false"]:hover { background: var(--bg-hover); color: var(--accent); }
-.viewTabs > button:focus-visible { outline: 2px solid var(--focus-color); outline-offset: 3px; }
-.workspaceSidebar { display: flex; min-width: 0; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3); margin-top: var(--space-3); margin-bottom: var(--space-5); }
-.workspaceStats { color: var(--fg-secondary); font-size: var(--fs-small); line-height: var(--lh-small); white-space: nowrap; }
+.planViews > [role="tabpanel"]:focus-visible { outline: 2px solid var(--focus-color); outline-offset: 4px; border-radius: var(--radius-xl); }
+.viewTabs { display: flex; gap: var(--space-1); padding-bottom: var(--space-2); overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x proximity; }
+.viewTabs > button { flex: none; scroll-snap-align: start; min-height: var(--control-h-md); padding-inline: var(--space-4); border-radius: var(--radius-md); color: var(--fg-secondary); font-size: var(--fs-body); font-weight: var(--fw-medium); white-space: nowrap; transition: background-color var(--dur-fast) var(--ease-standard), color var(--dur-fast) var(--ease-standard); }
+.viewTabs > button:hover { background: var(--bg-hover); color: var(--fg-primary); }
+.viewTabs > button:active { background: var(--bg-pressed); }
+.viewTabs > button[aria-selected="true"] { background: var(--bg-selected); color: var(--accent); font-weight: var(--fw-semibold); }
+.viewTabs > button:focus-visible { outline: 2px solid var(--focus-color); outline-offset: -2px; }
+.workspaceSidebar { min-width: 0; margin-block: var(--space-2) var(--space-6); border-bottom: 1px solid var(--line-hairline); }
+.panelLoading { animation: fade-in var(--dur-base) var(--ease-enter) var(--delay-loading) both; }
+@keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
+@media (width < 64rem) { .viewTabs { mask-image: linear-gradient(90deg, #000 calc(100% - var(--space-8)), transparent); } }
+@media (width < 48rem) { .workspaceSidebar { margin-bottom: var(--space-5); } }
 
-.versionTools, .companionHeading, .dayHeading { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
+.versionTools, .companionHeading { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
 
 /* 2 Toolbar and menus: plan-overview. */
 .versionTools { flex-wrap: wrap; justify-content: flex-end; }
@@ -148,20 +152,22 @@
 }
 
 /* 3 Day navigation and content: plan-overview. */
-.chapters { display: flex; overflow-x: auto; gap: var(--space-3); padding: var(--space-4) var(--space-1) var(--space-4); scrollbar-width: thin; scrollbar-color: var(--scrollbar-thumb) transparent; mask-image: linear-gradient(to right, transparent, var(--fg-primary) var(--space-4), var(--fg-primary) calc(100% - var(--space-4)), transparent); }
-.chapter { display: flex; align-items: center; gap: var(--space-4); flex-shrink: 0; min-width: 13.5rem; padding: var(--space-3) var(--space-5); border: 1px solid transparent; border-radius: var(--radius-xl); background: transparent; color: var(--fg-secondary); text-align: left; transition: background-color var(--dur-fast) var(--ease-standard), border-color var(--dur-fast) var(--ease-standard), box-shadow var(--dur-fast) var(--ease-standard); }
-.chapter:hover { background: var(--bg-sunken); }
-.chapter[aria-pressed="true"] { border-color: var(--accent-line); background: var(--bg-selected); color: var(--accent); }
-.chapterNumber { font-family: var(--ff-serif); font-size: var(--fs-h2); font-style: italic; white-space: nowrap; }
+.chapters { display: flex; gap: var(--space-2); padding-block: var(--space-1); overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x proximity; }
+.chapter { display: grid; gap: 2px; flex: none; min-width: 10rem; max-width: 15rem; scroll-snap-align: start; padding: var(--space-2) var(--space-4); border: 1px solid transparent; border-radius: var(--radius-lg); color: var(--fg-secondary); text-align: left; transition: background-color var(--dur-fast) var(--ease-standard), border-color var(--dur-fast) var(--ease-standard); }
+.chapter:hover { background: var(--bg-hover); }
+.chapter:active { background: var(--bg-pressed); }
+.chapter:focus-visible { outline: 2px solid var(--focus-color); outline-offset: -2px; }
+.chapter[aria-pressed="true"] { border-color: var(--accent-line); background: var(--bg-selected); }
+.chapterLine { display: flex; align-items: baseline; gap: var(--space-2); }
+.chapterNumber { font-family: var(--ff-serif); font-size: var(--fs-body); font-weight: var(--fw-semibold); color: var(--fg-primary); white-space: nowrap; }
 .chapter[aria-pressed="true"] .chapterNumber { color: var(--accent); }
-.chapterInfo { display: grid; gap: var(--space-1); max-width: 13rem; }
-.chapterInfo strong { display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; font-size: var(--fs-body); font-weight: var(--fw-semibold); overflow-wrap: anywhere; }
-.chapterInfo > span { font-size: var(--fs-caption); }
+.chapterLine time { font-size: var(--fs-caption); color: var(--fg-tertiary); font-variant-numeric: tabular-nums; }
+.chapter strong { overflow: hidden; font-size: var(--fs-small); font-weight: var(--fw-medium); text-overflow: ellipsis; white-space: nowrap; }
 .companionLayout { display: grid; gap: var(--space-6); align-items: start; }
 .timelineColumn { min-width: 0; }
-.dayHeading { padding: var(--space-1) 0 var(--space-3); margin-bottom: var(--space-1); border-bottom: 1px solid var(--line-default); }
-.dayHeading h4 { font-family: var(--ff-serif); font-size: var(--fs-h3); font-weight: var(--fw-semibold); color: var(--fg-primary); letter-spacing: .02em; }
-.dayHeading > span { padding: var(--space-1) var(--space-3); border-radius: var(--radius-full); background: var(--bg-sunken); color: var(--fg-secondary); font-family: var(--ff-mono); font-size: var(--fs-caption); }
+.dayHeading { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); margin-block: var(--space-4) var(--space-3); padding-bottom: var(--space-3); border-bottom: 1px solid var(--line-hairline); }
+.dayHeading h2 { font-family: var(--ff-serif); font-size: var(--fs-h3); line-height: var(--lh-h3); font-weight: var(--fw-semibold); color: var(--fg-primary); text-wrap: balance; }
+.dayHeading time { flex: none; font-size: var(--fs-small); color: var(--fg-tertiary); font-variant-numeric: tabular-nums; }
 
 /* 4 Companion cards: plan-companion. */
 .companion { display: grid; min-width: 0; gap: var(--space-4); align-self: start; }
@@ -240,7 +246,6 @@
   .mobileToolsTitle { display: block; padding-block: var(--space-1) var(--space-2); font-family: var(--ff-serif); font-size: var(--fs-h3); color: var(--fg-primary); }
   .mobileViewHeading { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); margin-bottom: var(--space-2); }
   .mobileViewHeading h3 { font-size: var(--fs-title); font-weight: var(--fw-semibold); color: var(--fg-primary); }
-  .mobileViewHeading button { min-height: var(--touch-min); color: var(--accent); font-size: var(--fs-small); }
   .planViews { margin-top: var(--space-1); }
   .overviewToolbar { gap: var(--space-1) var(--space-2); margin-top: var(--space-1); }
   .overviewToolbar .versionTools { margin-right: 0; }
@@ -254,12 +259,7 @@
   .toolbar > .actionMenu { position: static; }
   .toolbar .actionMenuPanel { position: absolute; left: 0; right: 0; top: 100%; width: 100%; min-width: 0; max-width: 100%; z-index: var(--z-dropdown); }
   .viewTabs { display: none; }
-  .viewTabs > button { flex: 0 0 auto; min-height: var(--control-h-md); padding-inline: var(--space-4); font-size: var(--fs-small); }
-  .chapters { gap: var(--space-2); padding: var(--space-2) 0 var(--space-2); }
-  .chapter { padding: var(--space-2) var(--space-4); gap: var(--space-3); min-width: 10rem; max-width: 13.5rem; }
-  .chapterNumber { font-size: var(--fs-h3); }
-  .chapterInfo strong { font-size: var(--fs-body);  font-weight: var(--fw-semibold); }
-  .dayHeading h4 { font-size: var(--fs-title); }
+  .dayHeading h2 { font-size: var(--fs-title); }
   .actionMenuPanel {
     position: static;
     margin-top: var(--space-2);
@@ -270,9 +270,8 @@
   }
 }
 
-@media (width >= 64rem) { .companionLayout { grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); } .companion { position: sticky; top: var(--space-5); }
+@media (width >= 64rem) { .companionLayout { grid-template-columns: minmax(0, 1fr) var(--w-aside); gap: var(--space-8); } .companion { position: sticky; top: var(--space-6); max-height: calc(100dvh - 2 * var(--space-6)); overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; }
   .overviewToolbar { padding-block: 0 var(--space-2); }
-  .workspaceSidebar { margin-top: var(--space-2); margin-bottom: var(--space-3); }
   .overviewToolbar .snapshotToggle,
   .overviewToolbar .versionMenu > summary { border-color: transparent; background: var(--bg-sunken); }
   .overviewToolbar .snapshotToggle:hover,
@@ -294,9 +293,7 @@
 
   .overviewToolbar .toolbar { flex: 1 1 auto; justify-content: flex-end; gap: var(--space-1); }
   .overviewToolbar .actionMenu:last-child > .actionMenuPanel { right: 0; left: auto; }
-  .companionLayout { gap: var(--space-6); }
   .companionCard { padding: var(--space-4); }
-  .chapters { max-width: 100%; }
 }
 
 @media (prefers-reduced-motion: reduce) {

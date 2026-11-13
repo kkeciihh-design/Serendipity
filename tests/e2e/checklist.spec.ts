@@ -86,7 +86,7 @@ test("links navigate to the correct event and ticket; history and cross-origin m
   const id = await seed(request); await open(page, id);
   const reservation = panel(page).getByRole("region", { name: "预约清单", exact: true });
   await expect(reservation.getByRole("link", { name: "官方入口", exact: true })).toHaveAttribute("href", /^https:\/\/www.hnmuseum.com\//);
-  await reservation.getByRole("button", { name: "相关活动", exact: true }).click(); await expect(page.getByRole("tab", { name: "每日时间轴", exact: true })).toHaveAttribute("aria-selected", "true"); await expect(page.locator("#timeline-event-d1-activity")).toBeInViewport();
+  await reservation.getByRole("button", { name: "相关活动", exact: true }).click(); await expect(page.getByRole("tab", { name: "每日行程", exact: true })).toHaveAttribute("aria-selected", "true"); await expect(page.locator("#timeline-event-d1-activity")).toBeInViewport();
   await page.setViewportSize({ width: 390, height: 900 }); await selectPlanView(page, "checklist");
   await panel(page).getByRole("button", { name: "关联票据", exact: true }).first().click(); await expect(page.getByRole("tabpanel", { name: "门到门交通", exact: true })).toBeVisible();
   const before = await request.get(`/api/trips/${id}/checklist?planVersion=1`); const view = (await before.json()).checklist;

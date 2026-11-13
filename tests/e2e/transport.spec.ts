@@ -260,9 +260,9 @@ test("high-speed rail drafts become stable active tickets and preserve both comp
   await expect(page.getByRole("tab", { name: "门到门交通", exact: true })).toHaveAttribute("aria-selected", "true");
   await expect(page.getByRole("button", { name: "返程", exact: true })).toHaveAttribute("aria-pressed", "true");
   await expect(chain).toContainText(returning.chainDestinationName!);
-  await page.getByRole("tab", { name: "每日时间轴", exact: true }).click();
-  await page.getByRole("tabpanel", { name: "每日时间轴", exact: true }).getByRole("button", { name: /^第 1 天｜/ }).click();
-  await page.getByRole("tabpanel", { name: "每日时间轴", exact: true }).getByRole("button", { name: "查看交通票面", exact: true }).first().click();
+  await page.getByRole("tab", { name: "每日行程", exact: true }).click();
+  await page.getByRole("tabpanel", { name: "每日行程", exact: true }).getByRole("button", { name: /^第 1 天 / }).click();
+  await page.getByRole("tabpanel", { name: "每日行程", exact: true }).getByRole("button", { name: "查看交通票面", exact: true }).first().click();
   await expect(page.getByRole("button", { name: "去程", exact: true })).toHaveAttribute("aria-pressed", "true");
   await expect(chain).toContainText(departure.chainOriginName!);
 
@@ -356,7 +356,7 @@ test("specified replacement and cancellation preserve a companion ticket and sep
 
   const departureTotal = calculateBudgetSummary(paid.costs.filter((cost) => cost.linkedEventId === "departure"), trip.snapshot).totalMinCents;
   expect(departureTotal).toBe(49900); // Two 243-yuan tickets plus the shared 6 + 7 yuan transfers.
-  await page.getByRole("tab", { name: "每日时间轴", exact: true }).click();
+  await page.getByRole("tab", { name: "每日行程", exact: true }).click();
   await expect(page.getByRole("button", { name: /^第 \d+ 项：去程：G6012$/ }).locator("..").getByTestId("timeline-event-cost")).toHaveText("¥499");
 
   await page.getByRole("tab", { name: "门到门交通", exact: true }).click();

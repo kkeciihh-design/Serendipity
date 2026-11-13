@@ -30,7 +30,7 @@ test("计划视图、日期和选中日程随刷新及浏览器前后退恢复",
   const seed = await seedNavigationTrip(page, request);
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto(`/trips/${seed.tripId}?view=timeline&day=2`);
-  await expect(page.getByRole("button", { name: /^第 2 天｜/ })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("button", { name: /^第 2 天 / })).toHaveAttribute("aria-pressed", "true");
   await page.screenshot({ path: test.info().outputPath("desktop-timeline.png"), fullPage: false });
 
   const event = seed.events.find((item) => item.id === "integrity-d2-morning-sight")!;
@@ -40,7 +40,7 @@ test("计划视图、日期和选中日程随刷新及浏览器前后退恢复",
   await expect(editor).toBeFocused();
   await page.reload();
   await expectLocation(page, "timeline", 2, event.id);
-  await expect(page.getByRole("button", { name: /^第 2 天｜/ })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("button", { name: /^第 2 天 / })).toHaveAttribute("aria-pressed", "true");
   await expect(editor.getByRole("heading", { name: `编辑：${event.title}`, exact: true })).toBeVisible();
 
   await page.locator("#plan-tab-budget").click();
@@ -56,7 +56,7 @@ test("计划视图、日期和选中日程随刷新及浏览器前后退恢复",
   await expect(page.locator("#plan-panel-budget")).toBeVisible();
   await page.goBack();
   await expectLocation(page, "timeline", 2, event.id);
-  await expect(page.getByRole("button", { name: /^第 2 天｜/ })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("button", { name: /^第 2 天 / })).toHaveAttribute("aria-pressed", "true");
   await expect(editor).toBeFocused();
   await page.goForward();
   await expectLocation(page, "budget", 2, event.id);
@@ -81,7 +81,7 @@ test("住宿深链直接打开目标面板，刷新后保留关联日期和日�
   await expect(page.locator("#plan-panel-accommodation")).toBeVisible();
   await page.locator("#plan-tab-timeline").click();
   await expectLocation(page, "timeline", 2, event.id);
-  await expect(page.getByRole("button", { name: /^第 2 天｜/ })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("button", { name: /^第 2 天 / })).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByTestId("timeline-event-editor").getByRole("heading", { name: `编辑：${event.title}`, exact: true })).toBeVisible();
 });
 
@@ -177,7 +177,7 @@ test("390px 首屏可读日程，版本、快照及导出集中在底部更多",
   await page.screenshot({ path: test.info().outputPath("mobile-timeline.png"), fullPage: false });
 
   await navigation.getByRole("button", { name: "更多", exact: true }).click();
-  const more = page.getByRole("tabpanel", { name: "更多", exact: true });
+  const more = page.getByRole("region", { name: "更多", exact: true });
   await expect(more).toBeVisible();
   await expect(navigation.getByRole("button", { name: "更多", exact: true })).toHaveAttribute("aria-current", "page");
   await expect(more.getByTestId("plan-version-select")).toBeVisible();
