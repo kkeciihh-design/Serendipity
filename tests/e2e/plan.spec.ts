@@ -499,13 +499,13 @@ test("overview switches days and plan versions without mixing request snapshots"
   await openAdjustments(page);
   await page.locator("#request-destination").fill("株洲");
   await page.getByRole("button", { name: "保存需求" }).click();
-  await expect(page.getByText(/需求修订 3 已保存/)).toBeVisible();
+  await expect(page.getByText("已保存，确认后才能用它生成行程。", { exact: true })).toBeVisible();
   await expect(page.getByText("当前计划待更新")).toBeVisible();
   await expect(page.getByText(longDestination).first()).toBeVisible();
   await expect(page.getByText("确认小镇间交通")).toBeVisible();
 
   await page.getByRole("button", { name: "确认这些需求" }).click();
-  await expect(page.getByText(/修订 3 已确认/)).toBeVisible();
+  await expect(page.getByText("已确认，可以生成行程了。", { exact: true })).toBeVisible();
   await expect(page.getByText(longDestination).first()).toBeVisible();
   await expect(page.getByText("当前计划待更新")).toBeVisible();
 

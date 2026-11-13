@@ -135,6 +135,8 @@
 .budgetBar [data-category="other"], .budgetCategories [data-category="other"] { background: var(--cat-other); }
 
 /* 6 Feedback and empty states: plan-overview. */
+.requestActions { bottom: 0; }
+.requestAction { min-inline-size: 7.5em; }
 .feedback { position: fixed; left: 50%; bottom: calc(var(--space-6) + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: var(--z-toast); display: flex; align-items: center; gap: var(--space-3); max-width: min(var(--w-compact), calc(100vw - 2 * var(--gutter))); padding: var(--space-3) var(--space-4); border: 1px solid var(--line-hairline); border-radius: var(--radius-xl); background: var(--bg-surface); box-shadow: var(--elev-3); color: var(--fg-primary); font-size: var(--fs-body); animation: toast-in var(--dur-base) var(--ease-enter); }
 .feedback[data-tone="error"] { border-color: var(--danger-line); background: var(--danger-bg); color: var(--danger-fg); }
 .feedback[data-tone="success"] { border-color: var(--success-line); }
@@ -147,6 +149,7 @@
 .emptyPlan > .emptyStatus { margin-bottom: 0; }
 
 @media (width < 40rem) {
+  .requestActions { bottom: calc(var(--bottom-nav-h) + env(safe-area-inset-bottom)); }
   .emptyPlan { padding: var(--space-8) var(--space-5); }
   .emptyPlan h2 { font-size: var(--fs-h3); }
   .feedback { bottom: calc(var(--bottom-nav-h) + var(--space-3) + env(safe-area-inset-bottom)); }

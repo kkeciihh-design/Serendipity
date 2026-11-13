@@ -6,6 +6,7 @@ import {
   Bot,
   CircleAlert,
   Clock3,
+  LoaderCircle,
   Save,
   X,
 } from "lucide-react";
@@ -20,6 +21,7 @@ import {
   type RequestQuestion,
   type RequestSnapshot,
 } from "@/lib/trip-request";
+import styles from "./plan-workspace.module.css";
 
 export type TripRequestClient = {
   id: string;
@@ -74,12 +76,20 @@ async function readApiError(response: Response) {
   } | null;
   return (
     payload?.error ??
-    `请求失败（HTTP ${response.status}）。你正在编辑的内容没有丢，请稍后重试。`
+    "没能连上服务，你正在编辑的内容还在，稍后再试。"
   );
 }
 
 function formatMoney(cents: number) {
   return (cents / 100).toFixed(2).replace(/\.00$/, "");
+}
+
+function formatAssumptionValue(field: RequestFieldKey, value: string) {
+  if (field === "budgetScope") return value === "per_person" ? "人均预算" : "全程总预算";
+  if (field === "pace") return { relaxed: "轻松", balanced: "均衡", packed: "紧凑" }[value as NonNullable<RequestSnapshot["pace"]>];
+  if (field === "travelerCount") return `${value} 人`;
+  if (field === "budgetAmountCents") return formatMoney(Number(value));
+  return value;
 }
 
 export function TripRequestWorkspace({
@@ -178,6 +188,7 @@ export function TripRequestWorkspace({
     !isSaving &&
     !isExtracting &&
     record.extractedRequest !== null;
+  const primary = hasUnsavedEdits ? "save" : canConfirm ? "confirm" : null;
 
   useEffect(() => {
     onStateChange?.({
@@ -290,8 +301,8 @@ export function TripRequestWorkspace({
     setFeedback({
       tone: hasUnsavedEdits ? "info" : "success",
       message: hasUnsavedEdits
-        ? `已同步需求修订 ${initialRequest.requestRevision}；你在等待期间输入的内容已保留，请核对后保存并重新确认。`
-        : `已同步需求修订 ${initialRequest.requestRevision}${initialRequest.confirmedRevision === initialRequest.requestRevision ? "，当前需求已确认。" : "，请核对后确认。"}`,
+        ? "需求有了新版本，你刚输入的内容还在，核对后保存并确认。"
+        : `需求已更新${initialRequest.confirmedRevision === initialRequest.requestRevision ? "，已确认。" : "，核对后确认一下。"}`,
     });
   }, [initialRequest, record, isConfirmed, hasUnsavedEdits, applyRecord]);
 
@@ -310,7 +321,7 @@ export function TripRequestWorkspace({
 
     const sent = captureEdits();
     setIsSaving(true);
-    setFeedback({ tone: "info", message: "正在保存需求..." });
+    setFeedback({ tone: "info", message: "正在保存需求…" });
     try {
       const response = await businessFetch(`/api/trips/${record.tripId}/request`, {
         method: "PATCH",
@@ -332,8 +343,8 @@ export function TripRequestWorkspace({
       setFeedback({
         tone: "success",
         message: keepLocalEdits
-          ? `需求修订 ${payload.request.requestRevision} 已保存；等待时输入的新内容已保留，请继续保存后再确认。`
-          : `需求修订 ${payload.request.requestRevision} 已保存，需要重新确认后才能用于后续规划。`,
+          ? "已保存。你刚输入的内容还没保存，保存后再确认。"
+          : "已保存，确认后才能用它生成行程。",
       });
     } catch (error) {
       setFeedback({
@@ -341,7 +352,7 @@ export function TripRequestWorkspace({
         message:
           error instanceof Error
             ? error.message
-            : "需求保存失败。你正在编辑的内容没有丢，请稍后重试。",
+            : "没能保存需求，你正在编辑的内容还在，稍后再试。",
       });
     } finally {
       setIsSaving(false);
@@ -351,8 +362,8 @@ export function TripRequestWorkspace({
   const extractRequest = async () => {
     if (!canExtract) {
       setFeedback({
-        tone: "error",
-        message: "请先保存当前修改，再让 AI 理解最新原话。",
+        tone: "info",
+        message: "先保存修改，再让 AI 理解。",
       });
       return;
     }
@@ -361,7 +372,7 @@ export function TripRequestWorkspace({
     const sourceOriginal = record.originalRequest;
     const sourceSnapshot = record.extractedRequest;
     setIsExtracting(true);
-    setFeedback({ tone: "info", message: "AI 正在理解需求..." });
+    setFeedback({ tone: "info", message: "AI 正在理解你的原话…" });
     try {
       const response = await businessFetch(
         `/api/trips/${record.tripId}/request/extract`,
@@ -401,8 +412,8 @@ export function TripRequestWorkspace({
       setFeedback({
         tone: localEdited ? "info" : "success",
         message: localEdited
-          ? "AI 已生成新修订，但你在等待期间修改了内容；屏幕上的编辑未被覆盖，请核对后保存。"
-          : `AI 已生成待确认草稿（修订 ${payload.request.requestRevision}），请核对摘要和必要问题。`,
+          ? "AI 已整理好，你刚改的内容没有被覆盖，核对后保存。"
+          : "AI 已整理好，看看下面的内容和问题，没问题就确认。",
       });
     } catch (error) {
       setFeedback({
@@ -410,7 +421,7 @@ export function TripRequestWorkspace({
         message:
           error instanceof Error
             ? error.message
-            : "AI 理解失败。当前需求没有被覆盖，请稍后重试。",
+            : "AI 没能理解这段原话，需求没有改动，稍后再试。",
       });
     } finally {
       setIsExtracting(false);
@@ -424,7 +435,7 @@ export function TripRequestWorkspace({
 
     const sent = captureEdits();
     setIsConfirming(true);
-    setFeedback({ tone: "info", message: "正在确认当前需求修订..." });
+    setFeedback({ tone: "info", message: "正在确认需求…" });
     try {
       const response = await businessFetch(
         `/api/trips/${record.tripId}/request/confirm`,
@@ -446,8 +457,8 @@ export function TripRequestWorkspace({
       setFeedback({
         tone: "success",
         message: keepLocalEdits
-          ? `修订 ${payload.request.requestRevision} 已确认；等待时输入的新内容已保留，保存后需要重新确认。`
-          : `修订 ${payload.request.requestRevision} 已确认，可以生成旅行计划。`,
+          ? "已确认。你刚输入的内容还没保存，保存后需要再确认一次。"
+          : "已确认，可以生成行程了。",
       });
     } catch (error) {
       setFeedback({
@@ -455,7 +466,7 @@ export function TripRequestWorkspace({
         message:
           error instanceof Error
             ? error.message
-            : "需求确认失败，请稍后重试。",
+            : "没能确认需求，稍后再试。",
       });
     } finally {
       setIsConfirming(false);
@@ -504,26 +515,27 @@ export function TripRequestWorkspace({
         htmlFor="trip-request-original"
         className="mt-6 block text-title text-ink"
       >
-        旅行想法原话
+        你的旅行想法
       </label>
       <textarea
         id="trip-request-original"
         value={originalRequest}
         onChange={(event) => setOriginalRequest(event.target.value)}
         rows={6}
+        placeholder="比如：和伴侣去泉州三天，节奏轻松，预算 3500 元。"
         aria-describedby="trip-request-count request-workspace-feedback"
         aria-invalid={isRequestTooLong}
         className="field-control mt-2 h-auto min-h-30 resize-y py-3 leading-(--lh-body-lg) transition-colors focus-visible:border-accent focus-visible:shadow-ring-focus focus-visible:outline-none disabled:cursor-not-allowed disabled:border-transparent aria-[invalid=true]:border-danger"
       />
       <div className="mt-2 flex items-start justify-between gap-3 text-small">
-      <span />
+      {isRequestTooLong ? <p className="text-danger">超出 {characterCount - MAX_REQUEST_LENGTH} 字，删减后才能保存。</p> : <span />}
       <p
         id="trip-request-count"
         className={`shrink-0 tabular-nums ${
           isRequestTooLong ? "text-danger" : "text-ink-tertiary"
         }`}
       >
-        当前 {characterCount}/{MAX_REQUEST_LENGTH} 字。
+        {characterCount} / {MAX_REQUEST_LENGTH}
       </p>
       </div>
 
@@ -760,34 +772,34 @@ export function TripRequestWorkspace({
         </li>)}</ul> : <p className="mt-2 text-small text-ink-secondary">还没有条件安排。可以在原话里写一句「第二天下雨就改去室内」。</p>}
       </section>
       {questionRows.length > 0 ? (
-        <div className="mt-6 rounded-md bg-shell p-4">
-          <h3 className="text-base font-semibold text-charcoal">
-            需要回答的关键问题（{questionRows.length}/3）
+        <section aria-labelledby="request-questions-title" className="mt-8 rounded-lg border border-warning-line bg-warning-bg p-4 sm:p-5">
+          <h3 id="request-questions-title" className="flex items-center gap-2 text-title text-ink">
+            <CircleAlert aria-hidden="true" className="size-5 text-warning" />还需要你确认 {questionRows.length} 件事
           </h3>
-          <ul className="mt-3 space-y-3">
+          <ol className="mt-3 grid gap-4">
             {questionRows.map((question) => (
-              <li key={question.id} className="text-base leading-7 text-graphite">
-                <strong className="text-charcoal">{question.question}</strong>
-                <span className="ml-2 text-sm">{question.reason}</span>
+              <li key={question.id} className="grid gap-1">
+                <p className="text-body font-medium text-ink">{question.question}</p>
+                <p className="text-small text-ink-secondary">{question.reason}</p>
                 {question.suggestedAnswer ? (
-                  <span className="ml-2 text-sm text-sage">
-                    建议先填：{question.suggestedAnswer}
-                  </span>
+                  <p className="text-small text-accent">
+                    建议：{question.suggestedAnswer}
+                  </p>
                 ) : null}
               </li>
             ))}
-          </ul>
-        </div>
+          </ol>
+        </section>
       ) : null}
 
       {(snapshot.factDiagnostics?.length ?? 0) > 0 ? (
-        <div className="mt-4 rounded-md bg-shell p-4" role="status">
-          <h3 className="text-base font-semibold text-charcoal">原话事实核对</h3>
-          <ul className="mt-2 space-y-2 text-sm leading-6 text-graphite">
+        <div className="mt-8 border-t border-line-hairline pt-6">
+          <h3 className="text-title text-ink">需要核对的地方</h3>
+          <ul className="mt-3 grid gap-3">
             {snapshot.factDiagnostics!.map((diagnostic, index) => (
-              <li key={`${diagnostic.code}-${index}`}>
-                {diagnostic.message}
-                {diagnostic.quote ? <span className="block">原话：{diagnostic.quote}</span> : null}
+              <li key={`${diagnostic.code}-${index}`} className="grid gap-1">
+                <p className="text-body text-ink">{diagnostic.message}</p>
+                {diagnostic.quote ? <blockquote className="border-l-2 border-line pl-3 text-small text-ink-secondary">你的原话：「{diagnostic.quote}」</blockquote> : null}
               </li>
             ))}
           </ul>
@@ -795,62 +807,66 @@ export function TripRequestWorkspace({
       ) : null}
 
       {assumptions.length > 0 ? (
-        <div className="mt-4 rounded-md bg-white p-4">
-          <h3 className="text-base font-semibold text-charcoal">默认假设</h3>
-          <ul className="mt-2 space-y-1 text-sm leading-6 text-graphite">
+        <div className="mt-8 border-t border-line-hairline pt-6">
+          <h3 className="text-title text-ink">默认假设</h3>
+          <dl className="mt-3 grid gap-3">
             {assumptions.map((assumption) => (
-              <li key={`${assumption.field}-${assumption.value}`}>
-                {requestFieldLabels[assumption.field] ?? "需求"}
-                ：{assumption.value}｜{assumption.reason}
-              </li>
+              <div key={`${assumption.field}-${assumption.value}`} className="grid gap-0.5">
+                <dt className="text-label text-ink-secondary">{requestFieldLabels[assumption.field] ?? "其他"}</dt>
+                <dd className="text-body text-ink">{formatAssumptionValue(assumption.field, assumption.value)}</dd>
+                <dd className="text-small text-ink-tertiary">{assumption.reason}</dd>
+              </div>
             ))}
-          </ul>
+          </dl>
         </div>
       ) : null}
 
-      <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:flex-wrap">
-        <button
-          type="button"
-          onClick={extractRequest}
-          disabled={!canExtract}
-          className="inline-flex min-h-12 items-center justify-center gap-2 rounded-md border border-sage px-5 py-3 text-base font-semibold text-sage transition-colors hover:bg-sage-soft disabled:cursor-not-allowed disabled:border-sand disabled:text-graphite/70"
+      <div className={`${styles.requestActions} sticky z-(--z-sticky) -mx-5 -mb-5 mt-8 flex flex-wrap items-center gap-3 rounded-b-xl border-t border-line-hairline bg-surface px-5 py-3 sm:-mx-8 sm:-mb-8 sm:px-8`}>
+        <div
+          id="request-workspace-feedback"
+          aria-live="polite"
+          className={`min-w-0 flex-1 text-small ${
+            feedback?.tone === "error"
+              ? "rounded-md bg-danger-bg px-3 py-2 text-danger"
+              : feedback?.tone === "success"
+                ? "text-success"
+                : "text-ink-secondary"
+          }`}
         >
-          <Bot aria-hidden="true" className="size-5" />
-          {isExtracting ? "正在理解..." : "AI 理解需求"}
-        </button>
+          {feedback?.message}
+        </div>
+        <div className="flex flex-wrap gap-2">
         <button
           type="button"
           onClick={saveRequest}
           disabled={!canSave}
-          className="inline-flex min-h-12 items-center justify-center gap-2 rounded-md bg-sage px-5 py-3 text-base font-semibold text-white transition-colors hover:bg-focus disabled:cursor-not-allowed disabled:bg-graphite/70"
+          aria-busy={isSaving}
+          className={`${styles.requestAction} ${primary === "save" ? "app-primary-cta" : "btn-secondary"} inline-flex h-(--control-h-md) items-center justify-center gap-2 rounded-lg px-4 text-body font-medium transition-colors hover:border-line-strong disabled:cursor-not-allowed disabled:border-transparent disabled:bg-sunken disabled:text-ink-disabled`}
         >
-          <Save aria-hidden="true" className="size-5" />
-          {isSaving ? "正在保存..." : "保存需求"}
+          {isSaving ? <LoaderCircle aria-hidden="true" className="size-4 animate-spin motion-reduce:animate-none" /> : <Save aria-hidden="true" className="size-4" />}
+          {isSaving ? "正在保存…" : "保存需求"}
+        </button>
+        <button
+          type="button"
+          onClick={extractRequest}
+          disabled={!canExtract}
+          aria-busy={isExtracting}
+          className={`${styles.requestAction} btn-secondary h-(--control-h-md) text-body font-medium hover:border-line-strong disabled:cursor-not-allowed disabled:border-transparent disabled:bg-sunken disabled:text-ink-disabled`}
+        >
+          {isExtracting ? <LoaderCircle aria-hidden="true" className="size-4 animate-spin motion-reduce:animate-none" /> : <Bot aria-hidden="true" className="size-4" />}
+          {isExtracting ? "正在理解…" : "AI 理解需求"}
         </button>
         <button
           type="button"
           onClick={confirmRequest}
           disabled={!canConfirm}
-          className="inline-flex min-h-12 items-center justify-center gap-2 rounded-md bg-charcoal px-5 py-3 text-base font-semibold text-white transition-colors hover:bg-graphite disabled:cursor-not-allowed disabled:bg-graphite/70"
+          aria-busy={isConfirming}
+          className={`${styles.requestAction} ${primary === "confirm" ? "app-primary-cta" : "btn-secondary"} inline-flex h-(--control-h-md) items-center justify-center gap-2 rounded-lg px-4 text-body font-medium transition-colors hover:border-line-strong disabled:cursor-not-allowed disabled:border-transparent disabled:bg-sunken disabled:text-ink-disabled`}
         >
-          <BadgeCheck aria-hidden="true" className="size-5" />
-          {isConfirming ? "正在确认..." : "确认这些需求"}
+          {isConfirming ? <LoaderCircle aria-hidden="true" className="size-4 animate-spin motion-reduce:animate-none" /> : <BadgeCheck aria-hidden="true" className="size-4" />}
+          {isConfirming ? "正在确认…" : "确认这些需求"}
         </button>
-      </div>
-
-      <div
-        id="request-workspace-feedback"
-        aria-live="polite"
-        className={`mt-4 min-h-11 rounded-md px-4 py-3 text-base leading-7 ${
-          feedback?.tone === "error"
-            ? "bg-clay-soft text-clay-ink"
-            : feedback?.tone === "success"
-              ? "bg-sage-soft text-sage"
-              : "bg-shell text-graphite"
-        }`}
-      >
-        {feedback?.message ??
-          "先保存原话，再让 AI 生成可编辑摘要；每次实际修改都会生成新修订并要求重新确认。"}
+        </div>
       </div>
     </section>
   );

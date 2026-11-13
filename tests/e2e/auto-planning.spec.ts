@@ -220,7 +220,7 @@ test("a retry refresh advances the saved revision while retaining edits typed du
   await expect(page.locator("#request-destination")).toHaveValue("杭州与周边，尚未保存");
   await expect(page.locator("#request-interests")).toHaveValue("茶园、古街");
   await expect(page.locator("#request-budget")).toHaveValue("3456");
-  await expect(page.locator("#request-workspace-feedback")).toContainText("等待期间输入的内容已保留，请核对后保存并重新确认");
+  await expect(page.locator("#request-workspace-feedback")).toContainText("需求有了新版本，你刚输入的内容还在，核对后保存并确认。");
   await expect(page.getByRole("button", { name: "保存需求", exact: true })).toBeEnabled();
   await expect(page.getByRole("button", { name: "确认这些需求", exact: true })).toBeDisabled();
   const saved = await db.tripRequest.findUniqueOrThrow({ where: { tripId: id } });

@@ -66,14 +66,14 @@ test("requirement summary saves, confirms, and requires reconfirmation after edi
   await page.getByRole("button", { name: "确认这些需求" }).click();
   await expect(page.locator('#request-workspace [title="第 2 次修改"]')).toHaveText("已确认");
   await expect(
-    page.getByText(/修订 2 已确认，可以生成旅行计划/),
+    page.getByText("已确认，可以生成行程了。", { exact: true }),
   ).toBeVisible();
 
   await page.locator("#request-destination").fill("长沙和株洲");
   await expect(page.getByText("有修改未保存")).toBeVisible();
   await page.getByRole("button", { name: "保存需求" }).click();
   await expect(
-    page.getByText(/需求修订 3 已保存，需要重新确认/),
+    page.getByText("已保存，确认后才能用它生成行程。", { exact: true }),
   ).toBeVisible();
 
   const staleConfirmResponse = await request.post(
@@ -260,7 +260,7 @@ test("a late extraction result does not overwrite unsaved page edits", async ({
 
   await page.getByRole("button", { name: "保存需求" }).click();
   await expect(
-    page.getByText(/需求修订 3 已保存，需要重新确认/),
+    page.getByText("已保存，确认后才能用它生成行程。", { exact: true }),
   ).toBeVisible();
   await expect(page.locator("#request-destination")).toHaveValue("长沙和株洲");
 });

@@ -102,7 +102,7 @@ test("edits typed while saving or confirming a request stay as a new unsaved dra
   await page.getByRole("button", { name: "保存需求", exact: true }).click();
   await page.locator("#request-destination").fill("等待时输入的杭州");
   releaseSave();
-  await expect(page.locator("#request-workspace-feedback")).toContainText("等待时输入的新内容已保留");
+  await expect(page.locator("#request-workspace-feedback")).toContainText("已保存。你刚输入的内容还没保存，保存后再确认。");
   await expect(page.locator("#request-destination")).toHaveValue("等待时输入的杭州");
   await expect(page.getByRole("button", { name: "确认这些需求", exact: true })).toBeDisabled();
   const saved = await prisma.tripRequest.findUniqueOrThrow({ where: { tripId: trip.id } });
@@ -115,7 +115,7 @@ test("edits typed while saving or confirming a request stay as a new unsaved dra
   await page.getByRole("button", { name: "确认这些需求", exact: true }).click();
   await page.locator("#request-destination").fill("确认期间的新输入");
   releaseConfirm();
-  await expect(page.locator("#request-workspace-feedback")).toContainText("等待时输入的新内容已保留");
+  await expect(page.locator("#request-workspace-feedback")).toContainText("已确认。你刚输入的内容还没保存，保存后需要再确认一次。");
   await expect(page.locator("#request-destination")).toHaveValue("确认期间的新输入");
   await openAdjustments(page);
   await expect(page.getByRole("button", { name: "重新生成一版 按当前需求重排，原来的版本会保留", exact: true })).toBeDisabled();

@@ -144,7 +144,7 @@ test("旅行可保存、打开、修改并跨刷新保留", async ({ page }) => 
 
   await page.getByRole("button", { name: "保存需求" }).click();
   await expect(
-    page.getByText(/需求修订 2 已保存，需要重新确认/),
+    page.getByText("已保存，确认后才能用它生成行程。", { exact: true }),
   ).toBeVisible();
 
   await expect(page.getByText("标题有修改未保存")).toHaveCount(0);
