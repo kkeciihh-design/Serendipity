@@ -1,13 +1,38 @@
 "use client";
 
-import { ExternalLink, Images } from "lucide-react";
-import { useState } from "react";
+import { ExternalLink, Images, X } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import type { AttractionFact, AttractionImage, AttractionSource } from "@/lib/attraction-catalog";
 import type { AttractionCard } from "@/lib/attractions";
 import { safeReferenceUrl } from "@/lib/transit-reference";
 import { savedPlacePhotoMatches, type SavedPlacePhoto } from "@/lib/destination-photo";
 import type { PlaceCandidate } from "@/lib/places";
 import styles from "./plan-timeline.module.css";
+
+export function DetailDrawer({ review, titleId, eyebrow, title, badge, closeLabel, busy, onClose, bodyRef, footer, children }: {
+  review: string; titleId: string; eyebrow: React.ReactNode; title: string; badge?: React.ReactNode; closeLabel: string; busy: boolean;
+  onClose: () => void; bodyRef?: React.Ref<HTMLDivElement>; footer: React.ReactNode; children: React.ReactNode;
+}) {
+  const dialogRef = useRef<HTMLDialogElement>(null), closeRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    const dialog = dialogRef.current, previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    dialog?.showModal(); closeRef.current?.focus();
+    return () => { dialog?.close(); if (previous?.isConnected) previous.focus(); };
+  }, []);
+  // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-noninteractive-element-interactions -- Native dialog handles Escape in onCancel and has a visible close button.
+  return <dialog ref={dialogRef} data-review={review} aria-labelledby={titleId} onCancel={(event) => { event.preventDefault(); if (!busy) onClose(); }}
+    onClick={(event) => { if (event.target === event.currentTarget && !busy) onClose(); }} className="fixed inset-0 m-0 h-dvh max-h-none w-screen max-w-none overflow-hidden bg-transparent p-0 text-ink backdrop:bg-scrim">
+    <div className={`${styles.drawerPanel} ml-auto flex h-full w-full max-w-dialog-md flex-col overflow-hidden bg-surface shadow-elev-4 sm:rounded-l-2xl`}>
+      <header className="flex shrink-0 items-start gap-3 border-b border-line-hairline px-6 py-5 md:px-8">
+        <div className="min-w-0 flex-1"><p className="text-eyebrow text-ink-tertiary">{eyebrow}</p>
+          <h2 id={titleId} className="mt-1 break-words font-serif text-h2 text-ink">{title}</h2>{badge}</div>
+        <button ref={closeRef} type="button" onClick={onClose} disabled={busy} aria-label={closeLabel} className="inline-flex size-10 shrink-0 items-center justify-center rounded-full text-ink-secondary transition-colors duration-(--dur-fast) hover:bg-hover hover:text-ink active:bg-pressed disabled:cursor-not-allowed disabled:text-ink-disabled max-sm:size-11"><X aria-hidden="true" className="size-5" /></button>
+      </header>
+      <div ref={bodyRef} className="min-h-0 flex-1 space-y-6 overflow-y-auto overscroll-contain px-6 py-6 [scrollbar-gutter:stable] md:px-8">{children}</div>
+      <footer className="flex shrink-0 flex-col gap-2 border-t border-line-hairline px-6 py-4 md:px-8">{footer}</footer>
+    </div>
+  </dialog>;
+}
 
 export function dateLabel(value: string) {
   const parsed = new Date(value);

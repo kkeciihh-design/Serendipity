@@ -1,13 +1,13 @@
 "use client";
 import { businessFetch } from "@/lib/business-fetch";
 
-import { BookOpenCheck, Check, ChevronRight, CircleAlert, Clock3, MapPin, RefreshCw, Route, Sparkles, X } from "lucide-react";
+import { BookOpenCheck, Check, ChevronRight, CircleAlert, Clock3, MapPin, RefreshCw, Route, Sparkles } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { AttractionCard, AttractionRecommendations, AttractionReplacementPreview } from "@/lib/attractions";
 import { formatPlanEventTimeRange } from "@/lib/plan-overview";
 import { formatMoneyRange, type BudgetSummary } from "@/lib/budget";
 import type { PlanEvent } from "@/lib/plan";
-import { dateLabel, Photo, SourceLink, FactBox, Gallery } from "./recommendation-ui";
+import { dateLabel, DetailDrawer, Photo, SourceLink, FactBox, Gallery } from "./recommendation-ui";
 import type { PlanVersionClient } from "./plan-overview";
 import { RouteSummary } from "./route-summary";
 import { ItineraryArrangementCard } from "./itinerary-arrangement-card";
@@ -76,8 +76,6 @@ function AttractionDrawer({ event, data, loading, feedback, busy, preview, onRet
   onRetry: () => void; onAction: (action: Action, candidateId?: string) => void; onCancelPreview: () => void; onClose: () => void;
   onSearch: (input: { city: string; keywords: string }) => void;
 }) {
-  const dialogRef = useRef<HTMLDialogElement>(null);
-  const closeRef = useRef<HTMLButtonElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
   const previewRef = useRef<HTMLDivElement>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -88,16 +86,6 @@ function AttractionDrawer({ event, data, loading, feedback, busy, preview, onRet
   const isAlternative = selectedId !== null;
   const currentConflict = !isAlternative && data?.current?.eligibility === "excluded";
 
-  useEffect(() => {
-    const dialog = dialogRef.current;
-    const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    dialog?.showModal();
-    closeRef.current?.focus();
-    return () => {
-      dialog?.close();
-      if (previousFocus?.isConnected) previousFocus.focus();
-    };
-  }, []);
   useEffect(() => { if (preview) previewRef.current?.scrollIntoView({ block: "start" }); }, [preview]);
 
   const footerAction = data?.readOnly ? <p className="py-2 text-small text-ink-secondary">历史版本只能查看，切换到当前计划后才能保留或替换。</p>
@@ -107,16 +95,12 @@ function AttractionDrawer({ event, data, loading, feedback, busy, preview, onRet
     </div> : isAlternative ? <button type="button" onClick={() => onAction("preview", selectedId!)} disabled={!canReplace || busy !== null || selectedCard?.eligibility === "excluded"} aria-busy={busy === "preview"} className="inline-flex h-(--control-h-lg) w-full items-center justify-center gap-2 rounded-lg bg-accent px-6 text-body-lg font-medium text-accent-fg transition-colors duration-(--dur-fast) hover:bg-accent-hover active:bg-accent-active disabled:cursor-not-allowed disabled:bg-sunken disabled:text-ink-disabled">{busy === "preview" ? <RefreshCw aria-hidden="true" className="size-5 animate-spin" /> : null}{busy === "preview" ? "正在检查时间、路线和费用…" : "预览替换这项安排"}</button>
     : <button type="button" onClick={() => onAction("keep")} disabled={!data || busy !== null || currentConflict} className="inline-flex h-(--control-h-lg) w-full items-center justify-center gap-2 rounded-lg border border-line bg-surface px-4 text-body font-medium text-ink transition-colors duration-(--dur-fast) hover:border-line-strong hover:bg-hover active:bg-pressed disabled:cursor-not-allowed disabled:border-transparent disabled:bg-sunken disabled:text-ink-disabled"><Check aria-hidden="true" className="size-5" />{busy === "keep" ? "正在保留…" : "保留当前景点"}</button>;
 
-  // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-noninteractive-element-interactions -- Native dialog handles Escape in onCancel and has a visible close button.
-  return <dialog ref={dialogRef} data-review="attraction-candidates-dialog" aria-labelledby="attraction-drawer-title" onCancel={(event) => { event.preventDefault(); if (!saving) onClose(); }}
-    onClick={(event) => { if (event.target === event.currentTarget && !saving) onClose(); }}
-    className="fixed inset-0 m-0 h-dvh max-h-none w-screen max-w-none overflow-hidden bg-transparent p-0 text-ink backdrop:bg-scrim">
-    <div className={`${styles.drawerPanel} ml-auto flex h-full w-full max-w-dialog-md flex-col overflow-hidden bg-surface shadow-elev-4 sm:rounded-l-2xl`}>
-      <header className="flex shrink-0 items-start gap-3 border-b border-line-hairline px-6 py-5 md:px-8">
-        <div className="min-w-0 flex-1"><p className="text-eyebrow text-ink-tertiary">第 {event.dayNumber} 天 {formatPlanEventTimeRange(event)}</p><h2 id="attraction-drawer-title" className="mt-1 break-words font-serif text-h2 text-ink">{selectedCard?.name ?? event.title}</h2>{isAlternative ? <span className="mt-2 inline-flex h-6 items-center rounded-full bg-accent-soft px-2 text-caption font-medium text-accent">候选</span> : null}</div>
-        <button ref={closeRef} type="button" onClick={onClose} disabled={saving} aria-label="关闭景点详情" className="inline-flex size-10 shrink-0 items-center justify-center rounded-full text-ink-secondary transition-colors duration-(--dur-fast) hover:bg-hover hover:text-ink active:bg-pressed disabled:cursor-not-allowed disabled:text-ink-disabled max-sm:size-11"><X aria-hidden="true" className="size-5" /></button>
-      </header>
-      <div ref={bodyRef} className="min-h-0 flex-1 space-y-6 overflow-y-auto overscroll-contain px-6 py-6 [scrollbar-gutter:stable] md:px-8">
+  return <DetailDrawer review="attraction-candidates-dialog" titleId="attraction-drawer-title" eyebrow={<>第 {event.dayNumber} 天 {formatPlanEventTimeRange(event)}</>}
+    title={selectedCard?.name ?? event.title} badge={isAlternative ? <span className="mt-2 inline-flex h-6 items-center rounded-full bg-accent-soft px-2 text-caption font-medium text-accent">候选</span> : null}
+    closeLabel="关闭景点详情" busy={saving} onClose={onClose} bodyRef={bodyRef} footer={<>
+      {footerAction}
+      {saving || currentConflict || isAlternative && !preview ? <p className="text-small text-ink-tertiary">{saving ? "正在保存，完成后就能关闭。" : currentConflict ? "这个景点和行程有冲突，换一个候选吧。" : "只换这一项，其他安排不变。"}</p> : null}
+    </>}>
         {loading ? <div data-review-loading role="status" className={`${styles.skeleton} space-y-3`}><span className="sr-only">正在读取这一天的景点资料…</span><div className="aspect-[3/2] rounded-xl bg-sunken" /><div className="h-4 w-2/3 rounded-sm bg-sunken" /><div className="h-4 w-1/2 rounded-sm bg-sunken" /></div> : null}
         {feedback ? <div role={feedback.error ? "alert" : "status"} className={feedback.error ? "rounded-lg border border-danger-line bg-danger-bg p-3 text-small text-danger" : "text-small text-ink-secondary"}><p>{feedback.message}</p>{feedback.error && !data ? <button type="button" onClick={onRetry} disabled={loading} className="mt-2 inline-flex h-(--control-h-sm) items-center gap-1 rounded-md border border-line bg-surface px-3 text-small font-medium text-ink transition-colors duration-(--dur-fast) hover:border-line-strong hover:bg-hover active:bg-pressed disabled:cursor-not-allowed disabled:bg-sunken disabled:text-ink-disabled"><RefreshCw aria-hidden="true" className="size-4" />重试读取</button> : null}</div> : null}
         {preview ? <div ref={previewRef} className="scroll-mt-4"><ReplacementPreview preview={preview} /></div> : null}
@@ -135,13 +119,7 @@ function AttractionDrawer({ event, data, loading, feedback, busy, preview, onRet
           <CandidateSearchForm key={`${data.eventId}/${data.searchContext.city}`} context={data.searchContext} disabled={!canReplace || busy !== null} searching={busy === "search"} onSearch={(input) => { setSelectedId(null); setShowAlternatives(true); onSearch(input); }} />
           {data.notices.length ? <ul className="space-y-1 text-small text-ink-tertiary">{data.notices.map((notice, index) => <li key={index}>{notice}</li>)}</ul> : null}
         </section> : null}
-      </div>
-      <footer className="flex shrink-0 flex-col gap-2 border-t border-line-hairline px-6 py-4 md:px-8">
-        {footerAction}
-        {saving || currentConflict || isAlternative && !preview ? <p className="text-small text-ink-tertiary">{saving ? "正在保存，完成后就能关闭。" : currentConflict ? "这个景点和行程有冲突，换一个候选吧。" : "只换这一项，其他安排不变。"}</p> : null}
-      </footer>
-    </div>
-  </dialog>;
+  </DetailDrawer>;
 }
 
 export function AttractionTimelineCard({ tripId, plan, event, visitLabel, onSaved, onMap }: {

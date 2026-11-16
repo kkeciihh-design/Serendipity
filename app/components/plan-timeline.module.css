@@ -85,54 +85,18 @@
 @media (hover: hover) { .closeEditor:hover:not(:disabled) { background: var(--bg-hover); color: var(--fg-primary); } }
 @media (width < 48rem) { .inlineEditor { padding: var(--space-5); } }
 
-.inlineEditor :is(input:not([type="checkbox"], [type="radio"]), select, textarea) { width: 100%; min-height: var(--input-h); padding: var(--space-2) var(--space-3); border: 1px solid var(--line-default); border-radius: var(--radius-lg); background: var(--bg-surface); color: var(--fg-primary); transition: border-color var(--dur-fast) var(--ease-standard), box-shadow var(--dur-fast) var(--ease-standard); }
-.inlineEditor textarea { min-height: var(--space-24); line-height: var(--lh-body); resize: vertical; }
-.inlineEditor :is(input:not([type="checkbox"], [type="radio"]), select, textarea):focus-visible { border-color: var(--accent); outline: none; box-shadow: var(--ring-focus); }
-.inlineEditor :is(input, select, textarea):disabled { border-color: transparent; background: var(--bg-sunken); color: var(--fg-secondary); cursor: not-allowed; }
-.inlineEditor :is(input[type="checkbox"], input[type="radio"]) { width: var(--icon-md); height: var(--icon-md); flex: none; accent-color: var(--accent); }
-@media (hover: hover) { .inlineEditor :is(input:not([type="checkbox"], [type="radio"]), select, textarea):hover:not(:disabled, :focus-visible) { border-color: var(--line-strong); } }
+:is(.inlineEditor, .drawerForm) :is(input:not([type="checkbox"], [type="radio"]), select, textarea) { width: 100%; min-height: var(--input-h); padding: var(--space-2) var(--space-3); border: 1px solid var(--line-default); border-radius: var(--radius-lg); background: var(--bg-surface); color: var(--fg-primary); transition: border-color var(--dur-fast) var(--ease-standard), box-shadow var(--dur-fast) var(--ease-standard); }
+:is(.inlineEditor, .drawerForm) textarea { min-height: var(--space-24); line-height: var(--lh-body); resize: vertical; }
+:is(.inlineEditor, .drawerForm) :is(input:not([type="checkbox"], [type="radio"]), select, textarea):focus-visible { border-color: var(--accent); outline: none; box-shadow: var(--ring-focus); }
+:is(.inlineEditor, .drawerForm) :is(input, select, textarea):disabled { border-color: transparent; background: var(--bg-sunken); color: var(--fg-secondary); cursor: not-allowed; }
+:is(.inlineEditor, .drawerForm) :is(input[type="checkbox"], input[type="radio"]) { width: var(--icon-md); height: var(--icon-md); flex: none; accent-color: var(--accent); }
+@media (hover: hover) { :is(.inlineEditor, .drawerForm) :is(input:not([type="checkbox"], [type="radio"]), select, textarea):hover:not(:disabled, :focus-visible) { border-color: var(--line-strong); } }
 
 .editorFold > summary { display: flex; min-height: var(--control-h-md); align-items: center; gap: var(--space-2); font-weight: var(--fw-medium); cursor: pointer; list-style: none; transition: color var(--dur-fast) var(--ease-standard); }
 .editorFold > summary::-webkit-details-marker { display: none; }
 .editorFold > summary > svg { color: var(--fg-tertiary); transition: transform var(--dur-fast) var(--ease-standard); }
 .editorFold[open] > summary > svg { transform: rotate(90deg); }
 @media (hover: hover) { .editorFold > summary:hover { color: var(--accent); } }
-
-.recommendation {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  margin-left: var(--body-x);
-  padding: 0 var(--space-5) var(--space-3) 0;
-}
-
-.recommendation > img {
-  width: 4.75rem;
-  height: 4.75rem;
-  border-radius: var(--radius-lg);
-}
-
-.recommendationBody {
-  min-width: 0;
-  flex: 1;
-  color: var(--fg-secondary);
-  font-size: var(--fs-small);
-  line-height: var(--lh-small);
-}
-
-.recommendationBody > p {
-  display: -webkit-box;
-  overflow: hidden;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-}
-
-.recommendationActions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2) var(--space-3);
-}
 
 .compactPhoto {
   width: var(--space-24);
@@ -147,11 +111,6 @@
 .timelineThumbnail { display: block; flex: none; width: var(--thumb-sm); height: var(--thumb-sm); overflow: hidden; border-radius: var(--radius-md); }
 .timelineThumbnail:empty { display: none; }
 
-.recommendationCompact {
-  display: flex;
-  flex: none;
-  align-items: center;
-}
 
 .connection, .routeConnection { min-width: 0; margin: var(--space-1) 0 0 var(--body-x); color: var(--fg-tertiary); font-size: var(--fs-small); line-height: var(--lh-small); }
 .connection { display: flex; align-items: center; gap: var(--space-2); }
@@ -207,3 +166,5 @@
 @media (width < 48rem) { .drawerPanel { max-width: none; border-radius: 0; animation-name: drawerUp; } }
 @keyframes drawerUp { from { transform: translateY(100%); } }
 @media (prefers-reduced-motion: reduce) { .drawerPanel { animation: none; } }
+
+.drawerForm input[aria-invalid="true"] { border-color: var(--danger-fg); }
