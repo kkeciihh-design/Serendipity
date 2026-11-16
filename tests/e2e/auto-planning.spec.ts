@@ -100,7 +100,7 @@ test("one click persists the confirmed revision and complete plan, with compact 
   await expect(page.locator("#request-destination")).not.toBeVisible();
   await expect(page.getByText("暂无可用图片", { exact: false })).toHaveCount(0);
   await expect(page.getByRole("button", { name: /^第 \d+ 项：西湖湖畔漫步$/ })).toBeVisible();
-  const timeline = page.getByRole("list", { name: "当日行程时间轴" });
+  const timeline = page.getByRole("list", { name: "当天的行程" });
   const companion = page.getByRole("complementary", { name: "当日伴随看板" });
   await expect(companion).toBeVisible();
   await expect(companion.getByRole("heading", { name: "今天，走过这些地方" })).toBeVisible();

@@ -1,76 +1,34 @@
 .timeline {
-  --rail-width: 5.5rem;
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-  margin-top: var(--space-3);
-  padding: 0;
-  list-style: none;
+  --body-x: calc(var(--space-4) + var(--chip-h) + var(--space-3)); /* 正文列起点，全模块只此一处 */
+  position: relative; display: flex; flex-direction: column;
+  gap: var(--space-3); margin-top: var(--space-3); padding: 0; list-style: none;
 }
-
 .timeline::before {
-  position: absolute;
-  top: 1.5rem;
-  bottom: 1.5rem;
-  left: 1.95rem;
-  width: 1px;
-  background: var(--line-default);
-  content: "";
+  position: absolute; inset-block: var(--space-6);
+  left: calc(1px + var(--space-4) + var(--chip-h) / 2); width: 1px;
+  background: var(--line-default); content: "";
 }
-
-.timeline > li {
-  position: relative;
-  min-width: 0;
-  flex: none;
-}
-
 .eventCard {
   --event-accent: var(--cat-sight);
-  position: relative;
-  display: block;
-  margin-left: 0;
-  border: 1px solid var(--line-hairline);
-  border-radius: var(--radius-xl);
-  background: var(--bg-surface);
-  box-shadow: var(--elev-1);
+  position: relative; display: block; overflow: hidden;
+  border: 1px solid var(--line-hairline); border-radius: var(--radius-xl);
+  background: var(--bg-surface); box-shadow: var(--elev-1);
   transition: border-color var(--dur-fast) var(--ease-standard), box-shadow var(--dur-fast) var(--ease-standard);
 }
+.eventCard::before {
+  position: absolute; inset-block: var(--space-4); left: 0; width: var(--space-1);
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0; background: var(--event-accent); content: "";
+}
+.eventCard[data-weight="transition"], .eventCard[data-weight="briefing"] { background: transparent; box-shadow: var(--elev-0); }
 
-/* Category colour + editorial hierarchy: core experiences stand out like magazine
-   feature cards, while transit/prep/rest step back as airy transition rows. */
+.timeline > li { position: relative; min-width: 0; flex: none; }
+
 .eventCard[data-category="food"], .categoryBadge[data-category="food"], .visitBadge[data-category="food"] {
   --event-accent: var(--cat-food);
 }
 
 .eventCard[data-category="stay"], .categoryBadge[data-category="stay"], .visitBadge[data-category="stay"] {
   --event-accent: var(--cat-stay);
-}
-
-.eventCard[data-category="sight"],
-.eventCard[data-category="food"],
-.eventCard[data-category="stay"] {
-  border-color: var(--line-hairline);
-  border-left: 6px solid var(--event-accent);
-  background: var(--bg-surface);
-}
-
-.eventCard[data-category="sight"] .timeRail,
-.eventCard[data-category="food"] .timeRail,
-.eventCard[data-category="stay"] .timeRail,
-.eventCard[data-event-type="departure_transport"] .timeRail,
-.eventCard[data-event-type="return_transport"] .timeRail {
-  padding: var(--space-2) var(--space-2);
-  border-right: 0;
-  background: var(--bg-surface);
-}
-
-.eventCard[data-category="sight"] .eventTitle,
-.eventCard[data-category="food"] .eventTitle,
-.eventCard[data-category="stay"] .eventTitle,
-.eventCard[data-event-type="departure_transport"] .eventTitle,
-.eventCard[data-event-type="return_transport"] .eventTitle {
-  font-size: var(--fs-h3);
 }
 
 .eventCard[data-category="transit"], .categoryBadge[data-category="transit"], .visitBadge[data-category="transit"] {
@@ -82,110 +40,26 @@
   --event-accent: var(--cat-other);
 }
 
-.eventCard[data-event-type="departure_transport"],
-.eventCard[data-event-type="return_transport"] {
-  margin-left: 0;
-  border-color: var(--line-hairline);
-  border-left: 6px solid var(--event-accent);
-  background: var(--bg-surface);
-}
 
-/* Keep category rules at (0, 2, 0); only timeline transition rows indent. */
-:where(.timeline) .eventCard:is([data-category="transit"], [data-category="rest"], [data-category="prep"]):where(:not([data-event-type="departure_transport"], [data-event-type="return_transport"], .briefingCard)) {
-  margin-left: 1.75rem;
-}
-
-.eventCard:is([data-category="transit"], [data-category="rest"], [data-category="prep"]):where(:not([data-event-type="departure_transport"], [data-event-type="return_transport"], .briefingCard)) {
-  border: 1px solid var(--line-hairline);
-  border-left: 4px solid var(--event-accent);
-  border-radius: var(--radius-xl);
-  background: var(--bg-surface);
-  box-shadow: var(--elev-0);
-}
-
-.eventCard:is([data-category="transit"], [data-category="rest"], [data-category="prep"]):where(:not([data-event-type="departure_transport"], [data-event-type="return_transport"], .briefingCard)) .eventMain {
-  padding: var(--space-3) var(--space-4) var(--space-2) var(--space-3);
-}
-
-.eventCard:is([data-category="transit"], [data-category="rest"], [data-category="prep"]):where(:not([data-event-type="departure_transport"], [data-event-type="return_transport"], .briefingCard)) .cardMetaRow {
-  margin-top: var(--space-1);
-  padding-top: var(--space-2);
-  padding-bottom: var(--space-2);
-}
-
-.eventCard:is([data-category="transit"], [data-category="rest"], [data-category="prep"]):where(:not([data-event-type="departure_transport"], [data-event-type="return_transport"], .briefingCard)) .eventTitle {
-  font-family: var(--ff-sans);
-  font-size: var(--fs-title);
-  font-weight: var(--fw-semibold);
-  color: var(--fg-primary);
-}
-
-@media (width < 40rem) {
-  :where(.timeline) .eventCard:is([data-category="transit"], [data-category="rest"], [data-category="prep"]):where(:not([data-event-type="departure_transport"], [data-event-type="return_transport"], .briefingCard)) {
-    margin-left: var(--space-3);
-  }
-}
+.eventCard[data-weight="transition"] .eventTitle { font-family: var(--ff-sans); font-size: var(--fs-title); font-weight: var(--fw-semibold); color: var(--fg-primary); }
 
 @media (hover: hover) {
-  .eventCard:hover {
-    box-shadow: var(--elev-2);
-  }
+  .eventCard:hover { box-shadow: var(--elev-2); }
+  .eventMain:hover { background: var(--bg-hover); }
 }
 
-.eventMain {
-  display: grid;
-  grid-template-columns: var(--rail-width) minmax(0, 1fr);
-  width: 100%;
-  gap: var(--space-3);
-  align-items: start;
-  padding: var(--space-4) var(--space-4) var(--space-3) var(--space-4);
-  text-align: left;
-}
+.eventMain { display: grid; grid-template-columns: var(--chip-h) auto auto minmax(0, 1fr); grid-template-areas: "badge time cat ." "badge body body body"; column-gap: var(--space-3); align-items: center; width: 100%; padding: var(--space-4); text-align: left; transition: background-color var(--dur-fast) var(--ease-standard); }
+.timeRail { display: contents; }
+.timeRail > .visitBadge { grid-area: badge; align-self: start; }
+.timeRange { grid-area: time; color: var(--fg-secondary); font-size: var(--fs-small); line-height: var(--lh-small); font-weight: var(--fw-medium); font-variant-numeric: tabular-nums; }
+.categoryBadge { grid-area: cat; display: inline-flex; align-items: center; gap: var(--space-1); color: var(--fg-tertiary); font-size: var(--fs-caption); line-height: var(--lh-caption); font-weight: var(--fw-medium); white-space: nowrap; }
+.categoryBadge > svg { color: var(--event-accent); }
+.eventBody { grid-area: body; display: block; min-width: 0; margin-top: var(--space-1); }
+.briefingCard .eventMain { grid-template-columns: var(--chip-h) minmax(0, 1fr); grid-template-areas: none; }
 
-.eventMain:hover {
-  background: var(--bg-hover);
-}
-
-.eventMain:focus-visible,
-.mapLink:focus-visible,
-.recommendationLink:focus-visible,
-.compactLink:focus-visible {
-  outline: 2px solid var(--focus-color);
-  outline-offset: -3px;
-}
-
-.timeRail {
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--space-2);
-  padding-top: var(--space-1);
-  padding-right: var(--space-3);
-}
-
-.timeRange {
-  color: var(--fg-secondary);
-  font-size: var(--fs-small);
-  font-weight: var(--fw-medium);
-  font-variant-numeric: tabular-nums;
-  line-height: var(--lh-small);
-}
-
-.categoryBadge {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
-  color: var(--event-accent);
-  font-size: var(--fs-caption);
-  font-weight: var(--fw-semibold);
-  white-space: nowrap;
-}
-
-.eventBody {
-  display: block;
-  min-width: 0;
-}
+.eventMain:active { background: var(--bg-pressed); }
+.eventMain:focus-visible { outline: 2px solid var(--focus-color); outline-offset: -2px; }
+.mapLink:focus-visible, .recommendationLink:focus-visible, .compactLink:focus-visible { outline: 2px solid var(--focus-color); outline-offset: -3px; }
 
 .titleRow {
   display: flex;
@@ -235,7 +109,7 @@
 
 .noteDetails {
   margin-top: var(--space-1);
-  padding: 0 var(--space-5) var(--space-3) calc(var(--rail-width) + 1.8rem);
+  padding: 0 var(--space-5) var(--space-3) var(--body-x);
   color: var(--fg-primary);
   font-size: var(--fs-body);
   line-height: var(--lh-body);
@@ -258,7 +132,7 @@
   background: var(--bg-sunken);
   color: var(--fg-primary);
 }
-.briefingNoteDetails { padding-left: 3.6rem; font-size: var(--fs-small); }
+.briefingNoteDetails { padding-left: var(--body-x); font-size: var(--fs-small); }
 
 .inlineEditor {
   position: relative;
@@ -322,7 +196,7 @@
   display: flex;
   align-items: center;
   gap: var(--space-3);
-  margin-left: calc(var(--rail-width) + 1.8rem);
+  margin-left: var(--body-x);
   padding: 0 var(--space-5) var(--space-3) 0;
 }
 
@@ -415,44 +289,13 @@
   align-items: center;
 }
 
-.connection,
-.routeConnection {
-  min-width: 0;
-  width: fit-content;
-  max-width: calc(100% - var(--rail-width) - 1rem);
-  margin: var(--space-1) 0 0 calc(var(--rail-width) + 1rem);
-  padding: var(--space-1) var(--space-3);
-  color: var(--fg-tertiary);
-  font-size: var(--fs-small);
-  line-height: var(--lh-small);
-}
-
-.connection {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-}
-
-.connection[data-conflict="true"] {
-  color: var(--danger-fg);
-}
-
-.routeConnection > summary {
-  display: flex;
-  min-height: var(--control-h-sm);
-  align-items: center;
-  gap: var(--space-2);
-  cursor: pointer;
-  list-style: none;
-}
-
-.routeConnection > summary::-webkit-details-marker {
-  display: none;
-}
-
-.routeConnection[open] > summary {
-  color: var(--accent);
-}
+.connection, .routeConnection { min-width: 0; margin: var(--space-1) 0 0 var(--body-x); color: var(--fg-tertiary); font-size: var(--fs-small); line-height: var(--lh-small); }
+.connection { display: flex; align-items: center; gap: var(--space-2); }
+.connection[data-conflict="true"] { color: var(--danger-fg); }
+.routeConnection > summary { display: flex; min-height: var(--control-h-sm); align-items: center; gap: var(--space-2); border-radius: var(--radius-md); cursor: pointer; list-style: none; transition: color var(--dur-fast) var(--ease-standard); }
+.routeConnection > summary::-webkit-details-marker { display: none; }
+.routeConnection > summary:hover, .routeConnection[open] > summary { color: var(--accent); }
+.routeConnection > summary:focus-visible { outline: 2px solid var(--focus-color); outline-offset: 2px; }
 
 /* Pending advisories are one quiet line of small amber text, right-aligned on
    the card's own bottom metadata row. Never a full-width slab. */
@@ -500,7 +343,7 @@
   justify-content: space-between;
   gap: var(--space-2) var(--space-3);
   margin-top: var(--space-2);
-  margin-left: calc(var(--rail-width) + 1.8rem);
+  margin-left: var(--body-x);
   padding: var(--space-2) var(--space-4) var(--space-3) 0;
   border-top: 1px solid var(--line-hairline);
   color: var(--fg-secondary);
@@ -532,111 +375,21 @@
 .cardMetaRow .advisoryCorner { flex: 0 1 auto; justify-content: flex-end; }
 
 /* Shared by plan-timeline and plan-map; category ink uses the same tokens. */
-.visitBadge {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  width: 1.9rem;
-  height: 1.9rem;
-  border: 1px solid var(--event-accent);
-  border-radius: var(--radius-full);
-  background: var(--bg-surface);
-  color: var(--event-accent);
-  font-size: var(--fs-small);
-  font-weight: var(--fw-medium);
-  line-height: var(--lh-small);
-}
-.visitBadge[data-category="rest"], .visitBadge[data-category="prep"] { color: var(--fg-secondary); }
+.visitBadge { display: inline-flex; flex: none; align-items: center; justify-content: center; width: var(--chip-h); height: var(--chip-h); border: 1px solid var(--event-accent, var(--accent)); border-radius: var(--radius-full); background: var(--bg-surface); color: var(--event-accent, var(--accent)); font-size: var(--fs-small); font-weight: var(--fw-semibold); line-height: 1; font-variant-numeric: tabular-nums; }
+.visitBadge:is([data-category="rest"], [data-category="prep"]) { color: var(--fg-secondary); } /* --cat-other 对白仅 3.80:1 */
 
-.eventCard.briefingCard {
-  background: var(--bg-surface);
-  border: 1px solid var(--line-hairline);
-  box-shadow: var(--elev-0);
-}
-.briefingCard .eventMain { grid-template-columns: auto minmax(0, 1fr); align-items: center; padding: var(--space-3) var(--space-4); }
 .briefingBody { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-2); color: var(--fg-secondary); font-size: var(--fs-small); line-height: var(--lh-small); overflow-wrap: anywhere; }
 .briefingBody strong { font-weight: var(--fw-medium); color: var(--fg-primary); }
 .briefingLabel { font-size: var(--fs-caption); color: var(--fg-tertiary); }
 
 .eventCard[data-selected="true"],
-.eventCard[data-highlighted="true"],
-.eventCard.briefingCard[data-selected="true"],
-.eventCard.briefingCard[data-highlighted="true"] {
+.eventCard[data-highlighted="true"] {
   border-color: var(--accent-line);
   box-shadow: var(--elev-2);
 }
 
 @media (width < 40rem) {
-  .timeline {
-    --rail-width: 4.65rem;
-    gap: var(--space-2);
-  }
-
-  .timeline::before { left: 1.65rem; }
-
-  .eventCard:not(.briefingCard) .eventMain {
-    grid-template-columns: var(--rail-width) minmax(0, 1fr);
-    gap: var(--space-3);
-    padding: var(--space-3) var(--space-3) var(--space-2) var(--space-3);
-  }
-
-  .noteDetails { padding: 0 var(--space-3) var(--space-2) calc(var(--rail-width) + 1.35rem); }
-  .noteDetails > summary { min-height: var(--touch-min); padding: var(--space-1) var(--space-1); }
-  .briefingNoteDetails { padding-left: var(--space-4); }
-  .inlineEditor { padding: var(--space-3); }
-
-  .titleRow {
-    flex-wrap: wrap;
-    gap: var(--space-1) var(--space-2);
-  }
-
-  .advisoryCorner {
-    flex: 1 1 100%;
-    justify-content: flex-start;
-    text-align: left;
-  }
-
-  .advisory { white-space: normal; text-align: left; }
-
-  .advisory,
-  .mapLink,
-  .recommendationLink,
   .routeConnection > summary { min-height: var(--touch-min); }
-
-  .cardMetaRow {
-    margin-top: var(--space-1);
-    margin-left: calc(var(--rail-width) + 1.35rem);
-    padding: var(--space-2) var(--space-3) var(--space-2) 0;
-  }
-
-  .recommendation {
-    margin-left: calc(var(--rail-width) + 1.35rem);
-    padding-right: var(--space-3);
-  }
-
-  .recommendation {
-    flex-wrap: wrap;
-  }
-
-  .recommendation > img {
-    width: 100%;
-    height: 7rem;
-  }
-
-  .recommendationBody {
-    flex-basis: 100%;
-  }
-
-  .recommendationActions {
-    gap: 0 var(--space-3);
-  }
-
-  .compactLink {
-    width: 1.75rem;
-  }
-
-  .briefingCard .eventMain { padding-left: var(--space-3); }
 }
 
 @media (prefers-reduced-motion: reduce) {

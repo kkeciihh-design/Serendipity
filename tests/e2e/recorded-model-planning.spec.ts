@@ -40,7 +40,7 @@ test("recorded configured-model output preserves its detailed itinerary and map 
     await page.getByTestId("trip-request-input").fill("我和朋友从成都出发去九寨沟玩三天，两人预算6000元，请详细写交通换乘、景区入园和栈道游览路线、购票预约、特色美食和住宿片区。");
     await page.getByTestId("create-trip-submit").click();
     await expect(page.getByTestId("plan-version-select")).toHaveText("第 1 版", { timeout: 30000 });
-    const timeline = page.getByRole("list", { name: "当日行程时间轴" });
+    const timeline = page.getByRole("list", { name: "当天的行程" });
     const companion = page.getByRole("complementary", { name: "当日伴随看板" });
     await expect(timeline).toContainText("黄龙九寨站");
     await expect(timeline).toContainText("彭丰村");

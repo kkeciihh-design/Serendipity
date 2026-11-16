@@ -16,7 +16,7 @@ async function expectUncompressedTimeline(timeline: Locator) {
     };
     const reminders = Array.from(card.querySelectorAll<HTMLButtonElement>(":scope > button"))
       .filter((button) => button.textContent?.startsWith("行程提醒："));
-    const mainChildren = Array.from(main.querySelectorAll("span"), rect);
+    const mainChildren = Array.from(main.querySelectorAll("span")).filter((element) => getComputedStyle(element).display !== "contents").map(rect);
     return {
       id: row.id, level: row.getAttribute("data-timeline-level"), row: rect(row), card: rect(card), main: rect(main),
       mainChildren, mainClipped: main.scrollHeight > main.clientHeight + 1,
@@ -60,7 +60,7 @@ for (const width of [1600, 390, 320]) {
     await mockTimelineIntegrityAdvisories(page, seed);
     await page.goto(`/trips/${seed.tripId}`);
     await page.evaluate(() => document.fonts.ready);
-    const timeline = page.getByRole("list", { name: "当日行程时间轴", exact: true });
+    const timeline = page.getByRole("list", { name: "当天的行程", exact: true });
     const companion = page.getByRole("complementary", { name: "当日伴随看板", exact: true });
 
     for (const day of [1, 2, 3]) {
@@ -72,7 +72,7 @@ for (const width of [1600, 390, 320]) {
       await expect(timeline.locator('[data-timeline-level="briefing"]')).toHaveCount(day === 1 ? 2 : 0);
       const map = await expectCompanionBasemap(companion);
       await expect(map.locator(".serendipity-map-pin")).toHaveCount(dayEvents.length);
-      await expect(timeline.getByTestId("timeline-visit-number")).toHaveText(visitLabels.slice(0, dayEvents.length));
+      await expect(timeline.getByTestId("timeline-visit-number")).toHaveText(dayEvents.map((_, index) => String(index + 1)));
 
       for (const [index, event] of dayEvents.entries()) {
         const row = page.locator(`#timeline-event-${event.id}`);
@@ -80,7 +80,7 @@ for (const width of [1600, 390, 320]) {
         await expect(row.getByRole("button", { name: `第 ${index + 1} 项：${event.title}`, exact: true })).toBeVisible();
         const expectedLevel = ["integrity-d1-preparation", "integrity-d1-home-breakfast"].includes(event.id) ? "briefing" : "experience";
         await expect(row).toHaveAttribute("data-timeline-level", expectedLevel);
-        await expect(row.getByTestId("timeline-visit-number")).toHaveText(visitLabels[index]);
+        await expect(row.getByTestId("timeline-visit-number")).toHaveText(String(index + 1));
         const pin = map.locator(`.serendipity-map-pin[title="${event.locationName} · 用户已确认 · 区域参考点"]`);
         await expect(pin).toHaveCount(1);
         await expect(pin).toHaveText(visitLabels[index]);

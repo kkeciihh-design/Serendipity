@@ -57,7 +57,9 @@ test("timeline cards follow the minimal three-part text layout", async ({ page, 
           color: badgeCs.color,
         };
         const cs = getComputedStyle(card);
-        const leftBorderColor = cs.borderLeftColor;
+        const leftBorderColor = getComputedStyle(card, "::before").backgroundColor;
+        const accentWidth = getComputedStyle(card, "::before").width;
+        const weight = card.getAttribute("data-weight");
         const originalSelected = card.getAttribute("data-selected");
         const originalHighlighted = card.getAttribute("data-highlighted");
         const originalStyle = card.getAttribute("style");
@@ -65,6 +67,7 @@ test("timeline cards follow the minimal three-part text layout", async ({ page, 
         card.setAttribute("data-selected", "true");
         card.setAttribute("data-highlighted", "true");
         const selectedBorderColor = getComputedStyle(card).borderLeftColor;
+        const selectedAccentColor = getComputedStyle(card, "::before").backgroundColor;
         const selectedBadgeCs = getComputedStyle(badge);
         const selectedBadgeAppearance = {
           background: selectedBadgeCs.backgroundColor,
@@ -94,6 +97,7 @@ test("timeline cards follow the minimal three-part text layout", async ({ page, 
             };
           }),
           leftBorderWidth: cs.borderLeftWidth,
+          accentWidth, weight, selectedAccentColor,
           leftBorderColor,
           selectedBorderColor,
           selectedBadgeAppearance,
@@ -132,14 +136,14 @@ test("timeline cards follow the minimal three-part text layout", async ({ page, 
     expect(card.categoryLabels, `${event.title}: plain rail label shares the card category`).toEqual(card.briefing ? [] : [{
       category: expectedCategory,
       background: "rgba(0, 0, 0, 0)",
-      color: inkByCategory[expectedCategory],
+      color: "rgb(98, 108, 102)",
       radius: "0px",
       padding: "0px",
       fontSize: "12px",
     }]);
     const mainCard = ["sight", "food", "stay"].includes(expectedCategory) || ["departure_transport", "return_transport"].includes(event.type);
-    expect(card.leftBorderWidth, `${event.title}: main stops stand out from transition rows`).toBe(card.briefing ? "1px" : mainCard ? "6px" : "4px");
-    expect(card.leftBorderColor, `${event.title}: category accent frames the card`).toBe(card.briefing ? "rgba(24, 34, 29, 0.08)" : inkByCategory[expectedCategory]);
+    expect(card.leftBorderWidth, `${event.title}: main stops stand out from transition rows`).toBe("1px");
+    expect(card.leftBorderColor, `${event.title}: category accent frames the card`).toBe(inkByCategory[expectedCategory]);
     expect(card.selectedBorderColor, `${event.title}: selected journal frame uses the accent-line token`).toBe("rgb(181, 204, 190)");
     expect(card.badgeAppearance, `${event.title}: white visit number identifies its category with an outlined border`).toEqual({
       background: "rgb(255, 255, 255)",
@@ -147,6 +151,9 @@ test("timeline cards follow the minimal three-part text layout", async ({ page, 
       borderWidth: "1px",
       color: ["rest", "prep"].includes(expectedCategory) ? "rgb(82, 94, 86)" : inkByCategory[expectedCategory],
     });
+    expect(card.weight).toBe(card.briefing ? "briefing" : mainCard ? "experience" : "transition");
+    expect(card.accentWidth).toBe("4px");
+    expect(card.selectedAccentColor).toBe(card.leftBorderColor);
     expect(card.selectedBadgeAppearance, `${event.title}: selecting preserves the category number`).toEqual(card.badgeAppearance);
   }
   expect(new Set(probe.categories.filter((card) => !card.briefing).map((card) => card.badgeAppearance.borderColor)).size, "sight, food, stay, transit and rest use distinct number borders").toBe(5);

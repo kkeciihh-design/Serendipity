@@ -153,7 +153,7 @@ test("填入灵感可以撤销，长需求会自动增高", async ({ page }) => 
   await expect(input).toHaveValue(text);
 });
 
-for (const width of [320, 390]) test(`${width}px 设置分类横向滚动，时间轴双列且封面操作紧凑`, async ({ page, request }) => {
+for (const width of [320, 390]) test(`${width}px 设置分类横向滚动，时间位于标题上方且封面操作紧凑`, async ({ page, request }) => {
   await page.setViewportSize({ width, height: 844 });
   await page.goto("/settings");
   const tabs = page.getByRole("tablist", { name: "设置分类", exact: true });
@@ -176,10 +176,10 @@ for (const width of [320, 390]) test(`${width}px 设置分类横向滚动，时�
   const event = page.locator("#timeline-event-trigger-integrity-d2-morning-sight");
   await event.scrollIntoViewIfNeeded();
   expect((await event.boundingBox())!.width).toBeGreaterThan(width * .65);
-  const rail = event.locator('[class*="timeRail"]'), body = event.locator('[class*="eventBody"]');
-  const railBox = (await rail.boundingBox())!, bodyBox = (await body.boundingBox())!;
-  expect(railBox.x + railBox.width).toBeLessThan(bodyBox.x);
-  expect(Math.abs(railBox.y - bodyBox.y)).toBeLessThan(6);
+  const time = event.locator('[class*="timeRange"]'), body = event.locator('[class*="eventBody"]');
+  const timeBox = (await time.boundingBox())!, bodyBox = (await body.boundingBox())!;
+  expect(timeBox.y + timeBox.height).toBeLessThanOrEqual(bodyBox.y);
+  expect(Math.abs(timeBox.x - bodyBox.x)).toBeLessThan(1);
   await page.screenshot({ path: test.info().outputPath(`timeline-${width}.png`), fullPage: false });
 });
 

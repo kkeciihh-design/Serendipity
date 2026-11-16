@@ -113,7 +113,7 @@ for (const [provider, city] of [
       expect.objectContaining({ id: "day1-1", latitude: expect.any(Number), longitude: expect.any(Number) }),
     ]));
     await fs.writeFile(path.join(evidence, `${city}-saved-plan.json`), JSON.stringify(data, null, 2));
-    const timeline = page.getByRole("list", { name: "当日行程时间轴" });
+    const timeline = page.getByRole("list", { name: "当天的行程" });
     for (const summary of await timeline.locator('summary[aria-label^="完整备注："]').all()) await summary.click();
     await expect(timeline).toContainText("铁路12306");
     await expect(timeline).toContainText("官方公众号");

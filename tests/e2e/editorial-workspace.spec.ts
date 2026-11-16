@@ -99,7 +99,7 @@ test("tablet and mobile retain both companion and chapters without horizontal pa
   await controlledBasemap(page);
   await page.goto(`/trips/${tripId}`);
   const companion = page.getByRole("complementary", { name: "当日伴随看板" });
-  const timeline = page.getByRole("list", { name: "当日行程时间轴" });
+  const timeline = page.getByRole("list", { name: "当天的行程" });
   for (const width of [768, 390, 320]) {
     await page.setViewportSize({ width, height: 960 });
     await expect(companion).toBeVisible();

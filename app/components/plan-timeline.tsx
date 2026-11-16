@@ -9,7 +9,6 @@ import {
   BookOpenCheck,
   Leaf,
   Lock,
-  LockOpen,
   MapPin,
   PencilLine,
   Save,
@@ -110,14 +109,9 @@ const incomingDraftValue = (field: keyof Draft, value: Draft[keyof Draft]) => {
 };
 
 function formatGap(minutes: number) {
-  if (minutes < 60) {
-    return `约 ${minutes} 分钟`;
-  }
-  const hours = minutes / 60;
-  const compactHours = Number.isInteger(hours)
-    ? `${hours}`
-    : `${hours.toFixed(2)}`.replace(/0+$/, "").replace(/\.$/, "");
-  return `约 ${compactHours} 小时`;
+  if (minutes < 60) return `${minutes} 分钟`;
+  const wholeHours = Math.floor(minutes / 60), restMinutes = minutes % 60;
+  return restMinutes ? `${wholeHours} 小时 ${restMinutes} 分钟` : `${wholeHours} 小时`;
 }
 
 function formatCardCost(minCents: number | null, maxCents: number | null) {
@@ -131,15 +125,16 @@ function formatCardCost(minCents: number | null, maxCents: number | null) {
 
 function connectionLabel(current: PlanEvent, next: PlanEvent) {
   if (current.ticketTimingPending || next.ticketTimingPending) {
-    return "票面时刻待补 / 冲突，衔接待重算";
+    return "车票时间待补或有冲突，前后衔接要重新算";
   }
   const gapMinutes = Math.round(
     (planEventStart(next).getTime() - planEventEnd(current).getTime()) /
       60_000,
   );
   if (gapMinutes < 0) {
-    return "时段冲突，请修改";
+    return "和下一项时间冲突，改一下时间";
   }
+  if (next.dayNumber !== current.dayNumber) return `第二天 ${next.startTime} 继续`;
   return gapMinutes === 0 ? null : `预留 ${formatGap(gapMinutes)}`;
 }
 
@@ -606,7 +601,7 @@ export function PlanTimeline({
               (ticketManaged
                 ? "有效票面不可在普通日程编辑中解除，请使用交通票面入口。"
                 : originalLocked
-                ? "已锁定的安排保持原时间、备注和状态；取消锁定后才能继续修改。"
+                ? "解锁后会另存一版，时间、确认情况和备注都不变"
                 : canEdit
                   ? "每次保存都会为你留存新的行程版本（继承当前确认的出行需求），随时可回退对比。"
                   : "历史版本只读。")}
@@ -615,9 +610,15 @@ export function PlanTimeline({
       ) : null;
 
   return (
-    <div>
-      <ol className={styles.timeline} aria-label="当日行程时间轴">
-        {numberedEvents.map(({ event, visitLabel }, index) => {
+    <>
+      {!canEdit ? (
+        <p className="mb-3 flex items-center gap-2 text-small text-ink-secondary">
+          <CircleAlert aria-hidden="true" className="size-4" />
+          这是旧版本，只能查看
+        </p>
+      ) : null}
+      <ol className={styles.timeline} aria-label="当天的行程">
+        {numberedEvents.map(({ event, visitLabel, visitNumber }, index) => {
           const next =
             numberedEvents[index + 1]?.event ??
             (index === numberedEvents.length - 1 ? nextDayFirstEvent : undefined);
@@ -647,7 +648,7 @@ export function PlanTimeline({
           const connection = next ? connectionLabel(event, next) : null;
           return (
             <li key={event.id} id={`timeline-event-${event.id}`} data-timeline-level={compact ? "briefing" : "experience"}>
-              <div data-testid="timeline-event-card" className={`${styles.eventCard} ${compact ? styles.briefingCard : ""}`} data-category={category} data-event-type={event.type} data-selected={selectedEventId === event.id} data-highlighted={highlightedEventId === event.id}
+              <div data-testid="timeline-event-card" className={`${styles.eventCard} ${compact ? styles.briefingCard : ""}`} data-weight={compact ? "briefing" : ["rest", "prep"].includes(category) || (category === "transit" && !["departure_transport", "return_transport"].includes(event.type)) ? "transition" : "experience"} data-category={category} data-event-type={event.type} data-selected={selectedEventId === event.id} data-highlighted={highlightedEventId === event.id}
                 onMouseEnter={() => onEventHover?.(event.id)} onMouseLeave={() => onEventHover?.(null)}
                 onFocus={() => onEventHover?.(event.id)} onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) onEventHover?.(null); }}>
                 {/* Keep the card first in the row and its trigger as its first
@@ -656,20 +657,19 @@ export function PlanTimeline({
                   type="button"
                   data-review={event.type === "activity" ? "open-activity-conditions" : undefined}
                   id={`timeline-event-trigger-${event.id}`}
-                  onClick={() => { setClosedEditorEventId(null); onEventSelect(event.id, "timeline", day.dayNumber); }}
+                  onClick={() => { if (visibleEditorEventId === event.id) closeEditor(); else { setClosedEditorEventId(null); onEventSelect(event.id, "timeline", day.dayNumber); } }}
                   aria-expanded={visibleEditorEventId === event.id}
                   aria-controls={visibleEditorEventId === event.id ? `plan-event-editor-${event.id}` : undefined}
                   aria-label={`第 ${index + 1} 项：${event.title}`}
                   className={styles.eventMain}
-                  title={compact ? `${event.title}${event.note ? ` · ${sanitizeTravelerText(event.note)}` : ""}` : undefined}
                 >
                   {compact ? <>
-                    <span className={styles.visitBadge} data-category={category} data-testid="timeline-visit-number">{visitLabel}</span>
-                    <span className={styles.briefingBody}><span className={styles.briefingLabel}>行前提示 · {event.startTime}</span><strong>{event.title}</strong><EventNote note={event.note} compact /></span>
+                    <span className={styles.visitBadge} data-category={category} data-testid="timeline-visit-number">{visitLabel === "宿" ? "宿" : visitNumber}</span>
+                    <span className={styles.briefingBody}><span className={styles.briefingLabel}>出发前 {event.startTime}</span><strong>{event.title}</strong><EventNote note={event.note} compact /></span>
                   </> : <>
                     <span className={styles.timeRail}>
-                      <span className={styles.visitBadge} data-category={category} data-testid="timeline-visit-number">{visitLabel}</span>
-                      <span className={styles.timeRange}>{event.ticketTimingPending ? "票面时刻待补 / 冲突" : formatPlanEventTimeRange(event)}</span>
+                      <span className={styles.visitBadge} data-category={category} data-testid="timeline-visit-number">{visitLabel === "宿" ? "宿" : visitNumber}</span>
+                      <span className={styles.timeRange}>{event.ticketTimingPending ? "车票时间待补" : formatPlanEventTimeRange(event)}</span>
                       <span className={styles.categoryBadge} data-category={category}><CategoryIcon aria-hidden="true" className="size-3.5" />{presentation.label}</span>
                     </span>
                     <span className={styles.eventBody}>
@@ -708,7 +708,7 @@ export function PlanTimeline({
               </div>
               {visibleEditorEventId === event.id ? eventEditor : null}
               {route ? <details className={styles.routeConnection}>
-                <summary><ArrowDown aria-hidden="true" className="size-3 shrink-0" />{routeModeLabels[route.mode]}{routeUnavailable ? " · 暂无可用路线" : routeSeconds ? ` · 约 ${formatGap(Math.max(1, Math.round(routeSeconds / 60)))}` : ""}{routeReference?.requiresReconfirmation ? " · 原参考待复核" : ""}{route.conflict ? " · 衔接需调整" : ""}<span>查看路线</span></summary>
+                <summary><ArrowDown aria-hidden="true" className="size-3 shrink-0" />{routeModeLabels[route.mode]}{routeUnavailable ? " · 暂时查不到路线" : routeSeconds ? ` · 约 ${formatGap(Math.max(1, Math.round(routeSeconds / 60)))}` : ""}{routeReference?.requiresReconfirmation ? " · 这条路线要再查一次" : ""}{route.conflict ? " · 时间接不上，需要调整" : ""}<span>查看路线</span></summary>
                 <RouteSummary route={route} compact />
               </details> : connection ? <p className={styles.connection} data-conflict={Boolean(event.ticketTimingPending || next?.ticketTimingPending || connection.includes("冲突"))}><ArrowDown aria-hidden="true" className="size-3 shrink-0" />{connection}</p> : null}
             </li>
@@ -716,18 +716,6 @@ export function PlanTimeline({
         })}
       </ol>
 
-      {!canEdit ? (
-        <p className="mt-3 inline-flex min-h-9 items-center gap-2 rounded-md bg-clay-soft px-3 text-sm text-clay-ink">
-          <CircleAlert aria-hidden="true" className="size-4" />
-          历史版本不能编辑
-        </p>
-      ) : null}
-      {originalLocked && selectedEvent && !ticketManaged ? (
-        <p className="mt-3 inline-flex min-h-9 items-center gap-2 rounded-md bg-shell px-3 text-sm text-charcoal">
-          <LockOpen aria-hidden="true" className="size-4" />
-          取消锁定会创建新版本，但不会同时改动时间、状态或备注
-        </p>
-      ) : null}
       {drawerField && selectedEvent ? (
         <EvidenceDrawer
           key={`${scope}/${selectedEvent.id}/${drawerField}`}
@@ -771,6 +759,6 @@ export function PlanTimeline({
           }}
         />
       ) : null}
-    </div>
+    </>
   );
 }

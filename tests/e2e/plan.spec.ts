@@ -326,8 +326,8 @@ test("shows a generated basic plan and keeps costs visibly unverified", async ({
   ).toBeVisible();
   await openSnapshot(page);
   await expect(page.getByText(/预计 120 元/)).toBeVisible();
-  await expect(page.getByRole("list", { name: "当日行程时间轴" }).getByText("前往长沙", { exact: true })).toBeVisible();
-  await expect(page.getByRole("list", { name: "当日行程时间轴" }).getByText("湘江边散步", { exact: true })).toBeVisible();
+  await expect(page.getByRole("list", { name: "当天的行程" }).getByText("前往长沙", { exact: true })).toBeVisible();
+  await expect(page.getByRole("list", { name: "当天的行程" }).getByText("湘江边散步", { exact: true })).toBeVisible();
   await expect(page.getByText("120 元").first()).toBeVisible();
   await expect(page.locator("[data-timeline-level=experience]").first()).toBeVisible();
   await expect(page.getByText("确认去返程车票")).toBeVisible();
@@ -493,7 +493,7 @@ test("overview switches days and plan versions without mixing request snapshots"
   await expect(
     page.getByRole("button", { name: /第 4 天/ }),
   ).toBeVisible();
-  await expect(page.getByRole("list", { name: "当日行程时间轴" }).getByText("第4天返程", { exact: true })).toBeVisible();
+  await expect(page.getByRole("list", { name: "当天的行程" }).getByText("第4天返程", { exact: true })).toBeVisible();
 
   await openRequirements(page);
   await openAdjustments(page);
