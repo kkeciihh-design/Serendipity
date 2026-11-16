@@ -60,12 +60,12 @@ async function importPreview(page: Page, date: string, seat: string, kind: "tick
     ...source, documentKind: kind, segments: [{ fields: { serviceNumber: "G6012", date, departureTime: "06:30", arrivalDate: date, arrivalTime: "07:30", fromName: "深圳北", toName: "长沙南", seat, fareCents: 24300 }, notices: ["合成识别草稿，请核对。"] }],
   } }) }));
   const importer = page.getByRole("region", { name: "去程交通", exact: true }).getByRole("region", { name: "截图导入", exact: true });
-  await page.getByRole("region", { name: "去程交通", exact: true }).getByRole("button", { name: "导入高铁票截图", exact: true }).click();
+  await page.getByRole("region", { name: "去程交通", exact: true }).getByRole("button", { name: "从车票截图导入", exact: true }).click();
   const buffer = await sharp({ create: { width: 40, height: 30, channels: 3, background: "white" } }).png().toBuffer();
   await importer.locator('input[type="file"]').setInputFiles({ name: "synthetic.png", mimeType: "image/png", buffer });
-  await expect(importer.getByRole("img", { name: "本机票图裁剪预览" })).toBeVisible();
+  await expect(importer.getByRole("img", { name: "框选票面" })).toBeVisible();
   await importer.getByRole("button", { name: "识别选中区域" }).click();
-  await expect(importer.getByText("识别完成 · 等待核对")).toBeVisible();
+  await expect(importer.getByText("识别好了，核对一下")).toBeVisible();
   return importer;
 }
 
@@ -75,7 +75,7 @@ test("corrects a mistaken refund category and binds two imported tickets to the 
   await expect(importer.getByLabel("这张截图用于").locator('option[value="new"]')).toHaveCount(0);
   await importer.getByLabel("这是什么票").selectOption("ticket");
   await importer.getByLabel("这张截图用于").selectOption("new");
-  await importer.getByRole("button", { name: "修正并核对票面" }).click();
+  await importer.getByRole("button", { name: "填进票面，继续核对" }).click();
   let editor = page.getByRole("region", { name: "录入车票", exact: true });
   await expect(editor.getByLabel("这张票如何计费")).toHaveValue("pending");
   await editor.getByRole("checkbox", { name: "这张票已经买好，信息核对无误", exact: true }).check();
@@ -91,7 +91,7 @@ test("corrects a mistaken refund category and binds two imported tickets to the 
   await page.unroute("**/api/ticket-import");
   importer = await importPreview(page, trip.snapshot.startDate!, "05车08B", "ticket");
   await importer.getByLabel("这张截图用于").selectOption("companion");
-  await importer.getByRole("button", { name: "修正并核对票面" }).click();
+  await importer.getByRole("button", { name: "填进票面，继续核对" }).click();
   editor = page.getByRole("region", { name: "录入车票", exact: true });
   await editor.getByLabel("这张票如何计费").selectOption("cost-departure");
   await editor.getByRole("checkbox", { name: "这张票已经买好，信息核对无误", exact: true }).check();

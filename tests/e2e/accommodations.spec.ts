@@ -50,13 +50,18 @@ test("hotel search candidates remain distinct from availability and confirm with
     const c = { provider: "osm", poiId: "node:888", name: "演练酒店", city: "长沙", district: "测试区域", address: "合成地址，仅供验证", adcode: "", category: "tourism:hotel", longitude: 112.97, latitude: 28.19, coordinateSystem: "WGS84", retrievedAt: new Date().toISOString() };
     await route.fulfill({ json: { candidates: [{ ...c, selectionToken: createSignedPayload({ scope: "place-selection", dataGeneration: route.request().headers()["x-data-generation"], tripId: trip.id, version: Number(new URL(route.request().url()).pathname.split("/").at(-2)), eventId: "d1-hotel", candidate: c, exp: Date.now() + 60000 }) }] } });
   });
-  await open(page, trip.id); await propose(page); await page.getByRole("button", { name: "应用住宿选择", exact: true }).click(); await expect(page.getByTestId("plan-version-select")).toHaveText("第 2 版");
+  await open(page, trip.id);
+  await expect(page.getByRole("combobox", { name: "查看哪晚的住宿", exact: true })).toHaveCount(0);
+  await propose(page); await page.getByRole("button", { name: "应用住宿选择", exact: true }).click(); await expect(page.getByTestId("plan-version-select")).toHaveText("第 2 版");
   await page.getByRole("radio", { name: "确认具体酒店", exact: true }).check(); await page.getByLabel("酒店完整名称").fill("演练酒店"); await page.getByRole("button", { name: "搜索酒店地点", exact: true }).click(); await page.getByRole("radio", { name: /演练酒店 · 长沙/ }).check();
   await page.getByText("入住时段、行李寄存与接驳（可选）", { exact: true }).click();
   await page.getByLabel("酒店可入住时间").fill("14:00"); await page.getByLabel("酒店退房截止").fill("12:00");
   await propose(page); await expect(page.getByLabel("住宿调整预览")).toContainText("确认实际酒店：演练酒店"); await expect(page.getByLabel("住宿调整预览")).toContainText("不表示已预订");
   await page.screenshot({ path: path.join(evidence, "hotel-preview.png") }); await page.getByRole("button", { name: "应用住宿选择", exact: true }).click(); await expect(page.getByTestId("plan-version-select")).toHaveText("第 3 版");
-  await page.reload(); await page.getByRole("tab", { name: "住宿推荐", exact: true }).click(); await expect(page.getByText(/已确认具体酒店地点 · 演练酒店/)).toBeVisible();
+  await page.reload(); await page.getByRole("tab", { name: "住宿推荐", exact: true }).click();
+  const hotelStatus = page.getByText("已定酒店", { exact: true });
+  await expect(hotelStatus).toBeVisible();
+  await expect(hotelStatus.locator("..").getByText("演练酒店", { exact: true })).toBeVisible();
   const row = await db.planVersion.findUniqueOrThrow({ where: { tripId_versionNumber: { tripId: trip.id, versionNumber: 3 } } }); expect(JSON.parse(row.places)[0].precision).toBe("poi"); expect(JSON.parse(row.routeLegs)).toEqual([]);
 });
 test("load errors, save failures, cancelled previews and empty hotel searches keep the form usable", async ({ page, request }) => {
@@ -67,7 +72,7 @@ test("load errors, save failures, cancelled previews and empty hotel searches ke
     if (route.request().method() === "POST" && route.request().postDataJSON().action === "apply" && !saveFailed) { saveFailed = true; return route.fulfill({ status: 503, json: { error: "保存失败（测试），可重试" } }); }
     return route.continue();
   });
-  await page.goto(`/trips/${trip.id}`); await page.getByRole("tab", { name: "住宿推荐", exact: true }).click(); await page.getByRole("button", { name: "重试住宿资料" }).click(); await expect(page.getByLabel("房间数")).toBeVisible();
+  await page.goto(`/trips/${trip.id}`); await page.getByRole("tab", { name: "住宿推荐", exact: true }).click(); await page.getByRole("button", { name: "重新加载", exact: true }).click(); await expect(page.getByLabel("房间数")).toBeVisible();
   await page.getByLabel("房间数").fill("2"); await propose(page); await page.getByRole("button", { name: "应用住宿选择", exact: true }).click(); await expect(page.getByRole("tabpanel", { name: "住宿推荐", exact: true }).getByRole("alert")).toContainText("保存失败"); await expect(page.getByLabel("房间数")).toHaveValue("2");
   await page.getByRole("button", { name: "返回修改", exact: true }).click(); await page.getByRole("radio", { name: "确认具体酒店", exact: true }).check();
   await page.route("**/places", (r) => r.fulfill({ json: { candidates: [] } })); await page.getByLabel("酒店完整名称").fill("不存在酒店"); await page.getByRole("button", { name: "搜索酒店地点", exact: true }).click(); await expect(page.getByText(/没有找到具体酒店资料/)).toBeVisible();

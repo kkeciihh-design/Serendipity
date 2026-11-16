@@ -41,12 +41,12 @@ async function current(id: string) { return prisma.planVersion.findFirstOrThrow(
 async function open(page: Page, id: string) { await page.goto(`/trips/${id}`); await page.getByRole("tab", { name: "门到门交通", exact: true }).click(); }
 const panel = (page: Page) => page.getByRole("region", { name: "去程交通", exact: true }).getByRole("region", { name: "截图导入", exact: true });
 async function choose(page: Page, name = "normal.png") {
-  const toggle = page.getByRole("region", { name: "去程交通", exact: true }).getByRole("button", { name: /^(导入高铁票截图|关闭并清除票图)$/ });
+  const toggle = page.getByRole("region", { name: "去程交通", exact: true }).getByRole("button", { name: /^(从车票截图导入|收起并清除图片)$/ });
   await expect(toggle).toBeVisible();
   if (await toggle.getAttribute("aria-expanded") === "false") await toggle.click();
   const importer = panel(page);
   await importer.locator('input[type="file"]').setInputFiles(path.join(samples, name));
-  await expect(importer.getByRole("img", { name: "本机票图裁剪预览" })).toBeVisible();
+  await expect(importer.getByRole("img", { name: "框选票面" })).toBeVisible();
   return importer;
 }
 async function recognize(page: Page, name = "normal.png") {
@@ -54,13 +54,13 @@ async function recognize(page: Page, name = "normal.png") {
   const pending = page.waitForResponse((r) => r.url().endsWith("/api/ticket-import"));
   await importer.getByRole("button", { name: "识别选中区域" }).click();
   const response = await pending; expect(response.status(), await response.text()).toBe(200);
-  await expect(importer.getByText("识别完成 · 等待核对")).toBeVisible();
+  await expect(importer.getByText("识别好了，核对一下")).toBeVisible();
   return importer;
 }
 async function review(page: Page, mode = "new", id?: string) {
   await panel(page).getByLabel("这张截图用于").selectOption(mode);
   if (id) await panel(page).getByLabel("原来的票", { exact: true }).selectOption(id);
-  await panel(page).getByRole("button", { name: "修正并核对票面" }).click();
+  await panel(page).getByRole("button", { name: "填进票面，继续核对" }).click();
   return page.getByRole("region", { name: "录入车票", exact: true });
 }
 async function confirm(page: Page, replacement = false) {
@@ -131,24 +131,24 @@ test("same image skipped, companion kept and selected replacement/refund reuse s
   await recognize(page); await review(page); expect((await confirm(page)).status()).toBe(200);
   const first = (JSON.parse((await current(id)).tickets) as Ticket[])[0];
   let importer = await recognize(page); await expect(importer.getByText(/相同图片/)).toBeVisible();
-  await importer.getByLabel("这张截图用于").selectOption("same"); await importer.getByRole("button", { name: "跳过重复票" }).click(); expect((await current(id)).versionNumber).toBe(2);
+  await importer.getByLabel("这张截图用于").selectOption("same"); await importer.getByRole("button", { name: "不重复录入" }).click(); expect((await current(id)).versionNumber).toBe(2);
   await recognize(page); const companionForm = await review(page, "companion");
   await companionForm.getByLabel("座位 / 车厢").fill("05车08B"); await companionForm.getByLabel("每人票价（元）").fill("");
   expect((await confirm(page)).status()).toBe(200);
   const before = await current(id); const companion = (JSON.parse(before.tickets) as Ticket[])[1];
-  await recognize(page, "change.png"); await expect(panel(page).getByText(/检测到改签资料/)).toBeVisible();
+  await recognize(page, "change.png"); await expect(panel(page).getByText("看起来是改签后的新票。框出新票，再选出要换掉的原票。")).toBeVisible();
   await review(page, "replacement", first.id);
   await expect(page.getByRole("region", { name: "录入车票", exact: true }).getByText("要换掉的票")).toBeVisible();
   expect((await confirm(page, true)).status()).toBe(200);
   let row = await current(id); let tickets = JSON.parse(row.tickets) as Ticket[];
   expect(tickets.find((t) => t.id === companion.id)).toEqual(companion); expect(tickets.find((t) => t.id === first.id)?.status).toBe("replaced");
   const replacement = tickets.find((t) => t.id === tickets[0].replacedByTicketId)!;
-  importer = await recognize(page, "refund.png"); await expect(importer.getByText(/检测到退票资料/)).toBeVisible();
+  importer = await recognize(page, "refund.png"); await expect(importer.getByText("看起来是退票凭证。选出原来那张票，确认已经退掉。")).toBeVisible();
   await importer.getByLabel("这张截图用于").selectOption("refund"); await importer.getByLabel("原来的票", { exact: true }).selectOption(replacement.id);
-  await importer.getByRole("button", { name: "前往退票事实确认" }).click();
+  await importer.getByRole("button", { name: "去登记退票" }).click();
   const refund = page.getByRole("region", { name: "退票事实确认", exact: true });
   await refund.getByRole("button", { name: "取消操作" }).click(); expect((await current(id)).versionNumber).toBe(row.versionNumber);
-  await importer.getByRole("button", { name: "前往退票事实确认" }).click();
+  await importer.getByRole("button", { name: "去登记退票" }).click();
   await refund.getByRole("checkbox", { name: "我已在官方平台办妥这张票的退票" }).check();
   await refund.getByRole("button", { name: "确认记录退票" }).click();
   await expect(page.getByTestId("plan-version-select")).toHaveText("第 5 版");
@@ -162,15 +162,15 @@ test("missing fields, rotation, cancel before recognition and late response do n
   const id = await seed(request); await open(page, id);
   let importer = await recognize(page, "missing.png"); let editor = await review(page);
   await expect(editor.getByLabel("出发日期", { exact: true })).toHaveValue(""); await expect(editor.getByLabel("每人票价（元）")).toHaveValue("");
-  await page.getByRole("region", { name: "去程交通", exact: true }).getByRole("button", { name: "关闭并清除票图" }).click(); await expect(editor).toHaveCount(0); expect((await current(id)).versionNumber).toBe(1);
+  await page.getByRole("region", { name: "去程交通", exact: true }).getByRole("button", { name: "收起并清除图片" }).click(); await expect(editor).toHaveCount(0); expect((await current(id)).versionNumber).toBe(1);
   importer = await choose(page, "rotated.png");
   for (let i = 0; i < 3; i++) await importer.getByRole("button", { name: "顺时针旋转 90°" }).click();
-  await importer.getByRole("button", { name: "识别选中区域" }).click(); await expect(importer.getByText("识别完成 · 等待核对")).toBeVisible();
+  await importer.getByRole("button", { name: "识别选中区域" }).click(); await expect(importer.getByText("识别好了，核对一下")).toBeVisible();
   editor = await review(page); await expect(editor.getByLabel("车次 / 航班号")).toHaveValue("G6012");
-  await page.getByRole("region", { name: "去程交通", exact: true }).getByRole("button", { name: "关闭并清除票图" }).click();
+  await page.getByRole("region", { name: "去程交通", exact: true }).getByRole("button", { name: "收起并清除图片" }).click();
   await page.route("**/api/ticket-import", async (route) => { await new Promise((resolve) => setTimeout(resolve, 300)); await route.fulfill({ status: 503, body: "{}" }).catch(() => {}); });
   importer = await choose(page); await importer.getByRole("button", { name: "识别选中区域" }).click(); await importer.getByRole("button", { name: "取消识别" }).click();
-  await expect(importer.getByText("识别已取消，计划没有改变。")).toBeVisible(); expect((await current(id)).tickets).toBe("[]");
+  await expect(importer.getByText("已取消识别，行程没有改动。")).toBeVisible(); expect((await current(id)).tickets).toBe("[]");
   await page.unroute("**/api/ticket-import");
 });
 
@@ -196,13 +196,13 @@ test("temporary images expire with their review, and return imports use the retu
   expect((await current(id)).versionNumber).toBe(1);
   await page.getByRole("button", { name: "返程", exact: true }).click();
   const returnPanel = page.getByRole("region", { name: "返程交通", exact: true }).getByRole("region", { name: "截图导入", exact: true });
-  await page.getByRole("region", { name: "返程交通", exact: true }).getByRole("button", { name: "导入高铁票截图" }).click();
+  await page.getByRole("region", { name: "返程交通", exact: true }).getByRole("button", { name: "从车票截图导入" }).click();
   await returnPanel.locator('input[type="file"]').setInputFiles(path.join(samples, "normal.png"));
   await expect(returnPanel.getByRole("img")).toBeVisible();
   await returnPanel.getByRole("button", { name: "识别选中区域" }).click();
-  await expect(returnPanel.getByText("识别完成 · 等待核对")).toBeVisible();
+  await expect(returnPanel.getByText("识别好了，核对一下")).toBeVisible();
   await returnPanel.getByLabel("这张截图用于").selectOption("new");
-  await returnPanel.getByRole("button", { name: "修正并核对票面" }).click();
+  await returnPanel.getByRole("button", { name: "填进票面，继续核对" }).click();
   expect((await confirm(page)).status()).toBe(200);
   expect((JSON.parse((await current(id)).tickets) as Ticket[])[0]).toMatchObject({ eventId: "return", direction: "return", date: travelRequest.startDate });
 });
