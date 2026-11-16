@@ -73,7 +73,7 @@ test("real meal photograph, sources and one-person/multi-person budgets render a
   await page.keyboard.press("Escape");
   await page.getByRole("tab", { name: "预算", exact: true }).click(); await expect(page.getByRole("tabpanel", { name: "预算", exact: true }).getByText(/3 人/).first()).toBeVisible();
   await page.goto(`/trips/${trip.id}?planVersion=1`); await page.getByRole("tab", { name: "每日行程", exact: true }).click(); await page.getByRole("button", { name: `查看餐厅详情：${restaurantCatalog[0].name}`, exact: true }).click();
-  await expect(page.getByRole("dialog").getByText(/历史版本只读/).first()).toBeVisible();
+  await expect(page.getByRole("dialog").getByText("历史版本只能查看，切换到当前计划后才能调整这一餐。", { exact: true })).toBeVisible();
   await fs.writeFile(path.join(evidence, "pricing-result.json"), JSON.stringify({ tripId: trip.id, version: saved.versionNumber, cost, requestSnapshot: JSON.parse(saved.requestSnapshot) }, null, 2));
 });
 
