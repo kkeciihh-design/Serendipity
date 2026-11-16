@@ -41,8 +41,6 @@
 }
 
 
-.eventCard[data-weight="transition"] .eventTitle { font-family: var(--ff-sans); font-size: var(--fs-title); font-weight: var(--fw-semibold); color: var(--fg-primary); }
-
 @media (hover: hover) {
   .eventCard:hover { box-shadow: var(--elev-2); }
   .eventMain:hover { background: var(--bg-hover); }
@@ -59,138 +57,46 @@
 
 .eventMain:active { background: var(--bg-pressed); }
 .eventMain:focus-visible { outline: 2px solid var(--focus-color); outline-offset: -2px; }
-.mapLink:focus-visible, .recommendationLink:focus-visible, .compactLink:focus-visible { outline: 2px solid var(--focus-color); outline-offset: -3px; }
 
-.titleRow {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--space-3);
-}
-
-.eventTitle {
-  min-width: 0;
-  color: var(--fg-primary);
-  font-family: var(--ff-serif);
-  font-size: var(--fs-h3);
-  font-weight: var(--fw-semibold);
-  line-height: var(--lh-h3);
-  overflow-wrap: anywhere;
-}
-
-.eventLocation {
-  display: block;
-  margin-top: var(--space-1);
-  color: var(--fg-tertiary);
-  font-size: var(--fs-small);
-  line-height: var(--lh-small);
-}
-
-.notePreview {
-  display: block;
-  color: var(--fg-primary);
-  font-size: var(--fs-body);
-  line-height: var(--lh-body);
-  overflow-wrap: anywhere;
-  white-space: pre-line;
-}
+.eventTitle { display: block; color: var(--fg-primary); font-family: var(--ff-serif); font-size: var(--fs-h3); line-height: var(--lh-h3); font-weight: var(--fw-semibold); overflow-wrap: anywhere; }
+.eventCard[data-weight="transition"] .eventTitle { font-family: var(--ff-sans); font-size: var(--fs-title); line-height: var(--lh-title); }
+.eventLocation { display: block; margin-top: var(--space-1); color: var(--fg-tertiary); font-size: var(--fs-small); line-height: var(--lh-small); }
+.notePreview { display: block; margin-top: var(--space-2); color: var(--fg-primary); font-size: var(--fs-body); line-height: var(--lh-body); overflow-wrap: anywhere; white-space: pre-line; }
 .eventCard:has(.noteDetails[open]) .notePreview { display: none; }
 .briefingNote { white-space: pre-line; }
 
-.noteKeyDetails {
-  display: grid;
-  gap: var(--space-1);
-  margin-top: var(--space-2);
-  padding: var(--space-1) var(--space-3);
-  border-radius: var(--radius-md);
-  background: var(--warning-bg);
-  font-weight: var(--fw-medium);
-}
+.noteKeyDetails { display: grid; gap: var(--space-1); margin-top: var(--space-2); padding: var(--space-2) var(--space-3); border-radius: var(--radius-md); background: var(--warning-bg); color: var(--warning-fg); font-size: var(--fs-small); line-height: var(--lh-small); font-weight: var(--fw-medium); }
+.noteDetails { padding: 0 var(--space-4) var(--space-2) var(--body-x); color: var(--fg-primary); font-size: var(--fs-body); line-height: var(--lh-body); overflow-wrap: anywhere; }
+.noteDetails > summary { display: inline-flex; min-height: var(--control-h-sm); align-items: center; gap: var(--space-1); border-radius: var(--radius-md); color: var(--accent); font-size: var(--fs-small); font-weight: var(--fw-medium); cursor: pointer; list-style: none; }
+.noteDetails > summary::-webkit-details-marker { display: none; }
+.noteDetails > summary > svg { transition: transform var(--dur-fast) var(--ease-standard); }
+.noteDetails[open] > summary > svg { transform: rotate(180deg); }
+.noteFullText { margin-top: var(--space-2); padding: var(--space-3); border-radius: var(--radius-md); background: var(--bg-sunken); white-space: pre-line; }
+.briefingNoteDetails { font-size: var(--fs-small); line-height: var(--lh-small); }
+@media (hover: hover) { .noteDetails > summary:hover { text-decoration: underline; text-underline-offset: 3px; } }
+@media (width < 48rem) { .noteDetails > summary { min-height: var(--touch-min); } }
 
-.noteDetails {
-  margin-top: var(--space-1);
-  padding: 0 var(--space-5) var(--space-3) var(--body-x);
-  color: var(--fg-primary);
-  font-size: var(--fs-body);
-  line-height: var(--lh-body);
-  overflow-wrap: anywhere;
-}
-.noteDetails > summary {
-  width: fit-content;
-  min-height: var(--touch-min);
-  padding: var(--space-2) var(--space-1);
-  color: var(--accent);
-  font-size: var(--fs-small);
-  font-weight: var(--fw-semibold);
-  cursor: pointer;
-}
-.noteFullText { padding: var(--space-1) 0 var(--space-1); white-space: pre-line; }
-.noteDetails[open] .noteFullText {
-  margin-top: var(--space-1);
-  padding: var(--space-3) var(--space-3);
-  border-radius: var(--radius-md);
-  background: var(--bg-sunken);
-  color: var(--fg-primary);
-}
-.briefingNoteDetails { padding-left: var(--body-x); font-size: var(--fs-small); }
+.inlineEditor { position: relative; min-width: 0; margin-top: var(--space-2); padding: var(--space-6); border: 1px solid var(--accent-line); border-radius: var(--radius-xl); background: var(--bg-surface); box-shadow: var(--elev-1); scroll-margin-top: var(--space-4); }
+.inlineEditor:focus { outline: none; }
+.inlineEditor:focus-visible { outline: 2px solid var(--focus-color); outline-offset: 2px; }
+.closeEditor { display: inline-flex; align-items: center; gap: var(--space-1); min-height: var(--control-h-sm); padding-inline: var(--space-3); border-radius: var(--radius-md); color: var(--fg-secondary); font-size: var(--fs-small); font-weight: var(--fw-medium); transition: background-color var(--dur-fast) var(--ease-standard), color var(--dur-fast) var(--ease-standard); }
+.closeEditor:active { background: var(--bg-pressed); }
+.closeEditor:disabled { color: var(--fg-disabled); cursor: not-allowed; }
+@media (hover: hover) { .closeEditor:hover:not(:disabled) { background: var(--bg-hover); color: var(--fg-primary); } }
+@media (width < 48rem) { .inlineEditor { padding: var(--space-5); } }
 
-.inlineEditor {
-  position: relative;
-  min-width: 0;
-  margin: var(--space-3) 0;
-  padding: var(--space-4);
-  border: 1px solid var(--accent-line);
-  border-radius: var(--radius-xl);
-  background: var(--bg-surface);
-  scroll-margin-top: 1rem;
-}
-.inlineEditor:focus { outline: 2px solid var(--focus-color); outline-offset: 3px; }
-.closeEditor {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: var(--space-1);
-  min-height: var(--touch-min);
-  margin-left: auto;
-  padding: var(--space-2) var(--space-2);
-  border-radius: var(--radius-md);
-  color: var(--fg-secondary);
-  font-size: var(--fs-small);
-  font-weight: var(--fw-semibold);
-}
-.closeEditor:disabled { opacity: .5; }
+.inlineEditor :is(input:not([type="checkbox"], [type="radio"]), select, textarea) { width: 100%; min-height: var(--input-h); padding: var(--space-2) var(--space-3); border: 1px solid var(--line-default); border-radius: var(--radius-lg); background: var(--bg-surface); color: var(--fg-primary); transition: border-color var(--dur-fast) var(--ease-standard), box-shadow var(--dur-fast) var(--ease-standard); }
+.inlineEditor textarea { min-height: var(--space-24); line-height: var(--lh-body); resize: vertical; }
+.inlineEditor :is(input:not([type="checkbox"], [type="radio"]), select, textarea):focus-visible { border-color: var(--accent); outline: none; box-shadow: var(--ring-focus); }
+.inlineEditor :is(input, select, textarea):disabled { border-color: transparent; background: var(--bg-sunken); color: var(--fg-secondary); cursor: not-allowed; }
+.inlineEditor :is(input[type="checkbox"], input[type="radio"]) { width: var(--icon-md); height: var(--icon-md); flex: none; accent-color: var(--accent); }
+@media (hover: hover) { .inlineEditor :is(input:not([type="checkbox"], [type="radio"]), select, textarea):hover:not(:disabled, :focus-visible) { border-color: var(--line-strong); } }
 
-/* Fact items share the card metadata row's separator. */
-.factFooter {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: var(--space-1) var(--space-4);
-  margin-top: 0;
-  padding-top: 0;
-  border-top: 0;
-}
-
-.factItem {
-  display: inline-flex;
-  min-width: 0;
-  max-width: 100%;
-  align-items: baseline;
-  gap: var(--space-2);
-  color: var(--fg-secondary);
-  font-size: var(--fs-small);
-  font-weight: var(--fw-medium);
-  line-height: var(--lh-small);
-}
-
-.factText { overflow-wrap: anywhere; }
-
-/* The plain "·" that joins the metadata items, sitting before every item but
-   the first. */
-.factSeparator {
-  flex: none;
-  line-height: var(--lh-small);
-}
+.editorFold > summary { display: flex; min-height: var(--control-h-md); align-items: center; gap: var(--space-2); font-weight: var(--fw-medium); cursor: pointer; list-style: none; transition: color var(--dur-fast) var(--ease-standard); }
+.editorFold > summary::-webkit-details-marker { display: none; }
+.editorFold > summary > svg { color: var(--fg-tertiary); transition: transform var(--dur-fast) var(--ease-standard); }
+.editorFold[open] > summary > svg { transform: rotate(90deg); }
+@media (hover: hover) { .editorFold > summary:hover { color: var(--accent); } }
 
 .recommendation {
   display: flex;
@@ -258,31 +164,6 @@
 }
 .recommendationWithPhoto .recommendationActions { max-width: 13.5rem; gap: 0 var(--space-3); }
 
-.recommendationLink,
-.mapLink {
-  display: inline-flex;
-  min-height: var(--control-h-sm);
-  align-items: center;
-  gap: var(--space-1);
-  color: var(--accent);
-  font-size: var(--fs-small);
-  font-weight: var(--fw-medium);
-}
-
-.compactLink {
-  display: inline-flex;
-  width: 2rem;
-  height: 2rem;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-}
-
-.compactLink:hover {
-  color: var(--accent);
-  background: var(--bg-hover);
-}
-
 .recommendationCompact {
   display: flex;
   flex: none;
@@ -297,82 +178,22 @@
 .routeConnection > summary:hover, .routeConnection[open] > summary { color: var(--accent); }
 .routeConnection > summary:focus-visible { outline: 2px solid var(--focus-color); outline-offset: 2px; }
 
-/* Pending advisories are one quiet line of small amber text, right-aligned on
-   the card's own bottom metadata row. Never a full-width slab. */
-.advisoryCorner {
-  display: flex;
-  min-width: 0;
-  flex: 1 1 auto;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: var(--space-1) var(--space-3);
-  margin-left: auto;
+.cardMetaRow { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-1) var(--space-3); margin: 0 var(--space-4) 0 var(--body-x); padding-block: var(--space-2); border-top: 1px solid var(--line-hairline); color: var(--fg-secondary); font-size: var(--fs-small); line-height: var(--lh-small); }
+.factFooter { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-3); min-width: 0; }
+.factCost { color: var(--fg-tertiary); }
+.factCost strong { color: var(--fg-primary); font-weight: var(--fw-semibold); font-variant-numeric: tabular-nums; }
+.factLocked { display: inline-flex; align-items: center; gap: var(--space-1); }
+.cardMetaRight { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--space-1) var(--space-2); min-width: 0; }
+.recommendationLink, .mapLink { position: relative; display: inline-flex; min-height: var(--control-h-sm); align-items: center; gap: var(--space-1); padding-inline: var(--space-2); border-radius: var(--radius-md); color: var(--accent); font-size: var(--fs-small); font-weight: var(--fw-medium); transition: background-color var(--dur-fast) var(--ease-standard); }
+.recommendationLink:active, .mapLink:active { background: var(--bg-pressed); }
+.advisoryCorner { display: flex; flex: 1 1 100%; flex-wrap: wrap; gap: var(--space-1) var(--space-3); min-width: 0; }
+.advisory { display: inline-flex; min-width: 0; min-height: var(--control-h-sm); align-items: center; gap: var(--space-1); border-radius: var(--radius-md); color: var(--warning-fg); font-size: var(--fs-small); line-height: var(--lh-small); text-align: left; transition: color var(--dur-fast) var(--ease-standard); }
+.advisory:active { color: var(--fg-primary); }
+@media (hover: hover) {
+  .recommendationLink:hover, .mapLink:hover { background: var(--bg-hover); }
+  .advisory:hover { text-decoration: underline; text-underline-offset: 3px; }
 }
-
-.advisoryCorner .advisory { pointer-events: auto; }
-
-/* Quiet amber text, not a filled chip: no background, no border, no pill. */
-.advisory {
-  position: static;
-  display: inline-flex;
-  min-width: 0;
-  max-width: 100%;
-  min-height: var(--control-h-sm);
-  align-items: center;
-  gap: var(--space-1);
-  padding: 0;
-  border: 0;
-  color: var(--warning-fg);
-  background: none;
-  font-size: var(--fs-small);
-  line-height: var(--lh-small);
-  text-align: right;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  transition: color var(--dur-fast) var(--ease-standard);
-}
-
-/* The card's single bottom bar: one thin rule, plain facts on the left and
-   the card actions plus the short status badge on the right. No tinted tray,
-   no pills -- the rule is the only separator. */
-.cardMetaRow {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2) var(--space-3);
-  margin-top: var(--space-2);
-  margin-left: var(--body-x);
-  padding: var(--space-2) var(--space-4) var(--space-3) 0;
-  border-top: 1px solid var(--line-hairline);
-  color: var(--fg-secondary);
-  font-size: var(--fs-small);
-  font-weight: var(--fw-medium);
-}
-
-.cardMetaRow .factFooter {
-  flex: 1 1 9rem;
-}
-
-.cardMetaRow .factText { color: var(--fg-secondary); }
-.cardMetaRow .factText strong {
-  color: var(--fg-primary);
-  font-size: var(--fs-small);
-  font-weight: var(--fw-semibold);
-}
-
-.cardMetaRight {
-  display: flex;
-  flex: 0 1 auto;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: flex-end;
-  gap: var(--space-2) var(--space-4);
-}
-
-.cardMetaRight .recommendationActions { margin: 0; }
-.cardMetaRow .advisoryCorner { flex: 0 1 auto; justify-content: flex-end; }
+@media (width < 48rem) { .recommendationLink::after, .mapLink::after { position: absolute; inset: -6px; content: ""; } .advisory { min-height: var(--touch-min); } }
 
 /* Shared by plan-timeline and plan-map; category ink uses the same tokens. */
 .visitBadge { display: inline-flex; flex: none; align-items: center; justify-content: center; width: var(--chip-h); height: var(--chip-h); border: 1px solid var(--event-accent, var(--accent)); border-radius: var(--radius-full); background: var(--bg-surface); color: var(--event-accent, var(--accent)); font-size: var(--fs-small); font-weight: var(--fw-semibold); line-height: 1; font-variant-numeric: tabular-nums; }

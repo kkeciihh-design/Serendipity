@@ -33,7 +33,7 @@ for (const width of [1440, 390]) {
     await expect(editor.getByRole("heading", { name: `编辑：${event.title}`, exact: true })).toBeInViewport();
 
     await editor.getByRole("textbox", { name: "备注", exact: true }).fill("收起之后仍要保留的未保存输入");
-    await editor.getByRole("button", { name: "收起日程编辑", exact: true }).click();
+    await editor.getByRole("button", { name: "收起编辑", exact: true }).click();
     await expect(editor).toHaveCount(0);
     await expect(trigger).toBeFocused();
     await expect(trigger).toHaveAttribute("aria-expanded", "false");

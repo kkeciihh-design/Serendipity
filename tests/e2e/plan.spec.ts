@@ -597,7 +597,7 @@ test("timeline edits, locks, cancellation, and cross-midnight times persist", as
     await page.getByLabel("锁定这项安排").check();
     await page.getByRole("button", { name: "保存修改" }).click();
 
-    await expect(page.getByText("已保存至计划 V2 · 编辑 0。")).toBeVisible();
+    await expect(page.getByText("已保存为第 2 版")).toBeVisible();
     await expect(page.getByText("23:00–次日 01:00")).toBeVisible();
     await expect(page.getByText("已锁定").first()).toBeVisible();
     await expect(page.locator("[data-timeline-level=briefing]").first()).toBeVisible();
@@ -610,7 +610,7 @@ test("timeline edits, locks, cancellation, and cross-midnight times persist", as
     await expect(page.locator('input[type="time"]')).toBeDisabled();
     await expect(page.getByRole("button", { name: "移除安排" })).toBeDisabled();
 
-    await page.getByLabel("保持锁定（取消后可与此次修改一并保存）", { exact: true }).uncheck();
+    await page.getByLabel("保持锁定（取消勾选才能修改）", { exact: true }).uncheck();
     await page.getByRole("button", { name: "保存修改" }).click();
     await expect(page.getByTestId("plan-version-select")).toHaveText("第 2 版");
     await expect(page.getByLabel("锁定这项安排")).not.toBeChecked();
@@ -649,12 +649,12 @@ test("legacy duration cannot move times on note or lock edits, and protected reg
     await expect(page.getByLabel("时长（分钟）", { exact: true })).toHaveValue("120");
     await page.getByLabel("备注").fill("只改备注，入住时间不变");
     await page.getByRole("button", { name: "保存修改" }).click();
-    await expect(page.getByText("已保存至计划 V1 · 编辑 1。")).toBeVisible();
+    await expect(page.getByText("已保存为第 1 版")).toBeVisible();
     await expect(page.getByText("20:00–22:00")).toBeVisible();
     await page.getByLabel("已确认", { exact: true }).check();
     await page.getByLabel("锁定这项安排").check();
     await page.getByRole("button", { name: "保存修改" }).click();
-    await expect(page.getByText("已保存至计划 V2 · 编辑 0。")).toBeVisible();
+    await expect(page.getByText("已保存为第 2 版")).toBeVisible();
     await openAdjustments(page);
     await page.getByRole("button", { name: "重新生成一版 按当前需求重排，原来的版本会保留" }).click();
     await expect(page.getByText(/重新生成可能覆盖这些事实，已保留当前计划/)).toBeVisible();

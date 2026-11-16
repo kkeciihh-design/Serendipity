@@ -161,7 +161,7 @@ test("map numbers and timeline selections stay linked across edits and days", as
   await expect(page.getByRole("heading", { name: /编辑：早餐/ })).toBeVisible();
   await expect(page.getByRole("button", { name: "第 3 项：早餐" })).toBeVisible();
 
-  await page.getByRole("button", { name: "定位地图：④Example Museum" }).click();
+  await page.getByRole("button", { name: "在地图上看：④Example Museum" }).click();
   // Leaflet briefly retains the previous popup while its fade-out completes.
   await expect(mapFrame.locator(".serendipity-map-popup strong")).toHaveCount(1);
   await expect(mapFrame.locator(".serendipity-map-popup strong")).toHaveText("Example Museum · 用户已确认");
@@ -194,7 +194,7 @@ test("map numbers and timeline selections stay linked across edits and days", as
   await page.getByLabel("地图日期", { exact: true }).selectOption("1");
   await page.getByRole("button", { name: "查看日程：⑦住宿区域" }).click();
   await expect(page.getByRole("heading", { name: /编辑：住宿区域/ })).toBeVisible();
-  await page.getByRole("button", { name: "定位地图：⑦住宿区域" }).click();
+  await page.getByRole("button", { name: "在地图上看：⑦住宿区域" }).click();
   await expect(page.getByRole("tab", { name: "地图", exact: true })).toHaveAttribute("aria-selected", "true");
   await page.getByRole("button", { name: "查看日程：⑦住宿区域" }).click();
   await expect(page.getByRole("heading", { name: /编辑：住宿区域/ })).toBeVisible();

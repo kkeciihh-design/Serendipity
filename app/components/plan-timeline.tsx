@@ -6,12 +6,15 @@ import {
   BedDouble,
   BriefcaseBusiness,
   CircleAlert,
+  ChevronDown,
+  ChevronRight,
   BookOpenCheck,
   Leaf,
   Lock,
   MapPin,
   PencilLine,
   Save,
+  RefreshCw,
   Sofa,
   TrainFront,
   Trash2,
@@ -49,7 +52,7 @@ import { projectActivityExposure, exposureLabels, activitySourceLabels, type Act
 import styles from "./plan-timeline.module.css";
 
 const eventStatusLabels: Record<PlanEventStatus, string> = {
-  suggested: "AI建议",
+  suggested: "AI 建议",
   confirmed: "已确认",
 };
 
@@ -96,16 +99,16 @@ function createDraft(event: PlanEvent): Draft {
 }
 
 const draftFieldLabels: Record<keyof Draft, string> = {
-  startTime: "开始时间", durationMinutes: "时长", note: "备注", locked: "锁定状态", status: "确认状态",
-  exposure: "活动环境", effortSteps: "台阶数", effortWalkingMeters: "步行米数", effortAscentMeters: "爬升米数", conditionsQuote: "环境与体力依据", confirmConditions: "标注确认",
-  effortWalkingMinutes: "步行分钟", effortCableCar: "是否必须索道",
+  startTime: "开始时间", durationMinutes: "时长", note: "备注", locked: "锁定", status: "确认情况",
+  exposure: "室内还是户外", effortSteps: "台阶数", effortWalkingMeters: "步行距离", effortAscentMeters: "爬升", conditionsQuote: "环境与体力说明", confirmConditions: "确认勾选",
+  effortWalkingMinutes: "步行时长", effortCableCar: "要不要坐索道",
 };
 const equalDraftField = (field: keyof Draft, left: Draft[keyof Draft], right: Draft[keyof Draft]) =>
   field === "note" ? String(left).trim() === String(right).trim() : Object.is(left, right);
 const incomingDraftValue = (field: keyof Draft, value: Draft[keyof Draft]) => {
   if (field === "status") return eventStatusLabels[value as PlanEventStatus];
   if (field === "locked") return value ? "已锁定" : "未锁定";
-  return String(value) || "（空）";
+  return String(value) || "（没填）";
 };
 
 function formatGap(minutes: number) {
@@ -115,7 +118,7 @@ function formatGap(minutes: number) {
 }
 
 function formatCardCost(minCents: number | null, maxCents: number | null) {
-  if (minCents === null) return "待确认";
+  if (minCents === null) return "费用待确认";
   if (minCents === 0 && (maxCents ?? 0) === 0) return "免费";
   const min = minCents / 100;
   const max = maxCents === null || maxCents === minCents ? null : maxCents / 100;
@@ -139,12 +142,13 @@ function connectionLabel(current: PlanEvent, next: PlanEvent) {
 }
 
 async function readApiError(response: Response) {
+  console.error(response.status);
   const payload = (await response.json().catch(() => null)) as {
     error?: string;
   } | null;
   return (
     payload?.error ??
-    `保存失败（HTTP ${response.status}）。当前计划保持不变，请稍后重试。`
+    "没能保存这次修改，行程没有变化。请稍后再试。"
   );
 }
 
@@ -177,7 +181,7 @@ function EventNoteDetails({ note, eventTitle, compact }: { note: string | null |
   const { text, expandable } = notePresentation(note);
   if (!expandable) return null;
   return <details className={`${styles.noteDetails} ${compact ? styles.briefingNoteDetails : ""}`}>
-    <summary aria-label={`完整备注：${eventTitle}`}>查看完整备注</summary>
+    <summary aria-label={`完整备注：${eventTitle}`}><ChevronDown aria-hidden="true" className="size-4" />查看完整备注</summary>
     <p className={styles.noteFullText} data-testid="timeline-note-full-text">{text}</p>
   </details>;
 }
@@ -217,12 +221,14 @@ export function PlanTimeline({
   const [isSaving, setIsSaving] = useState(false);
   const [removeRequested, setRemoveRequested] = useState(false);
   const [feedback, setFeedback] = useState<Feedback | null>(null);
+  useEffect(() => { if (feedback?.tone !== "success") return; const timer = window.setTimeout(() => setFeedback(null), 3000); return () => window.clearTimeout(timer); }, [feedback]);
   const [evidenceFacts, setEvidenceFacts] = useState<EvidenceFactClient[]>(
     plan.evidenceFacts ?? [],
   );
   const [drawerField, setDrawerField] = useState<EvidenceField | null>(null);
   const [closedEditorEventId, setClosedEditorEventId] = useState<string | null>(null);
   const editorRef = useRef<HTMLElement>(null);
+  const conditionsRef = useRef<HTMLDetailsElement>(null);
   const visibleEditorEventId = selectedEvent && draft && selectedEvent.dayNumber === day.dayNumber && selectedEvent.id !== closedEditorEventId
     ? selectedEvent.id : null;
   const scope = `${tripId}/${plan.id}/${plan.editRevision ?? 0}`;
@@ -296,7 +302,7 @@ export function PlanTimeline({
     }
 
     setIsSaving(true);
-    setFeedback({ tone: "info", message: "正在保存日程修改..." });
+    setFeedback({ tone: "info", message: "正在保存修改…" });
     const submitted = draft;
     const editableChanged = sourceDraft && (draft.startTime !== sourceDraft.startTime || draft.durationMinutes !== sourceDraft.durationMinutes ||
       draft.note !== sourceDraft.note || draft.status !== sourceDraft.status || draft.confirmConditions || removeRequested);
@@ -304,7 +310,10 @@ export function PlanTimeline({
       (originalLocked || selectedEvent.status === "confirmed" && draft.status === "suggested");
     try {
       const conditionFields = ["exposure", "effortSteps", "effortWalkingMeters", "effortWalkingMinutes", "effortAscentMeters", "effortCableCar", "conditionsQuote"] as const;
-      if (!removeRequested && sourceDraft && conditionFields.some(key => draft[key] !== sourceDraft[key]) && !draft.confirmConditions) throw new Error("环境或体力信息已修改，请勾选确认标注后保存。");
+      if (!removeRequested && sourceDraft && conditionFields.some(key => draft[key] !== sourceDraft[key]) && !draft.confirmConditions) {
+        if (conditionsRef.current) conditionsRef.current.open = true;
+        throw new Error("环境或体力改过了，勾选下面的确认后再保存。");
+      }
       const numericCondition = (value: string) => value.trim() === "" ? null : Number(value);
       const response = await businessFetch(
         `/api/trips/${tripId}/plans/${plan.versionNumber}`,
@@ -343,8 +352,8 @@ export function PlanTimeline({
       onSaved(payload.plan);
       setFeedback({
         tone: "success",
-        message: payload.plan.mutationStatus === "unchanged" ? "内容没有变化，已保留当前修订。"
-          : `已保存至计划 V${payload.plan.versionNumber} · 编辑 ${payload.plan.editRevision ?? 0}。`,
+        message: payload.plan.mutationStatus === "unchanged" ? "内容没有变化"
+          : `已保存为第 ${payload.plan.versionNumber} 版`,
       });
     } catch (error) {
       setFeedback({
@@ -352,46 +361,18 @@ export function PlanTimeline({
         message:
           error instanceof Error
             ? error.message
-            : "保存失败。当前计划保持不变，请稍后重试。",
+            : "没能保存这次修改，行程没有变化。请稍后再试。",
       });
     } finally {
       setIsSaving(false);
     }
   };
 
-  const eventEditor = selectedEvent && draft ? (
-        <section
-          id={`plan-event-editor-${selectedEvent.id}`}
-          ref={editorRef}
-          tabIndex={-1}
-          data-testid="timeline-event-editor"
-          aria-labelledby="plan-event-edit-title"
-          className={styles.inlineEditor}
-        >
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3
-              id="plan-event-edit-title"
-              className="flex min-w-0 items-center gap-2 text-lg font-semibold text-charcoal"
-            >
-              <PencilLine aria-hidden="true" className="size-5 shrink-0 text-sage" />
-              编辑：{selectedEvent.title}
-            </h3>
-            {originalLocked ? (
-              <span className="inline-flex min-h-9 items-center gap-2 rounded-md bg-white px-3 text-sm font-medium text-charcoal">
-                <Lock aria-hidden="true" className="size-4" />
-                已锁定
-              </span>
-            ) : null}
-            <button type="button" onClick={closeEditor} className={styles.closeEditor} disabled={isSaving} aria-label="收起日程编辑">
-              <X aria-hidden="true" className="size-4" />收起编辑
-            </button>
-          </div>
-
-          {ticketManaged ? <div className="mt-3 rounded-md bg-sage-soft p-3 text-sm leading-6 text-charcoal"><p>当前交通由有效票面固定，请在门到门交通中记录已办妥的退票或替换事实。</p><button type="button" onClick={() => onEventSelect(selectedEvent.id, "transport", selectedEvent.dayNumber)} className="mt-2 min-h-11 rounded-md border border-sage bg-white px-3 font-semibold text-sage">管理这项交通票面</button></div> : null}
-
+  const exposure = selectedEvent && projectActivityExposure(selectedEvent);
+  const evidenceSection = selectedEvent ? (
           <section
             aria-labelledby="event-evidence-title"
-            className="mt-4 rounded-md border border-sand/80 bg-white p-4"
+            className="sm:col-span-2"
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h3
@@ -450,164 +431,88 @@ export function PlanTimeline({
               })}
             </ul>
           </section>
-
-          {conflicts.length > 0 ? <div role="alert" className="mt-4 rounded-md bg-clay-soft px-4 py-3 text-sm leading-6 text-clay-ink">
-            <p>新版本也修改了{conflicts.map((field) => draftFieldLabels[field]).join("、")}。你的未保存输入已保留，请核对后保存；选择“取消修改”可采用新版本的值。</p>
-            <ul className="mt-2">{conflicts.map((field) => <li key={field}>新版{draftFieldLabels[field]}：{sourceDraft ? incomingDraftValue(field, sourceDraft[field]) : "（未知）"}</li>)}</ul>
-          </div> : null}
-          <form onSubmit={saveEdit} className="mt-4 grid gap-4 sm:grid-cols-2">
-            <label className="block text-sm font-medium text-charcoal">
-              开始时间
-              <input
-                type="time"
-                value={draft.startTime}
-                disabled={fieldsDisabled}
-                onChange={(event) =>
-                  setDraft({ ...draft, startTime: event.target.value })
-                }
-                className="mt-2 min-h-12 w-full rounded-md border border-sand bg-white px-4 py-3 text-base text-charcoal focus:border-sage focus:outline-none disabled:bg-graphite/10"
-              />
-            </label>
-            <label className="block text-sm font-medium text-charcoal">
-              时长（分钟）
-              <input
-                type="number"
-                min={1}
-                max={1440}
-                step={1}
-                value={draft.durationMinutes}
-                disabled={fieldsDisabled}
-                onChange={(event) =>
-                  setDraft({
-                    ...draft,
-                    durationMinutes: Number(event.target.value),
-                  })
-                }
-                className="mt-2 min-h-12 w-full rounded-md border border-sand bg-white px-4 py-3 text-base text-charcoal focus:border-sage focus:outline-none disabled:bg-graphite/10"
-              />
-            </label>
-            <label className="block text-sm font-medium text-charcoal sm:col-span-2">
-              备注
-              <textarea
-                value={draft.note}
-                disabled={fieldsDisabled}
-                maxLength={6000}
-                rows={6}
-                onChange={(event) =>
-                  setDraft({ ...draft, note: event.target.value })
-                }
-                className="mt-2 min-h-20 w-full rounded-md border border-sand bg-white px-4 py-3 text-base leading-7 text-charcoal focus:border-sage focus:outline-none disabled:bg-graphite/10"
-              />
-            </label>
-
-            <fieldset data-review="activity-conditions" disabled={fieldsDisabled} className="rounded-md border border-sand bg-white p-3 sm:col-span-2">
-              <legend className="px-1 text-sm font-medium text-charcoal">活动环境与体力</legend>
-              <p className="text-sm leading-6 text-graphite">{exposureLabels[projectActivityExposure(selectedEvent).value]} · {activitySourceLabels[projectActivityExposure(selectedEvent).source.kind]}。{projectActivityExposure(selectedEvent).reason}</p>
-              <p className="text-sm leading-6 text-graphite">环境依据：{selectedEvent.exposureSource?.quote || "未记录"}。体力来源：{activitySourceLabels[selectedEvent.effort?.source.kind ?? "unknown"]}；依据：{selectedEvent.effort?.source.quote || "未记录"}。强度等级不能代替台阶、爬升和步行数值，索道需求不代表当天运营。</p>
-              <div className="mt-3 grid gap-3 sm:grid-cols-2">
-                <label>活动环境<select aria-label="活动环境" value={draft.exposure} onChange={event => setDraft({ ...draft, exposure: event.target.value as ActivityExposure })} className="mt-1 w-full rounded border border-sand p-2">{Object.entries(exposureLabels).map(([value,label]) => <option key={value} value={value}>{label}</option>)}</select></label>
-                {([["effortSteps", "台阶数"], ["effortWalkingMeters", "步行距离（米）"], ["effortWalkingMinutes", "步行时长（分钟）"], ["effortAscentMeters", "爬升（米）"]] as const).map(([key,label]) => <label key={key}>{label}<input type="number" min={0} aria-label={label} placeholder="未知留空" value={draft[key]} onChange={event => setDraft({ ...draft, [key]: event.target.value })} className="mt-1 w-full rounded border border-sand p-2" /></label>)}
-                <label>是否必须乘坐索道<select aria-label="是否必须乘坐索道" value={draft.effortCableCar} onChange={event => setDraft({ ...draft, effortCableCar: event.target.value as Draft["effortCableCar"] })} className="mt-1 w-full rounded border border-sand p-2"><option value="unknown">未知</option><option value="yes">必须</option><option value="no">不必</option></select></label>
-                <label className="sm:col-span-2">标注依据<input aria-label="环境与体力标注依据" maxLength={1200} value={draft.conditionsQuote} onChange={event => setDraft({ ...draft, conditionsQuote: event.target.value })} placeholder="说明具体路段和已掌握的信息" className="mt-1 w-full rounded border border-sand p-2" /></label>
-              </div>
-              <label className="mt-3 flex items-center gap-2 text-sm"><input type="checkbox" checked={draft.confirmConditions} onChange={event => setDraft({ ...draft, confirmConditions: event.target.checked })} />我确认保存以上标注；未知数值留空。用户标注不代表场地运营已核验。</label>
-            </fieldset>
-            <fieldset
-              disabled={fieldsDisabled}
-              className="rounded-md border border-sand bg-white p-3"
-            >
-              <legend className="px-1 text-sm font-medium text-charcoal">
-                状态
-              </legend>
-              <div className="flex gap-4">
-                {(["suggested", "confirmed"] as const).map((status) => (
-                  <label
-                    key={status}
-                    className="inline-flex min-h-11 items-center gap-2 text-sm text-charcoal"
-                  >
-                    <input
-                      type="radio"
-                      name="event-status"
-                      value={status}
-                      checked={draft.status === status}
-                      onChange={() => setDraft({ ...draft, status })}
-                      className="size-5 text-sage"
-                    />
-                    {eventStatusLabels[status]}{status === "suggested" && selectedEvent.status === "confirmed" ? "（解除活动确认保护）" : ""}
-                  </label>
-                ))}
-              </div>
-            </fieldset>
-
-            <label className="inline-flex min-h-12 items-center gap-3 rounded-md border border-sand bg-white px-4 text-sm font-medium text-charcoal">
-              <input
-                type="checkbox"
-                checked={draft.locked}
-                disabled={!canEdit || isSaving || ticketManaged}
-                onChange={(event) =>
-                  setDraft({ ...draft, locked: event.target.checked })
-                }
-                className="size-5 text-sage"
-              />
-              {originalLocked ? "保持锁定（取消后可与此次修改一并保存）" : "锁定这项安排"}
-            </label>
-
-            {removeRequested && <p role="status" className="rounded-lg border border-clay bg-clay-soft p-3 text-clay-ink sm:col-span-2">此安排将被移除。点击“确认移除安排”后生效；也可以撤销移除。</p>}
-            <div className="flex flex-col gap-3 sm:col-span-2 sm:flex-row sm:flex-wrap">
-              <button
-                type="submit"
-                disabled={!canEdit || isSaving || ticketManaged}
-                className="inline-flex min-h-12 flex-1 items-center justify-center gap-2 rounded-md bg-sage px-5 py-3 text-base font-semibold text-white transition-colors hover:bg-focus disabled:cursor-not-allowed disabled:bg-graphite/70 sm:flex-none"
-              >
-                <Save aria-hidden="true" className="size-5" />
-                {isSaving ? "正在保存..." : removeRequested ? "确认移除安排" : "保存修改"}
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  resetDraft();
-                  setRemoveRequested(false);
-                  setFeedback(null);
-                }}
-                disabled={isSaving}
-                className="inline-flex min-h-12 flex-1 items-center justify-center gap-2 rounded-md border border-charcoal/20 bg-white px-5 py-3 text-base font-medium text-charcoal transition-colors hover:border-charcoal disabled:cursor-not-allowed disabled:opacity-70 sm:flex-none"
-              >
-                <X aria-hidden="true" className="size-5" />
-                取消修改
-              </button>
-              <button
-                type="button"
-                onClick={() => setRemoveRequested((pending) => !pending)}
-                disabled={!canEdit || isSaving || draft.locked || fixedEvent || ticketManaged || selectedEvent.status === "confirmed" && draft.status !== "suggested"}
-                className="inline-flex min-h-12 flex-1 items-center justify-center gap-2 rounded-md border border-clay px-5 py-3 text-base font-semibold text-clay-ink transition-colors hover:bg-clay-soft disabled:cursor-not-allowed disabled:opacity-50 sm:flex-none"
-              >
-                <Trash2 aria-hidden="true" className="size-5" />
-                {removeRequested ? "撤销移除" : "移除安排"}
-              </button>
-            </div>
-          </form>
-
-          <p
-            aria-live="polite"
-            className={`mt-3 min-h-11 rounded-md px-4 py-3 text-sm leading-6 ${
-              feedback?.tone === "error"
-                ? "bg-clay-soft text-clay-ink"
-                : feedback?.tone === "success"
-                  ? "bg-sage-soft text-sage"
-                  : "bg-white text-graphite"
-            }`}
-          >
-            {feedback?.message ??
-              (ticketManaged
-                ? "有效票面不可在普通日程编辑中解除，请使用交通票面入口。"
-                : originalLocked
-                ? "解锁后会另存一版，时间、确认情况和备注都不变"
-                : canEdit
-                  ? "每次保存都会为你留存新的行程版本（继承当前确认的出行需求），随时可回退对比。"
-                  : "历史版本只读。")}
-          </p>
-        </section>
-      ) : null;
+  ) : null;
+  const feedbackTone = { error: "bg-danger-bg text-danger", success: "bg-success-bg text-success", info: "text-ink-secondary" };
+  const eventEditor = selectedEvent && draft && exposure ? (
+    <section
+      id={`plan-event-editor-${selectedEvent.id}`}
+      ref={editorRef}
+      tabIndex={-1}
+      data-testid="timeline-event-editor"
+      aria-labelledby="plan-event-edit-title"
+      className={styles.inlineEditor}
+    >
+      <div className="flex items-start gap-3">
+        <h3 id="plan-event-edit-title" className="flex min-w-0 flex-1 items-center gap-2 text-title text-ink">
+          <PencilLine aria-hidden="true" className="size-5 shrink-0 text-sage" />
+          编辑：{selectedEvent.title}
+        </h3>
+        <div className="flex shrink-0 items-center gap-2">
+          {originalLocked ? <span className="inline-flex h-(--chip-h) items-center gap-1 rounded-full bg-sunken px-3 text-label text-ink-secondary"><Lock aria-hidden="true" className="size-4" />已锁定</span> : null}
+          <button type="button" onClick={closeEditor} className={styles.closeEditor} disabled={isSaving} aria-label="收起编辑"><X aria-hidden="true" className="size-4" />收起编辑</button>
+        </div>
+      </div>
+      {ticketManaged ? <div className="mt-3 rounded-lg border border-info-line bg-info-bg p-3 text-small text-ink-secondary">
+        <p>这段交通已有车票，时间不能在这里改。退票或改签后，到「门到门交通」里记一下。</p>
+        <button type="button" onClick={() => onEventSelect(selectedEvent.id, "transport", selectedEvent.dayNumber)} className="mt-2 inline-flex h-(--control-h-sm) items-center rounded-md border border-line bg-surface px-3 text-small font-medium text-ink transition-colors duration-(--dur-fast) hover:border-line-strong hover:bg-hover active:bg-pressed">管理车票</button>
+      </div> : null}
+      {conflicts.length > 0 ? <div role="alert" className="rounded-lg border border-warning-line bg-warning-bg p-3 text-small text-ink-secondary">
+        <p className="font-medium text-warning">{conflicts.map((field) => draftFieldLabels[field]).join("、")}在别处也改过。你刚填的还在，核对后再保存；点「取消修改」就用新的内容。</p>
+        <ul className="mt-2">{conflicts.map((field) => <li key={field}>新的{draftFieldLabels[field]}：{sourceDraft ? incomingDraftValue(field, sourceDraft[field]) : "（没有记录）"}</li>)}</ul>
+      </div> : null}
+      {ticketManaged ? evidenceSection : <form onSubmit={saveEdit} className="mt-5 grid gap-5 sm:grid-cols-2">
+        <label className="grid gap-2">
+          <span className="text-label text-ink-secondary">开始时间</span>
+          <input type="time" value={draft.startTime} disabled={fieldsDisabled} onChange={(event) => setDraft({ ...draft, startTime: event.target.value })} />
+        </label>
+        <label className="grid gap-2">
+          <span className="text-label text-ink-secondary">时长（分钟）</span>
+          <input type="number" min={1} max={1440} step={1} required value={draft.durationMinutes || ""} disabled={fieldsDisabled} onChange={(event) => setDraft({ ...draft, durationMinutes: Number(event.target.value) })} />
+        </label>
+        <label className="grid gap-2 sm:col-span-2">
+          <span className="text-label text-ink-secondary">备注</span>
+          <textarea value={draft.note} disabled={fieldsDisabled} maxLength={6000} rows={4} onChange={(event) => setDraft({ ...draft, note: event.target.value })} />
+        </label>
+        <fieldset disabled={fieldsDisabled} className="min-w-0 self-end">
+          <legend className="mb-2 text-label text-ink-secondary">确认情况</legend>
+          <div className="flex gap-4">
+            {(["suggested", "confirmed"] as const).map((status) => <label key={status} className="inline-flex min-h-(--touch-min) items-center gap-2">
+              <input type="radio" name="event-status" value={status} checked={draft.status === status} onChange={() => setDraft({ ...draft, status })} />
+              {eventStatusLabels[status]}{status === "suggested" && selectedEvent.status === "confirmed" ? "（取消确认）" : ""}
+            </label>)}
+          </div>
+        </fieldset>
+        <label className="inline-flex min-h-(--touch-min) items-center gap-2 self-end">
+          <input type="checkbox" checked={draft.locked} disabled={!canEdit || isSaving || ticketManaged} onChange={(event) => setDraft({ ...draft, locked: event.target.checked })} />
+          {originalLocked ? "保持锁定（取消勾选才能修改）" : "锁定这项安排"}
+        </label>
+        <details ref={conditionsRef} open={exposure.status === "conflict" || undefined} className={`${styles.editorFold} sm:col-span-2`}>
+          <summary><ChevronRight aria-hidden="true" className="size-4" />环境与体力<span className="ml-auto text-small font-normal text-ink-tertiary">{exposure.value === "unknown" ? "还没填" : exposureLabels[exposure.value]}</span></summary>
+          <fieldset data-review="activity-conditions" disabled={fieldsDisabled} className="mt-2 grid min-w-0 gap-5 sm:grid-cols-3">
+            <legend className="sr-only">环境与体力</legend>
+            {exposure.status === "conflict" ? <p className="text-small text-warning sm:col-span-3">{exposure.reason}</p> : exposure.source.kind !== "unknown" ? <p className="text-small text-ink-tertiary sm:col-span-3">来源：{activitySourceLabels[exposure.source.kind]}</p> : null}
+            <label className="grid gap-2"><span className="text-label text-ink-secondary">室内还是户外</span><select value={draft.exposure} onChange={event => setDraft({ ...draft, exposure: event.target.value as ActivityExposure })}>{Object.entries(exposureLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
+            {([["effortSteps", "台阶数"], ["effortWalkingMeters", "步行距离（米）"], ["effortWalkingMinutes", "步行时长（分钟）"], ["effortAscentMeters", "爬升（米）"]] as const).map(([key, label]) => <label key={key} className="grid gap-2"><span className="text-label text-ink-secondary">{label}</span><input type="number" min={0} value={draft[key]} onChange={event => setDraft({ ...draft, [key]: event.target.value })} /></label>)}
+            <label className="grid gap-2"><span className="text-label text-ink-secondary">要不要坐索道</span><select value={draft.effortCableCar} onChange={event => setDraft({ ...draft, effortCableCar: event.target.value as Draft["effortCableCar"] })}><option value="unknown">不清楚</option><option value="yes">要坐</option><option value="no">不用坐</option></select></label>
+            <label className="grid gap-2 sm:col-span-3"><span className="text-label text-ink-secondary">说明</span><input maxLength={1200} value={draft.conditionsQuote} onChange={event => setDraft({ ...draft, conditionsQuote: event.target.value })} placeholder="比如哪段要爬坡、哪里有台阶" /></label>
+            <label className="flex items-center gap-2 text-small sm:col-span-3"><input type="checkbox" checked={draft.confirmConditions} onChange={event => setDraft({ ...draft, confirmConditions: event.target.checked })} />确认保存这些标注，不清楚的留空</label>
+          </fieldset>
+        </details>
+        {evidenceSection}
+        {removeRequested && <p role="status" className="rounded-lg border border-danger-line bg-danger-bg p-3 text-small text-danger sm:col-span-2">要移除这项安排吗？点「确认移除安排」后才生效。</p>}
+        <div className="mt-3 flex flex-col gap-2 sm:col-span-2 sm:flex-row sm:items-center">
+          <button type="submit" disabled={!canEdit || isSaving || ticketManaged} aria-busy={isSaving} className={`inline-flex h-(--control-h-lg) items-center justify-center gap-2 rounded-lg px-6 text-body-lg font-medium transition-colors duration-(--dur-fast) disabled:cursor-not-allowed disabled:bg-sunken disabled:text-ink-disabled ${removeRequested ? "bg-danger-solid text-ink-inverse hover:bg-danger-solid-hover active:bg-(--danger-solid-active)" : "bg-accent text-accent-fg hover:bg-accent-hover active:bg-accent-active"}`}>
+            {isSaving ? <RefreshCw aria-hidden="true" className="size-4 animate-spin" /> : <Save aria-hidden="true" className="size-4" />}
+            {isSaving ? "正在保存…" : removeRequested ? "确认移除安排" : "保存修改"}
+          </button>
+          <button type="button" onClick={() => { resetDraft(); setRemoveRequested(false); setFeedback(null); }} disabled={isSaving} className="inline-flex h-(--control-h-md) items-center justify-center gap-2 rounded-lg border border-line bg-surface px-4 text-body font-medium text-ink transition-colors duration-(--dur-fast) hover:border-line-strong hover:bg-hover active:bg-pressed disabled:cursor-not-allowed disabled:border-transparent disabled:bg-sunken disabled:text-ink-disabled"><X aria-hidden="true" className="size-5" />取消修改</button>
+          {!fixedEvent ? <button type="button" onClick={() => setRemoveRequested((pending) => !pending)} disabled={!canEdit || isSaving || draft.locked || ticketManaged || selectedEvent.status === "confirmed" && draft.status !== "suggested"} className="inline-flex h-(--control-h-md) items-center justify-center gap-2 rounded-lg px-4 text-body font-medium text-danger transition-colors duration-(--dur-fast) hover:bg-danger-bg active:bg-pressed disabled:cursor-not-allowed disabled:text-ink-disabled sm:ml-auto"><Trash2 aria-hidden="true" className="size-5" />{removeRequested ? "撤销移除" : "移除安排"}</button> : null}
+        </div>
+      </form>}
+      <p aria-live="polite" className={feedback ? `mt-3 rounded-lg px-3 py-2 text-small ${feedbackTone[feedback.tone]}` : undefined}>{feedback?.message}</p>
+      {!feedback && !ticketManaged ? <p className="mt-3 text-small text-ink-tertiary">{canEdit ? "每次保存都会另存一版，可以随时回看。" : "这是旧版本，只能查看。"}</p> : null}
+    </section>
+  ) : null;
 
   return (
     <>
@@ -660,7 +565,7 @@ export function PlanTimeline({
                   onClick={() => { if (visibleEditorEventId === event.id) closeEditor(); else { setClosedEditorEventId(null); onEventSelect(event.id, "timeline", day.dayNumber); } }}
                   aria-expanded={visibleEditorEventId === event.id}
                   aria-controls={visibleEditorEventId === event.id ? `plan-event-editor-${event.id}` : undefined}
-                  aria-label={`第 ${index + 1} 项：${event.title}`}
+                  aria-label={`${visitLabel === "宿" ? "住宿" : `第 ${visitNumber} 项`}：${event.title}`}
                   className={styles.eventMain}
                 >
                   {compact ? <>
@@ -673,9 +578,7 @@ export function PlanTimeline({
                       <span className={styles.categoryBadge} data-category={category}><CategoryIcon aria-hidden="true" className="size-3.5" />{presentation.label}</span>
                     </span>
                     <span className={styles.eventBody}>
-                      <span className={styles.titleRow}>
-                        <span className={styles.eventTitle}>{event.title}</span>
-                      </span>
+                      <span className={styles.eventTitle}>{event.title}</span>
                       {event.locationName && event.locationName !== event.title ? <span className={styles.eventLocation}>{event.locationName}</span> : null}
                       <EventNote note={event.note} />
                     </span>
@@ -684,26 +587,20 @@ export function PlanTimeline({
                 <EventNoteDetails note={event.note} eventTitle={event.title} compact={compact} />
                 {!compact ? <div className={styles.cardMetaRow}>
                   <span className={styles.factFooter}>
-                    <span className={styles.factItem}>
-                      <span data-testid="timeline-event-cost" className={styles.factText}>{eventCost ? <strong>{formatCardCost(eventCost.minCents, eventCost.maxCents)}</strong> : "待确认"}</span>
-                    </span>
-                    <span className={styles.factItem}>
-                      <span className={styles.factSeparator} aria-hidden="true">·</span>
-                      <span className={styles.factText}>{formatGap(Math.max(1, Math.round(planEventDurationSeconds(event) / 60)))}</span>
-                    </span>
-                    {locked ? <span className={styles.factItem}><span className={styles.factSeparator} aria-hidden="true">·</span><span className={styles.factText}><Lock aria-hidden="true" className="size-3" />已锁定</span></span> : null}
+                    <span data-testid="timeline-event-cost" className={styles.factCost}>{eventCost ? <strong>{formatCardCost(eventCost.minCents, eventCost.maxCents)}</strong> : "费用待确认"}</span>
+                    {locked ? <span className={styles.factLocked}><Lock aria-hidden="true" className="size-4" />已锁定</span> : null}
                   </span>
                   <span className={styles.cardMetaRight}>
                     {event.type === "activity" ? <AttractionTimelineCard key={`${scope}/${event.id}`} tripId={tripId} plan={plan} event={event} visitLabel={visitLabel} actionsOnly onMap={() => onEventSelect(event.id, "map", day.dayNumber)} onSaved={(savedPlan) => { if (activeScope.current === scope && plan.isCurrent) onSaved(savedPlan); }} /> : null}
                     {event.type === "meal" ? <RestaurantTimelineCard key={`${scope}/${event.id}`} tripId={tripId} plan={plan} event={event} visitLabel={visitLabel} actionsOnly onMap={() => onEventSelect(event.id, "map", day.dayNumber)} onSaved={(savedPlan) => { if (activeScope.current === scope && plan.isCurrent) onSaved(savedPlan); }} /> : null}
                     {event.type !== "activity" && event.type !== "meal" ? <>
-                      {event.type === "departure_transport" || event.type === "return_transport" ? <button type="button" onClick={() => onEventSelect(event.id, "transport", event.dayNumber)} className={styles.compactLink} aria-label="查看交通票面" title="查看交通票面"><TrainFront aria-hidden="true" className="size-3.5" /></button> : null}
-                      <button type="button" onClick={() => onEventSelect(event.id, "map", day.dayNumber)} aria-label={`定位地图：${visitLabel}${event.title}`} title="地图与详情" className={styles.mapLink}><MapPin aria-hidden="true" className="size-3.5" />地图与详情</button>
+                      {event.type === "departure_transport" || event.type === "return_transport" ? <button type="button" onClick={() => onEventSelect(event.id, "transport", event.dayNumber)} className={styles.mapLink}><TrainFront aria-hidden="true" className="size-3.5" />查看交通票面</button> : null}
+                      <button type="button" onClick={() => onEventSelect(event.id, "map", day.dayNumber)} aria-label={`在地图上看：${visitLabel}${event.title}`} className={styles.mapLink}><MapPin aria-hidden="true" className="size-4" />在地图上看</button>
                     </> : null}
-                    {eventAdvisories.length ? <span className={styles.advisoryCorner}>
-                      {eventAdvisories.map((item) => <button key={item.id} type="button" onClick={onAdvisories} className={styles.advisory} aria-label={`行程提醒：${item.title}`} title={`行程提醒：${item.title}`}><CircleAlert aria-hidden="true" className="size-3.5 shrink-0" /><span>{item.title}{item.acknowledged ? "（已知）" : ""}</span></button>)}
-                    </span> : null}
                   </span>
+                  {eventAdvisories.length ? <span className={styles.advisoryCorner}>
+                    {eventAdvisories.map((item) => <button key={item.id} type="button" onClick={onAdvisories} className={styles.advisory} aria-label={`行程提醒：${item.title}`}><CircleAlert aria-hidden="true" className="size-4 shrink-0" /><span>{item.title}{item.acknowledged ? "（已看过）" : ""}</span></button>)}
+                  </span> : null}
                 </div> : null}
               </div>
               {visibleEditorEventId === event.id ? eventEditor : null}

@@ -41,8 +41,11 @@ test("timeline cards follow the minimal three-part text layout", async ({ page, 
     );
     const lead = document.querySelector('[data-testid="timeline-event-note"]');
     const leadCs = lead ? getComputedStyle(lead) : null;
-    const multiItemRows = metaRows.filter(
-      (el) => el.querySelectorAll('[class*="factItem"]').length > 1,
+    const directCostRows = metaRows.filter(
+      (el) => el.querySelectorAll(':scope > [data-testid="timeline-event-cost"]').length === 1,
+    ).length;
+    const spacedMetaRows = metaRows.filter(
+      (el) => Number.parseFloat(getComputedStyle(el).columnGap) > 0,
     ).length;
     return {
       cards: cards.length,
@@ -108,7 +111,8 @@ test("timeline cards follow the minimal three-part text layout", async ({ page, 
       metaRows: metaRows.length,
       ruleRows: ruleRows.length,
       separators,
-      multiItemRows,
+      directCostRows,
+      spacedMetaRows,
       metaSample: (metaRows[0] as HTMLElement | undefined)?.innerText.replace(/\s+/g, " ").trim().slice(0, 160) ?? "",
       leadSize: leadCs?.fontSize ?? "",
       leadColor: leadCs?.color ?? "",
@@ -159,13 +163,11 @@ test("timeline cards follow the minimal three-part text layout", async ({ page, 
   expect(new Set(probe.categories.filter((card) => !card.briefing).map((card) => card.badgeAppearance.borderColor)).size, "sight, food, stay, transit and rest use distinct number borders").toBe(5);
   expect(probe.metaRows, "one metadata row per card").toBeGreaterThan(0);
   expect(probe.ruleRows, "metadata row has a hairline rule").toBeGreaterThan(0);
-  // A "·" only joins items once a card actually has more than one, so at least
-  // the multi-item cards must show one.
-  expect(probe.separators, "metadata items joined by ·").toBeGreaterThan(0);
-  expect(probe.multiItemRows, "multi-item metadata rows exist in the fixture").toBeGreaterThan(0);
+  expect(probe.separators, "metadata items have no separator dots").toBe(0);
+  expect(probe.directCostRows, "each metadata row has a direct cost element").toBe(probe.metaRows);
   expect(
-    probe.separators >= probe.multiItemRows,
-    `every multi-item row has a ·: separators=${probe.separators} multiItemRows=${probe.multiItemRows}`,
+    probe.spacedMetaRows === probe.metaRows,
+    `every metadata row uses a gap: spacedMetaRows=${probe.spacedMetaRows} metaRows=${probe.metaRows}`,
   ).toBe(true);
   expect(probe.leadSize, "body text 15px").toBe("15px");
   expect(probe.leadColor, "body ink uses the fg-primary token").toBe("rgb(24, 34, 29)");
