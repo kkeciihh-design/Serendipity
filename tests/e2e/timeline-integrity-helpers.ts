@@ -16,7 +16,7 @@ export async function seedTimelineIntegrityTrip(request: APIRequestContext, db: 
   assert.equal(created.status(), 201, await created.text());
   const { trip } = await created.json() as { trip: { id: string } };
   const snapshot = requestFixture(3, {
-    destination: "杭州西湖", startDate: "2026-11-14", endDate: "2026-11-16", pace: "relaxed",
+    destination: "杭州西湖", pace: "relaxed",
     interests: ["自然风景", "老街", "茶文化"], budgetAmountCents: 450000,
     accommodation: "西湖东侧安静双床房，两晚连住",
   });
