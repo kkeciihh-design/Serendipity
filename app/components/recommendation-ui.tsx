@@ -36,8 +36,8 @@ export function DetailDrawer({ review, titleId, eyebrow, title, badge, closeLabe
 
 export function dateLabel(value: string) {
   const parsed = new Date(value);
-  return Number.isNaN(parsed.getTime()) ? "未记录" : new Intl.DateTimeFormat("zh-CN", {
-    timeZone: "Asia/Shanghai", year: "numeric", month: "2-digit", day: "2-digit",
+  return Number.isNaN(parsed.getTime()) ? null : new Intl.DateTimeFormat("zh-CN", {
+    timeZone: "Asia/Shanghai", year: "numeric", month: "long", day: "numeric",
   }).format(parsed);
 }
 
@@ -49,39 +49,40 @@ export function Photo({ photo, sourcePhoto, candidate, compact = false }: { phot
   if (!displayed || failed) {
     return null;
   }
-  return <img src={displayed.url} alt={`${displayed.city} · ${displayed.entityName}实景`} width={displayed.width} height={displayed.height}
+  return <img src={displayed.url} alt={`${displayed.city}${displayed.entityName}的照片`} width={displayed.width} height={displayed.height}
     loading="lazy" decoding="async" onError={() => setFailed(true)}
-    className={compact ? styles.compactPhoto : "aspect-[4/3] w-full rounded-xl object-cover"} />;
+    className={compact ? "size-full rounded-md object-cover" : "aspect-[3/2] w-full rounded-xl object-cover"} />;
 }
 
 export function SourceLink({ source }: { source: AttractionSource }) {
   const url = safeReferenceUrl(source.url);
-  return url ? <a href={url} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center gap-1.5 break-words text-sm font-medium text-sage underline underline-offset-4">
+  return url ? <a href={url} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-(--control-h-sm) items-center gap-1 break-words text-small font-medium text-accent underline decoration-1 underline-offset-3 hover:decoration-2">
     {source.title}<ExternalLink aria-hidden="true" className="size-4 shrink-0" />
-  </a> : <span className="text-sm">{source.title}（链接暂不可用）</span>;
+  </a> : <span className="text-sm">{source.title}（没有可用链接）</span>;
 }
+
+const factTone = { verified: "bg-success-bg text-success", estimated: "bg-sunken text-ink-secondary", pending: "bg-warning-bg text-warning" };
+const factStatusLabel = { verified: "已核对", estimated: "估算", pending: "待确认" };
 
 export function FactBox({ title, fact, sources, children }: {
   title: string; fact: Omit<AttractionFact, "status"> & { status: "verified" | "pending" | "estimated" }; sources: AttractionSource[]; children?: React.ReactNode;
 }) {
   const linkedSources = sources.filter((source) => fact.sourceIds.includes(source.id));
-  return <div className="min-w-0 rounded-md border border-sand/80 bg-white p-4">
-    <div className="flex flex-wrap items-center justify-between gap-2">
-      <dt className="font-semibold text-charcoal">{title}</dt>
-      <span className={`rounded-md px-2 py-1 text-sm ${fact.status === "verified" ? "bg-sage-soft text-sage" : "bg-shell text-graphite"}`}>{fact.status === "verified" ? "本字段已核验" : fact.status === "estimated" ? "规则估算" : "建议确认"}</span>
-    </div>
-    <dd className="mt-2 space-y-2 text-sm leading-6 text-graphite">
+  return <div className="min-w-0">
+    <dt className="flex items-center justify-between gap-2"><span className="text-label text-ink-tertiary">{title}</span>
+      <span className={`inline-flex h-6 shrink-0 items-center rounded-full px-2 text-caption font-medium ${factTone[fact.status]}`}>{factStatusLabel[fact.status]}</span></dt>
+    <dd className="mt-1 space-y-1 text-body text-ink">
       {children}
       <p>{fact.text}</p>
-      {fact.notes ? <p>{fact.notes}</p> : null}
+      {fact.notes ? <p className="text-small text-ink-secondary">{fact.notes}</p> : null}
       {linkedSources.length ? <details>
-        <summary className="flex min-h-11 cursor-pointer items-center text-sage underline underline-offset-4">查看{title}来源（{linkedSources.length}）</summary>
-        <ul className="space-y-2">{linkedSources.map((source) => <li key={source.id}>
+        <summary className="inline-flex min-h-(--control-h-sm) cursor-pointer items-center gap-1 text-small font-medium text-accent">查看{title}来源（{linkedSources.length}）</summary>
+        <ul className="space-y-2">{linkedSources.map((source) => { const retrieved = dateLabel(source.retrievedAt); return <li key={source.id}>
           <SourceLink source={source} />
-          <p>{source.publisher} · 查阅于 {dateLabel(source.retrievedAt)}</p>
-          {source.quote ? <blockquote className="mt-1 border-l-2 border-sand pl-3">{source.quote}</blockquote> : null}
-        </li>)}</ul>
-      </details> : <p>暂未取得适用来源。</p>}
+          <p>{source.publisher}{retrieved ? `，${retrieved} 查阅` : ""}</p>
+          {source.quote ? <blockquote className="mt-1 rounded-md bg-sunken px-3 py-2 text-small">{source.quote}</blockquote> : null}
+        </li>; })}</ul>
+      </details> : null}
     </dd>
   </div>;
 }
@@ -91,24 +92,24 @@ export function Gallery({ card }: { card: Pick<AttractionCard, "images" | "id" |
   const directory = card.images.filter((photo) => photo.entryId === card.id && photo.entityName === card.name && photo.city.replace(/市$/, "") === card.city.replace(/市$/, "") && photo.displayAllowed && /^\/(?:attractions|restaurants)\/[a-z0-9-]+\.webp$/.test(photo.url));
   const photos = [...(sourcePhoto ? [sourcePhoto] : []), ...directory].slice(0, 2);
   if (!photos.length) return null;
-  return <section aria-label={`${card.name}实景与图片来源`}>
+  return <section aria-label={`${card.name}的照片`} className="space-y-2">
     <div className={`grid gap-3 ${photos.length > 1 ? "sm:grid-cols-2" : ""}`}>
-      {photos.map((photo) => <figure key={photo.id} className="min-w-0">
+      {photos.map((photo) => { const retrieved = dateLabel(photo.retrievedAt); return <figure key={photo.id} className="min-w-0">
         {"sourceIdentity" in photo ? <Photo photo={null} sourcePhoto={photo} candidate={card.location} /> : <Photo photo={photo} />}
-        <figcaption className="mt-2 text-sm leading-6 text-graphite">{photo.entityName} · 摄影：{photo.author}</figcaption>
+        <figcaption className="mt-2 text-caption text-ink-tertiary">摄影：{photo.author}</figcaption>
         <details className="text-sm text-graphite">
-          <summary className="flex min-h-11 cursor-pointer items-center gap-2 text-sage"><Images aria-hidden="true" className="size-4" />图片来源与许可</summary>
-          <div className="space-y-1 rounded-md bg-white p-3 leading-6">
-            <p>许可：{photo.license} · 查阅于 {dateLabel(photo.retrievedAt)}</p>
-            <p>{photo.modification} · {photo.exportAllowed ? "允许按许可署名导出" : "仅供页面展示，暂不可导出"}</p>
+          <summary className="inline-flex min-h-(--control-h-sm) cursor-pointer items-center gap-1 text-small font-medium text-accent"><Images aria-hidden="true" className="size-4" />图片出处与授权</summary>
+          <div className="space-y-1 leading-6">
+            <p>授权：{photo.license}{retrieved ? `，${retrieved} 查阅` : ""}</p>
+            <p>{photo.modification}。{photo.exportAllowed ? "导出时会带上署名" : "只在页面里显示，不放进导出文件"}</p>
             <div className="flex flex-wrap gap-x-4">
-              {safeReferenceUrl(photo.sourceUrl) ? <a href={safeReferenceUrl(photo.sourceUrl)!} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center text-sage underline">原始出处<ExternalLink aria-hidden="true" className="ml-1 size-4" /></a> : null}
-              {safeReferenceUrl(photo.licenseUrl) ? <a href={safeReferenceUrl(photo.licenseUrl)!} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center text-sage underline">许可条款</a> : null}
-              <a href={photo.url} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center text-sage underline">查看大图</a>
+              {safeReferenceUrl(photo.sourceUrl) ? <a href={safeReferenceUrl(photo.sourceUrl)!} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-(--control-h-sm) items-center gap-1 text-small font-medium text-accent underline decoration-1 underline-offset-3 hover:decoration-2">原始出处<ExternalLink aria-hidden="true" className="ml-1 size-4" /></a> : null}
+              {safeReferenceUrl(photo.licenseUrl) ? <a href={safeReferenceUrl(photo.licenseUrl)!} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-(--control-h-sm) items-center gap-1 text-small font-medium text-accent underline decoration-1 underline-offset-3 hover:decoration-2">授权条款</a> : null}
+              <a href={photo.url} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-(--control-h-sm) items-center gap-1 text-small font-medium text-accent underline decoration-1 underline-offset-3 hover:decoration-2">查看大图</a>
             </div>
           </div>
         </details>
-      </figure>)}
+      </figure>; })}
     </div>
   </section>;
 }

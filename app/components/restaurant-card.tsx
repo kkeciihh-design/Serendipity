@@ -33,7 +33,7 @@ function RestaurantDetails({ card }: { card: RestaurantCard }) {
       <ul className="mt-3 list-disc space-y-2 pl-5 text-small text-ink marker:text-accent">{card.reasons.map((reason, index) => <li key={index}>{reason}</li>)}</ul>
     </section>
     {card.warnings.length ? <section className="rounded-lg border border-warning-line bg-warning-bg p-4 text-small text-ink-secondary"><h3 className="flex items-center gap-2 font-medium text-warning"><CircleAlert aria-hidden="true" className="size-5" />用餐前确认这几件事</h3><ul className="mt-2 list-disc space-y-1 pl-5">{card.warnings.map((warning, index) => <li key={index}>{warning}</li>)}</ul></section> : null}
-    <dl className="grid gap-x-6 gap-y-5 sm:grid-cols-2">
+    <dl className="grid items-start gap-x-6 gap-y-5 sm:grid-cols-2">
       <div className="min-w-0 sm:col-span-2"><dt className="text-label text-ink-tertiary">地址</dt><dd className="mt-1 text-body text-ink">{card.address}</dd></div>
       <FactBox title="菜品" fact={card.dishes} sources={card.sources} />
       <FactBox title="人均参考" fact={card.price} sources={card.sources}><p className="font-semibold text-charcoal">每人 {formatMoneyRange(card.price.minCents, card.price.maxCents)}</p></FactBox>
@@ -49,7 +49,7 @@ function RestaurantDetails({ card }: { card: RestaurantCard }) {
         <div><p className="font-medium text-charcoal">下一站：{card.nextStop ?? "没有，这是当天最后一站"}</p>{card.outgoingRoute ? <RouteSummary route={card.outgoingRoute} /> : <p>{card.nextStop ? "怎么过去还没查，换餐厅时会一起检查路线。" : "之后没有别的安排。"}</p>}</div>
       </div>
     </section>
-    <details><summary className="flex min-h-(--control-h-md) cursor-pointer items-center gap-2 font-medium text-accent"><BookOpenCheck aria-hidden="true" className="size-5" />资料来源（{card.sources.length}）</summary><ul className="mt-3 space-y-3">{card.sources.map((source) => <li key={source.id} className="text-sm leading-6 text-graphite"><SourceLink source={source} /><p>{source.publisher}，{dateLabel(source.retrievedAt)} 查阅</p>{source.quote ? <blockquote className="mt-1 rounded-md bg-sunken px-3 py-2">{source.quote}</blockquote> : null}</li>)}</ul></details>
+    <details><summary className="flex min-h-(--control-h-md) cursor-pointer items-center gap-2 font-medium text-accent"><BookOpenCheck aria-hidden="true" className="size-5" />资料来源（{card.sources.length}）</summary><ul className="mt-3 space-y-3">{card.sources.map((source) => { const retrieved = dateLabel(source.retrievedAt); return <li key={source.id} className="text-sm leading-6 text-graphite"><SourceLink source={source} /><p>{source.publisher}{retrieved ? `，${retrieved} 查阅` : ""}</p>{source.quote ? <blockquote className="mt-1 rounded-md bg-sunken px-3 py-2">{source.quote}</blockquote> : null}</li>; })}</ul></details>
   </div>;
 }
 

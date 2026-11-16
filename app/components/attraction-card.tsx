@@ -26,7 +26,7 @@ function CardDetails({ card }: { card: AttractionCard }) {
       <ul className="mt-3 list-disc space-y-2 pl-5 text-small text-ink marker:text-accent">{card.reasons.map((reason, index) => <li key={index}>{reason}</li>)}</ul>
     </section>
     {card.warnings.length ? <div className="rounded-lg border border-warning-line bg-warning-bg p-4 text-small text-ink-secondary"><p className="flex items-center gap-2 font-medium text-warning"><CircleAlert aria-hidden="true" className="size-5" />出发前确认这几件事</p><ul className="mt-2 list-disc space-y-1 pl-5">{card.warnings.map((warning, index) => <li key={index}>{warning}</li>)}</ul></div> : null}
-    <dl className="grid gap-x-6 gap-y-5 sm:grid-cols-2">
+    <dl className="grid items-start gap-x-6 gap-y-5 sm:grid-cols-2">
       <div className="min-w-0">
         <dt className="flex items-center gap-2 text-label text-ink-tertiary"><Clock3 aria-hidden="true" className="size-4 text-accent" />建议游玩</dt>
         <dd className="mt-1 text-body text-ink">{card.visitMinutes.min}–{card.visitMinutes.max} 分钟（估算）<p className="mt-1">{card.visitMinutes.notes}</p></dd>
@@ -47,7 +47,7 @@ function CardDetails({ card }: { card: AttractionCard }) {
     </section>
     <details>
       <summary className="flex min-h-(--control-h-md) cursor-pointer items-center gap-2 font-medium text-accent"><BookOpenCheck aria-hidden="true" className="size-5" />资料来源（{card.sources.length}）</summary>
-      <ul className="mt-3 space-y-4">{card.sources.map((source) => <li key={source.id} className="text-sm leading-6 text-graphite"><SourceLink source={source} /><p>{source.publisher}，{dateLabel(source.retrievedAt)} 查阅</p>{source.quote ? <blockquote className="mt-1 rounded-md bg-sunken px-3 py-2">{source.quote}</blockquote> : null}</li>)}</ul>
+      <ul className="mt-3 space-y-4">{card.sources.map((source) => { const retrieved = dateLabel(source.retrievedAt); return <li key={source.id} className="text-sm leading-6 text-graphite"><SourceLink source={source} /><p>{source.publisher}{retrieved ? `，${retrieved} 查阅` : ""}</p>{source.quote ? <blockquote className="mt-1 rounded-md bg-sunken px-3 py-2">{source.quote}</blockquote> : null}</li>; })}</ul>
     </details>
   </div>;
 }
