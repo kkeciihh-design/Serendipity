@@ -606,7 +606,10 @@ test("timeline edits, locks, cancellation, and cross-midnight times persist", as
     await expect(page.getByText("23:00–次日 01:00")).toBeVisible();
     await expect(page.getByTestId("timeline-event-note").filter({ hasText: "夜间抵达后活动" })).toBeVisible();
 
-    await page.getByRole("button", { name: /^第 \d+ 项：城市公园散步$/ }).click();
+    await expect(activityButton).toHaveAttribute("aria-expanded", "true");
+    await page.getByRole("button", { name: "收起编辑", exact: true }).click();
+    await expect(activityButton).toHaveAttribute("aria-expanded", "false");
+    await activityButton.click();
     await expect(page.locator('input[type="time"]')).toBeDisabled();
     await expect(page.getByRole("button", { name: "移除安排" })).toBeDisabled();
 

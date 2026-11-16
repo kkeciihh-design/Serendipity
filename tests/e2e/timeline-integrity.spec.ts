@@ -14,8 +14,7 @@ async function expectUncompressedTimeline(timeline: Locator) {
       const box = element.getBoundingClientRect();
       return { top: box.top, right: box.right, bottom: box.bottom, left: box.left, height: box.height, width: box.width };
     };
-    const reminders = Array.from(card.querySelectorAll<HTMLButtonElement>(":scope > button"))
-      .filter((button) => button.textContent?.startsWith("行程提醒："));
+    const reminders = Array.from(card.querySelectorAll<HTMLButtonElement>('button[aria-label^="行程提醒："]'));
     const mainChildren = Array.from(main.querySelectorAll("span")).filter((element) => getComputedStyle(element).display !== "contents").map(rect);
     return {
       id: row.id, level: row.getAttribute("data-timeline-level"), row: rect(row), card: rect(card), main: rect(main),
@@ -39,14 +38,18 @@ async function expectUncompressedTimeline(timeline: Locator) {
     for (const child of item.children) {
       expect(child.bottom, `${item.id}: child remains inside card`).toBeLessThanOrEqual(item.card.bottom + 1);
     }
-    let previousBottom = item.main.bottom;
-    for (const reminder of item.reminders) {
+    expect(item.reminders.length, `${item.id}: all seeded reminders are measured`).toBe(item.id.endsWith("morning-sight") ? 3 : 0);
+    for (const [reminderIndex, reminder] of item.reminders.entries()) {
       expect(reminder.height, `${item.id}: reminder is readable`).toBeGreaterThan(25);
-      expect(reminder.top, `${item.id}: reminder follows main and earlier reminders`).toBeGreaterThanOrEqual(previousBottom - 1);
+      expect(reminder.top, `${item.id}: reminder follows the main card`).toBeGreaterThanOrEqual(item.main.bottom - 1);
+      expect(reminder.left, `${item.id}: reminder left is contained`).toBeGreaterThanOrEqual(item.card.left - 1);
+      expect(reminder.right, `${item.id}: reminder right is contained`).toBeLessThanOrEqual(item.card.right + 1);
+      for (const earlier of item.reminders.slice(0, reminderIndex)) {
+        expect(reminder.left >= earlier.right - 1 || reminder.right <= earlier.left + 1 || reminder.top >= earlier.bottom - 1 || reminder.bottom <= earlier.top + 1, `${item.id}: wrapped reminders do not overlap`).toBe(true);
+      }
       expect(reminder.bottom, `${item.id}: reminder is contained`).toBeLessThanOrEqual(item.card.bottom + 1);
       expect(["absolute", "fixed"], `${item.id}: reminder stays in document flow`).not.toContain(reminder.position);
       expect(reminder.marginTop).toBeGreaterThanOrEqual(0);
-      previousBottom = reminder.bottom;
     }
     if (index > 0) expect(item.row.top, `${rows[index - 1].id} cannot overlap ${item.id}`).toBeGreaterThanOrEqual(rows[index - 1].row.bottom - 1);
   }
@@ -64,7 +67,7 @@ for (const width of [1600, 390, 320]) {
     const companion = page.getByRole("complementary", { name: "当日伴随看板", exact: true });
 
     for (const day of [1, 2, 3]) {
-      await page.getByRole("button", { name: new RegExp(`^第 ${day} 天｜`) }).click();
+      await page.getByRole("group", { name: "选择行程日期", exact: true }).getByRole("button").filter({ has: page.getByText(`第 ${day} 天`, { exact: true }) }).click();
       const dayEvents = seed.events.filter((event) => event.dayNumber === day);
       await expect(timeline.locator(":scope > li")).toHaveCount(dayEvents.length);
       const morning = page.locator(`#timeline-event-integrity-d${day}-morning-sight`);

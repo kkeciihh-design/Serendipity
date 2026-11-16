@@ -44,7 +44,7 @@ test("移除操作有明确状态，撤销后保存没有删除意图", async ({
   await page.goto(`/trips/${trip.tripId}?view=timeline&day=2&event=integrity-d2-morning-sight`);
   const editor = page.getByTestId("timeline-event-editor");
   await editor.getByRole("button", { name: "移除安排", exact: true }).click();
-  await expect(editor.getByText("此安排将被移除", { exact: false })).toBeVisible();
+  await expect(editor.getByText("要移除这项安排吗？点「确认移除安排」后才生效。", { exact: true })).toBeVisible();
   await expect(editor.getByRole("button", { name: "确认移除安排", exact: true })).toBeVisible();
   expect(submissions).toHaveLength(0);
   await editor.getByRole("button", { name: "撤销移除", exact: true }).click();
