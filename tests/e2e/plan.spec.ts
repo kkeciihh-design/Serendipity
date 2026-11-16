@@ -863,12 +863,13 @@ test("budget tab shows totals from the plan snapshot and persists confirmed amou
     ).toBeVisible();
 
     await page.getByRole("tab", { name: "预算" }).click();
-    await expect(page.getByRole("heading", { name: "已知费用预计", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "预计花费", exact: true })).toBeVisible();
     await expect(page.getByText("1286 元").first()).toBeVisible();
-    await expect(
-      page.getByText(/人均 643 元｜2 人｜1 间房（默认）｜1 晚/),
-    ).toBeVisible();
-    await expect(page.getByText("已标记待核实 9 项", { exact: true })).toBeVisible();
+    const budgetSummary = page.locator('[aria-labelledby="plan-budget-summary-title"]');
+    await expect(budgetSummary.locator("dl > div")).toHaveText([
+      "人均643 元", "人数2 人", "房间按 1 间房估算", "晚数1 晚", "总预算1500 元", "已付0 元",
+    ]);
+    await expect(page.getByText("9 笔待确认", { exact: true })).toBeVisible();
 
     await page.getByRole("button", { name: /可选城市展览/ }).click();
     await page
@@ -885,7 +886,7 @@ test("budget tab shows totals from the plan snapshot and persists confirmed amou
     await openSnapshot(page);
     await page.getByRole("tab", { name: "预算" }).click();
     await expect(page.getByText("1356 元").first()).toBeVisible();
-    await expect(page.getByText("已支付金额 70 元").first()).toBeVisible();
+    await expect(budgetSummary.locator("dl > div").filter({ has: page.getByText("已付", { exact: true }) })).toHaveText("已付70 元");
     await expect(
       page.getByText(/预算目标 1500 元（全程总预算）/),
     ).toBeVisible();
@@ -896,7 +897,7 @@ test("budget tab shows totals from the plan snapshot and persists confirmed amou
       page.getByTestId("plan-version-select").filter({ hasText: "第 1 版" }),
     ).toBeVisible();
     await page.getByRole("tab", { name: "预算" }).click();
-    await expect(page.getByText("历史版本费用只读")).toBeVisible();
+    await expect(page.getByText("这是旧版本，只能查看。", { exact: true })).toBeVisible();
     await page.getByRole("button", { name: /前往长沙/ }).click();
     await expect(
       page.getByRole("button", { name: "确认金额" }),

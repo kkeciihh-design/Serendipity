@@ -113,7 +113,7 @@ test("a persisted duplicate OCR draft can be skipped or explicitly confirmed as 
   saved = await act(request, trip.id, { action: "activate", ticket, acknowledged: true });
   await open(page, trip.id);
   const card = page.getByTestId(`ticket-${draftId}`);
-  await card.getByRole("button", { name: "确认这张草稿" }).click();
+  await card.getByRole("button", { name: "确认这张票" }).click();
   let confirmation = page.getByRole("region", { name: "草稿票面确认", exact: true });
   await expect(confirmation.getByRole("button", { name: "确认草稿生效" })).toBeDisabled();
   await confirmation.getByLabel("草稿与已有票的关系").selectOption("same");
@@ -124,7 +124,7 @@ test("a persisted duplicate OCR draft can be skipped or explicitly confirmed as 
   await editor.getByLabel("座位 / 车厢", { exact: true }).fill("05车08B");
   await editor.getByRole("checkbox", { name: "我已核对并确认本次补充或修改的资料", exact: true }).check();
   await submit(page, editor, "保存草稿修改");
-  await card.getByRole("button", { name: "确认这张草稿" }).click();
+  await card.getByRole("button", { name: "确认这张票" }).click();
   confirmation = page.getByRole("region", { name: "草稿票面确认", exact: true });
   await confirmation.getByLabel("草稿与已有票的关系").selectOption("companion");
   await confirmation.getByRole("checkbox", { name: "我已核对这张草稿，确认是已购有效票", exact: true }).check();

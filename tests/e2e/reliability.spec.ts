@@ -186,7 +186,7 @@ test("confirmed costs and per-stay nights agree across budget and timeline witho
     await budget.getByRole("button", { name: "确认金额", exact: true }).click();
     await expect(page.getByTestId("plan-version-select")).toHaveText(`第 ${night + 4} 版`);
   }
-  await expect(budget.getByText("已支付金额 900 元", { exact: true })).toBeVisible();
+  await expect(budget.locator('[aria-labelledby="plan-budget-summary-title"] dl > div').filter({ has: page.getByText("已付", { exact: true }) })).toHaveText("已付900 元");
   const latest = await prisma.planVersion.findFirstOrThrow({ where: { tripId: trip.id }, orderBy: { versionNumber: "desc" } });
   const total = calculateBudgetSummary(JSON.parse(latest.costs), snapshot);
   expect(total.categories.find((category) => category.category === "accommodation")?.minTotalCents).toBe(90000);

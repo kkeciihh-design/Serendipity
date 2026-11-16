@@ -207,7 +207,7 @@ test("未定位活动保留非地理顺序图，预算左栏展示分类汇总�
   const summary = page.locator('[aria-labelledby="plan-budget-summary-title"]');
   const categories = page.locator('[aria-labelledby="plan-budget-categories-title"]');
   await expect(summary.getByTestId("budget-category-bar")).toBeVisible();
-  await expect(summary.getByText(/^已知合计/)).toBeVisible();
+  await expect(summary.getByRole("heading", { name: "预计花费", exact: true })).toBeVisible();
   await expect(categories).toBeVisible();
   await expect(categories.locator("dl > div")).toHaveCount(6);
   const summaryBox = (await summary.boundingBox())!, categoriesBox = (await categories.boundingBox())!;
