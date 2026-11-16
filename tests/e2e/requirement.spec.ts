@@ -70,7 +70,7 @@ test("requirement summary saves, confirms, and requires reconfirmation after edi
   ).toBeVisible();
 
   await page.locator("#request-destination").fill("长沙和株洲");
-  await expect(page.getByText("有修改未保存")).toBeVisible();
+  await expect(page.locator("#request-workspace").getByText("有修改未保存", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "保存需求" }).click();
   await expect(
     page.getByText("已保存，确认后才能用它生成行程。", { exact: true }),
@@ -217,7 +217,7 @@ test("a late extraction result does not overwrite unsaved page edits", async ({
   await openRequirements(page);
   await page.getByRole("button", { name: "AI 理解需求" }).click();
   await page.locator("#request-destination").fill("长沙和株洲");
-  await expect(page.getByText("有修改未保存")).toBeVisible();
+  await expect(page.locator("#request-workspace").getByText("有修改未保存", { exact: true })).toBeVisible();
 
   const preparedDraft = await request.patch(`/api/trips/${trip.id}/request`, {
     data: {
@@ -254,9 +254,9 @@ test("a late extraction result does not overwrite unsaved page edits", async ({
 
   await expect(page.locator("#request-destination")).toHaveValue("长沙和株洲");
   await expect(
-    page.getByText(/屏幕上的编辑未被覆盖，请核对后保存/),
+    page.getByText("AI 已整理好，你刚改的内容没有被覆盖，核对后保存。", { exact: true }),
   ).toBeVisible({ timeout: 3000 });
-  await expect(page.locator('#request-workspace [title="第 2 次修改"]')).toHaveText("待你确认");
+  await expect(page.locator('#request-workspace [title="第 2 次修改"]')).toHaveText("有修改未保存");
 
   await page.getByRole("button", { name: "保存需求" }).click();
   await expect(

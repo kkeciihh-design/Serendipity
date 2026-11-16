@@ -85,10 +85,13 @@ function formatMoney(cents: number) {
 }
 
 function formatAssumptionValue(field: RequestFieldKey, value: string) {
-  if (field === "budgetScope") return value === "per_person" ? "人均预算" : "全程总预算";
-  if (field === "pace") return { relaxed: "轻松", balanced: "均衡", packed: "紧凑" }[value as NonNullable<RequestSnapshot["pace"]>];
-  if (field === "travelerCount") return `${value} 人`;
-  if (field === "budgetAmountCents") return formatMoney(Number(value));
+  if (field === "budgetScope" && value === "total") return "全程总预算";
+  if (field === "budgetScope" && value === "per_person") return "人均预算";
+  if (field === "pace" && value === "relaxed") return "轻松";
+  if (field === "pace" && value === "balanced") return "均衡";
+  if (field === "pace" && value === "packed") return "紧凑";
+  if (field === "travelerCount" && /^\d+$/.test(value)) return `${value} 人`;
+  if (field === "budgetAmountCents" && /^\d+$/.test(value)) return formatMoney(Number(value));
   return value;
 }
 
@@ -392,17 +395,17 @@ export function TripRequestWorkspace({
       const localEdited =
         originalRequestRef.current !== sourceOriginal ||
         !sameJson(snapshotRef.current, sourceSnapshot ?? emptyRequestSnapshot()) ||
-        (interestsTextRef.current !== snapshotRef.current.interests.join("、") && !sameJson(
+        (interestsTextRef.current !== snapshotRef.current.interests.join("\n") && !sameJson(
           snapshotRef.current.interests,
           interestsTextRef.current
-            .split(/[、,，;]/)
+            .split(/\n|[、；;]/)
             .map((item) => item.trim())
             .filter(Boolean),
         )) ||
-        (constraintsTextRef.current !== snapshotRef.current.constraints.join("、") && !sameJson(
+        (constraintsTextRef.current !== snapshotRef.current.constraints.join("\n") && !sameJson(
           snapshotRef.current.constraints,
           constraintsTextRef.current
-            .split(/[、,，;]/)
+            .split(/\n|[、；;]/)
             .map((item) => item.trim())
             .filter(Boolean),
         ));

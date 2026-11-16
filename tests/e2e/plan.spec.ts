@@ -336,8 +336,8 @@ test("shows a generated basic plan and keeps costs visibly unverified", async ({
   await openRequirements(page);
   await openAdjustments(page);
   await page.locator("#request-destination").fill("株洲");
-  await expect(page.getByText("有修改未保存")).toBeVisible();
-  await expect(page.getByText("有修改未保存")).toBeVisible();
+  await expect(page.locator("#request-workspace").getByText("有修改未保存", { exact: true })).toBeVisible();
+  await expect(page.locator("#request-workspace").getByText("有修改未保存", { exact: true })).toBeVisible();
   await openAdjustments(page);
   await expect(
     page.getByRole("button", { name: /^重新生成一版 按当前需求重排，原来的版本会保留$/ }),
