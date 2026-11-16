@@ -12,13 +12,15 @@ import type { Ticket, TicketAction, TicketCore, TicketCostAllocation, TicketDire
 import { accessOriginBindingSchema, ticketChain, ticketTimingError, ticketWarnings } from "@/lib/tickets";
 import { budgetFactorsFromSnapshot, costItemLineTotals, costPaymentLabels, hasProtectedCostFact, isBaseTransportCost } from "@/lib/budget";
 import { ticketDuplicateHints } from "@/lib/ticket-import";
+import { formatDayDate } from "@/lib/trip-format";
+import { chinaDateTimeInput } from "@/lib/transit-reference";
 import type { PlanVersionClient } from "./plan-overview";
 import { TicketImportPanel, type ImportReview } from "./ticket-import-panel";
 
 const directions = ["departure", "return"] as const;
 const directionLabels = { departure: "去程", return: "返程" };
-const modeLabels = { train: "高铁 / 火车", flight: "国内飞机" };
-const statusLabels = { draft: "草稿", active: "当前有效", cancelled: "已退票", replaced: "已替换" };
+const modeLabels = { train: "高铁 / 火车", flight: "飞机" };
+const statusLabels = { draft: "待确认", active: "有效", cancelled: "已退票", replaced: "已换票" };
 const accessLabels = { walking: "步行", public_transit: "公交 / 地铁", driving: "驾车 / 出租车" };
 type TicketDraft = { [K in keyof TicketCore]-?: string };
 type TicketOperation = { kind: "cancel" | "activate_draft" | "resolve_cost"; ticketId: string };
@@ -281,18 +283,18 @@ function DirectionSection({ tripId, plan, direction, hidden, onSaved }: { tripId
     try {
       const response = await businessFetch(`/api/trips/${tripId}/plans/${plan.versionNumber}/tickets`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...action, expectedEditRevision: plan.editRevision ?? 0 }) });
       const payload = await response.json().catch(() => null) as { error?: string; plan?: PlanVersionClient } | null;
-      if (!response.ok || !payload?.plan) throw new Error(payload?.error ?? `保存失败（HTTP ${response.status}），请重试。`);
+      if (!response.ok || !payload?.plan) throw new Error(payload?.error ?? "没能保存这张票，行程没有改动。稍后再试一次。");
       onSaved(payload.plan);
       setImportKey((key) => key + 1);
       setImportReview(null);
       setAcknowledged(false);
       setOperationAcknowledged(false);
       const remainsDraft = action.action === "create_draft" || action.action === "update_details" && tickets.find((ticket) => ticket.id === action.ticketId)?.status === "draft";
-      setFeedback({ error: false, message: `票据事实已保存至计划版本 ${payload.plan.versionNumber}。${remainsDraft ? "草稿尚未成为有效票。" : "请查看交通链中的资料待补与衔接提醒。"}` });
+      setFeedback({ error: false, message: `已保存，存为第 ${payload.plan.versionNumber} 版。${remainsDraft ? "这张票还是草稿，确认后才算数。" : "看看下面的交通链，还有哪些要补。"}` });
       requestAnimationFrame(() => reveal(workCardTitle));
       return true;
     } catch (error) {
-      setFeedback({ error: true, message: `${error instanceof Error ? error.message : "票面保存失败。"} 输入已保留；请核对页面状态后再试。` });
+      setFeedback({ error: true, message: `${error instanceof Error ? error.message : "没能保存这张票。"} 填好的内容还在，稍后再试一次。` });
       return false;
     } finally {
       inFlight.current = false;
@@ -345,9 +347,9 @@ function DirectionSection({ tripId, plan, direction, hidden, onSaved }: { tripId
   };
 
   return <section hidden={hidden} aria-label={`${directionLabels[direction]}交通`} className="mt-4 min-w-0">
-    {!event ? <p className="rounded-md bg-clay-soft p-4 text-sm leading-6 text-clay-ink">这个计划缺少{directionLabels[direction]}交通事件，请先修复行程再录入票面。</p> : <>
+    {!event ? <p className="rounded-md bg-clay-soft p-4 text-sm leading-6 text-clay-ink">这一版行程里没有{directionLabels[direction]}的交通安排，先在日程里加上再来录票。</p> : <>
       <div data-testid="transport-work-card" className="rounded-xl border border-line bg-surface p-6">
-        <div className="flex flex-wrap items-center justify-between gap-3"><h4 ref={workCardTitle} tabIndex={-1} className="font-serif text-base font-semibold text-ink">{directionLabels[direction]} · {active.length ? `${active.length} 张有效票` : "尚未确认有效票"}</h4></div>
+        <div className="flex flex-wrap items-center justify-between gap-3"><h4 ref={workCardTitle} tabIndex={-1} className="font-serif text-base font-semibold text-ink">{directionLabels[direction]} · {active.length ? `${active.length} 张票` : "还没有票"}</h4></div>
         <p aria-live="polite" role={feedback && feedback.error ? "alert" : "status"} className={`empty:hidden mt-3 rounded-lg px-4 py-3 text-small ${feedback && feedback.error ? "bg-danger-bg text-danger" : "bg-success-bg text-success"}`}>{feedback ? feedback.message : null}</p>
         <div className="mt-4 flex flex-wrap items-start gap-2">
           <button type="button" data-review="open-ticket-create" disabled={!plan.isCurrent || busy} onClick={() => openEditor()} className="app-primary-cta inline-flex h-(--control-h-md) items-center justify-center gap-2 px-4 text-label font-semibold focus-visible:shadow-ring-focus"><Plus aria-hidden="true" className="size-4" />手动录入</button>
@@ -357,12 +359,12 @@ function DirectionSection({ tripId, plan, direction, hidden, onSaved }: { tripId
         setImportReview(review); setCostChoice("pending"); setReplacementId(review.resolution === "replacement" ? review.targetId ?? null : null); setEditTicketId(null); setOperation(null); setAcknowledged(false); setEditorOpen(true);
         requestAnimationFrame(() => reveal(editorTitle));
       }} /> : null}
-          <a href={mode === "train" ? "https://www.12306.cn/index/" : "https://www.umetrip.com/"} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-label text-accent underline-offset-3 hover:underline"><ExternalLink aria-hidden="true" className="size-4" /><span className="sr-only">（新窗口打开）</span>{mode === "train" ? "前往铁路 12306 查询" : "前往航旅纵横查询"}</a>
+          <a href={mode === "train" ? "https://www.12306.cn/index/" : "https://www.umetrip.com/"} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-label text-accent underline-offset-3 hover:underline"><ExternalLink aria-hidden="true" className="size-4" /><span className="sr-only">（新窗口打开）</span>{mode === "train" ? "去 12306 查车次" : "去航旅纵横查航班"}</a>
         </div>
         {active.length === 0 ? <div className="mt-5 border-t border-sand/70 pt-4">
-          <h5 className="text-sm font-semibold">先选候选，再核对实际票面</h5>
-          <p className="mt-2 text-sm leading-6 text-graphite">建议时段：{event.date} {event.startTime} → {event.endDate ?? event.date} {event.endTime}。班次、价格和余票以查询为准。</p>
-          <div className="mt-3 inline-flex flex-wrap rounded-full bg-sunken p-1" aria-label="候选交通方式">{(["train", "flight"] as const).map((value) => <button type="button" key={value} aria-pressed={mode === value} onClick={() => setMode(value)} className="inline-flex h-(--control-h-sm) items-center justify-center gap-2 rounded-full px-4 text-label text-ink-secondary aria-pressed:bg-surface aria-pressed:text-ink aria-pressed:shadow-elev-1 focus-visible:shadow-ring-focus">{value === "train" ? <TrainFront aria-hidden="true" className="size-4" /> : <Plane aria-hidden="true" className="size-4" />}{modeLabels[value]}</button>)}</div>
+          <h5 className="text-sm font-semibold">还没有票？先查班次，买好再录入</h5>
+          <p className="mt-2 text-sm leading-6 text-graphite">建议 {formatDayDate(event.date)} {event.startTime} 出发，{event.endTime} 前到。车次、票价和余票以查询结果为准。</p>
+          <div className="mt-3 inline-flex flex-wrap rounded-full bg-sunken p-1" aria-label="查哪种交通">{(["train", "flight"] as const).map((value) => <button type="button" key={value} aria-pressed={mode === value} onClick={() => setMode(value)} className="inline-flex h-(--control-h-sm) items-center justify-center gap-2 rounded-full px-4 text-label text-ink-secondary aria-pressed:bg-surface aria-pressed:text-ink aria-pressed:shadow-elev-1 focus-visible:shadow-ring-focus">{value === "train" ? <TrainFront aria-hidden="true" className="size-4" /> : <Plane aria-hidden="true" className="size-4" />}{modeLabels[value]}</button>)}</div>
           <ol aria-label="待完善的门到门步骤" className="transport-relay mt-3 flex max-w-full gap-2 overflow-x-auto rounded-lg border border-line-hairline bg-sunken p-3">
             {[
               { label: direction === "departure" ? "出发点" : "住宿 / 活动点", icon: House },
@@ -380,18 +382,18 @@ function DirectionSection({ tripId, plan, direction, hidden, onSaved }: { tripId
               {index < 6 ? <ArrowRight aria-hidden="true" className="size-3.5 shrink-0 text-ink-disabled" /> : null}
             </li>)}
           </ol>
-          <p className="mt-3 text-xs leading-5 text-graphite">核对完整站名、日期与行李规定，补齐接驳后再确认出发时间。购票与退改签在官方平台完成。</p>
+          <p className="mt-3 text-xs leading-5 text-graphite">买票、退票、改签都在官方平台办，办好再回来录入。</p>
         </div> : null}
       </div>
-      {tickets.length > 0 ? <div className="mt-4 space-y-3" aria-label={`${directionLabels[direction]}票据列表`}>{tickets.map((ticket, index) => <article key={ticket.id} data-testid={`ticket-${ticket.id}`} aria-label={`${directionLabels[direction]}票据 ${index + 1} ${ticket.serviceNumber || "班次待补"} ${statusLabels[ticket.status]}`} className="min-w-0 rounded-xl border border-line bg-surface p-5">
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-2"><h5 className="text-title font-semibold">第 {index + 1} 张 {ticket.serviceNumber || "班次待补"}</h5><span className={`inline-flex h-(--chip-h) items-center rounded-full px-2.5 text-label font-medium ${ticket.status === "active" ? "bg-success-bg text-success" : ticket.status === "draft" ? "bg-warning-bg text-warning" : "bg-sunken text-ink-tertiary"}`}>{statusLabels[ticket.status]}</span></div>
+      {tickets.length > 0 ? <div className="mt-4 space-y-3" aria-label={`${directionLabels[direction]}的票`}>{tickets.map((ticket, index) => <article key={ticket.id} data-testid={`ticket-${ticket.id}`} aria-label={`${directionLabels[direction]}第 ${index + 1} 张票 ${ticket.serviceNumber || "车次未填"} ${statusLabels[ticket.status]}`} className="min-w-0 rounded-xl border border-line bg-surface p-5">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2"><h5 className="text-title font-semibold">第 {index + 1} 张 {ticket.serviceNumber || "车次未填"}</h5><span className={`inline-flex h-(--chip-h) items-center rounded-full px-2.5 text-label font-medium ${ticket.status === "active" ? "bg-success-bg text-success" : ticket.status === "draft" ? "bg-warning-bg text-warning" : "bg-sunken text-ink-tertiary"}`}>{statusLabels[ticket.status]}</span></div>
         <TicketDetails ticket={ticket} />
-        <p className="mt-2 text-caption text-ink-tertiary">{ticket.importSource ? "来源：本机 OCR，关键票面由用户确认；非官方核验。原图不保存。" : null}{ticket.confirmedAt ? `票面确认于 ${new Date(ticket.confirmedAt).toLocaleString("zh-CN", { timeZone: "Asia/Shanghai", hour12: false })}` : "尚未确认"}</p>
+        <p className="mt-2 text-caption text-ink-tertiary">{ticket.importSource ? "从截图识别、由你核对过，不等于官方出票信息；原图没有保存。" : null}{ticket.confirmedAt ? `${formatDayDate(chinaDateTimeInput(ticket.confirmedAt).slice(0, 10))} 确认` : "还没确认"}</p>
         {ticket.status === "active" && ticket.confirmedAt ? <JourneyChain ticket={ticket} events={plan.events} places={plan.places ?? []} /> : null}
-        {ticket.status === "draft" ? <p className="mt-2 text-sm leading-6 text-graphite">草稿不会固定日程，核对后才生效。</p> : null}
-        {ticket.costAllocation?.kind === "existing" ? <p className="mt-2 text-sm leading-6 text-graphite">票费已明确包含在既有主交通费用中，不另加一笔；退款仍须在预算中确认。</p> : null}
-        {needsCostReview(plan, ticket) ? <div className="mt-3 rounded-lg bg-warning-bg px-4 py-3 text-small text-warning"><p>{ticket.costAllocation ? "主票费用归属待核对，金额暂未重复计入。" : "旧版票费归属待核对，原费用金额保持不变。"}</p>{plan.isCurrent ? <button type="button" className="btn-secondary mt-2" disabled={busy} onClick={() => { setOperation({ kind: "resolve_cost", ticketId: ticket.id }); setCostChoice("pending"); setOperationAcknowledged(false); setEditorOpen(false); requestAnimationFrame(() => reveal(operationTitle)); }}>核对票费归属</button> : null}</div> : null}
-        {ticket.status === "cancelled" || ticket.status === "replaced" ? <p className="mt-2 break-words text-sm leading-6 text-graphite">历史票面，不再参与当前交通约束。{ticket.replacedByTicketId ? `替换为：${ticket.replacedByTicketId}。` : ""}原已支付费用保留，退款请在预算中确认记录。</p> : null}
+        {ticket.status === "draft" ? <p className="mt-2 text-sm leading-6 text-graphite">草稿不影响日程，确认后才算数。</p> : null}
+        {ticket.costAllocation?.kind === "existing" ? <p className="mt-2 text-sm leading-6 text-graphite">票价已算在原来那笔交通费里，不再另记；退款在预算里登记。</p> : null}
+        {needsCostReview(plan, ticket) ? <div className="mt-3 rounded-lg bg-warning-bg px-4 py-3 text-small text-warning"><p>{ticket.costAllocation ? "这张票的费用还没定怎么记，暂时没算进预算。" : "这张票是旧版录入的，费用还没定怎么记，原来的金额没变。"}</p>{plan.isCurrent ? <button type="button" className="btn-secondary mt-2" disabled={busy} onClick={() => { setOperation({ kind: "resolve_cost", ticketId: ticket.id }); setCostChoice("pending"); setOperationAcknowledged(false); setEditorOpen(false); requestAnimationFrame(() => reveal(operationTitle)); }}>定一下怎么记账</button> : null}</div> : null}
+        {ticket.status === "cancelled" || ticket.status === "replaced" ? <p className="mt-2 break-words text-sm leading-6 text-graphite">这张票已作废，不再影响日程。已付的钱还在预算里，退款记得去登记。</p> : null}
         {plan.isCurrent && (ticket.status === "active" || ticket.status === "draft") ? <div className="mt-3 flex flex-wrap gap-2 pt-4 border-t border-line-hairline">
           <button type="button" data-review="open-ticket-edit" disabled={busy} onClick={() => openEditor(ticket, true)} className="btn-secondary">{ticket.status === "draft" ? "编辑草稿" : "补充信息"}</button>
           {ticket.status === "active" ? <button type="button" disabled={busy} onClick={() => openEditor(ticket)} className="btn-secondary">改签 / 换票</button> : null}
@@ -415,19 +417,19 @@ function DirectionSection({ tripId, plan, direction, hidden, onSaved }: { tripId
           if (await save(action)) setOperation(null);
         }} className="app-primary-cta inline-flex h-(--control-h-md) items-center justify-center gap-2 px-4 text-label font-semibold focus-visible:shadow-ring-focus">{busy ? "正在保存…" : skipDuplicate ? "跳过这张草稿" : operation.kind === "cancel" ? "确认记录退票" : operation.kind === "resolve_cost" ? "确认费用归属" : "确认草稿生效"}</button><button type="button" disabled={busy} onClick={() => { setOperation(null); setOperationAcknowledged(false); }} className="btn-secondary">取消操作</button></div>
       </section> : null}
-      {editorOpen && draft ? <section ref={editor} data-review="ticket-editor" aria-label="手工票面" className="mt-4 min-w-0 rounded-xl border border-accent-line bg-surface p-6">
-        <h4 ref={editorTitle} tabIndex={-1} className="text-base font-semibold">{importReview ? `核对识别的${directionLabels[direction]}票面` : editTicketId ? edited?.status === "draft" ? "编辑草稿资料" : "补充有效票资料" : replacementId ? "替换指定票面" : `手工录入${directionLabels[direction]}票面`}</h4>
-        <p className="mt-2 text-sm leading-6 text-graphite">{editTicketId && edited?.status === "active" ? ticketTimingError(edited) ? "这张票的到达早于出发，请直接更正日期或时刻。其他已确认票面仍保留。" : "可补充空白票面与接驳资料；已办理改签请使用替换指定票入口。" : "先填写车次、时间与价格，接驳和行李细节可稍后补齐。"}</p>
-        {editTicketId && edited?.status === "draft" ? <p className="mt-2 text-xs text-graphite">修改后仍为草稿，需另行确认生效。</p> : null}
-        {editedOrigin && !editedOrigin.applicable ? <p role="status" className="mt-3 rounded-md bg-warning-bg p-3 text-sm leading-6 text-warning">{editedOrigin.reason} 请展开门到门接驳，核对当前起点关联、适用日期时刻与耗时后再确认保存。</p> : null}
-        {replacementId ? <div className="mt-4 rounded-md border border-sand bg-shell p-3" aria-label="指定原票预览"><h5 className="mb-2 text-sm font-semibold">指定原票 · 将记为已替换</h5>{replaced ? <TicketDetails ticket={replaced} /> : <p>原票已不存在。</p>}</div> : null}
+      {editorOpen && draft ? <section ref={editor} data-review="ticket-editor" aria-label="录入车票" className="mt-4 min-w-0 rounded-xl border border-accent-line bg-surface p-6">
+        <h4 ref={editorTitle} tabIndex={-1} className="text-base font-semibold">{importReview ? `核对识别出的${directionLabels[direction]}车票` : editTicketId ? edited?.status === "draft" ? "编辑草稿" : "补充这张票的信息" : replacementId ? "改签 / 换票" : `手动录入${directionLabels[direction]}的票`}</h4>
+        <p className="mt-2 text-sm leading-6 text-graphite">{editTicketId && edited?.status === "active" ? ticketTimingError(edited) ? "到达时间早于出发时间，改一下日期或时刻。" : "可以补上空着的信息；改签过的票请用「改签 / 换票」。" : "先填车次、时间和票价，其余可以以后再补。"}</p>
+        {editTicketId && edited?.status === "draft" ? <p className="mt-2 text-xs text-graphite">改完仍是草稿，需要再确认一次。</p> : null}
+        {editedOrigin && !editedOrigin.applicable ? <p role="status" className="mt-3 rounded-md bg-warning-bg p-3 text-sm leading-6 text-warning">{editedOrigin.reason} 展开「出门和到站后的路程」，确认起点和路上要多久再保存。</p> : null}
+        {replacementId ? <div className="mt-4 rounded-md border border-sand bg-shell p-3" aria-label="要换掉的票"><h5 className="mb-2 text-sm font-semibold">要换掉的票</h5>{replaced ? <TicketDetails ticket={replaced} /> : <p>原来的票已经不在了。</p>}</div> : null}
         <form onSubmit={submit} className="mt-4">
           <TicketFields draft={draft} setDraft={(next) => { setDraft(next); setAcknowledged(false); }} events={plan.events} places={plan.places ?? []} disabled={!plan.isCurrent || busy} activeTicket={editTicketId && edited?.status === "active" ? edited : undefined} />
           {!editTicketId ? <TicketCostChoice plan={plan} eventId={event.id} choice={costChoice} disabled={busy} onChange={(value) => { setCostChoice(value); setAcknowledged(false); }} /> : null}
-          <details className="mt-4 rounded-lg bg-sunken p-4" open={Boolean(replacementId)}><summary className="min-h-11 cursor-pointer py-2 text-sm font-semibold">{replacementId ? "新票预览 · 确认后生效" : "核对票面预览"}</summary><div className="mt-2" aria-label="新票预览"><TicketDetails ticket={draftCore(draft)} /></div></details>
-          {replacementId ? <p className="mt-3 text-sm leading-6 text-graphite">只替换上述指定原票，其他同行票保持有效。旧已支付费用保留；新票票价与退款分别在预算中核对。</p> : null}
-          {!replacementValid ? <p className="mt-3 text-sm text-clay-ink">原票已不再有效，请关闭后重新选择要替换的票。</p> : null}
-          {!editValid ? <p className="mt-3 text-sm text-clay-ink">这张票的状态已经变化，请关闭后重新选择。</p> : null}
+          <details className="mt-4 rounded-lg bg-sunken p-4" open={Boolean(replacementId)}><summary className="min-h-11 cursor-pointer py-2 text-sm font-semibold">{replacementId ? "新票预览" : "预览"}</summary><div className="mt-2" aria-label="新票预览"><TicketDetails ticket={draftCore(draft)} /></div></details>
+          {replacementId ? <p className="mt-3 text-sm leading-6 text-graphite">只换掉上面这一张，同行人的票不受影响；新票票价和旧票退款在预算里分别登记。</p> : null}
+          {!replacementValid ? <p className="mt-3 text-sm text-clay-ink">原来的票已经失效，收起后重新选一张。</p> : null}
+          {!editValid ? <p className="mt-3 text-sm text-clay-ink">这张票刚刚有了变化，收起后重新打开。</p> : null}
           <label className="mt-3 flex min-h-12 items-start gap-3 text-sm leading-6"><input type="checkbox" checked={acknowledged} onChange={(event) => setAcknowledged(event.target.checked)} disabled={!plan.isCurrent || busy || !replacementValid || !editValid} className="mt-1 size-5 shrink-0" />{editTicketId ? editedOrigin && !editedOrigin.applicable ? "我已核对当前接驳起点、适用日期时刻、耗时和本次修改的资料" : "我已核对并确认本次补充或修改的资料" : replacementId ? "我已办妥改签 / 换票，并核对指定原票和新票" : "我已核对票面，确认这是已购有效票"}</label>
           <div className="mt-3 flex flex-wrap justify-end gap-2">
             <button type="button" disabled={busy} onClick={() => { setEditorOpen(false); setAcknowledged(false); }} className="btn-ghost">先收起</button>

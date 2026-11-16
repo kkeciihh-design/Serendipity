@@ -76,14 +76,14 @@ test("corrects a mistaken refund category and binds two imported tickets to the 
   await importer.getByLabel("核对资料种类").selectOption("ticket");
   await importer.getByLabel("这张截图用于").selectOption("new");
   await importer.getByRole("button", { name: "修正并核对票面" }).click();
-  let editor = page.getByRole("region", { name: "手工票面", exact: true });
+  let editor = page.getByRole("region", { name: "录入车票", exact: true });
   await expect(editor.getByLabel("这张票如何计费")).toHaveValue("pending");
   await editor.getByRole("checkbox", { name: "我已核对票面，确认这是已购有效票", exact: true }).check();
   await submit(page, editor, "确认票面并保存");
   let saved = await current(trip.id);
   expect(saved.tickets[0]).toMatchObject({ costAllocation: { kind: "pending" }, importSource: { documentKind: "refund", confirmedDocumentKind: "ticket" } });
   expect(saved.costs.find((cost) => cost.id === `ticket-${saved.tickets[0].id}`)?.unitAmountCents).toBeNull();
-  await page.getByRole("button", { name: "核对票费归属", exact: true }).click();
+  await page.getByRole("button", { name: "定一下怎么记账", exact: true }).click();
   const binding = page.getByRole("region", { name: "票费归属确认", exact: true });
   await binding.getByLabel("这张票如何计费").selectOption("cost-departure");
   await binding.getByRole("checkbox", { name: "我已核对这张票与所选费用的归属", exact: true }).check();
@@ -92,7 +92,7 @@ test("corrects a mistaken refund category and binds two imported tickets to the 
   importer = await importPreview(page, trip.snapshot.startDate!, "05车08B", "ticket");
   await importer.getByLabel("这张截图用于").selectOption("companion");
   await importer.getByRole("button", { name: "修正并核对票面" }).click();
-  editor = page.getByRole("region", { name: "手工票面", exact: true });
+  editor = page.getByRole("region", { name: "录入车票", exact: true });
   await editor.getByLabel("这张票如何计费").selectOption("cost-departure");
   await editor.getByRole("checkbox", { name: "我已核对票面，确认这是已购有效票", exact: true }).check();
   await submit(page, editor, "确认票面并保存");
@@ -102,7 +102,7 @@ test("corrects a mistaken refund category and binds two imported tickets to the 
   const costs = saved.costs.filter((cost) => cost.linkedEventId === "departure");
   expect(costs).toHaveLength(1); expect(costs[0]).toMatchObject({ id: "cost-departure", unitAmountCents: 24300, quantity: 2, paymentStatus: "paid" });
   await page.reload(); await page.getByRole("tab", { name: "门到门交通", exact: true }).click();
-  await expect(page.getByText("票费已明确包含在既有主交通费用中，不另加一笔；退款仍须在预算中确认。", { exact: true })).toHaveCount(2);
+  await expect(page.getByText("票价已算在原来那笔交通费里，不再另记；退款在预算里登记。", { exact: true })).toHaveCount(2);
 });
 
 test("a persisted duplicate OCR draft can be skipped or explicitly confirmed as a corrected companion", async ({ page, request }) => {
@@ -120,7 +120,7 @@ test("a persisted duplicate OCR draft can be skipped or explicitly confirmed as 
   await confirmation.getByRole("button", { name: "跳过这张草稿" }).click();
   expect((await current(trip.id)).row.versionNumber).toBe(saved.row.versionNumber);
   await card.getByRole("button", { name: "编辑草稿" }).click();
-  const editor = page.getByRole("region", { name: "手工票面", exact: true });
+  const editor = page.getByRole("region", { name: "录入车票", exact: true });
   await editor.getByLabel("座位 / 车厢", { exact: true }).fill("05车08B");
   await editor.getByRole("checkbox", { name: "我已核对并确认本次补充或修改的资料", exact: true }).check();
   await submit(page, editor, "保存草稿修改");

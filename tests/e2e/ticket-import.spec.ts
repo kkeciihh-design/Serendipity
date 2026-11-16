@@ -60,10 +60,10 @@ async function review(page: Page, mode = "new", id?: string) {
   await panel(page).getByLabel("这张截图用于").selectOption(mode);
   if (id) await panel(page).getByLabel("指定原票", { exact: true }).selectOption(id);
   await panel(page).getByRole("button", { name: "修正并核对票面" }).click();
-  return page.getByRole("region", { name: "手工票面", exact: true });
+  return page.getByRole("region", { name: "录入车票", exact: true });
 }
 async function confirm(page: Page, replacement = false) {
-  const editor = page.getByRole("region", { name: "手工票面", exact: true });
+  const editor = page.getByRole("region", { name: "录入车票", exact: true });
   // Keep the archived OCR sample unchanged, then review its dates for this trip.
   await editor.getByLabel("出发日期", { exact: true }).fill(travelRequest.startDate!);
   await editor.getByLabel("到达日期", { exact: true }).fill(travelRequest.startDate!);
@@ -103,7 +103,7 @@ test("real OCR crop, correction, retry, confirmation, cleanup and reopen persist
   }
   await page.route("**/tickets", (route) => route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ error: "合成提交失败" }) }));
   expect((await confirm(page)).status()).toBe(503);
-  await expect(page.getByText(/合成提交失败.*输入已保留/)).toBeVisible(); expect((await current(id)).versionNumber).toBe(1);
+  await expect(page.getByText(/合成提交失败.*填好的内容还在/)).toBeVisible(); expect((await current(id)).versionNumber).toBe(1);
   await page.unroute("**/tickets"); expect((await confirm(page)).status()).toBe(200);
   await expect(importer.getByRole("img")).toHaveCount(0);
   const saved = await current(id); const tickets = JSON.parse(saved.tickets) as Ticket[];
@@ -117,8 +117,8 @@ test("real OCR crop, correction, retry, confirmation, cleanup and reopen persist
   expect(importedRedlines.redlines[0].suggestedAt).toBe(manualRedlines.redlines[0].suggestedAt);
   expect(importedRedlines.redlines[0].precision).toBe(manualRedlines.redlines[0].precision);
   await fs.writeFile(path.join(evidence, "real-ocr-manual-redline.json"), JSON.stringify({ provenance: "Real local OCR of anonymous sample, then confirmed through the shared HTTP API; identical manual ticket comparison", fields: tickets[0], imported: importedRedlines.redlines[0], manual: manualRedlines.redlines[0] }, null, 2));
-  await page.reload(); await page.getByRole("tab", { name: "门到门交通", exact: true }).click(); await expect(page.getByText("票据 1 · G6012", { exact: true })).toBeVisible();
-  const other = await context.newPage(); await open(other, id); await expect(other.getByText("票据 1 · G6012", { exact: true })).toBeVisible(); await other.close();
+  await page.reload(); await page.getByRole("tab", { name: "门到门交通", exact: true }).click(); await expect(page.getByText("第 1 张 G6012", { exact: true })).toBeVisible();
+  const other = await context.newPage(); await open(other, id); await expect(other.getByText("第 1 张 G6012", { exact: true })).toBeVisible(); await other.close();
   const snapshot = await prisma.trip.findUniqueOrThrow({ where: { id }, include: { request: true, currentPlanVersion: true } });
   await fs.writeFile(path.join(evidence, "synthetic-demo.json"), JSON.stringify(snapshot, null, 2));
   await fs.writeFile(path.join(evidence, "crop-and-persistence.json"), JSON.stringify({ originalSize: [originalMeta.width, originalMeta.height], sentSize: [sentMeta.width, sentMeta.height], planVersion: saved.versionNumber, imageStored: false, refreshAndReopen: "passed", provenance: "synthetic" }, null, 2));
@@ -137,7 +137,7 @@ test("same image skipped, companion kept and selected replacement/refund reuse s
   const before = await current(id); const companion = (JSON.parse(before.tickets) as Ticket[])[1];
   await recognize(page, "change.png"); await expect(panel(page).getByText(/检测到改签资料/)).toBeVisible();
   await review(page, "replacement", first.id);
-  await expect(page.getByRole("region", { name: "手工票面", exact: true }).getByText("指定原票 · 将记为已替换")).toBeVisible();
+  await expect(page.getByRole("region", { name: "录入车票", exact: true }).getByText("要换掉的票")).toBeVisible();
   expect((await confirm(page, true)).status()).toBe(200);
   let row = await current(id); let tickets = JSON.parse(row.tickets) as Ticket[];
   expect(tickets.find((t) => t.id === companion.id)).toEqual(companion); expect(tickets.find((t) => t.id === first.id)?.status).toBe("replaced");
@@ -191,7 +191,7 @@ test("temporary images expire with their review, and return imports use the retu
   const importer = await recognize(page); await review(page);
   await page.clock.fastForward(30 * 60_000 + 100);
   await expect(importer.getByRole("img")).toHaveCount(0);
-  await expect(page.getByRole("region", { name: "手工票面", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "录入车票", exact: true })).toHaveCount(0);
   expect((await current(id)).versionNumber).toBe(1);
   await page.getByRole("button", { name: "返程", exact: true }).click();
   const returnPanel = page.getByRole("region", { name: "返程交通", exact: true }).getByRole("region", { name: "截图导入", exact: true });
