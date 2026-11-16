@@ -94,21 +94,21 @@ async function openTransport(page: Page, tripId: string, version?: number) {
 
 async function fillTicket(panel: Locator, core: TicketCore) {
   await panel.getByRole("combobox", { name: "交通方式", exact: true }).selectOption(core.mode);
-  await panel.getByText("进出站口 / 航站楼详情", { exact: true }).click();
-  await panel.getByText("门到门接驳（可稍后补充）", { exact: true }).click();
-  await panel.getByText("行李、办理截止与安全余量", { exact: true }).click();
+  await panel.getByText("进站口和航站楼", { exact: true }).click();
+  await panel.getByText("到站前后的接驳（可以晚点补）", { exact: true }).click();
+  await panel.getByText("行李、截止时间和预留时间", { exact: true }).click();
   const fields: Array<[string, string | number | null]> = [
     ["车次 / 航班号", core.serviceNumber], ["出发日期", core.date], ["出发时刻", core.departureTime],
     ["到达日期", core.arrivalDate], ["到达时刻", core.arrivalTime],
-    ["出发站点 / 机场", core.fromName], ["出发站 / 航站楼详情", core.fromDetail],
-    ["到达站点 / 机场", core.toName], ["到达站 / 航站楼详情", core.toDetail],
-    ["门到门起点", core.chainOriginName], ["门到门终点", core.chainDestinationName],
-    ["票面人数", core.passengerCount], ["每人票价（元）", core.fareCents === null ? null : core.fareCents / 100],
+    ["出发站点 / 机场", core.fromName], ["出发站的进站口或航站楼", core.fromDetail],
+    ["到达站点 / 机场", core.toName], ["到达站的出站口或航站楼", core.toDetail],
+    ["从哪出发", core.chainOriginName], ["最后到哪", core.chainDestinationName],
+    ["人数", core.passengerCount], ["每人票价（元）", core.fareCents === null ? null : core.fareCents / 100],
     ["前段接驳总耗时（分钟）", core.accessDurationMinutes], ["前段接驳费用（元）", core.accessFareCents === null ? null : core.accessFareCents / 100],
     ["前段接驳备注", core.accessNote], ["后段接驳总耗时（分钟）", core.egressDurationMinutes],
     ["后段接驳费用（元）", core.egressFareCents === null ? null : core.egressFareCents / 100], ["后段接驳备注", core.egressNote],
-    ["行李 / 托运要求", core.baggageNote], ["额外安全余量（分钟）", core.bufferMinutes],
-    [core.mode === "flight" ? "登机截止（起飞前分钟）" : "检票截止（发车前分钟）", core.boardingCutoffMinutes],
+    ["行李和托运", core.baggageNote], ["预留时间（分钟）", core.bufferMinutes],
+    [core.mode === "flight" ? "登机截止（起飞前几分钟）" : "检票截止（发车前分钟）", core.boardingCutoffMinutes],
   ];
   for (const [label, value] of fields) {
     await panel.getByLabel(label, { exact: true }).fill(value === null ? "" : String(value));
@@ -116,8 +116,8 @@ async function fillTicket(panel: Locator, core: TicketCore) {
   await panel.getByRole("combobox", { name: "前段接驳方式", exact: true }).selectOption(core.accessMode ?? "");
   await panel.getByRole("combobox", { name: "后段接驳方式", exact: true }).selectOption(core.egressMode ?? "");
   if (core.mode === "flight") {
-    await panel.getByLabel("值机截止（起飞前分钟）", { exact: true }).fill(core.checkInCutoffMinutes === null ? "" : String(core.checkInCutoffMinutes));
-    await panel.getByLabel("托运截止（起飞前分钟）", { exact: true }).fill(core.bagDropCutoffMinutes === null ? "" : String(core.bagDropCutoffMinutes));
+    await panel.getByLabel("值机截止（起飞前几分钟）", { exact: true }).fill(core.checkInCutoffMinutes === null ? "" : String(core.checkInCutoffMinutes));
+    await panel.getByLabel("托运截止（起飞前几分钟）", { exact: true }).fill(core.bagDropCutoffMinutes === null ? "" : String(core.bagDropCutoffMinutes));
   }
 }
 
@@ -180,7 +180,7 @@ test("ticket form starts compact and rejects an arrival before departure without
   const trip = await seed(request);
   await openTransport(page, trip.id);
   const panel = await newTicketPanel(page, "departure");
-  await expect(panel.getByLabel("门到门起点", { exact: true })).not.toBeVisible();
+  await expect(panel.getByLabel("从哪出发", { exact: true })).not.toBeVisible();
   await panel.getByLabel("出发日期", { exact: true }).fill(trip.snapshot.startDate!);
   await panel.getByLabel("到达日期", { exact: true }).fill(trip.snapshot.startDate!);
   await panel.getByLabel("出发时刻", { exact: true }).fill("16:00");
@@ -541,16 +541,16 @@ test("editing a draft and filling missing active details keep the ticket ID whil
 
   await card.getByRole("button", { name: "补充信息", exact: true }).click();
   await expect(panel.getByRole("combobox", { name: "交通方式", exact: true })).toBeDisabled();
-  for (const label of ["车次 / 航班号", "出发日期", "出发时刻", "出发站点 / 机场", "到达站点 / 机场", "票面人数", "每人票价（元）"]) {
+  for (const label of ["车次 / 航班号", "出发日期", "出发时刻", "出发站点 / 机场", "到达站点 / 机场", "人数", "每人票价（元）"]) {
     await expect(panel.getByLabel(label, { exact: true })).toBeDisabled();
   }
   await expect(panel.getByLabel("到达时刻", { exact: true })).toBeEnabled();
   await panel.getByLabel("到达日期", { exact: true }).fill(trip.snapshot.startDate!);
   await panel.getByLabel("到达时刻", { exact: true }).fill("07:40");
-  await panel.getByText("进出站口 / 航站楼详情", { exact: true }).click();
-  await panel.getByText("门到门接驳（可稍后补充）", { exact: true }).click();
-  await panel.getByLabel("到达站 / 航站楼详情", { exact: true }).fill("西出站口");
-  await panel.getByLabel("门到门起点", { exact: true }).fill("深圳市民中心（补齐合成起点）");
+  await panel.getByText("进站口和航站楼", { exact: true }).click();
+  await panel.getByText("到站前后的接驳（可以晚点补）", { exact: true }).click();
+  await panel.getByLabel("到达站的出站口或航站楼", { exact: true }).fill("西出站口");
+  await panel.getByLabel("从哪出发", { exact: true }).fill("深圳市民中心（补齐合成起点）");
   await acknowledged.check();
   await saveAction(page, panel.getByRole("button", { name: "保存", exact: true }), 5);
   const updated = await savedVersion(trip.id);

@@ -91,8 +91,8 @@ test("real OCR crop, correction, retry, confirmation, cleanup and reopen persist
   await expect(editor.getByLabel("出发站点 / 机场", { exact: true })).toHaveValue("深圳北");
   await expect(editor.getByLabel("到达日期", { exact: true })).toHaveValue("2026-10-29");
   await expect(editor.getByLabel("座位 / 车厢", { exact: true })).toHaveValue("05车08A");
-  await editor.getByText("门到门接驳（可稍后补充）", { exact: true }).click();
-  await editor.getByLabel("门到门起点", { exact: true }).fill("深圳公共地标（合成）");
+  await editor.getByText("到站前后的接驳（可以晚点补）", { exact: true }).click();
+  await editor.getByLabel("从哪出发", { exact: true }).fill("深圳公共地标（合成）");
   await editor.getByRole("combobox", { name: "前段接驳方式", exact: true }).selectOption("walking");
   await editor.getByLabel("前段接驳总耗时（分钟）", { exact: true }).fill("20");
   await expect(editor.getByRole("button", { name: "保存这张票" })).toBeDisabled();

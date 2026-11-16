@@ -49,15 +49,15 @@ function TicketCostChoice({ plan, eventId, choice, onChange, disabled }: {
   plan: PlanVersionClient; eventId: string; choice: string; onChange: (value: string) => void; disabled: boolean;
 }) {
   const base = existingTicketCost(plan, eventId);
-  if (!base) return <p className="text-caption text-ink-tertiary">这张票单独记录票面费用；付款与退款仍在预算中核对。</p>;
+  if (!base) return <p className="text-caption text-ink-tertiary">这张票的票价单独记一笔，付款和退款在预算里记。</p>;
   const total = costItemLineTotals(base, budgetFactorsFromSnapshot(plan.requestSnapshot));
   return <fieldset className="grid gap-2 border-t border-line-hairline pt-4">
-    <legend className="float-left w-full text-label font-semibold text-ink">主票费用归属</legend>
-    <p className="text-small text-ink-secondary">本次主交通已有费用：{formatMoneyRange(total.minCents, total.maxCents)}，{costPaymentLabels[base.paymentStatus]}。多人合计可能已包含这张票，请按实际付款核对。</p>
+    <legend className="float-left w-full text-label font-semibold text-ink">这张票的钱怎么记</legend>
+    <p className="text-small text-ink-secondary">这趟交通已经记了 {formatMoneyRange(total.minCents, total.maxCents)}（{costPaymentLabels[base.paymentStatus]}），一起买的票可能已经算在里面。</p>
     <label className="grid min-w-0 text-label text-ink-secondary">这张票如何计费<select className="field-control mt-1 sm:max-w-(--w-compact)" value={choice} disabled={disabled} onChange={(event) => onChange(event.target.value)}>
-      <option value="pending">暂不确定，保存票面后继续核对</option><option value={base.id}>已包含在上述既有费用中，不再加一笔</option><option value="separate">不在上述费用内，另记这张票的费用</option>
+      <option value="pending">先不定，保存后再说</option><option value={base.id}>已经算在上面这笔里</option><option value="separate">没算在里面，单独记一笔</option>
     </select></label>
-    <p className="text-caption text-ink-tertiary">未决时费用保持待确认，不把票面金额重复计入。关联不会改写既有金额、付款或退款；多张同行票可共同关联同一笔总费用。</p>
+    <p className="text-caption text-ink-tertiary">没定之前不会重复记钱；选「已经算在里面」也不会改动原来那笔的金额和付款。</p>
   </fieldset>;
 }
 
@@ -97,7 +97,7 @@ function money(cents: number | null) {
 }
 
 function dateTime(date: string | null, time: string | null) {
-  return `${date ?? "日期待补"} ${time ?? "时刻待补"}`;
+  return `${date ?? "日期未填"} ${time ?? "时刻未填"}`;
 }
 
 function localTime(value: string | null) {
@@ -106,19 +106,19 @@ function localTime(value: string | null) {
 }
 
 function ticketName(ticket: TicketCore) {
-  return `${ticket.serviceNumber || "班次待补"} · ${ticket.fromName || "出发站待补"} → ${ticket.toName || "到达站待补"}`;
+  return `${ticket.serviceNumber || "车次未填"} · ${ticket.fromName || "出发站未填"} → ${ticket.toName || "到达站未填"}`;
 }
 
 function TicketDetails({ ticket }: { ticket: TicketCore }) {
   const missing = [!ticket.serviceNumber && "车次", !ticket.departureTime && "出发时刻", ticket.fareCents === null && "票价"].filter(Boolean);
   return <><dl className="grid min-w-0 grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-small">
-    {ticket.seat ? <><dt className="text-ink-tertiary">座位（仅本机票面）</dt><dd className="break-words text-ink tabular-nums">{ticket.seat}</dd></> : null}
-    {ticket.serviceNumber || ticket.fromName || ticket.toName ? <><dt className="text-ink-tertiary">班次与站点</dt><dd className="break-words text-ink tabular-nums">{modeLabels[ticket.mode]} · {ticketName(ticket)}</dd></> : null}
-    {ticket.date || ticket.departureTime || ticket.fromDetail ? <><dt className="text-ink-tertiary">出发（北京时间）</dt><dd className="break-words text-ink tabular-nums">{ticket.date ? formatDayDate(ticket.date) : null} {ticket.departureTime}{ticket.fromDetail ? ` · ${ticket.fromDetail}` : ""}</dd></> : null}
-    {ticket.arrivalDate || ticket.arrivalTime || ticket.toDetail ? <><dt className="text-ink-tertiary">到达（北京时间）</dt><dd className="break-words text-ink tabular-nums">{ticket.arrivalDate ? formatDayDate(ticket.arrivalDate) : null} {ticket.arrivalTime}{ticket.toDetail ? ` · ${ticket.toDetail}` : ""}</dd></> : null}
-    {ticket.chainOriginName || ticket.chainDestinationName ? <><dt className="text-ink-tertiary">门到门</dt><dd className="break-words text-ink tabular-nums">{ticket.chainOriginName || "起点待补"} → {ticket.chainDestinationName || "终点待补"}</dd></> : null}
-    {ticket.accessOriginBinding ? <><dt className="text-ink-tertiary">接驳起点关联</dt><dd className="break-words text-ink tabular-nums">{ticket.accessOriginBinding.kind === "independent" ? "独立集合点" : ticket.accessOriginBinding.kind === "event" ? "跟随所选日期的活动" : ticket.accessOriginBinding.kind === "place" ? "跟随已保存地点" : "旧参考未明确绑定，请核对"}</dd></> : null}
-    {ticket.fareCents !== null ? <><dt className="text-ink-tertiary">票面金额</dt><dd className="break-words text-ink tabular-nums">{money(ticket.fareCents)} / 人 × {ticket.passengerCount || "人数待补"} 人 · 合计 {money(ticket.fareCents === null || !ticket.passengerCount ? null : ticket.fareCents * ticket.passengerCount)}</dd></> : null}
+    {ticket.seat ? <><dt className="text-ink-tertiary">座位（只存在这台电脑）</dt><dd className="break-words text-ink tabular-nums">{ticket.seat}</dd></> : null}
+    {ticket.serviceNumber || ticket.fromName || ticket.toName ? <><dt className="text-ink-tertiary">车次</dt><dd className="break-words text-ink tabular-nums">{ticketName(ticket)}（{modeLabels[ticket.mode]}）</dd></> : null}
+    {ticket.date || ticket.departureTime || ticket.fromDetail ? <><dt className="text-ink-tertiary">出发</dt><dd className="break-words text-ink tabular-nums">{ticket.date ? formatDayDate(ticket.date) : null} {ticket.departureTime}{ticket.fromDetail ? `，${ticket.fromDetail}` : ""}</dd></> : null}
+    {ticket.arrivalDate || ticket.arrivalTime || ticket.toDetail ? <><dt className="text-ink-tertiary">到达</dt><dd className="break-words text-ink tabular-nums">{ticket.arrivalDate ? formatDayDate(ticket.arrivalDate) : null} {ticket.arrivalTime}{ticket.toDetail ? `，${ticket.toDetail}` : ""}</dd></> : null}
+    {ticket.chainOriginName || ticket.chainDestinationName ? <><dt className="text-ink-tertiary">全程</dt><dd className="break-words text-ink tabular-nums">{ticket.chainOriginName || "起点未填"} → {ticket.chainDestinationName || "终点未填"}</dd></> : null}
+    {ticket.accessOriginBinding ? <><dt className="text-ink-tertiary">去车站从哪出发</dt><dd className="break-words text-ink tabular-nums">{ticket.accessOriginBinding.kind === "independent" ? "单独的出发地点" : ticket.accessOriginBinding.kind === "event" ? "跟着当天的活动" : ticket.accessOriginBinding.kind === "place" ? "跟着保存的地点" : "还没选，沿用旧记录"}</dd></> : null}
+    {ticket.fareCents !== null ? <><dt className="text-ink-tertiary">票价</dt><dd className="break-words text-ink tabular-nums">每人 {money(ticket.fareCents)} × {ticket.passengerCount ? `${ticket.passengerCount} 人` : "人数未填"}，合计 {money(ticket.fareCents === null || !ticket.passengerCount ? null : ticket.fareCents * ticket.passengerCount)}</dd></> : null}
     {ticket.note ? <><dt className="text-ink-tertiary">备注</dt><dd className="break-words text-ink tabular-nums">{ticket.note}</dd></> : null}
   </dl>{missing.length ? <p className="mt-2 text-caption text-warning">还没填：{missing.join("、")}</p> : null}</>;
 }
@@ -167,11 +167,11 @@ function TicketFields({ draft, setDraft, disabled, activeTicket, events, places 
     !["departure_transport", "return_transport", "local_transport"].includes(event.type) && event.locationName &&
     (!draft.departureTime || event.startTime < draft.departureTime)) : [];
   const originOptions = [
-    { value: JSON.stringify({ version: 1, kind: "independent" }), label: "独立集合点（不随活动变化）", name: draft.chainOriginName },
+    { value: JSON.stringify({ version: 1, kind: "independent" }), label: "单独的出发地点（不跟活动变）", name: draft.chainOriginName },
     ...originEvents.map((event) => ({ value: JSON.stringify({ version: 1, kind: "event", eventId: event.id, date: draft.date }),
-      label: `跟随活动：${draft.date} ${event.startTime} ${event.title} · ${event.locationName}`, name: event.locationName! })),
+      label: `跟着活动：${event.startTime} ${event.title}（${event.locationName}）`, name: event.locationName! })),
     ...places.filter((place) => place.precision === "poi" && originEvents.some((event) => event.placeId === place.id)).map((place) => ({
-      value: JSON.stringify({ version: 1, kind: "place", placeId: place.id, date: draft.date }), label: `跟随地点：${place.name} · ${place.district || place.city}`, name: place.name })),
+      value: JSON.stringify({ version: 1, kind: "place", placeId: place.id, date: draft.date }), label: `跟着地点：${place.name}（${place.district || place.city}）`, name: place.name })),
   ];
   const protectedFields = new Set<keyof TicketCore>(["mode", "serviceNumber", "date", "departureTime", "arrivalDate", "arrivalTime", "fromName", "fromDetail", "toName", "toDetail", "passengerCount", "fareCents", "seat"]);
   if (activeTicket && ticketTimingError(activeTicket)) {
@@ -183,10 +183,10 @@ function TicketFields({ draft, setDraft, disabled, activeTicket, events, places 
   const accessFields = (prefix: "access" | "egress", label: string) => <fieldset className="min-w-0 grid gap-3 border-0 p-0">
     <legend className="mb-2 text-label font-semibold text-ink">{label}</legend>
     <div className="grid grid-cols-2 gap-3 sm:grid-cols-[10rem_8rem_8rem_minmax(0,1fr)]">
-      <label className="grid min-w-0 text-label text-ink-secondary"><span><span className="sr-only">{label}</span>方式</span><select value={draft[`${prefix}Mode`]} disabled={disabled} onChange={(event) => setDraft({ ...draft, [`${prefix}Mode`]: event.target.value })} className="field-control mt-1"><option value="">待确认</option>{Object.entries(accessLabels).map(([value, text]) => <option key={value} value={value}>{text}</option>)}</select></label>
+      <label className="grid min-w-0 text-label text-ink-secondary"><span><span className="sr-only">{label}</span>方式</span><select value={draft[`${prefix}Mode`]} disabled={disabled} onChange={(event) => setDraft({ ...draft, [`${prefix}Mode`]: event.target.value })} className="field-control mt-1"><option value="">还没定</option>{Object.entries(accessLabels).map(([value, text]) => <option key={value} value={value}>{text}</option>)}</select></label>
       {field(`${prefix}DurationMinutes`, "总耗时（分钟）", "number", { min: 1, max: 1440, step: 1 }, label)}
       {field(`${prefix}FareCents`, "费用（元）", "number", { min: 0, max: 10000, step: 0.01 }, label)}
-      {field(`${prefix}Note`, "备注", "text", { maxLength: 240, placeholder: "适用日期时刻、候车、末班或自驾费用" }, label)}
+      {field(`${prefix}Note`, "备注", "text", { maxLength: 240, placeholder: "如：末班 22:30，打车约 ¥40" }, label)}
     </div>
   </fieldset>;
   return <>
@@ -207,39 +207,39 @@ function TicketFields({ draft, setDraft, disabled, activeTicket, events, places 
       {timingError ? <p id={timingErrorId} role="alert" className="sm:col-span-3 text-caption text-danger">{timingError}</p> : null}
     </div>
     <div className="grid grid-cols-2 gap-3 sm:grid-cols-[8rem_10rem_minmax(0,1fr)] sm:items-end">
-      {field("passengerCount", "票面人数", "number", { min: 1, max: 20, step: 1 })}
+      {field("passengerCount", "人数", "number", { min: 1, max: 20, step: 1 })}
       {field("fareCents", "每人票价（元）", "number", { min: 0, max: 20000000, step: 0.01 })}
       <p className="col-span-2 pb-3 text-small text-ink-secondary tabular-nums sm:col-span-1">合计 {money(draft.fareCents.trim() === "" || draft.passengerCount.trim() === "" ? null : Math.round(Number(draft.fareCents) * 100) * Number(draft.passengerCount))}</p>
     </div>
     </div>
-    <p className="mt-2 text-caption text-ink-tertiary max-w-measure">北京时间 · 跨日到达请选正确日期 · 未知资料可留空</p>
+    <p className="mt-2 text-caption text-ink-tertiary max-w-measure">时间按北京时间填，跨天到达记得改到达日期；不知道的先留空。</p>
     <details className="group border-t border-line-hairline">
-      <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 py-3 text-label font-semibold text-ink hover:text-accent focus-visible:shadow-ring-focus [&::-webkit-details-marker]:hidden">进出站口 / 航站楼详情<ChevronDown aria-hidden="true" className="size-(--icon-sm) text-ink-tertiary transition-transform duration-(--dur-fast) group-open:rotate-180 motion-reduce:transition-none" /></summary>
-      <div className="grid gap-4 pb-4 sm:grid-cols-2">{field("fromDetail", "出发站 / 航站楼详情")}{field("toDetail", "到达站 / 航站楼详情")}</div>
+      <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 py-3 text-label font-semibold text-ink hover:text-accent focus-visible:shadow-ring-focus [&::-webkit-details-marker]:hidden">进站口和航站楼<ChevronDown aria-hidden="true" className="size-(--icon-sm) text-ink-tertiary transition-transform duration-(--dur-fast) group-open:rotate-180 motion-reduce:transition-none" /></summary>
+      <div className="grid gap-4 pb-4 sm:grid-cols-2">{field("fromDetail", "出发站的进站口或航站楼")}{field("toDetail", "到达站的出站口或航站楼")}</div>
     </details>
     <details className="group border-t border-line-hairline">
-      <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 py-3 text-label font-semibold text-ink hover:text-accent focus-visible:shadow-ring-focus [&::-webkit-details-marker]:hidden">门到门接驳（可稍后补充）<ChevronDown aria-hidden="true" className="size-(--icon-sm) text-ink-tertiary transition-transform duration-(--dur-fast) group-open:rotate-180 motion-reduce:transition-none" /></summary>
+      <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 py-3 text-label font-semibold text-ink hover:text-accent focus-visible:shadow-ring-focus [&::-webkit-details-marker]:hidden">到站前后的接驳（可以晚点补）<ChevronDown aria-hidden="true" className="size-(--icon-sm) text-ink-tertiary transition-transform duration-(--dur-fast) group-open:rotate-180 motion-reduce:transition-none" /></summary>
       <div className="grid gap-4 pb-4">
-      <div className="mt-2 grid gap-3 sm:grid-cols-2">{field("chainOriginName", "门到门起点", "text", { placeholder: "家门口 / 公共地标 / 住宿" })}{field("chainDestinationName", "门到门终点", "text", { placeholder: "住宿 / 活动地点 / 最终返回点" })}</div>
-      <label className="grid min-w-0 text-label text-ink-secondary">接驳起点关联<select data-review="transfer-origin-binding" value={draft.accessOriginBinding} disabled={disabled}
+      <div className="mt-2 grid gap-3 sm:grid-cols-2">{field("chainOriginName", "从哪出发", "text", { placeholder: "如：家、酒店" })}{field("chainDestinationName", "最后到哪", "text", { placeholder: "如：酒店、第一个景点" })}</div>
+      <label className="grid min-w-0 text-label text-ink-secondary">去车站从哪出发<select data-review="transfer-origin-binding" value={draft.accessOriginBinding} disabled={disabled}
         onChange={(event) => { const option = originOptions.find((item) => item.value === event.target.value); setDraft({ ...draft, accessOriginBinding: event.target.value, chainOriginName: option?.name ?? draft.chainOriginName }); }} className="field-control mt-1">
-        <option value="">旧参考 / 尚未明确关联</option>
-        {draft.accessOriginBinding && !originOptions.some((option) => option.value === draft.accessOriginBinding) ? <option value={draft.accessOriginBinding}>原绑定不在当前日期，请重新选择</option> : null}
+        <option value="">还没选（沿用旧记录）</option>
+        {draft.accessOriginBinding && !originOptions.some((option) => option.value === draft.accessOriginBinding) ? <option value={draft.accessOriginBinding}>原来选的不在这天了，请重选</option> : null}
         {originOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
       </select></label>
-      <p className="mt-2 text-caption text-ink-tertiary max-w-measure">跟随活动时，日期、时刻或地点变化会使旧接驳参考失效。独立集合点由你明确核对，不会随同名活动变动。保存前请重新核对起点与耗时。</p>
+      <p className="mt-2 text-caption text-ink-tertiary max-w-measure">选「跟着活动」时，活动改了时间或地点，这段接驳要重新核对；单独的出发地点不受影响。</p>
       <div className="mt-3 grid gap-3">{accessFields("access", "前段接驳")}{accessFields("egress", "后段接驳")}</div>
-      <p className="mt-2 text-caption text-ink-tertiary max-w-measure">总耗时包含步行、候车、换乘；后段还需包含出站或取行李。驾车费用未填时保持待确认，另核对路桥、燃油与停车。公交末班请按到达时刻核实。</p>
+      <p className="mt-2 text-caption text-ink-tertiary max-w-measure">耗时算上步行、等车和换乘，到站后的还要算出站和取行李。打车或自驾费用没填就先记作待确认。</p>
       </div>
     </details>
     <details className="group border-y border-line-hairline">
-      <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 py-3 text-label font-semibold text-ink hover:text-accent focus-visible:shadow-ring-focus [&::-webkit-details-marker]:hidden">行李、办理截止与安全余量<ChevronDown aria-hidden="true" className="size-(--icon-sm) text-ink-tertiary transition-transform duration-(--dur-fast) group-open:rotate-180 motion-reduce:transition-none" /></summary>
+      <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 py-3 text-label font-semibold text-ink hover:text-accent focus-visible:shadow-ring-focus [&::-webkit-details-marker]:hidden">行李、截止时间和预留时间<ChevronDown aria-hidden="true" className="size-(--icon-sm) text-ink-tertiary transition-transform duration-(--dur-fast) group-open:rotate-180 motion-reduce:transition-none" /></summary>
       <div className="grid gap-4 pb-4">
       <div className="grid gap-3 sm:grid-cols-2">
-        {field("baggageNote", "行李 / 托运要求", "text", { maxLength: 240 })}
-        {field("bufferMinutes", "额外安全余量（分钟）", "number", { min: 0, max: 240, step: 1 })}
-        {draft.mode === "flight" ? <>{field("checkInCutoffMinutes", "值机截止（起飞前分钟）", "number", { min: 0, max: 240, step: 1 })}{field("bagDropCutoffMinutes", "托运截止（起飞前分钟）", "number", { min: 0, max: 240, step: 1 })}</> : null}
-        {field("boardingCutoffMinutes", draft.mode === "flight" ? "登机截止（起飞前分钟）" : "检票截止（发车前分钟）", "number", { min: 0, max: 240, step: 1 })}
+        {field("baggageNote", "行李和托运", "text", { maxLength: 240 })}
+        {field("bufferMinutes", "预留时间（分钟）", "number", { min: 0, max: 240, step: 1 })}
+        {draft.mode === "flight" ? <>{field("checkInCutoffMinutes", "值机截止（起飞前几分钟）", "number", { min: 0, max: 240, step: 1 })}{field("bagDropCutoffMinutes", "托运截止（起飞前几分钟）", "number", { min: 0, max: 240, step: 1 })}</> : null}
+        {field("boardingCutoffMinutes", draft.mode === "flight" ? "登机截止（起飞前几分钟）" : "检票截止（发车前分钟）", "number", { min: 0, max: 240, step: 1 })}
         {field("note", "票面备注 / 规定来源", "text", { maxLength: 240 })}
       </div>
       <p className="mt-2 text-caption text-ink-tertiary max-w-measure">截止分钟请据官方规定填写，没有依据时留空；无需托运可填写 0 并备注。初始安全余量 30 分钟为建议值，可调整；仅在办理截止之外增加一次。</p>
