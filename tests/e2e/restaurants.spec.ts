@@ -111,7 +111,7 @@ test("confirmed opening conflicts, overlong replacements and locked meals are vi
   await dialog.getByText(/本次完整用餐时间超出营业时段/).scrollIntoViewIfNeeded(); await page.screenshot({ path: path.join(evidence, "restaurant-opening-conflict.png") });
   const short = await seed(request, { shortWindow: true }); await openMeal(page, short.id);
   await page.getByRole("dialog").getByRole("button", { name: /查看餐厅候选/ }).click(); await page.getByRole("dialog").getByRole("button", { name: /^小二面店/ }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "预览替换餐厅", exact: true }).click(); await expect(page.getByRole("dialog").getByText("存在冲突，不能应用", { exact: true })).toBeVisible();
+  await page.getByRole("dialog").getByRole("button", { name: "预览替换餐厅", exact: true }).click(); await expect(page.getByRole("dialog").getByText("有冲突，暂时不能应用", { exact: true })).toBeVisible();
   await expect(page.getByRole("dialog").getByRole("button", { name: "应用用餐调整", exact: true })).toBeDisabled();
   const locked = await seed(request, { locked: true }); const result = await request.post(endpoint(locked.id), { data: { action: "preview", eventId: "d1-lunch", candidateId: null, pricing } }); expect(result.status()).toBe(409);
   expect(await db.planVersion.count({ where: { tripId: short.id } })).toBe(1);
