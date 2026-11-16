@@ -36,7 +36,7 @@ import {
   type PlanEventStatus,
 } from "@/lib/plan";
 import type { PlanVersionClient } from "./plan-overview";
-import type { EvidenceFactClient, EvidenceField } from "@/lib/evidence";
+import type { EvidenceEffectiveStatus, EvidenceFactClient, EvidenceField } from "@/lib/evidence";
 import { effectiveEvidenceStatus, evidenceFieldLabels, evidenceStatusLabels } from "@/lib/evidence";
 import { numberPlanEvents } from "@/lib/map-link";
 import { RouteSummary, routeModeLabels } from "./route-summary";
@@ -369,68 +369,26 @@ export function PlanTimeline({
   };
 
   const exposure = selectedEvent && projectActivityExposure(selectedEvent);
+  const costCertainty = selectedEvent && plan.costs.find((cost) => cost.linkedEventId === selectedEvent.id)?.certainty;
+  const evidenceTone: Partial<Record<EvidenceEffectiveStatus, string>> = { verified: "bg-success-bg text-success", conflict: "bg-danger-bg text-danger", stale: "bg-warning-bg text-warning" };
   const evidenceSection = selectedEvent ? (
-          <section
-            aria-labelledby="event-evidence-title"
-            className="sm:col-span-2"
-          >
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3
-                id="event-evidence-title"
-                className="flex min-w-0 items-center gap-2 text-base font-semibold text-charcoal"
-              >
-                <BookOpenCheck aria-hidden="true" className="size-5 shrink-0 text-sage" />
-                来源与可靠性
-              </h3>
-              <p className="text-sm text-graphite">
-                安排：
-                {selectedEvent.status === "confirmed" ? "用户已确认" : "AI建议"}
-                ｜费用：
-                {plan.costs.find((cost) => cost.linkedEventId === selectedEvent.id)
-                  ?.certainty === "user_confirmed"
-                  ? "用户已确认"
-                  : plan.costs.find((cost) => cost.linkedEventId === selectedEvent.id)
-                      ?.certainty === "estimated"
-                    ? "AI估算"
-                    : "待确认"}
-              </p>
-            </div>
-            <ul className="mt-3 grid gap-2 sm:grid-cols-2">
-              {(Object.keys(evidenceFieldLabels) as EvidenceField[]).map((field) => {
-                const fact = currentFacts.find(
-                  (item) => item.targetId === selectedEvent.id && item.field === field,
-                );
-                return (
-                  <li key={field}>
-                    <button
-                      type="button"
-                      onClick={() => setDrawerField(field)}
-                      data-review="open-evidence"
-                      className="flex min-h-12 w-full items-center justify-between gap-3 rounded-md border border-sand bg-white px-4 py-3 text-left text-sm text-charcoal transition-colors hover:border-sage"
-                    >
-                      <span className="font-medium">{evidenceFieldLabels[field]}</span>
-                      <span
-                        data-testid="evidence-field-status"
-                        data-status={fact?.effectiveStatus ?? "pending"}
-                        className={`inline-flex min-h-9 items-center rounded-md px-2 text-sm font-medium ${
-                          fact?.effectiveStatus === "verified"
-                            ? "bg-sage-soft text-sage"
-                            : fact?.effectiveStatus === "conflict" ||
-                                fact?.effectiveStatus === "stale"
-                              ? "bg-clay-soft text-clay-ink"
-                              : "bg-shell text-graphite"
-                        }`}
-                      >
-                        {fact
-                          ? evidenceStatusLabels[fact.effectiveStatus]
-                          : "建议确认"}
-                      </span>
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-          </section>
+    <section aria-labelledby="event-evidence-title" className="space-y-2 sm:col-span-2">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+        <h4 id="event-evidence-title" className="flex items-center gap-2 text-title text-ink"><BookOpenCheck aria-hidden="true" className="size-5 text-accent" />来源与可靠性</h4>
+        <p className="text-small text-ink-tertiary">费用：{costCertainty === "user_confirmed" ? "你已确认" : costCertainty === "estimated" ? "AI 估算" : "待确认"}</p>
+      </div>
+      <ul className="grid gap-1 sm:grid-cols-2">{(Object.keys(evidenceFieldLabels) as EvidenceField[]).map((field) => {
+        const fact = currentFacts.find((item) => item.targetId === selectedEvent.id && item.field === field);
+        const status = fact?.effectiveStatus ?? "pending";
+        return <li key={field}>
+          <button type="button" data-review="open-evidence" aria-haspopup="dialog" onClick={() => setDrawerField(field)} className="flex h-(--control-h-md) w-full items-center justify-between gap-3 rounded-md px-3 text-left text-body text-ink transition-colors duration-(--dur-fast) hover:bg-hover active:bg-pressed max-md:h-(--touch-min)">
+            <span className="font-medium">{evidenceFieldLabels[field]}</span>
+            <span className="flex items-center gap-1"><span data-testid="evidence-field-status" data-status={status} className={`inline-flex h-6 shrink-0 items-center rounded-full px-2 text-caption font-medium ${evidenceTone[status] ?? "bg-sunken text-ink-secondary"}`}>{fact ? evidenceStatusLabels[fact.effectiveStatus] : "待确认"}</span>
+              <ChevronRight aria-hidden="true" className="size-4 text-ink-tertiary" /></span>
+          </button>
+        </li>;
+      })}</ul>
+    </section>
   ) : null;
   const feedbackTone = { error: "bg-danger-bg text-danger", success: "bg-success-bg text-success", info: "text-ink-secondary" };
   const eventEditor = selectedEvent && draft && exposure ? (

@@ -175,7 +175,7 @@ test("confirmed costs and per-stay nights agree across budget and timeline witho
   const activity = page.getByRole("tabpanel", { name: "每日行程", exact: true }).getByRole("button", { name: /第 \d+ 项：审查景点/ });
   await expect(activity.locator("..").getByTestId("timeline-event-cost")).toHaveText("¥10");
   await activity.click();
-  await expect(page.getByRole("region", { name: "来源与可靠性", exact: true })).toContainText("费用：用户已确认");
+  await expect(page.getByRole("region", { name: "来源与可靠性", exact: true })).toContainText("费用：你已确认");
   await page.getByRole("tab", { name: "预算", exact: true }).click();
   for (let night = 0; night < 3; night++) {
     await budget.getByRole("button", { name: /住宿区域/ }).nth(night).click();
