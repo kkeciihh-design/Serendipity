@@ -132,7 +132,7 @@ test("返程深链、刷新及浏览器返回保持交通方向", async ({ page,
   const arrival = seed.events.find(event => event.type === "return_transport")!;
   const departure = seed.events.find(event => event.type === "departure_transport")!;
   await page.goto(`/trips/${seed.tripId}?view=transport&day=${arrival.dayNumber}&event=${arrival.id}`);
-  const transport = page.getByRole("region", { name: "门到门交通总览", exact: true });
+  const transport = page.getByRole("region", { name: "往返交通", exact: true });
   await expect(transport.getByRole("button", { name: "返程", exact: true })).toHaveAttribute("aria-pressed", "true");
   await page.reload();
   await expect(transport.getByRole("button", { name: "返程", exact: true })).toHaveAttribute("aria-pressed", "true");

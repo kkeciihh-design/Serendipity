@@ -430,11 +430,11 @@ function DirectionSection({ tripId, plan, direction, hidden, onSaved }: { tripId
           {replacementId ? <p className="mt-3 text-sm leading-6 text-graphite">只换掉上面这一张，同行人的票不受影响；新票票价和旧票退款在预算里分别登记。</p> : null}
           {!replacementValid ? <p className="mt-3 text-sm text-clay-ink">原来的票已经失效，收起后重新选一张。</p> : null}
           {!editValid ? <p className="mt-3 text-sm text-clay-ink">这张票刚刚有了变化，收起后重新打开。</p> : null}
-          <label className="mt-3 flex min-h-12 items-start gap-3 text-sm leading-6"><input type="checkbox" checked={acknowledged} onChange={(event) => setAcknowledged(event.target.checked)} disabled={!plan.isCurrent || busy || !replacementValid || !editValid} className="mt-1 size-5 shrink-0" />{editTicketId ? editedOrigin && !editedOrigin.applicable ? "我已核对当前接驳起点、适用日期时刻、耗时和本次修改的资料" : "我已核对并确认本次补充或修改的资料" : replacementId ? "我已办妥改签 / 换票，并核对指定原票和新票" : "我已核对票面，确认这是已购有效票"}</label>
+          <label className="mt-3 flex min-h-12 items-start gap-3 text-sm leading-6"><input type="checkbox" checked={acknowledged} onChange={(event) => setAcknowledged(event.target.checked)} disabled={!plan.isCurrent || busy || !replacementValid || !editValid} className="mt-1 size-5 shrink-0" />{editTicketId ? editedOrigin && !editedOrigin.applicable ? "我核对过起点、时间和这次的改动" : "我核对过这次补充的信息" : replacementId ? "我已在官方平台办好改签 / 换票" : "这张票已经买好，信息核对无误"}</label>
           <div className="mt-3 flex flex-wrap justify-end gap-2">
             <button type="button" disabled={busy} onClick={() => { setEditorOpen(false); setAcknowledged(false); }} className="btn-ghost">先收起</button>
             {!replacementId && !editTicketId ? <button type="submit" value="draft" disabled={!plan.isCurrent || busy} className="btn-secondary">保存草稿</button> : null}
-            <button type="submit" value="active" disabled={!plan.isCurrent || busy || !acknowledged || !replacementValid || !editValid} className="app-primary-cta inline-flex h-(--control-h-md) items-center justify-center gap-2 px-4 text-label font-semibold focus-visible:shadow-ring-focus">{busy ? "正在保存…" : editTicketId ? edited?.status === "draft" ? "保存草稿修改" : "保存补充资料" : replacementId ? "确认替换指定票" : "确认票面并保存"}</button>
+            <button type="submit" value="active" disabled={!plan.isCurrent || busy || !acknowledged || !replacementValid || !editValid} className="app-primary-cta inline-flex h-(--control-h-md) items-center justify-center gap-2 px-4 text-label font-semibold focus-visible:shadow-ring-focus">{busy ? "正在保存…" : editTicketId ? edited?.status === "draft" ? "保存草稿" : "保存" : replacementId ? "确认换票" : "保存这张票"}</button>
           </div>
         </form>
       </section> : null}
@@ -443,11 +443,11 @@ function DirectionSection({ tripId, plan, direction, hidden, onSaved }: { tripId
 }
 
 export function TransportOverview({ tripId, plan, onSaved, direction, onDirectionChange }: { tripId: string; plan: PlanVersionClient; onSaved: (plan: PlanVersionClient) => void; direction: TicketDirection; onDirectionChange: (direction: TicketDirection) => void }) {
-  return <section className="transport-atlas mt-4 min-w-0 max-w-(--w-narrow)" aria-label="门到门交通总览">
-    <h3 className="flex items-center gap-2 font-serif text-h3 text-ink">把去程与返家都接完整</h3>
-    <p className="mt-2 text-sm leading-6 text-graphite">核对家门口到目的地、目的地到最终返回点的每个环节。只有你确认的有效票参与当前交通约束。选择去程或返程后可导入对应票图。</p>
-    {!plan.isCurrent ? <p className="mt-3 rounded-md bg-info-bg p-3 text-sm leading-6 text-info">历史版本只读，展示当时的票据与交通链。</p> : null}
-    {!plan.requirementUpToDate && plan.isCurrent ? <p className="mt-3 rounded-md bg-warning-bg p-3 text-sm leading-6 text-warning">需求已变化，仍可记录真实票据或退改签事实；本计划继续保留待更新提示。</p> : null}
+  return <section className="transport-atlas mt-4 min-w-0 max-w-(--w-narrow)" aria-label="往返交通">
+    <h3 className="flex items-center gap-2 font-serif text-h3 text-ink">去程和回程，从出门到抵达</h3>
+    <p className="mt-2 text-sm leading-6 text-graphite">录入买好的车票或机票，日程会按票上的时间排。</p>
+    {!plan.isCurrent ? <p className="mt-3 rounded-md bg-info-bg p-3 text-sm leading-6 text-info">这是旧版本，只能查看当时的票。</p> : null}
+    {!plan.requirementUpToDate && plan.isCurrent ? <p className="mt-3 rounded-md bg-warning-bg p-3 text-sm leading-6 text-warning">你改过需求，这一版行程还没更新；票照样可以录。</p> : null}
     <div className="mt-4 inline-flex rounded-full bg-sunken p-1" data-review="transport-directions" aria-label="交通方向">{directions.map((value) => <button type="button" key={value} aria-pressed={direction === value} onClick={() => onDirectionChange(value)} className="inline-flex h-(--control-h-sm) flex-1 items-center justify-center gap-2 rounded-full px-4 text-label text-ink-secondary aria-pressed:bg-surface aria-pressed:text-ink aria-pressed:shadow-elev-1 focus-visible:shadow-ring-focus sm:flex-none">{directionLabels[value]}</button>)}</div>
     {directions.map((value) => <DirectionSection key={`${tripId}/${value}`} tripId={tripId} plan={plan} direction={value} hidden={direction !== value} onSaved={onSaved} />)}
   </section>;

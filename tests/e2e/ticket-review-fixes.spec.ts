@@ -78,8 +78,8 @@ test("corrects a mistaken refund category and binds two imported tickets to the 
   await importer.getByRole("button", { name: "修正并核对票面" }).click();
   let editor = page.getByRole("region", { name: "录入车票", exact: true });
   await expect(editor.getByLabel("这张票如何计费")).toHaveValue("pending");
-  await editor.getByRole("checkbox", { name: "我已核对票面，确认这是已购有效票", exact: true }).check();
-  await submit(page, editor, "确认票面并保存");
+  await editor.getByRole("checkbox", { name: "这张票已经买好，信息核对无误", exact: true }).check();
+  await submit(page, editor, "保存这张票");
   let saved = await current(trip.id);
   expect(saved.tickets[0]).toMatchObject({ costAllocation: { kind: "pending" }, importSource: { documentKind: "refund", confirmedDocumentKind: "ticket" } });
   expect(saved.costs.find((cost) => cost.id === `ticket-${saved.tickets[0].id}`)?.unitAmountCents).toBeNull();
@@ -94,8 +94,8 @@ test("corrects a mistaken refund category and binds two imported tickets to the 
   await importer.getByRole("button", { name: "修正并核对票面" }).click();
   editor = page.getByRole("region", { name: "录入车票", exact: true });
   await editor.getByLabel("这张票如何计费").selectOption("cost-departure");
-  await editor.getByRole("checkbox", { name: "我已核对票面，确认这是已购有效票", exact: true }).check();
-  await submit(page, editor, "确认票面并保存");
+  await editor.getByRole("checkbox", { name: "这张票已经买好，信息核对无误", exact: true }).check();
+  await submit(page, editor, "保存这张票");
   saved = await current(trip.id);
   expect(saved.tickets).toHaveLength(2);
   expect(saved.tickets.every((ticket) => ticket.costAllocation?.kind === "existing")).toBe(true);
@@ -122,8 +122,8 @@ test("a persisted duplicate OCR draft can be skipped or explicitly confirmed as 
   await card.getByRole("button", { name: "编辑草稿" }).click();
   const editor = page.getByRole("region", { name: "录入车票", exact: true });
   await editor.getByLabel("座位 / 车厢", { exact: true }).fill("05车08B");
-  await editor.getByRole("checkbox", { name: "我已核对并确认本次补充或修改的资料", exact: true }).check();
-  await submit(page, editor, "保存草稿修改");
+  await editor.getByRole("checkbox", { name: "我核对过这次补充的信息", exact: true }).check();
+  await submit(page, editor, "保存草稿");
   await card.getByRole("button", { name: "确认这张票" }).click();
   confirmation = page.getByRole("region", { name: "草稿票面确认", exact: true });
   await confirmation.getByLabel("草稿与已有票的关系").selectOption("companion");

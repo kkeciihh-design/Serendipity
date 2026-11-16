@@ -26,7 +26,7 @@ describe("M3 manual transit draft form", () => {
     expect(html).toContain('data-review="parse-transit-draft"');
     expect(html).toContain('data-review="manual-transit-form"');
     expect(html).toContain("线路、换乘与步骤");
-    expect(html).toContain("票价口径");
+    expect(html).toContain("这个票价是");
     expect(html).toContain("每人");
     expect(html).toContain("整组总价");
   });

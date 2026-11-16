@@ -67,9 +67,9 @@ async function confirm(page: Page, replacement = false) {
   // Keep the archived OCR sample unchanged, then review its dates for this trip.
   await editor.getByLabel("出发日期", { exact: true }).fill(travelRequest.startDate!);
   await editor.getByLabel("到达日期", { exact: true }).fill(travelRequest.startDate!);
-  await editor.getByRole("checkbox", { name: replacement ? "我已办妥改签 / 换票，并核对指定原票和新票" : "我已核对票面，确认这是已购有效票", exact: true }).check();
+  await editor.getByRole("checkbox", { name: replacement ? "我已在官方平台办好改签 / 换票" : "这张票已经买好，信息核对无误", exact: true }).check();
   const pending = page.waitForResponse((r) => r.url().endsWith("/tickets") && r.request().method() === "POST");
-  await editor.getByRole("button", { name: replacement ? "确认替换指定票" : "确认票面并保存", exact: true }).click();
+  await editor.getByRole("button", { name: replacement ? "确认换票" : "保存这张票", exact: true }).click();
   return pending;
 }
 
@@ -94,7 +94,7 @@ test("real OCR crop, correction, retry, confirmation, cleanup and reopen persist
   await editor.getByLabel("门到门起点", { exact: true }).fill("深圳公共地标（合成）");
   await editor.getByRole("combobox", { name: "前段接驳方式", exact: true }).selectOption("walking");
   await editor.getByLabel("前段接驳总耗时（分钟）", { exact: true }).fill("20");
-  await expect(editor.getByRole("button", { name: "确认票面并保存" })).toBeDisabled();
+  await expect(editor.getByRole("button", { name: "保存这张票" })).toBeDisabled();
   for (const width of [390, 768, 1440]) {
     await page.setViewportSize({ width, height: 1000 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);

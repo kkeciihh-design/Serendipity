@@ -6,6 +6,7 @@ import { planFixture, requestFixture } from "../helpers/plan-fixtures";
 import { calculateBudgetSummary, derivePlanCosts, type PlanCostItem } from "../../lib/budget";
 import type { RouteLeg } from "../../lib/routes";
 import { chinaDateTimeInput } from "../../lib/transit-reference";
+import { formatDayDate } from "../../lib/trip-format";
 import { selectPlanView } from "./workspace-helpers";
 
 process.env.SERENDIPITY_DATA_DIR = path.resolve("test-data/e2e");
@@ -71,9 +72,9 @@ async function fillReference(card: Locator, options: { duration?: string; fare?:
   await card.getByRole("textbox", { name: /^线路、换乘与步骤/ }).fill(routeSteps);
   await card.getByLabel("总耗时（分钟，可留空）", { exact: true }).fill(options.duration ?? "45");
   await card.getByLabel("票价（元，可留空）", { exact: true }).fill(options.fare ?? "6");
-  await card.getByRole("combobox", { name: /^票价口径/ }).selectOption("per_person");
+  await card.getByRole("combobox", { name: /^这个票价是/ }).selectOption("per_person");
   await card.getByLabel("来源名称", { exact: true }).fill("高德地图人工查阅（测试）");
-  await card.getByLabel("查阅时间（北京时间）", { exact: true }).fill(chinaDateTimeInput(new Date(Date.now() - 60_000).toISOString()));
+  await card.getByLabel("什么时候查的", { exact: true }).fill(chinaDateTimeInput(new Date(Date.now() - 60_000).toISOString()));
   await card.getByLabel("来源链接（可选）", { exact: true }).fill("https://uri.amap.com/navigation?from=test&to=example");
   await card.getByRole("checkbox", { name: /我已在外部地图按/ }).check();
 }
@@ -140,7 +141,7 @@ test("persists transfers and per-person fare, replaces its budget item once, and
   const trip = await seed(request);
   const card = await openTransit(page, trip.id);
   await fillReference(card);
-  const checkedAt = await card.getByLabel("查阅时间（北京时间）", { exact: true }).inputValue();
+  const checkedAt = await card.getByLabel("什么时候查的", { exact: true }).inputValue();
   await saveReference(page, card, 2);
   await expect(card.getByText(/45 分钟/).first()).toBeVisible();
   await card.getByText("查看人工记录", { exact: true }).click();
@@ -163,7 +164,7 @@ test("persists transfers and per-person fare, replaces its budget item once, and
   await page.getByRole("tab", { name: "地图", exact: true }).click();
   await expect(card.getByRole("textbox", { name: /^线路、换乘与步骤/ })).toHaveValue(routeSteps);
   await expect(card.getByLabel("票价（元，可留空）", { exact: true })).toHaveValue("6.00");
-  await expect(card.getByRole("combobox", { name: /^票价口径/ })).toHaveValue("per_person");
+  await expect(card.getByRole("combobox", { name: /^这个票价是/ })).toHaveValue("per_person");
   await fillReference(card, { duration: "50", fare: "7" });
   await saveReference(page, card, 3);
   const latest = await savedVersion(trip.id, 3);
@@ -274,7 +275,9 @@ test("clears acknowledgement across map dates and never applies another day's re
   const secondDay = page.locator("article").filter({ hasText: "②早餐 → ③Example Museum" });
   await secondDay.getByRole("combobox", { name: /^交通方式/ }).selectOption("public_transit");
   await expect(secondDay.getByRole("checkbox", { name: /我已在外部地图按/ })).not.toBeChecked();
-  await expect(secondDay.getByText(/适用日期与时刻/)).toContainText(`${trip.snapshot.endDate} 08:30`);
+  const referenceTime = secondDay.locator('[data-review="manual-transit-form"] time');
+  await expect(referenceTime).toHaveAttribute("datetime", `${trip.snapshot.endDate}T08:30`);
+  await expect(referenceTime).toHaveText(`${formatDayDate(trip.snapshot.endDate!)} 08:30 出发`);
   await expect(secondDay.getByRole("textbox", { name: /^线路、换乘与步骤/ })).toHaveValue("");
   await expect(secondDay.getByText(/地铁\/公交｜人工参考/)).toHaveCount(0);
   await expect(secondDay.getByText(new RegExp(trip.snapshot.startDate!))).toHaveCount(0);
@@ -296,10 +299,10 @@ test("records no service at night while drawing only illustrative daily links", 
   const trip = await seed(request);
   const card = await openTransit(page, trip.id);
   await card.getByLabel("出发时刻", { exact: true }).fill("23:30");
-  await card.getByRole("combobox", { name: /^查询结果/ }).selectOption("no_service");
+  await card.getByRole("combobox", { name: /^查到的情况/ }).selectOption("no_service");
   await card.getByRole("textbox", { name: /^无路线或停运说明/ }).fill("按本次日期 23:30 查阅，地铁已停运，没有公共交通方案。");
   await card.getByLabel("来源名称", { exact: true }).fill("高德地图人工查阅（测试）");
-  await card.getByLabel("查阅时间（北京时间）", { exact: true }).fill(chinaDateTimeInput(new Date(Date.now() - 60_000).toISOString()));
+  await card.getByLabel("什么时候查的", { exact: true }).fill(chinaDateTimeInput(new Date(Date.now() - 60_000).toISOString()));
   await card.getByRole("checkbox", { name: /我已在外部地图按/ }).check();
   await saveReference(page, card, 2);
   const saved = await savedVersion(trip.id, 2);
@@ -328,7 +331,7 @@ test("records no service at night while drawing only illustrative daily links", 
   await expect(mapRegion.getByText("虚线为动线示意", { exact: false })).toBeVisible();
   await page.reload();
   await page.getByRole("tab", { name: "地图", exact: true }).click();
-  await expect(card.getByRole("combobox", { name: /^查询结果/ })).toHaveValue("no_service");
+  await expect(card.getByRole("combobox", { name: /^查到的情况/ })).toHaveValue("no_service");
 });
 
 test("rejects malformed references, cross-origin writes, and stale plan versions atomically", async ({ request }) => {

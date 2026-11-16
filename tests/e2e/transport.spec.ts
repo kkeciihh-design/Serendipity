@@ -128,9 +128,9 @@ async function newTicketPanel(page: Page, direction: TicketCore["direction"]) {
 }
 
 async function saveTicketPanel(page: Page, panel: Locator, version: number, draft = false) {
-  if (!draft) await panel.getByRole("checkbox", { name: "我已核对票面，确认这是已购有效票", exact: true }).check();
+  if (!draft) await panel.getByRole("checkbox", { name: "这张票已经买好，信息核对无误", exact: true }).check();
   const responsePromise = page.waitForResponse((response) => response.request().method() === "POST" && response.url().endsWith("/tickets"));
-  await panel.getByRole("button", { name: draft ? "保存草稿" : "确认票面并保存", exact: true }).click();
+  await panel.getByRole("button", { name: draft ? "保存草稿" : "保存这张票", exact: true }).click();
   const response = await responsePromise;
   expect(response.status(), await response.text()).toBe(200);
   await expect(page.getByTestId("plan-version-select")).toHaveText(`第 ${version} 版`);
@@ -202,7 +202,7 @@ test("high-speed rail drafts become stable active tickets and preserve both comp
   const departure = ticketCore(trip);
   const panel = await newTicketPanel(page, "departure");
   await fillTicket(panel, departure);
-  await expect(panel.getByRole("button", { name: "确认票面并保存", exact: true })).toBeDisabled();
+  await expect(panel.getByRole("button", { name: "保存这张票", exact: true })).toBeDisabled();
   await capture(page, "train-form-desktop.png", 1440);
   await saveTicketPanel(page, panel, 2, true);
   const draft = await savedVersion(trip.id);
@@ -267,7 +267,7 @@ test("high-speed rail drafts become stable active tickets and preserve both comp
   await expect(chain).toContainText(departure.chainOriginName!);
 
   await openTransport(page, trip.id, 2);
-  await expect(page.getByRole("tabpanel", { name: "门到门交通", exact: true }).getByText("历史版本只读，展示当时的票据与交通链。", { exact: true })).toBeVisible();
+  await expect(page.getByRole("tabpanel", { name: "门到门交通", exact: true }).getByText("这是旧版本，只能查看当时的票。", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "手动录入", exact: true })).toBeDisabled();
   await expect(page.getByRole("button", { name: "确认这张票", exact: true })).toHaveCount(0);
   expect((await savedVersion(trip.id, 2)).row.tickets).toBe(draft.row.tickets);
@@ -365,9 +365,9 @@ test("specified replacement and cancellation preserve a companion ticket and sep
   const replacementPanel = page.getByRole("region", { name: "录入车票", exact: true });
   await fillTicket(replacementPanel, ticketCore(trip, { passengerCount: 1, serviceNumber: "G6014", departureTime: "06:45", arrivalTime: "07:45", fareCents: 26000 }));
   await expect(replacementPanel).toContainText("G6012");
-  await expect(replacementPanel.getByRole("button", { name: "确认替换指定票", exact: true })).toBeDisabled();
-  await replacementPanel.getByRole("checkbox", { name: "我已办妥改签 / 换票，并核对指定原票和新票", exact: true }).check();
-  await saveAction(page, replacementPanel.getByRole("button", { name: "确认替换指定票", exact: true }), 5);
+  await expect(replacementPanel.getByRole("button", { name: "确认换票", exact: true })).toBeDisabled();
+  await replacementPanel.getByRole("checkbox", { name: "我已在官方平台办好改签 / 换票", exact: true }).check();
+  await saveAction(page, replacementPanel.getByRole("button", { name: "确认换票", exact: true }), 5);
   const replaced = await savedVersion(trip.id);
   const old = replaced.tickets.find((ticket) => ticket.id === originalTicket.id)!;
   expect(old).toMatchObject({ status: "replaced", confirmedAt: originalTicket.confirmedAt });
@@ -464,11 +464,11 @@ test("failed saving retains manual inputs and requires a fresh acknowledgement a
   await openTransport(page, trip.id);
   const panel = await newTicketPanel(page, "departure");
   await fillTicket(panel, ticketCore(trip));
-  const acknowledgement = panel.getByRole("checkbox", { name: "我已核对票面，确认这是已购有效票", exact: true });
+  const acknowledgement = panel.getByRole("checkbox", { name: "这张票已经买好，信息核对无误", exact: true });
   await acknowledgement.check();
   await panel.getByLabel("车次 / 航班号", { exact: true }).fill("G6013");
   await expect(acknowledgement).not.toBeChecked();
-  await expect(panel.getByRole("button", { name: "确认票面并保存", exact: true })).toBeDisabled();
+  await expect(panel.getByRole("button", { name: "保存这张票", exact: true })).toBeDisabled();
   await panel.getByRole("button", { name: "先收起", exact: true }).click();
   expect((await savedVersion(trip.id)).row.tickets).toBe(initial.row.tickets);
   await page.getByRole("button", { name: "手动录入", exact: true }).click();
@@ -478,7 +478,7 @@ test("failed saving retains manual inputs and requires a fresh acknowledgement a
   await page.route(`**/api/trips/${trip.id}/plans/1/tickets`, (route) => route.fulfill({
     status: 503, contentType: "application/json", body: JSON.stringify({ error: "演练保存失败，请重试。" }),
   }));
-  await panel.getByRole("button", { name: "确认票面并保存", exact: true }).click();
+  await panel.getByRole("button", { name: "保存这张票", exact: true }).click();
   await expect(page.getByRole("tabpanel", { name: "门到门交通", exact: true }).getByRole("alert")).toContainText("填好的内容还在");
   await expect(panel.getByLabel("车次 / 航班号", { exact: true })).toHaveValue("G6013");
   expect((await savedVersion(trip.id)).row.tickets).toBe(initial.row.tickets);
@@ -501,11 +501,11 @@ test("editing a draft and filling missing active details keep the ticket ID whil
   const card = page.getByTestId(`ticket-${ticketId}`);
   await card.getByRole("button", { name: "编辑草稿", exact: true }).click();
   const panel = page.getByRole("region", { name: "录入车票", exact: true });
-  const acknowledged = panel.getByRole("checkbox", { name: "我已核对并确认本次补充或修改的资料", exact: true });
+  const acknowledged = panel.getByRole("checkbox", { name: "我核对过这次补充的信息", exact: true });
   await expect(panel.getByLabel("车次 / 航班号", { exact: true })).toBeEnabled();
   await panel.getByLabel("车次 / 航班号", { exact: true }).fill("G6099");
   await acknowledged.check();
-  await saveAction(page, panel.getByRole("button", { name: "保存草稿修改", exact: true }), 3);
+  await saveAction(page, panel.getByRole("button", { name: "保存草稿", exact: true }), 3);
   const editedDraft = await savedVersion(trip.id);
   expect(editedDraft.tickets).toHaveLength(1);
   expect(editedDraft.tickets[0]).toMatchObject({ id: ticketId, serviceNumber: "G6099", status: "draft", confirmedAt: null });
@@ -530,7 +530,7 @@ test("editing a draft and filling missing active details keep the ticket ID whil
   await panel.getByLabel("到达站 / 航站楼详情", { exact: true }).fill("西出站口");
   await panel.getByLabel("门到门起点", { exact: true }).fill("深圳市民中心（补齐合成起点）");
   await acknowledged.check();
-  await saveAction(page, panel.getByRole("button", { name: "保存补充资料", exact: true }), 5);
+  await saveAction(page, panel.getByRole("button", { name: "保存", exact: true }), 5);
   const updated = await savedVersion(trip.id);
   expect(updated.tickets).toHaveLength(1);
   expect(updated.tickets[0]).toMatchObject({
