@@ -1,8 +1,8 @@
 "use client";
 import { businessFetch } from "@/lib/business-fetch";
 
-import { ArrowRight, BusFront, DoorOpen, ExternalLink, House, Luggage, MapPin, Plane, Plus, TicketCheck, TrainFront } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { ArrowRight, BusFront, DoorOpen, ExternalLink, House, ImageUp, Luggage, MapPin, Plane, Plus, TicketCheck, TrainFront } from "lucide-react";
+import { useEffect, useId, useRef, useState } from "react";
 import type { FormEvent, RefObject } from "react";
 import type { PlanEvent } from "@/lib/plan";
 import type { Place } from "@/lib/places";
@@ -247,6 +247,8 @@ function DirectionSection({ tripId, plan, direction, hidden, onSaved }: { tripId
   const [busy, setBusy] = useState(false);
   const [importReview, setImportReview] = useState<ImportReview | null>(null);
   const [importKey, setImportKey] = useState(0);
+  const [importOpen, setImportOpen] = useState(false);
+  const importPanelId = useId();
   const [feedback, setFeedback] = useState<{ error: boolean; message: string } | null>(null);
   const editor = useRef<HTMLElement>(null);
   const operationPanel = useRef<HTMLElement>(null);
@@ -286,6 +288,7 @@ function DirectionSection({ tripId, plan, direction, hidden, onSaved }: { tripId
       if (!response.ok || !payload?.plan) throw new Error(payload?.error ?? "没能保存这张票，行程没有改动。稍后再试一次。");
       onSaved(payload.plan);
       setImportKey((key) => key + 1);
+      setImportOpen(false);
       setImportReview(null);
       setAcknowledged(false);
       setOperationAcknowledged(false);
@@ -346,6 +349,14 @@ function DirectionSection({ tripId, plan, direction, hidden, onSaved }: { tripId
     }
   };
 
+  const discardImport = () => {
+    if (importReview) { setEditorOpen(false); setDraft(null); setImportReview(null); }
+    setOperation(null);
+    setAcknowledged(false);
+    setOperationAcknowledged(false);
+  };
+  const closeImport = () => { discardImport(); setImportOpen(false); };
+
   return <section hidden={hidden} aria-label={`${directionLabels[direction]}交通`} className="mt-4 min-w-0">
     {!event ? <p className="rounded-md bg-clay-soft p-4 text-sm leading-6 text-clay-ink">这一版行程里没有{directionLabels[direction]}的交通安排，先在日程里加上再来录票。</p> : <>
       <div data-testid="transport-work-card" className="rounded-xl border border-line bg-surface p-6">
@@ -353,14 +364,15 @@ function DirectionSection({ tripId, plan, direction, hidden, onSaved }: { tripId
         <p aria-live="polite" role={feedback && feedback.error ? "alert" : "status"} className={`empty:hidden mt-3 rounded-lg px-4 py-3 text-small ${feedback && feedback.error ? "bg-danger-bg text-danger" : "bg-success-bg text-success"}`}>{feedback ? feedback.message : null}</p>
         <div className="mt-4 flex flex-wrap items-start gap-2">
           <button type="button" data-review="open-ticket-create" disabled={!plan.isCurrent || busy} onClick={() => openEditor()} className="app-primary-cta inline-flex h-(--control-h-md) items-center justify-center gap-2 px-4 text-label font-semibold focus-visible:shadow-ring-focus"><Plus aria-hidden="true" className="size-4" />手动录入</button>
-          {plan.isCurrent ? <TicketImportPanel compact key={importKey} tickets={tickets} disabled={busy} onDiscard={() => { if (importReview) { setEditorOpen(false); setDraft(null); setImportReview(null); } setOperation(null); setAcknowledged(false); setOperationAcknowledged(false); }} onRefund={(ticketId) => { setOperation({ kind: "cancel", ticketId }); setOperationAcknowledged(false); setEditorOpen(false); requestAnimationFrame(() => reveal(operationTitle)); }} onReview={(review) => {
+          {plan.isCurrent ? <button type="button" aria-expanded={importOpen} aria-controls={importPanelId} className="btn-secondary" disabled={busy} onClick={() => { if (importOpen) closeImport(); else setImportOpen(true); }}><ImageUp aria-hidden="true" className="size-(--icon-sm)" />{importOpen ? "关闭并清除票图" : "导入高铁票截图"}</button> : null}
+          <a href={mode === "train" ? "https://www.12306.cn/index/" : "https://www.umetrip.com/"} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-label text-accent underline-offset-3 hover:underline"><ExternalLink aria-hidden="true" className="size-4" /><span className="sr-only">（新窗口打开）</span>{mode === "train" ? "去 12306 查车次" : "去航旅纵横查航班"}</a>
+        </div>
+        {plan.isCurrent && importOpen ? <TicketImportPanel id={importPanelId} key={importKey} tickets={tickets} disabled={busy} onDiscard={discardImport} onRefund={(ticketId) => { setOperation({ kind: "cancel", ticketId }); setOperationAcknowledged(false); setEditorOpen(false); requestAnimationFrame(() => reveal(operationTitle)); }} onReview={(review) => {
         const fields = Object.fromEntries(Object.entries(review.fields).map(([key, value]) => [key, value === null ? "" : key === "fareCents" ? String(Number(value) / 100) : String(value)]));
         setDraft({ ...blankTicket(event, direction, "train"), ...fields });
         setImportReview(review); setCostChoice("pending"); setReplacementId(review.resolution === "replacement" ? review.targetId ?? null : null); setEditTicketId(null); setOperation(null); setAcknowledged(false); setEditorOpen(true);
         requestAnimationFrame(() => reveal(editorTitle));
       }} /> : null}
-          <a href={mode === "train" ? "https://www.12306.cn/index/" : "https://www.umetrip.com/"} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-label text-accent underline-offset-3 hover:underline"><ExternalLink aria-hidden="true" className="size-4" /><span className="sr-only">（新窗口打开）</span>{mode === "train" ? "去 12306 查车次" : "去航旅纵横查航班"}</a>
-        </div>
         {active.length === 0 ? <div className="mt-5 border-t border-sand/70 pt-4">
           <h5 className="text-sm font-semibold">还没有票？先查班次，买好再录入</h5>
           <p className="mt-2 text-sm leading-6 text-graphite">建议 {formatDayDate(event.date)} {event.startTime} 出发，{event.endTime} 前到。车次、票价和余票以查询结果为准。</p>
