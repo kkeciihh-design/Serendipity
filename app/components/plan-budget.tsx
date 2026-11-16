@@ -4,15 +4,16 @@ import { businessFetch } from "@/lib/business-fetch";
 import {
   BadgeCheck,
   Banknote,
+  ChevronUp,
   CircleAlert,
   CircleHelp,
   LoaderCircle,
-  PencilLine,
   RefreshCw,
+  RotateCcw,
   Save,
-  X,
+  TriangleAlert,
 } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   calculateBudgetSummary,
   costCategoryLabels,
@@ -96,7 +97,7 @@ function parseYuanToCents(value: string) {
 }
 
 const draftFieldLabels: Record<keyof CostDraft, string> = {
-  amountYuan: "单价", maxAmountYuan: "区间上限", unit: "计价单位", quantity: "票数", nightCount: "计费晚数", paymentStatus: "支付状态",
+  amountYuan: "单价", maxAmountYuan: "最高价", unit: "计价方式", quantity: "票数", nightCount: "晚数", paymentStatus: "支付状态",
 };
 const equalDraftField = (field: keyof CostDraft, left: string, right: string) => {
   if (field === "amountYuan" || field === "maxAmountYuan") {
@@ -109,7 +110,7 @@ const equalDraftField = (field: keyof CostDraft, left: string, right: string) =>
 const incomingDraftValue = (field: keyof CostDraft, value: string) => {
   if (field === "unit") return costUnitLabels[value as CostPricingUnit];
   if (field === "paymentStatus") return costPaymentLabels[value as CostPaymentStatus];
-  return value || "（未知）";
+  return value || "没填";
 };
 
 async function readApiError(response: Response, fallback: string) {
@@ -134,6 +135,13 @@ export function PlanBudget({
   const [selectedCostId, setSelectedCostId] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [feedback, setFeedback] = useState<Feedback | null>(null);
+  const [errors, setErrors] = useState<Partial<Record<"amountYuan" | "maxAmountYuan" | "quantity" | "nightCount", string>>>({});
+  useEffect(() => {
+    if (feedback && feedback.tone === "success") {
+      const timeout = setTimeout(() => setFeedback(null), 3000);
+      return () => clearTimeout(timeout);
+    }
+  }, [feedback]);
   const [adoption, setAdoption] = useState<BudgetAdoptionPreview | null>(null);
   const [adoptionBusy, setAdoptionBusy] = useState(false);
   const [adoptionMessage, setAdoptionMessage] = useState("");
@@ -201,21 +209,20 @@ export function PlanBudget({
     const nightCount = draft.unit === "per_room_per_night" || draft.unit === "per_night"
       ? Number(draft.nightCount)
       : undefined;
-    if (
-      Number.isNaN(unitAmountCents) ||
-      Number.isNaN(unitAmountMaxCents) ||
-      (quantity !== null && (!Number.isInteger(quantity) || quantity < 1)) ||
-      (nightCount !== undefined && (!Number.isInteger(nightCount) || nightCount < 1 || nightCount > summary.factors.nightCount))
-    ) {
-      setFeedback({
-        tone: "error",
-        message: `金额需为不小于 0 的数字；票数需为正整数，计费晚数需为 1 至 ${summary.factors.nightCount} 的整数，且不能超出实际入住覆盖。`,
-      });
+    const nextErrors: Partial<Record<"amountYuan" | "maxAmountYuan" | "quantity" | "nightCount", string>> = {};
+    if (Number.isNaN(unitAmountCents)) nextErrors.amountYuan = "填 0 或以上的数字，最多两位小数";
+    if (Number.isNaN(unitAmountMaxCents)) nextErrors.maxAmountYuan = "填 0 或以上的数字，最多两位小数";
+    if (quantity !== null && (!Number.isInteger(quantity) || quantity < 1)) nextErrors.quantity = "票数填 1 以上的整数";
+    if (nightCount !== undefined && (!Number.isInteger(nightCount) || nightCount < 1 || nightCount > summary.factors.nightCount)) nextErrors.nightCount = `晚数填 1 到 ${summary.factors.nightCount} 之间的整数`;
+    setErrors(nextErrors);
+    setFeedback(null);
+    const firstKey = Object.keys(nextErrors)[0];
+    if (firstKey) {
+      document.getElementById(`cost-${firstKey}`)?.focus();
       return;
     }
 
     setIsSaving(true);
-    setFeedback({ tone: "info", message: "正在保存费用修改..." });
     try {
       const response = await businessFetch(
         `/api/trips/${tripId}/plans/${plan.versionNumber}`,
@@ -238,7 +245,7 @@ export function PlanBudget({
         },
       );
       if (!response.ok) {
-        throw new Error(await readApiError(response, `保存失败（HTTP ${response.status}）。当前计划保持不变，请稍后重试。`));
+        throw new Error(await readApiError(response, "没能保存这笔费用，预算没有改动。稍后再试一次。"));
       }
 
       const payload = (await response.json()) as { plan: PlanVersionClient };
@@ -247,7 +254,7 @@ export function PlanBudget({
       onSaved(payload.plan);
       setFeedback({
         tone: "success",
-        message: payload.plan.mutationStatus === "unchanged" ? "费用与当前记录相同，无需重复保存。" : `计划版本 ${payload.plan.versionNumber} 已保存；费用沿用本计划的需求快照。`,
+        message: payload.plan.mutationStatus === "unchanged" ? "金额没有变化，不用再保存。" : `已保存，存为第 ${payload.plan.versionNumber} 版。`,
       });
     } catch (error) {
       setFeedback({
@@ -255,7 +262,7 @@ export function PlanBudget({
         message:
           error instanceof Error
             ? error.message
-            : "保存失败。当前计划保持不变，请稍后重试。",
+            : "没能保存这笔费用，预算没有改动。稍后再试一次。",
       });
     } finally {
       setIsSaving(false);
@@ -271,200 +278,91 @@ export function PlanBudget({
       ? null
       : formatMoneyRange(summary.perPersonMinCents, summary.perPersonMaxCents);
   const costEditor = selectedCost && draft ? (
-    <section
-          aria-labelledby="plan-cost-edit-title"
-          className="mt-3 min-w-0 rounded-xl border border-sand/80 bg-[#FAF7F2] p-4"
-        >
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3
-              id="plan-cost-edit-title"
-              className="flex min-w-0 items-center gap-2 text-lg font-semibold text-charcoal"
-            >
-              <PencilLine aria-hidden="true" className="size-5 shrink-0 text-sage" />
-              确认费用：{eventsById.get(selectedCost.linkedEventId)?.title ?? "已移除的安排"}
-            </h3>
-            <button
-              type="button"
-              onClick={() => {
-                setSelectedCostId(null);
-                setFeedback(null);
-              }}
-              className="inline-flex min-h-9 items-center gap-1 rounded-md px-2 text-sm font-medium text-sage hover:bg-white/70"
-            >
-              <X aria-hidden="true" className="size-4" />
-              收起
-            </button>
+    <section aria-labelledby="plan-cost-edit-title" className="grid gap-4 px-3 pb-4 pt-1">
+      <div className="flex items-center justify-between gap-2">
+        <h5 id="plan-cost-edit-title" className="text-label font-semibold text-ink-secondary">
+          修改这笔费用<span className="sr-only">：{eventsById.get(selectedCost.linkedEventId)?.title ?? "这项安排已删除"}</span>
+        </h5>
+        <button type="button" onClick={() => { setSelectedCostId(null); setFeedback(null); setErrors({}); }} className="inline-flex h-(--control-h-sm) items-center gap-1 rounded-lg px-2.5 text-label text-ink-secondary hover:bg-hover active:bg-pressed">
+          <ChevronUp aria-hidden="true" className="size-(--icon-sm)" />收起
+        </button>
+      </div>
+      {!canEdit ? <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-small">
+        <dt className="text-ink-tertiary">单价</dt><dd className="text-ink tabular-nums">{selectedCost.unitAmountCents === null ? "没填" : formatMoneyRange(selectedCost.unitAmountCents, null)}</dd>
+        <dt className="text-ink-tertiary">最高</dt><dd className="text-ink tabular-nums">{selectedCost.unitAmountMaxCents === null ? "没填" : formatMoneyRange(selectedCost.unitAmountMaxCents, null)}</dd>
+        <dt className="text-ink-tertiary">计价方式</dt><dd className="text-ink tabular-nums">{costUnitLabels[selectedCost.unit]}</dd>
+        <dt className="text-ink-tertiary">{selectedCost.unit === "per_room_per_night" || selectedCost.unit === "per_night" ? "晚数" : "票数"}</dt><dd className="text-ink tabular-nums">{selectedCost.unit === "per_room_per_night" || selectedCost.unit === "per_night" ? selectedCost.nightCount ?? Math.max(1, summary.factors.nightCount) : selectedCost.quantity === null ? "没填" : selectedCost.quantity}</dd>
+        <dt className="text-ink-tertiary">付款情况</dt><dd className="text-ink tabular-nums">{costPaymentLabels[selectedCost.paymentStatus]}</dd>
+      </dl> : <>
+        {conflicts.length > 0 ? <div role="alert" className="rounded-lg border border-warning-line bg-warning-bg px-4 py-3 text-small text-warning">
+          <p className="flex gap-2"><TriangleAlert aria-hidden="true" className="size-(--icon-sm) shrink-0" /><span>这期间{conflicts.map((field) => draftFieldLabels[field]).join("、")}在别处改过了。你填的还在，核对后再保存；想用新的值就点「恢复原值」。</span></p>
+          <ul className="mt-2 grid list-disc gap-1 pl-5">{conflicts.map((field) => <li key={field}>新的{draftFieldLabels[field]}：{sourceDraft ? incomingDraftValue(field, sourceDraft[field]) : "没填"}</li>)}</ul>
+        </div> : null}
+        <form onSubmit={saveCost} className="grid gap-4">
+          <div>
+            <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-end gap-2">
+              <label className="grid min-w-0 text-label text-ink-secondary">
+                单价（元）
+                <input id="cost-amountYuan" type="number" min={0} step="0.01" inputMode="decimal" value={draft.amountYuan} disabled={fieldsDisabled}
+                  aria-invalid={Boolean(errors.amountYuan)} aria-describedby={errors.amountYuan ? "cost-amount-hint cost-amountYuan-error" : "cost-amount-hint"}
+                  onChange={(event) => { setDraft({ ...draft, amountYuan: event.target.value }); setErrors({}); }} className="field-control mt-1 min-w-0" />
+                {errors.amountYuan ? <p id="cost-amountYuan-error" className="mt-1 text-caption text-danger">{errors.amountYuan}</p> : null}
+              </label>
+              <span className="pb-3 text-ink-tertiary">–</span>
+              <label className="grid min-w-0 text-label text-ink-secondary">
+                最高（元，可选）
+                <input id="cost-maxAmountYuan" type="number" min={0} step="0.01" inputMode="decimal" value={draft.maxAmountYuan} disabled={fieldsDisabled}
+                  aria-invalid={Boolean(errors.maxAmountYuan)} aria-describedby={errors.maxAmountYuan ? "cost-amount-hint cost-maxAmountYuan-error" : "cost-amount-hint"}
+                  onChange={(event) => { setDraft({ ...draft, maxAmountYuan: event.target.value }); setErrors({}); }} className="field-control mt-1 min-w-0" />
+                {errors.maxAmountYuan ? <p id="cost-maxAmountYuan-error" className="mt-1 text-caption text-danger">{errors.maxAmountYuan}</p> : null}
+              </label>
+            </div>
+            <p id="cost-amount-hint" className="mt-1 text-caption text-ink-tertiary">不知道就留空，不会按 0 元算。</p>
           </div>
-
-          {conflicts.length > 0 ? <div role="alert" className="mt-4 rounded-md bg-clay-soft px-4 py-3 text-sm leading-6 text-clay-ink">
-            <p>新版本也修改了{conflicts.map((field) => draftFieldLabels[field]).join("、")}。你的未保存输入已保留，请核对后保存；选择“恢复原值”可采用新版本的值。</p>
-            <ul className="mt-2">{conflicts.map((field) => <li key={field}>新版{draftFieldLabels[field]}：{sourceDraft ? incomingDraftValue(field, sourceDraft[field]) : "（未知）"}</li>)}</ul>
-          </div> : null}
-          <form onSubmit={saveCost} className="mt-4 grid gap-4 sm:grid-cols-2">
-            <label className="block text-sm font-medium text-charcoal">
-              单价（元，留空表示未知）
-              <input
-                type="number"
-                min={0}
-                step="0.01"
-                inputMode="decimal"
-                value={draft.amountYuan}
-                disabled={fieldsDisabled}
-                onChange={(event) =>
-                  setDraft({ ...draft, amountYuan: event.target.value })
-                }
-                className="mt-2 min-h-12 w-full rounded-md border border-sand bg-white px-4 py-3 text-base text-charcoal focus:border-sage focus:outline-none disabled:bg-graphite/10"
-              />
-            </label>
-            <label className="block text-sm font-medium text-charcoal">
-              区间上限（元，可选）
-              <input
-                type="number"
-                min={0}
-                step="0.01"
-                inputMode="decimal"
-                value={draft.maxAmountYuan}
-                disabled={fieldsDisabled}
-                onChange={(event) =>
-                  setDraft({ ...draft, maxAmountYuan: event.target.value })
-                }
-                className="mt-2 min-h-12 w-full rounded-md border border-sand bg-white px-4 py-3 text-base text-charcoal focus:border-sage focus:outline-none disabled:bg-graphite/10"
-              />
-            </label>
-            <label className="block text-sm font-medium text-charcoal">
-              计价单位
-              <select
-                value={draft.unit}
-                disabled={fieldsDisabled}
-                onChange={(event) =>
-                  setDraft({
-                    ...draft,
-                    unit: event.target.value as CostPricingUnit,
-                  })
-                }
-                className="mt-2 min-h-12 w-full rounded-md border border-sand bg-white px-4 py-3 text-base text-charcoal focus:border-sage focus:outline-none disabled:bg-graphite/10"
-              >
-                {pricingUnits.map((unit) => (
-                  <option key={unit} value={unit}>
-                    {costUnitLabels[unit]}
-                  </option>
-                ))}
+          <div className="grid grid-cols-2 gap-3">
+            <label className="grid min-w-0 content-start text-label text-ink-secondary">
+              计价方式
+              <select value={draft.unit} disabled={fieldsDisabled} onChange={(event) => { setDraft({ ...draft, unit: event.target.value as CostPricingUnit }); setErrors({}); }} className="field-control mt-1 min-w-0">
+                {pricingUnits.map((unit) => <option key={unit} value={unit}>{costUnitLabels[unit]}</option>)}
               </select>
             </label>
-            {draft.unit === "per_ticket" ? <label className="block text-sm font-medium text-charcoal">
-              票数（按票计价时填写）
-              <input
-                type="number"
-                min={1}
-                step={1}
-                value={draft.quantity}
-                disabled={fieldsDisabled || draft.unit !== "per_ticket"}
-                onChange={(event) =>
-                  setDraft({ ...draft, quantity: event.target.value })
-                }
-                className="mt-2 min-h-12 w-full rounded-md border border-sand bg-white px-4 py-3 text-base text-charcoal focus:border-sage focus:outline-none disabled:bg-graphite/10"
-              />
+            {draft.unit === "per_ticket" ? <label className="grid min-w-0 content-start text-label text-ink-secondary">
+              票数
+              <input id="cost-quantity" type="number" min={1} step={1} value={draft.quantity} disabled={fieldsDisabled}
+                aria-invalid={Boolean(errors.quantity)} aria-describedby={errors.quantity ? "cost-quantity-error" : undefined}
+                onChange={(event) => { setDraft({ ...draft, quantity: event.target.value }); setErrors({}); }} className="field-control mt-1 min-w-0" />
+              {errors.quantity ? <p id="cost-quantity-error" className="mt-1 text-caption text-danger">{errors.quantity}</p> : null}
             </label> : null}
-
-            {draft.unit === "per_room_per_night" || draft.unit === "per_night" ? (
-              <label className="block text-sm font-medium text-charcoal">
-                这笔住宿的计费晚数
-                <input
-                  type="number"
-                  min={1}
-                  max={summary.factors.nightCount}
-                  step={1}
-                  value={draft.nightCount}
-                  disabled={fieldsDisabled}
-                  onChange={(event) => setDraft({ ...draft, nightCount: event.target.value })}
-                  className="mt-2 min-h-12 w-full rounded-md border border-sand bg-white px-4 py-3 text-base text-charcoal focus:border-sage focus:outline-none disabled:bg-graphite/10"
-                />
-                <span className="mt-1 block text-sm font-normal text-graphite">
-                  每天单独记录的住宿填 1；同一笔覆盖多晚时填写实际晚数，其他住宿不要重复记录这些晚数。
-                </span>
-                {selectedCost.nightCount === undefined && (selectedCost.unit === "per_room_per_night" || selectedCost.unit === "per_night") ? (
-                  <span className="mt-1 block text-sm font-normal text-clay-ink">
-                    这笔旧费用原按全程 {summary.factors.nightCount} 晚计算，请核对实际覆盖晚数后确认。历史版本的金额会保留。
-                  </span>
-                ) : null}
+            {draft.unit === "per_room_per_night" || draft.unit === "per_night" ? <div>
+              <label className="grid min-w-0 text-label text-ink-secondary">
+                住几晚
+                <input id="cost-nightCount" type="number" min={1} max={summary.factors.nightCount} step={1} value={draft.nightCount} disabled={fieldsDisabled}
+                  aria-invalid={Boolean(errors.nightCount)} aria-describedby={errors.nightCount ? "cost-nightCount-hint cost-nightCount-error" : "cost-nightCount-hint"}
+                  onChange={(event) => { setDraft({ ...draft, nightCount: event.target.value }); setErrors({}); }} className="field-control mt-1 min-w-0" />
               </label>
-            ) : null}
-
-            <fieldset
-              disabled={fieldsDisabled}
-              className="rounded-md border border-sand bg-white p-3"
-            >
-              <legend className="px-1 text-sm font-medium text-charcoal">
-                支付状态
-              </legend>
-              <div className="flex flex-wrap gap-4">
-                {paymentStatuses.map((status) => (
-                  <label
-                    key={status}
-                    className="inline-flex min-h-11 items-center gap-2 text-sm text-charcoal"
-                  >
-                    <input
-                      type="radio"
-                      name={`cost-payment-${selectedCost.id}`}
-                      value={status}
-                      checked={draft.paymentStatus === status}
-                      onChange={() =>
-                        setDraft({ ...draft, paymentStatus: status })
-                      }
-                      className="size-5 text-sage"
-                    />
-                    {costPaymentLabels[status]}
-                  </label>
-                ))}
-              </div>
-            </fieldset>
-
-            <p className="self-end rounded-md bg-white px-4 py-3 text-sm leading-6 text-graphite">
-              保存已知金额会把确定程度记为“已确认”；留空单价表示金额未知，不会当作 0 元。
-            </p>
-
-            <div className="flex flex-col gap-3 sm:col-span-2 sm:flex-row sm:flex-wrap">
-              <button
-                type="submit"
-                disabled={fieldsDisabled}
-                className="inline-flex min-h-12 flex-1 items-center justify-center gap-2 rounded-md bg-sage px-5 py-3 text-base font-semibold text-white transition-colors hover:bg-focus disabled:cursor-not-allowed disabled:bg-graphite/70 sm:flex-none"
-              >
-                <Save aria-hidden="true" className="size-5" />
-                {isSaving ? "正在保存..." : "确认金额"}
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  resetDraft();
-                  setFeedback(null);
-                }}
-                disabled={isSaving}
-                className="inline-flex min-h-12 flex-1 items-center justify-center gap-2 rounded-md border border-charcoal/20 bg-white px-5 py-3 text-base font-medium text-charcoal transition-colors hover:border-charcoal disabled:cursor-not-allowed disabled:opacity-70 sm:flex-none"
-              >
-                <X aria-hidden="true" className="size-5" />
-                恢复原值
-              </button>
+              {errors.nightCount ? <p id="cost-nightCount-error" className="mt-1 text-caption text-danger">{errors.nightCount}</p> : null}
+              <p id="cost-nightCount-hint" className="mt-1 text-caption text-ink-tertiary">这一笔包含几晚就填几；每晚单独记账的填 1。</p>
+              {selectedCost.nightCount === undefined && (selectedCost.unit === "per_room_per_night" || selectedCost.unit === "per_night") ? <p className="mt-1 rounded-lg border border-warning-line bg-warning-bg px-3 py-2 text-small text-warning">这笔是旧记录，原来按全程 {summary.factors.nightCount} 晚算。核对实际住了几晚再确认，旧版本里的金额不受影响。</p> : null}
+            </div> : null}
+          </div>
+          <fieldset disabled={fieldsDisabled} className="grid gap-1.5 border-0 p-0">
+            <legend className="mb-1.5 text-label text-ink-secondary">付款情况</legend>
+            <div className="inline-flex w-fit flex-wrap rounded-full bg-sunken p-1">
+              {paymentStatuses.map((status) => <label key={status} className="relative inline-flex h-(--control-h-sm) cursor-pointer items-center rounded-full px-4 text-label text-ink-secondary transition-colors duration-(--dur-fast) has-[:checked]:bg-surface has-[:checked]:text-ink has-[:checked]:shadow-elev-1 has-[:focus-visible]:shadow-ring-focus has-[:disabled]:cursor-not-allowed has-[:disabled]:text-ink-disabled after:absolute after:-inset-1.5">
+                <input type="radio" name={`cost-payment-${selectedCost.id}`} value={status} checked={draft.paymentStatus === status} onChange={() => setDraft({ ...draft, paymentStatus: status })} className="sr-only" />
+                {costPaymentLabels[status]}
+              </label>)}
             </div>
-          </form>
-
-          <p
-            aria-live="polite"
-            className={`mt-3 min-h-11 rounded-md px-4 py-3 text-sm leading-6 ${
-              feedback?.tone === "error"
-                ? "bg-clay-soft text-clay-ink"
-                : feedback?.tone === "success"
-                  ? "bg-sage-soft text-sage"
-                  : "bg-white text-graphite"
-            }`}
-          >
-            {feedback?.message ??
-              (canEdit
-                ? "保存后将更新旅行预算。"
-                : "历史版本只读。")}
-          </p>
-        </section>
+          </fieldset>
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            <div aria-live="polite" className="mr-auto min-w-0">{feedback ? <p className={feedback.tone === "error" ? "text-small text-danger" : feedback.tone === "success" ? "text-small text-success" : "text-small text-ink-secondary"}>{feedback.message}</p> : null}</div>
+            <button type="button" onClick={() => { resetDraft(); setFeedback(null); setErrors({}); }} disabled={isSaving} className="btn-secondary"><RotateCcw aria-hidden="true" className="size-(--icon-sm)" />恢复原值</button>
+            <button type="submit" disabled={fieldsDisabled} aria-busy={isSaving} className="app-primary-cta inline-flex h-(--control-h-md) items-center justify-center gap-2 px-4 text-label font-semibold focus-visible:shadow-ring-focus"><Save aria-hidden="true" className="size-(--icon-sm)" />{isSaving ? "正在保存…" : "确认金额"}</button>
+          </div>
+        </form>
+      </>}
+    </section>
   ) : null;
-
 
   return (
     <div className="mt-3 grid min-w-0 items-start gap-6 lg:grid-cols-12">
@@ -576,8 +474,8 @@ export function PlanBudget({
                       const linkedEvent = eventsById.get(cost.linkedEventId);
                       const line = costItemLineTotals(cost, summary.factors);
                       return (
-                        <li key={cost.id} className="min-w-0">
-                          <button type="button" onClick={() => setSelectedCostId(selectedCostId === cost.id ? null : cost.id)} aria-expanded={selectedCostId === cost.id} className="grid w-full min-w-0 grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-4 gap-y-1 rounded-lg px-3 py-3 text-left transition-colors duration-(--dur-fast) ease-(--ease-standard) hover:bg-hover active:bg-pressed aria-expanded:bg-selected focus-visible:shadow-ring-focus">
+                        <li key={cost.id} className="min-w-0 has-[[aria-expanded=true]]:rounded-lg has-[[aria-expanded=true]]:bg-selected">
+                          <button type="button" onClick={() => { setSelectedCostId(selectedCostId === cost.id ? null : cost.id); setFeedback(null); setErrors({}); }} aria-expanded={selectedCostId === cost.id} className="grid w-full min-w-0 grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-4 gap-y-1 rounded-lg px-3 py-3 text-left transition-colors duration-(--dur-fast) ease-(--ease-standard) hover:bg-hover active:bg-pressed aria-expanded:bg-transparent focus-visible:shadow-ring-focus">
                             <span className="break-words text-body font-medium text-ink">{linkedEvent?.title ?? "这项安排已删除"}{cost.eventRemoved ? <span className="ml-2 text-caption text-warning">安排已删除，费用还在</span> : null}</span>
                             <span className="text-body font-semibold text-ink tabular-nums text-right">{formatMoneyRange(line.minCents, line.maxCents)}</span>
                             <span className="text-small text-ink-tertiary tabular-nums">{cost.unit !== "one_time" ? <>

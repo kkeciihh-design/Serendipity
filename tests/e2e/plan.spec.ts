@@ -873,12 +873,12 @@ test("budget tab shows totals from the plan snapshot and persists confirmed amou
 
     await page.getByRole("button", { name: /可选城市展览/ }).click();
     await page
-      .getByLabel("单价（元，留空表示未知）")
+      .getByLabel("单价（元）")
       .fill("70");
     await page.getByLabel("已支付").check();
     await page.getByRole("button", { name: "确认金额" }).click();
     await expect(
-      page.getByText(/计划版本 2 已保存；费用沿用本计划的需求快照。/),
+      page.getByText("已保存，存为第 2 版。"),
     ).toBeVisible();
     await expect(page.getByText("1356 元").first()).toBeVisible();
 
@@ -899,12 +899,12 @@ test("budget tab shows totals from the plan snapshot and persists confirmed amou
     await page.getByRole("tab", { name: "预算" }).click();
     await expect(page.getByText("这是旧版本，只能查看。", { exact: true })).toBeVisible();
     await page.getByRole("button", { name: /前往长沙/ }).click();
-    await expect(
-      page.getByRole("button", { name: "确认金额" }),
-    ).toBeDisabled();
-    await expect(
-      page.getByLabel("单价（元，留空表示未知）"),
-    ).toBeDisabled();
+    const historicalCost = page.locator('[aria-labelledby="plan-cost-edit-title"]');
+    await expect(historicalCost.locator("dl > dt")).toHaveText(["单价", "最高", "计价方式", "票数", "付款情况"]);
+    await expect(historicalCost.locator("dl > dd")).toHaveText(["486 元", "没填", "一次性", "没填", "未支付"]);
+    await expect(historicalCost.getByRole("button", { name: "确认金额" })).toHaveCount(0);
+    await expect(historicalCost.getByLabel("单价（元）")).toHaveCount(0);
+    await expect(historicalCost.locator("input, select, form")).toHaveCount(0);
   } finally {
     await prisma.trip.delete({ where: { id: tripId } });
   }

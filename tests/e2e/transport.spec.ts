@@ -104,9 +104,9 @@ async function fillTicket(panel: Locator, core: TicketCore) {
     ["到达站点 / 机场", core.toName], ["到达站 / 航站楼详情", core.toDetail],
     ["门到门起点", core.chainOriginName], ["门到门终点", core.chainDestinationName],
     ["票面人数", core.passengerCount], ["每人票价（元）", core.fareCents === null ? null : core.fareCents / 100],
-    ["前段接驳总耗时（分钟）", core.accessDurationMinutes], ["前段接驳全段费用（元）", core.accessFareCents === null ? null : core.accessFareCents / 100],
-    ["前段接驳说明 / 末班", core.accessNote], ["后段接驳总耗时（分钟）", core.egressDurationMinutes],
-    ["后段接驳全段费用（元）", core.egressFareCents === null ? null : core.egressFareCents / 100], ["后段接驳说明 / 末班", core.egressNote],
+    ["前段接驳总耗时（分钟）", core.accessDurationMinutes], ["前段接驳费用（元）", core.accessFareCents === null ? null : core.accessFareCents / 100],
+    ["前段接驳备注", core.accessNote], ["后段接驳总耗时（分钟）", core.egressDurationMinutes],
+    ["后段接驳费用（元）", core.egressFareCents === null ? null : core.egressFareCents / 100], ["后段接驳备注", core.egressNote],
     ["行李 / 托运要求", core.baggageNote], ["额外安全余量（分钟）", core.bufferMinutes],
     [core.mode === "flight" ? "登机截止（起飞前分钟）" : "检票截止（发车前分钟）", core.boardingCutoffMinutes],
   ];
@@ -186,10 +186,32 @@ test("ticket form starts compact and rejects an arrival before departure without
   await panel.getByLabel("出发时刻", { exact: true }).fill("16:00");
   await panel.getByLabel("到达时刻", { exact: true }).fill("15:00");
   await expect(panel.getByRole("alert")).toContainText("到达时间必须晚于出发时间");
+  const departureErrorId = await panel.getByRole("alert").getAttribute("id");
+  expect(departureErrorId).toBeTruthy();
+  await expect(panel.getByLabel("到达日期", { exact: true })).toHaveAttribute("aria-describedby", departureErrorId!);
+  await expect(panel.getByLabel("到达时刻", { exact: true })).toHaveAttribute("aria-invalid", "true");
   await panel.getByRole("button", { name: "保存草稿", exact: true }).click();
   expect((await savedVersion(trip.id)).row.versionNumber).toBe(1);
+  const returnPanel = await newTicketPanel(page, "return");
+  await returnPanel.getByLabel("出发日期", { exact: true }).fill(trip.snapshot.startDate!);
+  await returnPanel.getByLabel("到达日期", { exact: true }).fill(trip.snapshot.startDate!);
+  await returnPanel.getByLabel("出发时刻", { exact: true }).fill("16:00");
+  await returnPanel.getByLabel("到达时刻", { exact: true }).fill("14:00");
+  const returnError = returnPanel.getByRole("alert");
+  await expect(returnError).toContainText("到达时间必须晚于出发时间");
+  const returnErrorId = await returnError.getAttribute("id");
+  expect(returnErrorId).toBeTruthy();
+  expect(returnErrorId).not.toBe(departureErrorId);
+  await expect(returnPanel.getByLabel("到达日期", { exact: true })).toHaveAttribute("aria-describedby", returnErrorId!);
+  await expect(returnPanel.getByLabel("到达时刻", { exact: true })).toHaveAttribute("aria-describedby", returnErrorId!);
+  await expect(page.locator(`[id="${departureErrorId}"]`)).toHaveCount(1);
+  await expect(page.locator(`[id="${returnErrorId}"]`)).toHaveCount(1);
+  await page.getByRole("button", { name: "去程", exact: true }).click();
+  await expect(panel.getByLabel("到达时刻", { exact: true })).toHaveValue("15:00");
+  await expect(panel.getByLabel("到达时刻", { exact: true })).toHaveAttribute("aria-describedby", departureErrorId!);
   await panel.getByLabel("到达时刻", { exact: true }).fill("20:30");
   await expect(panel.getByRole("alert")).toHaveCount(0);
+  await expect(panel.getByLabel("到达时刻", { exact: true })).not.toHaveAttribute("aria-describedby");
   await saveTicketPanel(page, panel, 2, true);
   expect((await savedVersion(trip.id)).tickets[0].arrivalTime).toBe("20:30");
 });
@@ -408,7 +430,7 @@ test("specified replacement and cancellation preserve a companion ticket and sep
   // refund. A later ticket action must not restore the original 243 yuan.
   await page.getByRole("tab", { name: "预算", exact: true }).click();
   await page.getByRole("button", { name: /去程：G6012/ }).first().click();
-  await page.getByLabel("单价（元，留空表示未知）", { exact: true }).fill("23");
+  await page.getByLabel("单价（元）", { exact: true }).fill("23");
   await page.getByRole("button", { name: "确认金额", exact: true }).click();
   await expect(page.getByTestId("plan-version-select")).toHaveText("第 7 版");
   const refundConfirmed = await savedVersion(trip.id);

@@ -69,7 +69,7 @@ test("unsaved timeline and cost drafts survive tab, event and day changes", asyn
   await page.getByRole("tab", { name: "预算", exact: true }).click();
   const budget = page.getByRole("tabpanel", { name: "预算", exact: true });
   await budget.getByRole("button", { name: /审查景点/ }).click();
-  await budget.getByLabel("单价（元，留空表示未知）").fill("25");
+  await budget.getByLabel("单价（元）").fill("25");
   await page.getByRole("tab", { name: "每日行程", exact: true }).click();
   await expect(timeline.getByRole("textbox", { name: "备注" })).toHaveValue("未保存的备注");
   await timeline.getByRole("button", { name: /第 \d+ 项：出行准备/ }).click();
@@ -80,7 +80,7 @@ test("unsaved timeline and cost drafts survive tab, event and day changes", asyn
   await timeline.getByRole("button", { name: /第 \d+ 项：审查景点/ }).click();
   await expect(timeline.getByRole("textbox", { name: "备注" })).toHaveValue("未保存的备注");
   await page.getByRole("tab", { name: "预算", exact: true }).click();
-  await expect(budget.getByLabel("单价（元，留空表示未知）")).toHaveValue("25");
+  await expect(budget.getByLabel("单价（元）")).toHaveValue("25");
   const stored = await prisma.planVersion.findFirstOrThrow({ where: { tripId: trip.id } });
   expect(stored.versionNumber).toBe(1);
   expect(JSON.parse(stored.events).find((event: { id: string }) => event.id === "d1-activity").note).toBeNull();
@@ -130,7 +130,7 @@ test("saving the other tab carries unchanged local drafts across content version
   await timeline.getByRole("textbox", { name: "备注" }).fill("预算保存后仍需保留");
   await page.getByRole("tab", { name: "预算", exact: true }).click();
   await budget.getByRole("button", { name: /审查景点/ }).click();
-  await budget.getByLabel("单价（元，留空表示未知）").fill("26");
+  await budget.getByLabel("单价（元）").fill("26");
   await budget.getByRole("button", { name: "确认金额", exact: true }).click();
   await expect(page.getByTestId("plan-version-select")).toHaveText("第 2 版");
   await page.getByRole("tab", { name: "每日行程", exact: true }).click();
@@ -138,13 +138,13 @@ test("saving the other tab carries unchanged local drafts across content version
   await timeline.getByRole("button", { name: "保存修改", exact: true }).click();
   await expect(page.getByTestId("plan-version-select")).toHaveText("第 2 版");
   await page.getByRole("tab", { name: "预算", exact: true }).click();
-  await budget.getByLabel("单价（元，留空表示未知）").fill("27");
+  await budget.getByLabel("单价（元）").fill("27");
   await page.getByRole("tab", { name: "每日行程", exact: true }).click();
   await timeline.getByRole("textbox", { name: "备注" }).fill("新的已保存备注");
   await timeline.getByRole("button", { name: "保存修改", exact: true }).click();
   await expect(page.getByTestId("plan-version-select")).toHaveText("第 2 版");
   await page.getByRole("tab", { name: "预算", exact: true }).click();
-  await expect(budget.getByLabel("单价（元，留空表示未知）")).toHaveValue("27");
+  await expect(budget.getByLabel("单价（元）")).toHaveValue("27");
   await budget.getByRole("button", { name: "确认金额", exact: true }).click();
   await expect(page.getByTestId("plan-version-select")).toHaveText("第 3 版");
   await page.getByTestId("plan-version-select").click();
@@ -168,7 +168,7 @@ test("confirmed costs and per-stay nights agree across budget and timeline witho
   await budget.getByRole("button", { name: "确认金额", exact: true }).click();
   await expect(page.getByTestId("plan-version-select")).toHaveText("第 2 版");
   await expect(budget.getByRole("button", { name: /审查景点/ })).toContainText("已确认");
-  await budget.getByLabel("单价（元，留空表示未知）").fill("10");
+  await budget.getByLabel("单价（元）").fill("10");
   await budget.getByRole("button", { name: "确认金额", exact: true }).click();
   await expect(page.getByTestId("plan-version-select")).toHaveText("第 3 版");
   await page.getByRole("tab", { name: "每日行程", exact: true }).click();
@@ -179,9 +179,9 @@ test("confirmed costs and per-stay nights agree across budget and timeline witho
   await page.getByRole("tab", { name: "预算", exact: true }).click();
   for (let night = 0; night < 3; night++) {
     await budget.getByRole("button", { name: /住宿区域/ }).nth(night).click();
-    await budget.getByLabel("单价（元，留空表示未知）").fill("300");
-    await budget.getByRole("combobox", { name: /^计价单位/ }).selectOption("per_room_per_night");
-    await expect(budget.getByLabel("这笔住宿的计费晚数", { exact: false })).toHaveValue("1");
+    await budget.getByLabel("单价（元）").fill("300");
+    await budget.getByRole("combobox", { name: /^计价方式/ }).selectOption("per_room_per_night");
+    await expect(budget.getByLabel("住几晚", { exact: false })).toHaveValue("1");
     await budget.getByLabel("已支付", { exact: true }).check();
     await budget.getByRole("button", { name: "确认金额", exact: true }).click();
     await expect(page.getByTestId("plan-version-select")).toHaveText(`第 ${night + 4} 版`);
