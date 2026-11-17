@@ -160,10 +160,10 @@ test("same image skipped, companion kept and selected replacement/refund reuse s
 test("missing fields, rotation, cancel before recognition and late response do not change facts", async ({ page, request }) => {
   test.setTimeout(120_000);
   const id = await seed(request); await open(page, id);
-  let importer = await recognize(page, "missing.png"); let editor = await review(page);
+  await recognize(page, "missing.png"); let editor = await review(page);
   await expect(editor.getByLabel("出发日期", { exact: true })).toHaveValue(""); await expect(editor.getByLabel("每人票价（元）")).toHaveValue("");
   await page.getByRole("region", { name: "去程交通", exact: true }).getByRole("button", { name: "收起并清除图片" }).click(); await expect(editor).toHaveCount(0); expect((await current(id)).versionNumber).toBe(1);
-  importer = await choose(page, "rotated.png");
+  let importer = await choose(page, "rotated.png");
   for (let i = 0; i < 3; i++) await importer.getByRole("button", { name: "顺时针旋转 90°" }).click();
   await importer.getByRole("button", { name: "识别选中区域" }).click(); await expect(importer.getByText("识别好了，核对一下")).toBeVisible();
   editor = await review(page); await expect(editor.getByLabel("车次 / 航班号")).toHaveValue("G6012");

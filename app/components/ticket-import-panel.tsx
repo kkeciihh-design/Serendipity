@@ -177,7 +177,7 @@ export function TicketImportPanel({ id, tickets, disabled, onReview, onRefund, o
           {documentKind !== "refund" ? <option value="replacement">改签后换掉原来的票</option> : null}
           <option value="refund">原来的票已退</option>
           </select></label>
-          {resolution === "replacement" || resolution === "refund" ? <label className="grid min-w-0 text-label text-ink-secondary">原来的票<select value={targetId} className="field-control mt-1 min-w-0" onChange={(event) => { setTargetId(event.target.value); onDiscard(); }}><option value="">选一张</option>{active.map((ticket, index) => <option key={ticket.id} value={ticket.id}>第 {index + 1} 张 {ticket.serviceNumber}，{formatDayDate(ticket.date)}，{ticket.seat || "座位未知"}</option>)}</select></label> : null}
+          {resolution === "replacement" || resolution === "refund" ? <label className="grid min-w-0 text-label text-ink-secondary">原来的票<select value={targetId} className="field-control mt-1 min-w-0" onChange={(event) => { setTargetId(event.target.value); onDiscard(); }}><option value="">选一张</option>{active.map((ticket, index) => <option key={ticket.id} value={ticket.id}>第 {index + 1} 张 {ticket.serviceNumber}，{ticket.date ? formatDayDate(ticket.date) : ticket.date}，{ticket.seat || "座位未知"}</option>)}</select></label> : null}
         </div>
         <div className="flex flex-wrap items-center justify-end gap-3">
           <p className="mr-auto text-caption text-warning empty:hidden">{(resolution === "replacement" || resolution === "refund") && !targetId ? "再选出原来的票" : resolution === "new" && duplicates.length > 0 ? "这张票好像录过了，换成『已经录过的票』或『同行人的新票』" : null}</p>
