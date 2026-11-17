@@ -108,7 +108,7 @@ async function fillTicket(panel: Locator, core: TicketCore) {
     ["前段接驳备注", core.accessNote], ["后段接驳总耗时（分钟）", core.egressDurationMinutes],
     ["后段接驳费用（元）", core.egressFareCents === null ? null : core.egressFareCents / 100], ["后段接驳备注", core.egressNote],
     ["行李和托运", core.baggageNote], ["预留时间（分钟）", core.bufferMinutes],
-    [core.mode === "flight" ? "登机截止（起飞前几分钟）" : "检票截止（发车前分钟）", core.boardingCutoffMinutes],
+    [core.mode === "flight" ? "登机截止（起飞前几分钟）" : "检票截止（发车前几分钟）", core.boardingCutoffMinutes],
   ];
   for (const [label, value] of fields) {
     await panel.getByLabel(label, { exact: true }).fill(value === null ? "" : String(value));
@@ -403,7 +403,7 @@ test("specified replacement and cancellation preserve a companion ticket and sep
   const replacementCard = page.getByTestId(`ticket-${old.replacedByTicketId}`);
   await replacementCard.getByRole("button", { name: "登记退票", exact: true }).click();
   await expect(page.getByRole("button", { name: "确认记录退票", exact: true })).toBeDisabled();
-  await page.getByRole("button", { name: "取消操作", exact: true }).click();
+  await page.getByRole("button", { name: "返回", exact: true }).click();
   expect((await savedVersion(trip.id)).row.tickets).toBe(replaced.row.tickets);
   await replacementCard.getByRole("button", { name: "登记退票", exact: true }).click();
   await page.getByRole("checkbox", { name: /我已在官方平台办妥这张票的退票/ }).check();
@@ -466,6 +466,7 @@ test("unconfirmed changed requirements still allow incomplete real ticket facts 
   expect(active.row).toMatchObject({ requestRevision: 2, requestSnapshot: original.row.requestSnapshot, requirementUpToDate: false });
   await expect(page.getByText("当前计划待更新", { exact: true })).toBeVisible();
   const card = page.getByTestId(`ticket-${active.tickets[0].id}`);
+  await expect(card.getByTestId("transport-chain")).toContainText("时刻未填 到");
   await card.getByRole("button", { name: "登记退票", exact: true }).click();
   await page.getByRole("checkbox", { name: /我已在官方平台办妥这张票的退票/ }).check();
   await saveAction(page, page.getByRole("button", { name: "确认记录退票", exact: true }), 3);

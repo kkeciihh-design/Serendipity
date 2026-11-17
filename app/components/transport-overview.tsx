@@ -1,7 +1,7 @@
 "use client";
 import { businessFetch } from "@/lib/business-fetch";
 
-import { ArrowRight, BusFront, ChevronDown, DoorOpen, ExternalLink, House, ImageUp, Lock, Luggage, MapPin, Plane, Plus, TicketCheck, TrainFront } from "lucide-react";
+import { BusFront, ChevronDown, ChevronRight, CircleAlert, DoorOpen, ExternalLink, House, ImageUp, Lock, Luggage, MapPin, Plane, Plus, TicketCheck, TrainFront, TriangleAlert } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import type { FormEvent, RefObject } from "react";
 import type { PlanEvent } from "@/lib/plan";
@@ -22,6 +22,16 @@ const directionLabels = { departure: "去程", return: "返程" };
 const modeLabels = { train: "高铁 / 火车", flight: "飞机" };
 const statusLabels = { draft: "待确认", active: "有效", cancelled: "已退票", replaced: "已换票" };
 const accessLabels = { walking: "步行", public_transit: "公交 / 地铁", driving: "驾车 / 出租车" };
+const chainSteps = (_direction: TicketDirection, mode: TicketMode) => {
+  const hub = mode === "flight" ? "机场" : "车站";
+  return [
+    { label: "出发", icon: House }, { label: `去${hub}`, icon: BusFront },
+    { label: mode === "flight" ? "值机安检" : "进站", icon: TicketCheck },
+    { label: mode === "flight" ? "乘机" : "乘车", icon: mode === "flight" ? Plane : TrainFront },
+    { label: mode === "flight" ? "取行李出机场" : "出站", icon: Luggage },
+    { label: `离开${hub}`, icon: MapPin }, { label: "到达", icon: DoorOpen },
+  ];
+};
 type TicketDraft = { [K in keyof TicketCore]-?: string };
 type TicketOperation = { kind: "cancel" | "activate_draft" | "resolve_cost"; ticketId: string };
 
@@ -96,13 +106,9 @@ function money(cents: number | null) {
   return cents === null || !Number.isFinite(cents) ? "待确认" : `¥${formatMoneyValue(cents)}`;
 }
 
-function dateTime(date: string | null, time: string | null) {
-  return `${date ?? "日期未填"} ${time ?? "时刻未填"}`;
-}
-
 function localTime(value: string | null) {
-  if (!value) return "待补资料后计算";
-  return new Intl.DateTimeFormat("zh-CN", { timeZone: "Asia/Shanghai", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date(value));
+  if (!value) return "补全接驳耗时后才能算";
+  return new Intl.DateTimeFormat("zh-CN", { timeZone: "Asia/Shanghai", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date(value));
 }
 
 function ticketName(ticket: TicketCore) {
@@ -134,30 +140,35 @@ function JourneyChain({ ticket, events, places }: { ticket: Ticket; events: Plan
     const minutes = prefix === "access" ? ticket.accessDurationMinutes : ticket.egressDurationMinutes;
     const fare = prefix === "access" ? ticket.accessFareCents : ticket.egressFareCents;
     const note = prefix === "access" ? ticket.accessNote : ticket.egressNote;
-    return `${mode ? accessLabels[mode] : "方式待补"} · ${prefix === "access" && !origin.applicable ? "原耗时不再适用，待核对" : minutes === null ? "耗时待补" : `${minutes} 分钟`} · ${money(fare)}${note ? ` · ${note}` : ""}`;
+    return { title: `${mode ? accessLabels[mode] : "方式未填"}，${prefix === "access" && !origin.applicable ? "原来的耗时不适用了，要重新核对" : minutes === null ? "耗时未填" : `约 ${minutes} 分钟`}，${money(fare)}`, note };
   };
+  const before = access("access");
+  const after = access("egress");
+  const labels = chainSteps(ticket.direction, ticket.mode);
   const steps = [
-    { label: ticket.direction === "departure" ? "从出发点启程" : "离开住宿 / 活动点", title: ticket.chainOriginName || "门到门起点待补", detail: "建议出发时刻见上方时间红线，包含办理耗时与适用时刻复核。" },
-    { label: "前往车站 / 机场", title: access("access"), detail: "人工记录的全段耗时需包含步行、候车与换乘。" },
-    { label: flight ? "到机场办理" : "进站与安检", title: [ticket.fromName || "出发站点待补", ticket.fromDetail].filter(Boolean).join(" · "), detail: "到站、办理与到检票口时刻见红线详情，各个截止分别检查。" },
-    { label: "城际主交通", title: `${ticket.serviceNumber || "班次待补"} · ${modeLabels[ticket.mode]}`, detail: `${dateTime(ticket.date, ticket.departureTime)} → ${dateTime(ticket.arrivalDate, ticket.arrivalTime)}` },
-    { label: flight ? "落地、取行李与出机场" : "到站与出站", title: [ticket.toName || "到达站点待补", ticket.toDetail].filter(Boolean).join(" · "), detail: flight ? "取行李和出机场时间计入后段接驳，勿遗漏。" : "出站、步行与候车时间计入后段接驳。" },
-    { label: ticket.direction === "return" ? "返家接驳" : "抵达后的接驳", title: access("egress"), detail: "公交 / 地铁需按实际到达日期与时刻核对末班。" },
-    { label: ticket.direction === "return" ? "到达最终返回点" : "到达住宿 / 活动点", title: ticket.chainDestinationName || "门到门终点待补", detail: `估算抵达：${localTime(times.destinationArrivalAt)}` },
-  ];
-  return <div className="mt-4">
-    <ol data-testid="transport-chain" aria-label={`${directionLabels[ticket.direction]}完整交通链`} className="space-y-2">
-      {steps.map((step, index) => <li key={step.label} className="transport-chain-step flex min-w-0 gap-3">
-        <div className="transport-chain-rail flex w-7 shrink-0 flex-col items-center"><span className={`transport-chain-seal flex size-7 items-center justify-center rounded-full text-xs font-semibold ring-1 ${index === 3 ? "bg-accent-soft text-accent ring-accent-line" : "bg-surface text-ink-secondary ring-line"}`}>{index + 1}</span></div>
-        <div className="min-w-0 flex-1 pb-4"><p className="font-sans text-label text-accent-warm-fg">{step.label}</p><p className="mt-1 break-words text-body font-medium text-ink">{step.title}</p><p className="mt-1 text-small text-ink-secondary tabular-nums">{step.detail}</p></div>
+    { ...labels[0], title: ticket.chainOriginName || "起点未填", detail: times.originDepartureAt ? `${localTime(times.originDepartureAt)} 前出门` : "补全去车站的耗时后，算出几点出门" },
+    { ...labels[1], title: before.title, detail: before.note },
+    { ...labels[2], title: [ticket.fromName || "出发站未填", ticket.fromDetail].filter(Boolean).join(" · "), detail: times.hubReadyAt ? `${localTime(times.hubReadyAt)} 前到站办好` : null },
+    { ...labels[3], title: `${ticket.serviceNumber || "车次未填"}（${modeLabels[ticket.mode]}）`, detail: `${ticket.departureTime ?? "时刻未填"} 出发，${ticket.arrivalTime ?? "时刻未填"} 到${ticket.arrivalDate && ticket.arrivalDate !== ticket.date ? `（${formatDayDate(ticket.arrivalDate)}）` : ""}` },
+    { ...labels[4], title: [ticket.toName || "到达站未填", ticket.toDetail].filter(Boolean).join(" · "), detail: null },
+    { ...labels[5], title: after.title, detail: after.note },
+    { ...labels[6], title: ticket.chainDestinationName || "终点未填", detail: `预计 ${localTime(times.destinationArrivalAt)} 到` },
+  ].map((step) => ({ ...step, missing: step.title.includes("未填") }));
+  return <div>
+    <ol data-testid="transport-chain" aria-label={`${directionLabels[ticket.direction]}完整交通链`} className="mt-4 grid">
+      {steps.map((step, index) => <li key={step.label} className="relative grid grid-cols-[2rem_minmax(0,1fr)] gap-x-3 pb-5 last:pb-0 before:absolute before:left-4 before:top-9 before:bottom-1 before:w-px before:bg-line last:before:hidden">
+        <span className={`grid size-8 place-items-center rounded-full ring-1 ${step.missing ? "bg-warning-bg text-warning ring-warning-line" : index === 3 ? "bg-cat-transit text-ink-inverse ring-cat-transit" : index === 1 || index === 5 ? "bg-(--cat-transit-soft) text-ink ring-(--cat-transit-soft)" : "bg-surface text-ink-secondary ring-line"}`}><step.icon aria-hidden="true" className="size-(--icon-sm)" /></span>
+        <div className="min-w-0 pt-1"><p className="text-caption text-ink-tertiary">{step.label}</p><p className="break-words text-body font-medium text-ink">{step.title}</p>{step.detail ? <p className="text-small text-ink-secondary tabular-nums">{step.detail}</p> : null}</div>
       </li>)}
     </ol>
-    <div className="rounded-md bg-sunken p-3 text-small text-ink-secondary">
-      <p>行李：{ticket.baggageNote || "待确认；请核对件数、尺寸与托运要求"}</p>
-      <p>{flight ? `值机截止：${ticket.checkInCutoffMinutes === null ? "待确认" : `起飞前 ${ticket.checkInCutoffMinutes} 分钟`}；托运截止：${ticket.bagDropCutoffMinutes === null ? "待确认" : `起飞前 ${ticket.bagDropCutoffMinutes} 分钟`}；` : ""}检票 / 登机截止：{ticket.boardingCutoffMinutes === null ? "待确认" : `发车 / 起飞前 ${ticket.boardingCutoffMinutes} 分钟`}。</p>
-      <p>额外安全余量 {ticket.bufferMinutes} 分钟，只计一次。办理截止按你录入的规定计算；当前链条为人工资料估算，接驳班次尚需核对。</p>
-    </div>
-    {warnings.length > 0 ? <div className="mt-4 rounded-lg border border-warning-line bg-warning-bg px-4 py-3 text-small text-warning"><p className="font-medium">资料待补 / 衔接提醒</p><ul className="mt-1 grid list-disc gap-1 pl-5">{warnings.map((warning) => <li key={warning}>{warning}</li>)}</ul></div> : null}
+    <dl className="mt-4 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 rounded-lg bg-sunken p-4 text-small">
+      <dt className="text-ink-tertiary">行李</dt><dd className="text-ink tabular-nums">{ticket.baggageNote || "还没填件数和托运要求"}</dd>
+      {flight ? <><dt className="text-ink-tertiary">值机截止</dt><dd className="text-ink tabular-nums">{ticket.checkInCutoffMinutes === null ? "待确认" : `起飞前 ${ticket.checkInCutoffMinutes} 分钟`}</dd><dt className="text-ink-tertiary">托运截止</dt><dd className="text-ink tabular-nums">{ticket.bagDropCutoffMinutes === null ? "待确认" : `起飞前 ${ticket.bagDropCutoffMinutes} 分钟`}</dd></> : null}
+      <dt className="text-ink-tertiary">{flight ? "登机截止" : "检票截止"}</dt><dd className="text-ink tabular-nums">{ticket.boardingCutoffMinutes === null ? "待确认" : `${flight ? "起飞" : "发车"}前 ${ticket.boardingCutoffMinutes} 分钟`}</dd>
+      <dt className="text-ink-tertiary">多留时间</dt><dd className="text-ink tabular-nums">{ticket.bufferMinutes} 分钟</dd>
+    </dl>
+    <p className="mt-2 text-caption text-ink-tertiary">这条链按你录的资料估算，另外多留了 {ticket.bufferMinutes} 分钟；接驳班次出发前再确认一次。</p>
+    {warnings.length > 0 ? <div className="mt-4 rounded-lg border border-warning-line bg-warning-bg px-4 py-3 text-small text-warning"><p className="font-medium"><TriangleAlert aria-hidden="true" className="size-(--icon-sm)" />出发前还要补的</p><ul className="mt-1 grid list-disc gap-1 pl-5">{warnings.map((warning) => <li key={warning}>{warning}</li>)}</ul></div> : null}
   </div>;
 }
 
@@ -239,10 +250,10 @@ function TicketFields({ draft, setDraft, disabled, activeTicket, events, places 
         {field("baggageNote", "行李和托运", "text", { maxLength: 240 })}
         {field("bufferMinutes", "预留时间（分钟）", "number", { min: 0, max: 240, step: 1 })}
         {draft.mode === "flight" ? <>{field("checkInCutoffMinutes", "值机截止（起飞前几分钟）", "number", { min: 0, max: 240, step: 1 })}{field("bagDropCutoffMinutes", "托运截止（起飞前几分钟）", "number", { min: 0, max: 240, step: 1 })}</> : null}
-        {field("boardingCutoffMinutes", draft.mode === "flight" ? "登机截止（起飞前几分钟）" : "检票截止（发车前分钟）", "number", { min: 0, max: 240, step: 1 })}
-        {field("note", "票面备注 / 规定来源", "text", { maxLength: 240 })}
+        {field("boardingCutoffMinutes", draft.mode === "flight" ? "登机截止（起飞前几分钟）" : "检票截止（发车前几分钟）", "number", { min: 0, max: 240, step: 1 })}
+        {field("note", "备注（规定出处）", "text", { maxLength: 240 })}
       </div>
-      <p className="mt-2 text-caption text-ink-tertiary max-w-measure">截止分钟请据官方规定填写，没有依据时留空；无需托运可填写 0 并备注。初始安全余量 30 分钟为建议值，可调整；仅在办理截止之外增加一次。</p>
+      <p className="mt-2 text-caption text-ink-tertiary max-w-measure">截止时间按车站或航司的规定填，不确定就留空，不托运填 0。预留时间默认 30 分钟，只加一次。</p>
       </div>
     </details>
   </>;
@@ -267,6 +278,7 @@ function DirectionSection({ tripId, plan, direction, hidden, onSaved }: { tripId
   const [importKey, setImportKey] = useState(0);
   const [importOpen, setImportOpen] = useState(false);
   const importPanelId = useId();
+  const opTitleId = useId();
   const [feedback, setFeedback] = useState<{ error: boolean; message: string } | null>(null);
   const editor = useRef<HTMLElement>(null);
   const operationPanel = useRef<HTMLElement>(null);
@@ -395,21 +407,13 @@ function DirectionSection({ tripId, plan, direction, hidden, onSaved }: { tripId
           <h5 className="text-sm font-semibold">还没有票？先查班次，买好再录入</h5>
           <p className="mt-2 text-sm leading-6 text-graphite">建议 {formatDayDate(event.date)} {event.startTime} 出发，{event.endTime} 前到。车次、票价和余票以查询结果为准。</p>
           <div className="mt-3 inline-flex flex-wrap rounded-full bg-sunken p-1" aria-label="查哪种交通">{(["train", "flight"] as const).map((value) => <button type="button" key={value} aria-pressed={mode === value} onClick={() => setMode(value)} className="inline-flex h-(--control-h-sm) items-center justify-center gap-2 rounded-full px-4 text-label text-ink-secondary aria-pressed:bg-surface aria-pressed:text-ink aria-pressed:shadow-elev-1 focus-visible:shadow-ring-focus">{value === "train" ? <TrainFront aria-hidden="true" className="size-4" /> : <Plane aria-hidden="true" className="size-4" />}{modeLabels[value]}</button>)}</div>
-          <ol aria-label="待完善的门到门步骤" className="transport-relay mt-3 flex max-w-full gap-2 overflow-x-auto rounded-lg border border-line-hairline bg-sunken p-3">
-            {[
-              { label: direction === "departure" ? "出发点" : "住宿 / 活动点", icon: House },
-              { label: "前段接驳", icon: BusFront },
-              { label: "进站 / 办理", icon: TicketCheck },
-              { label: "城际交通", icon: mode === "flight" ? Plane : TrainFront },
-              { label: "出站 / 取行李", icon: Luggage },
-              { label: "后段接驳", icon: MapPin },
-              { label: direction === "departure" ? "住宿 / 活动点" : "最终返回点", icon: DoorOpen },
-            ].map(({ label, icon: StepIcon }, index) => <li key={label} className="flex min-w-28 flex-1 items-center gap-2">
-              <div className="flex min-h-20 flex-1 flex-col items-center justify-center gap-1.5 rounded-md border border-line-hairline bg-surface px-3 py-2.5 text-center text-label font-medium text-ink-secondary">
-                <span className="flex size-8 items-center justify-center rounded-full bg-surface text-ink-tertiary ring-1 ring-line"><StepIcon aria-hidden="true" className="size-(--icon-sm)" /></span>
+          <ol aria-label="门到门步骤" className="mt-3 flex flex-wrap items-center gap-x-1 gap-y-2">
+            {chainSteps(direction, mode).map(({ label, icon: StepIcon }, index) => <li key={label} className="inline-flex items-center gap-1">
+              <div className="inline-flex items-center gap-1.5 rounded-full bg-sunken px-3 py-1 text-label text-ink-secondary">
+                <StepIcon aria-hidden="true" className="size-(--icon-sm) text-ink-tertiary" />
                 <span>{label}</span>
               </div>
-              {index < 6 ? <ArrowRight aria-hidden="true" className="size-3.5 shrink-0 text-ink-disabled" /> : null}
+              {index < 6 ? <ChevronRight aria-hidden="true" className="size-3.5 shrink-0 text-ink-disabled" /> : null}
             </li>)}
           </ol>
           <p className="mt-3 text-xs leading-5 text-graphite">买票、退票、改签都在官方平台办，办好再回来录入。</p>
@@ -429,24 +433,26 @@ function DirectionSection({ tripId, plan, direction, hidden, onSaved }: { tripId
           {ticket.status === "active" ? <button type="button" disabled={busy} onClick={() => openEditor(ticket)} className="btn-secondary">改签 / 换票</button> : null}
           <button type="button" disabled={busy} onClick={() => { setOperation({ kind: ticket.status === "draft" ? "activate_draft" : "cancel", ticketId: ticket.id }); setOperationAcknowledged(false); setDuplicateDecision(""); setCostChoice("pending"); setEditorOpen(false); requestAnimationFrame(() => reveal(operationTitle)); }} className={ticket.status === "draft" ? "app-primary-cta inline-flex h-(--control-h-md) items-center justify-center gap-2 px-4 text-label font-semibold focus-visible:shadow-ring-focus" : "btn-ghost ml-auto text-label text-danger"}>{ticket.status === "draft" ? "确认这张票" : "登记退票"}</button>
         </div> : null}
-      </article>)}</div> : null}
-      {operation && target ? <section ref={operationPanel} aria-label={operation.kind === "cancel" ? "退票事实确认" : operation.kind === "resolve_cost" ? "票费归属确认" : "草稿票面确认"} className="mt-4 rounded-md border border-sage bg-white p-4">
-        <h4 ref={operationTitle} tabIndex={-1} className="mb-3 text-base font-semibold">{operation.kind === "cancel" ? "核对指定退票" : operation.kind === "resolve_cost" ? "核对票费归属" : "核对草稿票面"}</h4>
-        <TicketDetails ticket={target} />
-        <p className="mt-2 break-all text-xs text-graphite">指定票据：{target.id}</p>
-        <p className="mt-3 text-sm leading-6 text-graphite">{operation.kind === "cancel" ? "仅将这张票记为已退票，其他同行有效票继续保留。原付款不会自动清零；请在预算中记录已确认退款。" : operation.kind === "resolve_cost" ? "只核对这张票的费用归属，原票状态、其他同行票及已有付款退款保持不变。" : "确认后成为有效票。接驳或票面资料不足时会保存事实并显示待补提醒。"}</p>
-        {draftDuplicates.length > 0 ? <div className="mt-3 rounded-md bg-clay-soft p-3 text-sm leading-6"><p>当前计划已有疑似同票，请重新核对本次关系：{draftDuplicates.map((hint) => hint.reason).join("；")}。</p><label className="mt-2 block">草稿与已有票的关系<select aria-label="草稿与已有票的关系" value={duplicateDecision} className="field-control mt-1" disabled={busy} onChange={(event) => { setDuplicateDecision(event.target.value as typeof duplicateDecision); setOperationAcknowledged(false); }}><option value="">请选择</option><option value="same">同一张票，跳过生效</option><option value="companion">不同同行者的独立票</option></select></label></div> : null}
+        {operation?.ticketId === ticket.id && target ? <section ref={operationPanel} aria-labelledby={opTitleId} className="mt-4 grid gap-4 rounded-lg border border-accent-line bg-surface p-5">
+        <h4 id={opTitleId} ref={operationTitle} tabIndex={-1} className="text-title font-semibold text-ink">{operation.kind === "cancel" ? "核对指定退票" : operation.kind === "resolve_cost" ? "核对票费归属" : "核对草稿票面"}</h4>
+        <p className="text-small text-ink-secondary">{operation.kind === "cancel" ? "仅将这张票记为已退票，其他同行有效票继续保留。原付款不会自动清零；请在预算中记录已确认退款。" : operation.kind === "resolve_cost" ? "只核对这张票的费用归属，原票状态、其他同行票及已有付款退款保持不变。" : "确认后成为有效票。接驳或票面资料不足时会保存事实并显示待补提醒。"}</p>
+        {operation.kind === "activate_draft" ? <TicketDetails ticket={target} /> : null}
+        {draftDuplicates.length > 0 ? <div className="grid gap-3 rounded-lg border border-warning-line bg-warning-bg px-4 py-3 text-small text-warning"><p>当前计划已有疑似同票，请重新核对本次关系：{draftDuplicates.map((hint) => hint.reason).join("；")}。</p><label>这张草稿和已有的票是什么关系<select value={duplicateDecision} className="field-control mt-1" disabled={busy} onChange={(event) => { setDuplicateDecision(event.target.value as typeof duplicateDecision); setOperationAcknowledged(false); }}><option value="">请选择</option><option value="same">同一张票，跳过生效</option><option value="companion">不同同行者的独立票</option></select></label></div> : null}
         {operation.kind !== "cancel" && !skipDuplicate ? <TicketCostChoice plan={plan} eventId={target.eventId} choice={costChoice} disabled={busy} onChange={(value) => { setCostChoice(value); setOperationAcknowledged(false); }} /> : null}
-        {!operationValid ? <p className="mt-3 text-sm text-clay-ink">该票状态已经变化，请关闭并重新选择。</p> : null}
-        {!skipDuplicate ? <label className="mt-3 flex min-h-12 items-start gap-3 text-sm leading-6"><input type="checkbox" checked={operationAcknowledged} disabled={!plan.isCurrent || busy || !operationValid} onChange={(event) => setOperationAcknowledged(event.target.checked)} className="mt-1 size-5 shrink-0" />{operation.kind === "cancel" ? "我已在官方平台办妥这张票的退票" : operation.kind === "resolve_cost" ? "我已核对这张票与所选费用的归属" : "我已核对这张草稿，确认是已购有效票"}</label> : null}
-        <div className="mt-3 flex flex-wrap gap-2"><button type="button" disabled={!plan.isCurrent || busy || !operationValid || !skipDuplicate && (!operationAcknowledged || draftDuplicates.length > 0 && !duplicateDecision)} onClick={async () => {
+        {!operationValid ? <p className="flex gap-2 rounded-lg border border-danger-line bg-danger-bg px-4 py-3 text-small text-danger"><CircleAlert aria-hidden="true" className="size-(--icon-sm) shrink-0" />该票状态已经变化，请关闭并重新选择。</p> : null}
+        {!skipDuplicate ? <label className="flex items-start gap-2.5 text-small text-ink"><input type="checkbox" checked={operationAcknowledged} disabled={!plan.isCurrent || busy || !operationValid} onChange={(event) => setOperationAcknowledged(event.target.checked)} className="mt-0.5 size-4 shrink-0 accent-(--accent)" />{operation.kind === "cancel" ? "我已在官方平台办妥这张票的退票" : operation.kind === "resolve_cost" ? "我已核对这张票与所选费用的归属" : "我已核对这张草稿，确认是已购有效票"}</label> : null}
+        <div className="flex flex-wrap items-center justify-end gap-2 border-t border-line-hairline pt-4">
+          {operationValid && !skipDuplicate && (!operationAcknowledged || draftDuplicates.length > 0 && !duplicateDecision) ? <p className="mr-auto text-caption text-ink-tertiary">{draftDuplicates.length > 0 && !duplicateDecision ? "先选这张草稿和已有票的关系" : "先勾选上面的确认"}</p> : null}
+          <button type="button" disabled={busy} onClick={() => { setOperation(null); setOperationAcknowledged(false); }} className="btn-ghost">返回</button>
+          <button type="button" aria-busy={busy} disabled={!plan.isCurrent || busy || !operationValid || !skipDuplicate && (!operationAcknowledged || draftDuplicates.length > 0 && !duplicateDecision)} onClick={async () => {
           if (skipDuplicate) { setOperation(null); setOperationAcknowledged(false); setFeedback({ error: false, message: "已跳过同一张票。草稿保持未生效，票据与费用没有增加。" }); return; }
           const action: TicketAction = operation.kind === "cancel" ? { action: "cancel", ticketId: target.id, acknowledged: true }
             : operation.kind === "resolve_cost" ? { action: "resolve_cost", ticketId: target.id, costAllocation: selectedCostAllocation(plan, target.eventId, costChoice), acknowledged: true }
             : { action: "activate_draft", ticketId: target.id, costAllocation: selectedCostAllocation(plan, target.eventId, costChoice), importResolution: duplicateDecision === "companion" ? "companion" : "new", acknowledged: true };
           if (await save(action)) setOperation(null);
-        }} className="app-primary-cta inline-flex h-(--control-h-md) items-center justify-center gap-2 px-4 text-label font-semibold focus-visible:shadow-ring-focus">{busy ? "正在保存…" : skipDuplicate ? "跳过这张草稿" : operation.kind === "cancel" ? "确认记录退票" : operation.kind === "resolve_cost" ? "确认费用归属" : "确认草稿生效"}</button><button type="button" disabled={busy} onClick={() => { setOperation(null); setOperationAcknowledged(false); }} className="btn-secondary">取消操作</button></div>
+        }} className={operation.kind === "cancel" ? "btn-danger" : "app-primary-cta inline-flex h-(--control-h-md) items-center justify-center gap-2 px-4 text-label font-semibold focus-visible:shadow-ring-focus"}>{busy ? "正在保存…" : skipDuplicate ? "跳过这张草稿" : operation.kind === "cancel" ? "确认记录退票" : operation.kind === "resolve_cost" ? "确认费用归属" : "确认草稿生效"}</button></div>
       </section> : null}
+      </article>)}</div> : null}
       {editorOpen && draft ? <section ref={editor} data-review="ticket-editor" aria-label="录入车票" className="mt-4 min-w-0 rounded-xl border border-accent-line bg-surface p-6">
         <h4 ref={editorTitle} tabIndex={-1} className="text-base font-semibold">{importReview ? `核对识别出的${directionLabels[direction]}车票` : editTicketId ? edited?.status === "draft" ? "编辑草稿" : "补充这张票的信息" : replacementId ? "改签 / 换票" : `手动录入${directionLabels[direction]}的票`}</h4>
         <p className="mt-2 text-sm leading-6 text-graphite">{editTicketId && edited?.status === "active" ? ticketTimingError(edited) ? "到达时间早于出发时间，改一下日期或时刻。" : "可以补上空着的信息；改签过的票请用「改签 / 换票」。" : "先填车次、时间和票价，其余可以以后再补。"}</p>
