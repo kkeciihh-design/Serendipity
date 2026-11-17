@@ -43,32 +43,32 @@ test("an accommodation event link opens that night and keeps each night's draft 
     const night = page.getByRole("combobox", { name: "查看哪晚的住宿", exact: true });
     const editor = page.locator('[data-testid="accommodation-stay-editor"]:not([hidden])');
     await expect(night).toHaveValue("d2-hotel");
-    await expect(editor.getByLabel("房间数", { exact: true })).toBeVisible();
+    await expect(editor.getByLabel("几间房", { exact: true })).toBeVisible();
     expect(loads).toEqual(["d2-hotel"]);
-    await editor.getByLabel("房间数", { exact: true }).fill("3");
-    await editor.getByRole("radio", { name: "确认具体酒店", exact: true }).check();
+    await editor.getByLabel("几间房", { exact: true }).fill("3");
+    await editor.getByRole("radio", { name: "已选好酒店", exact: true }).check();
     await editor.getByLabel("酒店完整名称", { exact: true }).fill("第二晚尚未搜索的酒店草稿");
 
     await night.selectOption("d1-hotel");
     await expect.poll(() => new URL(page.url()).searchParams.get("event")).toBe("d1-hotel");
     await expect.poll(() => new URL(page.url()).searchParams.get("day")).toBe("1");
     await expect(editor).toHaveAttribute("data-event-id", "d1-hotel");
-    await expect(editor.getByLabel("房间数", { exact: true })).toBeVisible();
-    await editor.getByLabel("房间数", { exact: true }).fill("5");
-    await editor.getByRole("radio", { name: "先保存区域偏好", exact: true }).check();
+    await expect(editor.getByLabel("几间房", { exact: true })).toBeVisible();
+    await editor.getByLabel("几间房", { exact: true }).fill("5");
+    await editor.getByRole("radio", { name: "先定片区", exact: true }).check();
     await page.goBack();
     await expect(night).toHaveValue("d2-hotel");
-    await expect(editor.getByLabel("房间数", { exact: true })).toHaveValue("3");
-    await expect(editor.getByRole("radio", { name: "确认具体酒店", exact: true })).toBeChecked();
+    await expect(editor.getByLabel("几间房", { exact: true })).toHaveValue("3");
+    await expect(editor.getByRole("radio", { name: "已选好酒店", exact: true })).toBeChecked();
     await expect(editor.getByLabel("酒店完整名称", { exact: true })).toHaveValue("第二晚尚未搜索的酒店草稿");
 
     await page.getByRole("tab", { name: "预算", exact: true }).click();
     await page.getByRole("tab", { name: "住宿推荐", exact: true }).click();
     await expect(night).toHaveValue("d2-hotel");
-    await expect(editor.getByLabel("房间数", { exact: true })).toHaveValue("3");
+    await expect(editor.getByLabel("几间房", { exact: true })).toHaveValue("3");
     await night.selectOption("d1-hotel");
-    await expect(editor.getByLabel("房间数", { exact: true })).toHaveValue("5");
-    await expect(editor.getByRole("radio", { name: "先保存区域偏好", exact: true })).toBeChecked();
+    await expect(editor.getByLabel("几间房", { exact: true })).toHaveValue("5");
+    await expect(editor.getByRole("radio", { name: "先定片区", exact: true })).toBeChecked();
     expect(loads).toEqual(["d2-hotel", "d1-hotel"]);
     expect(await database.planVersion.count({ where: { tripId } })).toBe(1);
   } finally {
