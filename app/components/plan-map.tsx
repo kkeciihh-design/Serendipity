@@ -2,7 +2,7 @@
 import { businessFetch } from "@/lib/business-fetch";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { CalendarClock, MapPin, Route, Search } from "lucide-react";
+import { ArrowUpRight, CalendarClock, CircleAlert, Info, Loader2, Lock, MapPin, Route, Search, TriangleAlert } from "lucide-react";
 import type { Place, SignedPlaceCandidate } from "@/lib/places";
 import { buildPlanOverviewDays } from "@/lib/plan-overview";
 import { numberPlanEvents } from "@/lib/map-link";
@@ -19,9 +19,14 @@ import { RouteSummary, routeModeLabels } from "./route-summary";
 import timelineStyles from "./plan-timeline.module.css";
 import { eventDestinationContext } from "@/lib/destination-context";
 import { isAreaCandidate } from "@/lib/place-resolution";
+import { formatDayDate } from "@/lib/trip-format";
+import type { PlanEvent } from "@/lib/plan";
 
 const inputStyle = "mt-1 min-h-12 min-w-0 w-full rounded-md border border-sand bg-white px-3 py-2 text-base text-charcoal";
 const actionStyle = "min-h-12 min-w-0 rounded-md border border-sage px-4 py-2 text-sm font-semibold text-sage disabled:opacity-50";
+const panel = "rounded-xl border border-line-hairline bg-surface shadow-elev-1";
+const fieldMd = "block h-(--control-h-md) w-full rounded-lg border border-line bg-surface px-3 text-body text-ink placeholder:text-ink-tertiary hover:border-line-strong focus-visible:border-accent disabled:bg-sunken disabled:text-ink-disabled";
+const toneClass: Record<"info" | "warning" | "danger", string> = { info: "text-info", warning: "text-warning", danger: "text-danger" };
 
 export type MapLinkTarget = "map" | "timeline" | "transport";
 
@@ -97,7 +102,11 @@ export function PlanMap({ tripId, plan, onSaved, selectedDayNumber, onDayChange,
       const response = await businessFetch(`/api/trips/${tripId}/plans/${plan.versionNumber}/places`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ expectedEditRevision: plan.editRevision ?? 0, eventId: editing.id, selectionToken: remove ? null : selectedToken, precision: areaOnly ? "area_reference" : precision }), signal: active.signal });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error ?? "保存地点失败。");
-      if (!active.signal.aborted) onSaved(data.plan);
+      if (!active.signal.aborted) {
+        setEditingId(null);
+        resetSearch();
+        onSaved(data.plan);
+      }
     } catch (error) { if (!active.signal.aborted) setFeedback(error instanceof Error ? error.message : "保存失败，原计划已保留。"); }
     finally { if (!active.signal.aborted) { setBusy(false); setSaving(false); } }
   };
@@ -105,7 +114,6 @@ export function PlanMap({ tripId, plan, onSaved, selectedDayNumber, onDayChange,
     if (!plan.isCurrent || mode === "public_transit") return;
     const key = `${fromId}->${toId}`;
     setRouteBusyKey(key);
-    setRouteFeedback((current) => ({ ...current, [key]: "正在查询适用时刻的路线…" }));
     try {
       const response = await businessFetch(`/api/trips/${tripId}/plans/${plan.versionNumber}/routes`, {
         method: "POST",
@@ -119,54 +127,68 @@ export function PlanMap({ tripId, plan, onSaved, selectedDayNumber, onDayChange,
         }),
       });
       const data = await response.json();
-      if (!response.ok) throw new Error(data.error ?? "路线查询失败。");
+      if (!response.ok) throw new Error(data.error ?? "没能查到这段路线，原来的安排没有变。");
       setRouteFeedback((current) => ({ ...current, [key]: "" }));
+      setRouteModes((current) => Object.fromEntries(Object.entries(current).filter(([routeKey]) => routeKey !== key)));
+      setRouteDepartures((current) => Object.fromEntries(Object.entries(current).filter(([routeKey]) => routeKey !== key)));
       onSaved(data.plan);
     } catch (error) {
       setRouteFeedback((current) => ({
         ...current,
-        [key]: error instanceof Error ? error.message : "路线查询失败，原计划已保留。",
+        [key]: error instanceof Error ? error.message : "没能查到这段路线，原来的安排没有变。",
       }));
     } finally {
       setRouteBusyKey(null);
     }
   };
-  return <section className="mt-4 min-w-0" aria-label="地图定位">
-    <div className="flex flex-wrap items-center justify-between gap-3">
-      <div><h3 className="flex items-center gap-2 text-lg font-semibold text-charcoal"><MapPin className="size-5 text-sage" />行程地点</h3>
-        <p className="mt-1 text-sm leading-6 text-graphite">生成后即显示每日编号动线。虚线连接日程站点，建议位置可通过地点搜索进一步核对。</p></div>
-      <Link href="/settings#map-settings" className="min-h-11 py-2 text-sm text-sage underline">地图设置</Link>
+  const hasCarryOver = events.some((item) => item.visitLabel === "宿");
+  const openLocationEditor = (event: PlanEvent & { routeCarryOver?: boolean }) => {
+    const place = plan.places?.find((item) => item.id === event.placeId);
+    const context = eventDestinationContext({ ...plan, places: plan.places ?? [] }, event);
+    resetSearch(); setEditingId(event.id); setCity(context.city ?? ""); setKeywords(place ? place.name : context.targetName); setPrecision(place ? place.precision : (event.type === "accommodation" ? "area_reference" : "poi"));
+    requestAnimationFrame(() => editor.current?.scrollIntoView({ behavior: "smooth", block: "center" }));
+  };
+  return <section className="grid gap-(--space-6)" aria-label="地图定位">
+    <header className="flex flex-wrap items-center justify-between gap-x-(--space-6) gap-y-(--space-3)">
+      <h3 className="flex items-center gap-(--space-2) font-serif text-h3 text-ink"><MapPin aria-hidden="true" className="size-(--icon-md) text-accent" />行程地点</h3>
+      <div className="flex flex-wrap items-center gap-(--space-2)">
+        <label><span className="sr-only">地图日期</span><select data-review="map-days" aria-label="地图日期" value={day} onChange={(event) => { resetSearch(); setEditingId(null); setCityFilter(""); onDayChange(Number(event.target.value)); }} className={`${fieldMd} w-56`}>{days.map((item) => <option key={item.dayNumber} value={item.dayNumber}>第 {item.dayNumber} 天 · {formatDayDate(item.date)}</option>)}</select></label>
+        <label><span className="sr-only">地图范围</span><select aria-label="地图范围" value={filter} onChange={(event) => setCityFilter(event.target.value)} className={`${fieldMd} w-44`}><option value="">当天全部地点</option>{cities.map((item) => <option key={item} value={item}>只看{item}</option>)}</select></label>
+      </div>
+    </header>
+    {!plan.isCurrent && <p className="flex items-center gap-(--space-2) rounded-lg bg-sunken px-(--space-4) py-(--space-3) text-small text-ink-secondary"><Lock aria-hidden="true" className="size-(--icon-sm)" />这是旧版本，只能查看。</p>}
+    <div className="grid gap-(--space-8)">
+    <div className="grid min-w-0 items-start gap-(--space-6) lg:grid-cols-[minmax(0,1fr)_var(--w-aside)]">
+    <div className="min-w-0 lg:sticky lg:top-(--space-6) lg:flex lg:h-[min(calc(100dvh-2*var(--space-6)),var(--map-h-lg))] lg:flex-col">
+    <MapCanvas fill className="lg:min-h-0 lg:flex-1" markers={markers} routes={mapRoutes} focusEventId={selectedEventId} onEventSelect={selectEvent} />
+    <div className="mt-(--space-2) flex flex-wrap items-center gap-x-(--space-4) gap-y-(--space-1) text-caption text-ink-tertiary">
+      <ul aria-label="图例" className="flex flex-wrap gap-x-(--space-4) gap-y-(--space-1)">
+        <li className="inline-flex items-center gap-(--space-1)"><span aria-hidden="true" className="size-2 rounded-full bg-accent" />已确认</li>
+        <li className="inline-flex items-center gap-(--space-1)"><span aria-hidden="true" className="size-2 rounded-full border border-dashed border-accent" />建议位置</li>
+        <li className="inline-flex items-center gap-(--space-1)"><span aria-hidden="true" className="w-4 border-t-2 border-dashed border-cat-other" />示意路线</li>
+        {hasCarryOver && <li>宿：前一晚的住处</li>}
+      </ul>
+      <Link href="/settings#map-settings" className="btn-ghost ml-auto">地图服务设置</Link>
     </div>
-    <div className="my-3 flex flex-wrap gap-3">
-      <label className="text-sm text-graphite">地图日期<select data-review="map-days" aria-label="地图日期" value={day} onChange={(event) => { resetSearch(); setEditingId(null); setCityFilter(""); onDayChange(Number(event.target.value)); }} className={inputStyle}>{days.map((item) => <option key={item.dayNumber} value={item.dayNumber}>第 {item.dayNumber} 天 · {item.date}</option>)}</select></label>
-      <label className="min-w-44 text-sm text-graphite">地图范围<select aria-label="地图范围" value={filter} onChange={(event) => setCityFilter(event.target.value)} className={inputStyle}><option value="">当天全部地点 · 跨城概览</option>{cities.map((item) => <option key={item} value={item}>{item} · 城市详图</option>)}</select></label>
+    {dayPlaces.length === 0 && <p className="mt-(--space-1) text-small text-ink-secondary">这天的地点还没确认，先按建议位置画出路线。</p>}
     </div>
-    <div className="grid min-w-0 items-start gap-6 lg:grid-cols-12">
-    <div className="min-w-0 rounded-2xl border border-sand bg-white p-4 shadow-sm lg:col-span-7 lg:sticky lg:top-5">
-    <MapCanvas markers={markers} routes={mapRoutes} focusEventId={selectedEventId} onEventSelect={selectEvent} />
-    <p className="mt-2 text-sm leading-6 text-graphite">编号按日程顺序排列；浅色点为 AI 建议或区域参考，虚线为动线示意。{dayPlaces.length === 0 ? "当天还没有已确认的地点，已先展示建议位置与行程连线。" : "可拖动地图，使用加减按钮或双指缩放。"}</p>
-    <ol aria-label="地图当日动线站点" className="mt-2 flex flex-wrap items-baseline gap-x-2 gap-y-1 text-sm leading-6 text-sage">{events.filter(({ event }) => markers.some((marker) => marker.events.some((item) => item.id === event.id))).map(({ event, visitLabel }, index) => <li key={event.id}>{index > 0 ? <span aria-hidden="true" className="mr-2 text-graphite">→</span> : null}<button type="button" onClick={() => selectEvent(event.id)} className="min-h-8 text-left">{visitLabel} {markers.find((marker) => marker.events.some((item) => item.id === event.id))?.name ?? event.title}</button></li>)}</ol>
-    {events.some((item) => item.visitLabel === "宿") && <p className="mt-2 text-sm text-graphite">“宿”表示从前晚住宿出发，不占用当天日程编号；查看日程会返回对应住宿那一晚。</p>}
-    <p className="mt-1 text-xs leading-6 text-graphite">免费地图 © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer" className="underline">OpenStreetMap contributors</a> · 搜索 Nominatim。按<a href="https://operations.osmfoundation.org/policies/nominatim/" target="_blank" rel="noreferrer" className="underline">使用规则</a>仅主动查询公共地点，串行请求不超过每秒一次并缓存结果，不提供自动补全或全量地点检索；请勿提交私人住址。</p>
-    </div>
-    <div className="min-w-0 space-y-5 lg:col-span-5">
-    {(plan.tickets ?? []).some((ticket) => ticket.status === "active" && ticket.confirmedAt) ? <section aria-label="跨城交通示意" className="rounded-2xl border border-sand bg-white p-4 shadow-sm">
-      <h4 className="text-sm font-semibold">跨城交通 · 站点示意</h4>
-      <p className="mt-1 text-xs leading-5 text-graphite">以下来自已确认票面；没有实际轨迹时不绘制城际导航路线。接驳与返家环节见门到门交通。</p>
-      <ul className="mt-2 space-y-2">{(plan.tickets ?? []).filter((ticket) => ticket.status === "active" && ticket.confirmedAt).map((ticket) => <li key={ticket.id} className="flex min-w-0 flex-wrap items-center justify-between gap-2 text-sm"><span className="min-w-0 break-words">{ticket.direction === "departure" ? "去程" : "返程"} · {ticket.serviceNumber || "班次待补"}：{ticket.fromName || "出发站待补"}{ticket.fromDetail ? ` ${ticket.fromDetail}` : ""} → {ticket.toName || "到达站待补"}{ticket.toDetail ? ` ${ticket.toDetail}` : ""}</span><button type="button" className={actionStyle} onClick={() => onEventSelect(ticket.eventId, "transport", plan.events.find((event) => event.id === ticket.eventId)?.dayNumber ?? day)}>查看交通票面</button></li>)}</ul>
+    <div className={`${panel} min-w-0 divide-y divide-line-hairline`}>
+    {(plan.tickets ?? []).some((ticket) => ticket.status === "active" && ticket.confirmedAt) ? <section aria-label="城际交通" className="px-(--space-5) pt-(--space-5)">
+      <h4 className="text-title text-ink">城际交通</h4>
+      <ul className="mt-(--space-2) divide-y divide-line-hairline">{(plan.tickets ?? []).filter((ticket) => ticket.status === "active" && ticket.confirmedAt).map((ticket) => <li key={ticket.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-(--space-3) py-(--space-3)"><p className="min-w-0 text-small text-ink"><span className="block text-caption text-ink-tertiary">{ticket.direction === "departure" ? "去程" : "返程"} · {ticket.serviceNumber || "车次未填"}</span>{ticket.fromName || "出发站未填"}{ticket.fromDetail ? ` ${ticket.fromDetail}` : ""} → {ticket.toName || "到达站未填"}{ticket.toDetail ? ` ${ticket.toDetail}` : ""}</p><button type="button" className="btn-ghost" onClick={() => onEventSelect(ticket.eventId, "transport", plan.events.find((event) => event.id === ticket.eventId)?.dayNumber ?? day)}>看车票</button></li>)}</ul>
     </section> : null}
-    <section className="min-w-0 rounded-2xl border border-sand bg-white p-4 shadow-sm" aria-label="城市路线">
-      <h4 className="flex items-center gap-2 text-base font-semibold text-charcoal"><Route className="size-5 text-sage" />当天相邻地点路线</h4>
-      <div className="mt-3 grid gap-3">
-        {routePairs.length === 0 ? <p className="rounded-md bg-shell px-4 py-3 text-sm text-graphite">至少确认两个地点后可查询路线。</p> : null}
+    <section aria-label="当天路线" className="px-(--space-5) pb-(--space-2) pt-(--space-5)">
+      <h4 className="flex items-center gap-(--space-2) text-title text-ink"><Route aria-hidden="true" className="size-(--icon-sm) text-accent" />当天路线</h4>
+      <div className="mt-(--space-2) divide-y divide-line-hairline">
+        {routePairs.length === 0 ? <p className="rounded-lg bg-sunken px-(--space-4) py-(--space-6) text-center text-small text-ink-secondary">确认两个以上地点后，就能查这天的路线。</p> : null}
         {routePairs.map(({ from, to, key }) => {
           const route = (plan.routeLegs ?? []).find((item) => item.fromEventId === from.event.id && item.toEventId === to.event.id);
           const originIssue = cityRouteOriginIssue(from.event);
-          if (originIssue) return <article key={key} className="min-w-0 rounded-md border border-sand bg-white p-4">
-            <h5 className="text-sm font-semibold text-charcoal">{from.visitLabel}{from.event.title} → {to.visitLabel}{to.event.title}</h5>
-            <p className="mt-2 text-sm leading-6 text-clay-ink">{originIssue}</p>
-            {route ? <p className="mt-2 text-sm text-graphite">原路线起点不适用，耗时、到达和地图折线不再作为衔接依据。{!plan.isCurrent ? "历史费用保留原记录。" : "未确认路线费用需重新核对，已确认或已支付金额保留。"}</p> : null}
-            <button type="button" className={`${actionStyle} mt-3`} onClick={() => onEventSelect(from.event.id, "transport", from.event.dayNumber)}>核对门到门后段接驳</button>
+          if (originIssue) return <article key={key} className="grid gap-(--space-3) py-(--space-4)">
+            <h5 className="text-small font-medium text-ink">{from.visitLabel}{from.event.title} → {to.visitLabel}{to.event.title}</h5>
+            <p className="text-caption text-danger">{originIssue}</p>
+            {route ? <p className="text-small text-ink-secondary">原来的起点不对，这段路的耗时和到达时间不再作数。{!plan.isCurrent ? "费用按当时的记录保留。" : "没确认的路费要重新核对，已确认或已付的不变。"}</p> : null}
+            <button type="button" className="btn-ghost justify-self-start" onClick={() => onEventSelect(from.event.id, "transport", from.event.dayNumber)}>去补到站后的接驳</button>
           </article>;
           const mode = routeModes[key] ?? route?.mode ?? "walking";
           const date = from.event.date;
@@ -176,37 +198,39 @@ export function PlanMap({ tripId, plan, onSaved, selectedDayNumber, onDayChange,
           const selectionChanged = Boolean(route && (route.mode !== mode || route.departureTime !== departureTime || route.date !== date));
           const fromPlace = plan.places?.find((place) => place.id === from.event.placeId);
           const toPlace = plan.places?.find((place) => place.id === to.event.placeId);
+          const placesReady = Boolean(fromPlace && toPlace && fromPlace.precision === "poi" && toPlace.precision === "poi");
+          const missingPlaceEvent = !fromPlace || fromPlace.precision !== "poi" ? from.event : to.event;
+          const touchedTime = routeDepartures[key] !== undefined;
+          const hint = !sameDayConnection ? { tone: "info" as const, Icon: Info, text: "这两项不在同一天，只能查同一天里的路线。", action: null }
+            : touchedTime && (!departureTime || departureTime < from.event.endTime) ? { tone: "danger" as const, Icon: TriangleAlert, text: `出发时间不能早于上一项结束的 ${from.event.endTime}。`, action: null }
+            : !placesReady && mode !== "public_transit" ? { tone: "warning" as const, Icon: CircleAlert, text: "起点或终点还没定到具体位置，先去定位再查路线。", action: <button type="button" className="btn-ghost" onClick={() => openLocationEditor(missingPlaceEvent)}>去定位</button> }
+            : selectionChanged ? { tone: "info" as const, Icon: Info, text: "交通方式或出发时间改了，下面还是原来的路线，点「查路线」更新。", action: null } : null;
           const externalLink = fromPlace && toPlace ? buildAmapTransitLink(fromPlace, toPlace) : null;
-          return <article key={key} className="min-w-0 rounded-md border border-sand bg-white p-4">
-            <h5 className="text-sm font-semibold text-charcoal">{from.visitLabel}{from.event.title} → {to.visitLabel}{to.event.title}</h5>
-            <form className="mt-3 grid min-w-0 gap-3 sm:grid-cols-2" onSubmit={(event) => { event.preventDefault(); void queryRoute(from.event.id, to.event.id, mode, departureTime); }}>
-              <label className="min-w-0 text-sm font-medium">交通方式<select data-review="route-mode" value={mode} disabled={busyRoute || !plan.isCurrent} className={inputStyle} onChange={(event) => { setRouteModes((current) => ({ ...current, [key]: event.target.value as RouteMode })); setRouteFeedback((current) => ({ ...current, [key]: "" })); }}>
+          return <article key={key} className="grid gap-(--space-3) py-(--space-4)">
+            <h5 className="text-small font-medium text-ink">{from.visitLabel}{from.event.title} → {to.visitLabel}{to.event.title}</h5>
+            <form className="grid grid-cols-[minmax(0,1fr)_7rem] items-end gap-(--space-2)" onSubmit={(event) => { event.preventDefault(); void queryRoute(from.event.id, to.event.id, mode, departureTime); }}>
+              <label className="grid gap-(--space-1) text-caption text-ink-tertiary">交通方式<select data-review="route-mode" value={mode} disabled={busyRoute || !plan.isCurrent} className={fieldMd} onChange={(event) => { setRouteModes((current) => ({ ...current, [key]: event.target.value as RouteMode })); setRouteFeedback((current) => ({ ...current, [key]: "" })); }}>
                 {(Object.keys(routeModeLabels) as RouteMode[]).map((item) => <option key={item} value={item}>{routeModeLabels[item]}</option>)}
               </select></label>
-              <label className="min-w-0 text-sm font-medium">出发时刻<input required type="time" value={departureTime} min={from.event.endTime} disabled={busyRoute || !plan.isCurrent} className={inputStyle} onChange={(event) => { setRouteDepartures((current) => ({ ...current, [key]: event.target.value })); setRouteFeedback((current) => ({ ...current, [key]: "" })); }} /></label>
-              {mode !== "public_transit" ? <button type="submit" disabled={busyRoute || !plan.isCurrent || !sameDayConnection || !fromPlace || !toPlace || fromPlace.precision !== "poi" || toPlace.precision !== "poi"} className={`${actionStyle} self-end bg-sage text-white sm:col-span-2`}>{busyRoute ? "查询中…" : "查询并保存"}</button> : null}
+              <label className="grid gap-(--space-1) text-caption text-ink-tertiary">出发时间<input required type="time" value={departureTime} min={from.event.endTime} disabled={busyRoute || !plan.isCurrent} className={`${fieldMd} tabular-nums`} onChange={(event) => { setRouteDepartures((current) => ({ ...current, [key]: event.target.value })); setRouteFeedback((current) => ({ ...current, [key]: "" })); }} /></label>
+              {mode !== "public_transit" && placesReady && <button type="submit" aria-busy={busyRoute} disabled={busyRoute || !plan.isCurrent || !sameDayConnection} className="btn-secondary col-span-2 justify-self-end">{busyRoute ? <><Loader2 aria-hidden="true" className="size-(--icon-sm) animate-spin motion-reduce:animate-none" />正在查路线…</> : "查路线"}</button>}
             </form>
-            {!fromPlace || !toPlace || fromPlace.precision !== "poi" || toPlace.precision !== "poi" ? <p className="mt-2 text-sm leading-6 text-clay-ink">这条正式邻边尚缺具体地点，保留中间活动；请先核对两端入口，费用仍待确认。</p> : null}
-            {!sameDayConnection ? <p className="mt-2 text-sm leading-6 text-clay-ink">上一项跨日结束或下一项不在同一天；当前城市路线仅支持同日衔接，请在同一天的地点之间记录路线。</p> : null}
-            {!departureTime || departureTime < from.event.endTime ? <p className="mt-2 text-sm leading-6 text-clay-ink">请填写有效出发时刻，不能早于上一项结束时间 {from.event.endTime}。</p> : null}
-            {mode === "public_transit" ? <div className="mt-3 rounded-md bg-sage-soft/50 p-3 text-sm leading-6">
-              <p className="font-medium text-charcoal">公交／地铁通过外部地图查阅，再手动保存参考。</p>
-              {externalLink ? <a href={externalLink} target="_blank" rel="noopener noreferrer" className="mt-2 inline-flex min-h-11 items-center rounded-md border border-sage bg-white px-3 py-2 font-semibold text-sage">在高德查看公交路线</a> : null}
-              <p className="mt-2 text-graphite">打开后请核对起终点，并自行选择 {date} {departureTime}（北京时间）；链接只传入地点，不会自动设置日期和时刻，查询结果也不会自动回传。</p>
-              <p className="mt-1 text-graphite">点击后会将这两个地点交给高德地图查询，无需配置 API Key。本站不会自动查询公交班次，也不会依据人工记录绘制路线折线。</p>
+            {hint && <p role="status" className={`flex items-start gap-(--space-1) text-caption ${toneClass[hint.tone]}`}><hint.Icon aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />{hint.text}{hint.action}</p>}
+            {mode === "public_transit" ? <div className="grid gap-(--space-2) rounded-lg bg-sunken p-(--space-3) text-small text-ink-secondary">
+              <p className="font-medium">公交和地铁要在高德地图里查，查好后记在下面。</p>
+              {externalLink ? <a href={externalLink} target="_blank" rel="noopener noreferrer" className="btn-secondary justify-self-start">去高德查公交<ArrowUpRight aria-hidden="true" className="size-(--icon-sm)" /></a> : null}
+              <p>打开后选 {formatDayDate(date)} {departureTime} 出发，高德不会自动带上时间。</p>
             </div> : null}
-            {selectionChanged ? <p className="mt-3 rounded-md bg-clay-soft p-3 text-sm leading-6 text-clay-ink" role="status">当前选择已变化，下面保留的是原记录，不适用于当前选择。请按新时刻重新核实并保存。</p> : null}
             {route ? <RouteSummary route={route} selectionChanged={selectionChanged} /> : null}
             {mode === "public_transit" ? <ManualTransitForm key={`${plan.id}/${key}/${date}`} tripId={tripId} plan={plan} fromEventId={from.event.id} toEventId={to.event.id} date={date} departureTime={departureTime} route={route} disabled={!plan.isCurrent || busyRoute || !sameDayConnection || !departureTime || departureTime < from.event.endTime} onSaved={onSaved} /> : null}
-            {routeFeedback[key] ? <p className="mt-2 text-sm text-graphite" role="status">{routeFeedback[key]}</p> : null}
+            {routeFeedback[key] ? <p className="text-caption text-danger" role="alert">{routeFeedback[key]}</p> : null}
           </article>;
         })}
       </div>
     </section>
     </div>
     </div>
-    <div className="mt-6 min-w-0 space-y-5">
-    {!plan.isCurrent ? <p className="my-3 rounded bg-shell p-3 text-sm">历史版本只读，地点保留当时的确认记录。</p> : null}
+    <div className="min-w-0 space-y-5">
     <ul aria-label="当日活动地点" className="grid min-w-0 gap-4 sm:grid-cols-2 lg:grid-cols-3">
       {events.map(({ event, visitLabel }) => {
         const place = plan.places?.find((item) => item.id === event.placeId);
@@ -220,7 +244,7 @@ export function PlanMap({ tripId, plan, onSaved, selectedDayNumber, onDayChange,
           {place ? <><p className="mt-1 break-words text-sm leading-6 text-graphite">{place.city} · {place.address}</p><p className="mt-1 text-xs leading-5 text-graphite">{place.source} · {place.coordinateSystem} · 查询于 {new Date(place.retrievedAt).toLocaleDateString("zh-CN")}</p></> : null}
           <div className="mt-3 flex flex-wrap gap-2">
             <button type="button" className={`${actionStyle} inline-flex items-center gap-2`} aria-label={`查看日程：${visitLabel}${event.title}`} title={`查看日程：${visitLabel}${event.title}`} onClick={() => onEventSelect(event.id, "timeline", event.dayNumber)}><CalendarClock className="size-4" />查看日程</button>
-            <button type="button" disabled={!plan.isCurrent || busy || event.locked || event.status === "confirmed"} className={`${actionStyle} inline-flex items-center gap-2`} aria-label={`定位：${event.title}`} onClick={() => { const context = eventDestinationContext({ ...plan, places: plan.places ?? [] }, event); resetSearch(); setEditingId(event.id); setCity(context.city ?? ""); setKeywords(place?.name ?? context.targetName); setPrecision(place?.precision ?? (event.type === "accommodation" ? "area_reference" : "poi")); requestAnimationFrame(() => editor.current?.scrollIntoView({ behavior: "smooth", block: "center" })); }}><MapPin className="size-4" />{place ? "修改地点" : "搜索并定位"}</button>
+            <button type="button" disabled={!plan.isCurrent || busy || event.locked || event.status === "confirmed"} className={`${actionStyle} inline-flex items-center gap-2`} aria-label={`定位：${event.title}`} onClick={() => openLocationEditor(event)}><MapPin className="size-4" />{place ? "修改地点" : "搜索并定位"}</button>
           </div>
           {event.ticketManaged ? <p className="mt-1 text-xs text-graphite">地点由有效票面约束，变更请到门到门交通管理票据。</p> : event.locked || event.status === "confirmed" ? <p className="mt-1 text-xs text-graphite">先在时间轴解除锁定或确认，再修改地点。</p> : null}
         </li>;
@@ -241,6 +265,7 @@ export function PlanMap({ tripId, plan, onSaved, selectedDayNumber, onDayChange,
         <button type="button" disabled={busy} onClick={() => { resetSearch(); setEditingId(null); }} className={actionStyle}>保留原状并关闭</button>
         {busy && !saving ? <button type="button" onClick={() => { resetSearch(); setFeedback("已取消查询，原计划保持不变。"); }} className={actionStyle}>取消请求</button> : null}</div>
     </section> : null}
+    </div>
     </div>
   </section>;
 }

@@ -230,7 +230,7 @@ test("unavailable public transit retains ordered illustrative links without clai
   await expect.poll(() => mapFrame.locator(".serendipity-map-route-arrow").count()).toBeGreaterThan(0);
   expect(await mapFrame.locator("path.leaflet-interactive[stroke-dasharray]").count()).toBeGreaterThan(0);
   await expect(mapFrame.locator("path.leaflet-interactive:not([stroke-dasharray])")).toHaveCount(0);
-  await expect(page.getByText("虚线为动线示意", { exact: false })).toBeVisible();
+  await expect(page.getByRole("region", { name: "地图定位", exact: true }).getByRole("list", { name: "图例", exact: true })).toContainText("示意路线");
   await page.reload();
   await page.getByRole("tab", { name: "地图", exact: true }).click();
   await expect(page.locator("article").filter({ hasText: "③早餐 → ④Example Museum" }).getByText("暂无可用路线", { exact: false })).toBeVisible();

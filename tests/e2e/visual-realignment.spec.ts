@@ -174,7 +174,7 @@ test("顶部横向导航释放整行宽度，预算不拆金额、清单有阅�
     const locations = page.getByRole("list", { name: "当日活动地点", exact: true });
     await expect(locations).toBeVisible();
     sameWidth(await bounds(workspace), await bounds(locations));
-    expect((await bounds(locations)).top).toBeGreaterThanOrEqual((await bounds(page.getByRole("region", { name: "城市路线", exact: true }))).bottom);
+    expect((await bounds(locations)).top).toBeGreaterThanOrEqual((await bounds(page.getByRole("region", { name: "当天路线", exact: true }))).bottom);
     const stops = locations.locator(":scope > li");
     expect(await stops.count()).toBeGreaterThan(2);
     const first = await bounds(stops.nth(0)), second = await bounds(stops.nth(1));

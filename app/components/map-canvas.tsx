@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { isGeographicMapMarker, type MapMarker, type MapRoute } from "@/lib/map-link";
 import { RouteDiagram } from "./route-diagram";
 
-export function MapCanvas({ markers, routes = [], focusEventId, highlightedEventId = null, onEventHover, preview = false, compact = false, title, onReady, onEventSelect }: {
+export function MapCanvas({ markers, routes = [], focusEventId, highlightedEventId = null, onEventHover, preview = false, compact = false, title, onReady, onEventSelect, fill = false, className = "" }: {
   markers: MapMarker[];
   routes?: MapRoute[];
   focusEventId: string | null;
@@ -14,6 +14,8 @@ export function MapCanvas({ markers, routes = [], focusEventId, highlightedEvent
   title?: string;
   onReady?: (ready: boolean) => void;
   onEventSelect?: (eventId: string) => void;
+  fill?: boolean;
+  className?: string;
 }) {
   const container = useRef<HTMLDivElement>(null);
   const frame = useRef<HTMLIFrameElement>(null);
@@ -90,11 +92,13 @@ export function MapCanvas({ markers, routes = [], focusEventId, highlightedEvent
     window.addEventListener("message", receive);
     return () => window.removeEventListener("message", receive);
   }, [geographicMarkers, geographicRoutes, focusEventId, onReady, onEventSelect, onEventHover, attempt, diagramOnly, activated]);
-  if (diagramOnly) return <RouteDiagram markers={markers} routes={routes} focusEventId={focusEventId} highlightedEventId={highlightedEventId} onEventHover={onEventHover} onEventSelect={onEventSelect} />;
-  return <div ref={container} className="overflow-hidden rounded-md border border-sand bg-shell">
-    <div className="relative">{activated ? <iframe ref={frame} key={attempt} title={title ?? (preview ? "地图配置测试预览" : "行程地点地图")} src={frameUrl}
-      className={compact ? "h-[260px] w-full" : "h-[400px] w-full sm:h-[470px]"} referrerPolicy="strict-origin-when-cross-origin" />
-      : <div role="status" className={`${compact ? "h-[260px]" : "h-[400px] sm:h-[470px]"} grid place-items-center px-4 text-sm text-graphite`}>滚动到这里时加载地图，行程地点仍可查看。</div>}
+  if (diagramOnly) return fill
+    ? <div className={`${className} overflow-hidden rounded-xl border border-line bg-surface lg:flex lg:flex-col`}><RouteDiagram markers={markers} routes={routes} focusEventId={focusEventId} highlightedEventId={highlightedEventId} onEventHover={onEventHover} onEventSelect={onEventSelect} /></div>
+    : <RouteDiagram markers={markers} routes={routes} focusEventId={focusEventId} highlightedEventId={highlightedEventId} onEventHover={onEventHover} onEventSelect={onEventSelect} />;
+  return <div ref={container} className={fill ? `${className} overflow-hidden rounded-xl border border-line bg-surface lg:flex lg:flex-col` : "overflow-hidden rounded-md border border-sand bg-shell"}>
+    <div className={fill ? "relative lg:min-h-0 lg:flex-1" : "relative"}>{activated ? <iframe ref={frame} key={attempt} title={title ?? (preview ? "地图配置测试预览" : "行程地点地图")} src={frameUrl}
+      className={fill ? "h-(--map-h-sm) w-full sm:h-(--map-h-lg) lg:h-full" : compact ? "h-[260px] w-full" : "h-[400px] w-full sm:h-[470px]"} referrerPolicy="strict-origin-when-cross-origin" />
+      : <div role="status" className={`${fill ? "h-(--map-h-sm) sm:h-(--map-h-lg) lg:h-full" : compact ? "h-[260px]" : "h-[400px] sm:h-[470px]"} grid place-items-center px-4 text-sm text-graphite`}>滚动到这里时加载地图，行程地点仍可查看。</div>}
     {error && markers.length > 0 ? <div className="absolute inset-0 grid items-center bg-shell p-3"><RouteDiagram markers={markers} routes={routes} focusEventId={focusEventId} highlightedEventId={highlightedEventId} onEventHover={onEventHover} onEventSelect={onEventSelect} /></div> : null}</div>
     {error ? <div className="flex flex-wrap items-center justify-between gap-2 bg-clay-soft px-3 py-2 text-sm text-clay-ink" role="status">
       <span>{error}</span><button type="button" className="min-h-11 rounded border border-clay px-3" onClick={() => { onReady?.(false); setError(null); setAttempt((value) => value + 1); }}>重试地图</button>

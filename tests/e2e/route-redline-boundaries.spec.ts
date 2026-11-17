@@ -77,11 +77,11 @@ test("wrong-station outgoing routes are unavailable in the UI and API, and old g
     body: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=", "base64") }));
   await page.goto(`/trips/${trip.id}`);
   await page.getByRole("tab", { name: "地图", exact: true }).click();
-  const cityRoutes = page.getByRole("region", { name: "城市路线", exact: true });
+  const cityRoutes = page.getByRole("region", { name: "当天路线", exact: true });
   await expect(cityRoutes.getByText(/主交通的地图地点是出发站/)).toBeVisible();
   const invalidOrigin = cityRoutes.getByRole("article").filter({ hasText: "主交通的地图地点是出发站" });
-  await expect(invalidOrigin.getByRole("button", { name: "查询并保存" })).toHaveCount(0);
-  await expect(invalidOrigin.getByRole("link", { name: "在高德查看公交路线" })).toHaveCount(0);
+  await expect(invalidOrigin.getByRole("button", { name: "查路线" })).toHaveCount(0);
+  await expect(invalidOrigin.getByRole("link", { name: "去高德查公交" })).toHaveCount(0);
   const mapRegion = page.getByRole("region", { name: "地图定位", exact: true });
   await mapRegion.getByRole("heading", { name: "行程地点", exact: true }).scrollIntoViewIfNeeded();
   const frame = page.frameLocator('iframe[title="行程地点地图"]');
@@ -107,6 +107,6 @@ test("wrong-station outgoing routes are unavailable in the UI and API, and old g
     expect((await response.json()).error).toContain("出发站");
   }
   expect(await db.planVersion.count({ where: { tripId: trip.id } })).toBe(2);
-  await cityRoutes.getByRole("button", { name: "核对门到门后段接驳" }).click();
+  await cityRoutes.getByRole("button", { name: "去补到站后的接驳" }).click();
   await expect(page.getByRole("tab", { name: "门到门交通", exact: true })).toHaveAttribute("aria-selected", "true");
 });

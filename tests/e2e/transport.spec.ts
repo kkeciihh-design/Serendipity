@@ -278,7 +278,7 @@ test("high-speed rail drafts become stable active tickets and preserve both comp
   await exportDemo(trip.id, "train");
 
   await page.getByRole("tab", { name: "地图", exact: true }).click();
-  await page.getByRole("tabpanel", { name: "地图", exact: true }).getByRole("listitem").filter({ hasText: "G6023" }).getByRole("button", { name: "查看交通票面", exact: true }).click();
+  await page.getByRole("tabpanel", { name: "地图", exact: true }).getByRole("listitem").filter({ hasText: "G6023" }).getByRole("button", { name: "看车票", exact: true }).click();
   await expect(page.getByRole("tab", { name: "门到门交通", exact: true })).toHaveAttribute("aria-selected", "true");
   await expect(page.getByRole("button", { name: "返程", exact: true })).toHaveAttribute("aria-pressed", "true");
   await expect(chain).toContainText(returning.chainDestinationName!);
