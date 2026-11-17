@@ -84,10 +84,10 @@ test("corrects a mistaken refund category and binds two imported tickets to the 
   expect(saved.tickets[0]).toMatchObject({ costAllocation: { kind: "pending" }, importSource: { documentKind: "refund", confirmedDocumentKind: "ticket" } });
   expect(saved.costs.find((cost) => cost.id === `ticket-${saved.tickets[0].id}`)?.unitAmountCents).toBeNull();
   await page.getByRole("button", { name: "定一下怎么记账", exact: true }).click();
-  const binding = page.getByRole("region", { name: "核对票费归属", exact: true });
+  const binding = page.getByRole("region", { name: "这张票的钱怎么记？", exact: true });
   await binding.getByLabel("这张票如何计费").selectOption("cost-departure");
-  await binding.getByRole("checkbox", { name: "我已核对这张票与所选费用的归属", exact: true }).check();
-  await submit(page, binding, "确认费用归属");
+  await binding.getByRole("checkbox", { name: "就按这样记账", exact: true }).check();
+  await submit(page, binding, "就这样记");
   await page.unroute("**/api/ticket-import");
   importer = await importPreview(page, trip.snapshot.startDate!, "05车08B", "ticket");
   await importer.getByLabel("这张截图用于").selectOption("companion");
@@ -114,8 +114,8 @@ test("a persisted duplicate OCR draft can be skipped or explicitly confirmed as 
   await open(page, trip.id);
   const card = page.getByTestId(`ticket-${draftId}`);
   await card.getByRole("button", { name: "确认这张票" }).click();
-  let confirmation = page.getByRole("region", { name: "核对草稿票面", exact: true });
-  await expect(confirmation.getByRole("button", { name: "确认草稿生效" })).toBeDisabled();
+  let confirmation = page.getByRole("region", { name: "确认这张票已经买好？", exact: true });
+  await expect(confirmation.getByRole("button", { name: "确认这张票" })).toBeDisabled();
   await confirmation.getByLabel("这张草稿和已有的票是什么关系").selectOption("same");
   await confirmation.getByRole("button", { name: "跳过这张草稿" }).click();
   expect((await current(trip.id)).row.versionNumber).toBe(saved.row.versionNumber);
@@ -125,10 +125,10 @@ test("a persisted duplicate OCR draft can be skipped or explicitly confirmed as 
   await editor.getByRole("checkbox", { name: "我核对过这次补充的信息", exact: true }).check();
   await submit(page, editor, "保存草稿");
   await card.getByRole("button", { name: "确认这张票" }).click();
-  confirmation = page.getByRole("region", { name: "核对草稿票面", exact: true });
+  confirmation = page.getByRole("region", { name: "确认这张票已经买好？", exact: true });
   await confirmation.getByLabel("这张草稿和已有的票是什么关系").selectOption("companion");
-  await confirmation.getByRole("checkbox", { name: "我已核对这张草稿，确认是已购有效票", exact: true }).check();
-  await submit(page, confirmation, "确认草稿生效");
+  await confirmation.getByRole("checkbox", { name: "这张票已经买好，信息核对无误", exact: true }).check();
+  await submit(page, confirmation, "确认这张票");
   saved = await current(trip.id);
   expect(saved.tickets.filter((t) => t.status === "active")).toHaveLength(2);
   expect(saved.tickets.find((t) => t.id === draftId)?.seat).toBe("05车08B");

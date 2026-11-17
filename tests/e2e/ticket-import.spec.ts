@@ -146,11 +146,11 @@ test("same image skipped, companion kept and selected replacement/refund reuse s
   importer = await recognize(page, "refund.png"); await expect(importer.getByText("看起来是退票凭证。选出原来那张票，确认已经退掉。")).toBeVisible();
   await importer.getByLabel("这张截图用于").selectOption("refund"); await importer.getByLabel("原来的票", { exact: true }).selectOption(replacement.id);
   await importer.getByRole("button", { name: "去登记退票" }).click();
-  const refund = page.getByRole("region", { name: "核对指定退票", exact: true });
+  const refund = page.getByRole("region", { name: "登记这张票已退？", exact: true });
   await refund.getByRole("button", { name: "返回" }).click(); expect((await current(id)).versionNumber).toBe(row.versionNumber);
   await importer.getByRole("button", { name: "去登记退票" }).click();
   await refund.getByRole("checkbox", { name: "我已在官方平台办妥这张票的退票" }).check();
-  await refund.getByRole("button", { name: "确认记录退票" }).click();
+  await refund.getByRole("button", { name: "登记退票" }).click();
   await expect(page.getByTestId("plan-version-select")).toHaveText("第 5 版");
   row = await current(id); tickets = JSON.parse(row.tickets);
   expect(tickets.find((t) => t.id === replacement.id)?.status).toBe("cancelled"); expect(tickets.find((t) => t.id === companion.id)).toEqual(companion);

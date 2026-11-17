@@ -236,8 +236,8 @@ test("high-speed rail drafts become stable active tickets and preserve both comp
   await page.getByRole("tab", { name: "门到门交通", exact: true }).click();
   const draftCard = page.getByTestId(`ticket-${draft.tickets[0].id}`);
   await draftCard.getByRole("button", { name: "确认这张票", exact: true }).click();
-  await page.getByRole("checkbox", { name: /我已核对这张草稿/ }).check();
-  await saveAction(page, page.getByRole("button", { name: "确认草稿生效", exact: true }), 3);
+  await page.getByRole("region", { name: "确认这张票已经买好？", exact: true }).getByRole("checkbox", { name: "这张票已经买好，信息核对无误", exact: true }).check();
+  await saveAction(page, page.getByRole("region", { name: "确认这张票已经买好？", exact: true }).getByRole("button", { name: "确认这张票", exact: true }), 3);
   const active = await savedVersion(trip.id);
   expect(active.tickets).toHaveLength(1);
   expect(active.tickets[0]).toMatchObject({ id: draft.tickets[0].id, status: "active" });
@@ -402,12 +402,12 @@ test("specified replacement and cancellation preserve a companion ticket and sep
 
   const replacementCard = page.getByTestId(`ticket-${old.replacedByTicketId}`);
   await replacementCard.getByRole("button", { name: "登记退票", exact: true }).click();
-  await expect(page.getByRole("button", { name: "确认记录退票", exact: true })).toBeDisabled();
-  await page.getByRole("button", { name: "返回", exact: true }).click();
+  await expect(page.getByRole("region", { name: "登记这张票已退？", exact: true }).getByRole("button", { name: "登记退票", exact: true })).toBeDisabled();
+  await page.getByRole("region", { name: "登记这张票已退？", exact: true }).getByRole("button", { name: "返回", exact: true }).click();
   expect((await savedVersion(trip.id)).row.tickets).toBe(replaced.row.tickets);
   await replacementCard.getByRole("button", { name: "登记退票", exact: true }).click();
   await page.getByRole("checkbox", { name: /我已在官方平台办妥这张票的退票/ }).check();
-  await saveAction(page, page.getByRole("button", { name: "确认记录退票", exact: true }), 6);
+  await saveAction(page, page.getByRole("region", { name: "登记这张票已退？", exact: true }).getByRole("button", { name: "登记退票", exact: true }), 6);
   const cancelled = await savedVersion(trip.id);
   expect(cancelled.tickets.find((ticket) => ticket.id === old.replacedByTicketId)).toMatchObject({ status: "cancelled" });
   expect(cancelled.tickets.find((ticket) => ticket.id === companion.id)).toEqual(companion);
@@ -438,7 +438,7 @@ test("specified replacement and cancellation preserve a companion ticket and sep
   await page.getByRole("tab", { name: "门到门交通", exact: true }).click();
   await page.getByTestId(`ticket-${companion.id}`).getByRole("button", { name: "登记退票", exact: true }).click();
   await page.getByRole("checkbox", { name: /我已在官方平台办妥这张票的退票/ }).check();
-  await saveAction(page, page.getByRole("button", { name: "确认记录退票", exact: true }), 8);
+  await saveAction(page, page.getByRole("region", { name: "登记这张票已退？", exact: true }).getByRole("button", { name: "登记退票", exact: true }), 8);
   const allCancelled = await savedVersion(trip.id);
   expect(allCancelled.events.find((event) => event.id === "departure")).toMatchObject({ locked: false, status: "suggested" });
   expect(allCancelled.tickets.filter((ticket) => ticket.status === "active")).toHaveLength(0);
@@ -469,7 +469,7 @@ test("unconfirmed changed requirements still allow incomplete real ticket facts 
   await expect(card.getByTestId("transport-chain")).toContainText("时刻未填 到");
   await card.getByRole("button", { name: "登记退票", exact: true }).click();
   await page.getByRole("checkbox", { name: /我已在官方平台办妥这张票的退票/ }).check();
-  await saveAction(page, page.getByRole("button", { name: "确认记录退票", exact: true }), 3);
+  await saveAction(page, page.getByRole("region", { name: "登记这张票已退？", exact: true }).getByRole("button", { name: "登记退票", exact: true }), 3);
   const cancelled = await savedVersion(trip.id);
   expect(cancelled.tickets[0]).toMatchObject({ status: "cancelled", confirmedAt: active.tickets[0].confirmedAt });
   expect(cancelled.row).toMatchObject({ requestRevision: 2, requestSnapshot: original.row.requestSnapshot, requirementUpToDate: false });
@@ -535,8 +535,8 @@ test("editing a draft and filling missing active details keep the ticket ID whil
   expect(editedDraft.events).toEqual(original.events);
   expect(editedDraft.costs).toEqual(original.costs);
   await card.getByRole("button", { name: "确认这张票", exact: true }).click();
-  await page.getByRole("checkbox", { name: /我已核对这张草稿/ }).check();
-  await saveAction(page, page.getByRole("button", { name: "确认草稿生效", exact: true }), 4);
+  await page.getByRole("region", { name: "确认这张票已经买好？", exact: true }).getByRole("checkbox", { name: "这张票已经买好，信息核对无误", exact: true }).check();
+  await saveAction(page, page.getByRole("region", { name: "确认这张票已经买好？", exact: true }).getByRole("button", { name: "确认这张票", exact: true }), 4);
   const active = await savedVersion(trip.id);
   expect(active.events.find((event) => event.id === "departure")).toMatchObject({ locked: true, ticketTimingPending: true });
 
