@@ -36,7 +36,7 @@ test("defers map requests and their deadline until the map approaches the viewpo
   await page.goto("/settings#sources");
   const map = page.getByRole("region", { name: "地图服务设置" });
   await map.getByRole("button", { name: "测试免费地图加载" }).click();
-  await expect(map.getByText("滚动到这里时加载地图，行程地点仍可查看。", { exact: true })).toBeVisible();
+  await expect(map.locator("iframe")).toHaveCount(0);
   await page.clock.fastForward(21_000);
   expect(mapRequests).toBe(0);
   await expect(map.locator("iframe")).toHaveCount(0);

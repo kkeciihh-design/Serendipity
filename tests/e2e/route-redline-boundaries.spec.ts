@@ -73,8 +73,7 @@ test("wrong-station outgoing routes are unavailable in the UI and API, and old g
   const route = { ...manualReferenceRoute({ tripId: trip.id, date: trip.date, edit: manual }),
     mode: "walking", status: "verified", manualReference: undefined, polyline: [{ longitude: 113, latitude: 23 }, { longitude: 114, latitude: 24 }] };
   await db.planVersion.update({ where: { id: trip.plan.id }, data: { routeLegs: JSON.stringify([route]) } });
-  await page.route("https://tile.openstreetmap.org/**", (request) => request.fulfill({ contentType: "image/png",
-    body: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=", "base64") }));
+  await page.route("https://tile.openstreetmap.org/**", (request) => request.abort("internetdisconnected"));
   await page.goto(`/trips/${trip.id}`);
   await page.getByRole("tab", { name: "地图", exact: true }).click();
   const cityRoutes = page.getByRole("region", { name: "当天路线", exact: true });
@@ -86,13 +85,13 @@ test("wrong-station outgoing routes are unavailable in the UI and API, and old g
   await mapRegion.getByRole("heading", { name: "行程地点", exact: true }).scrollIntoViewIfNeeded();
   const frame = page.frameLocator('iframe[title="行程地点地图"]');
   await expect(frame.locator(".serendipity-map-pin")).toHaveCount(2);
-  await expect(frame.locator('.serendipity-map-pin[title="深圳北站 · 用户已确认"]')).toHaveCount(1);
-  await expect(frame.locator('.serendipity-map-pin[title="长沙博物馆 · 用户已确认"]')).toHaveCount(1);
+  await expect(frame.locator('.serendipity-map-pin[title="深圳北站"]')).toHaveCount(1);
+  await expect(frame.locator('.serendipity-map-pin[title="长沙博物馆"]')).toHaveCount(1);
   // Breakfast separates the two located stops, so neither a fabricated direct
   // link nor the rejected wrong-station geometry belongs on the basemap.
   await expect(frame.locator("path.leaflet-interactive[stroke-dasharray]")).toHaveCount(0);
   await expect(frame.locator("path.leaflet-interactive:not([stroke-dasharray])")).toHaveCount(0);
-  await expect(mapRegion.getByText("未定位安排保留在以下顺序图中，未画在底图上。", { exact: true })).toBeVisible();
+  await expect(mapRegion.getByText("5 个地方还没定位，没画在地图上。", { exact: true })).toBeVisible();
   const diagram = mapRegion.getByTestId("daily-route-diagram");
   await expect(diagram).toBeVisible();
   const diagramMarkers = diagram.getByTestId("daily-route-marker");

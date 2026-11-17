@@ -58,11 +58,11 @@ test("the sticky companion draws daily pins and routes on its basemap and select
   await expect(page.locator('[data-review="plan-day-content"] > div > time').first()).toHaveText(await firstDate.innerText());
   await expect(page).toHaveTitle("杭州 · 两日轻松漫游 · Serendipity");
   const companion = page.getByRole("complementary", { name: "当日伴随看板" });
-  const map = await expectCompanionBasemap(companion, 1);
-  await expect(map.locator('.serendipity-map-pin[title="柳浪闻莺 · 用户已确认"]')).toBeVisible();
-  await expect(map.locator('.serendipity-map-pin[title="河坊街 · 用户已确认"]')).toBeVisible();
-  await expect(map.locator('.serendipity-map-pin[title="龙井村 · 用户已确认"]')).toHaveCount(0);
-  await expect(map.locator('.serendipity-map-pin[title="柳浪闻莺 · 用户已确认"]')).toContainText("④");
+  const map = await expectCompanionBasemap(companion);
+  await expect(map.locator('.serendipity-map-pin[title="柳浪闻莺"]')).toBeVisible();
+  await expect(map.locator('.serendipity-map-pin[title="河坊街"]')).toBeVisible();
+  await expect(map.locator('.serendipity-map-pin[title="龙井村"]')).toHaveCount(0);
+  await expect(map.locator('.serendipity-map-pin[title="柳浪闻莺"]')).toContainText("4");
   await expect(map.locator(".serendipity-map-route-arrow").first()).toBeVisible();
   const tabs = page.getByRole("tablist", { name: "计划视图" });
   await expect(tabs.getByRole("tab")).toHaveCount(8);
@@ -83,9 +83,9 @@ test("the sticky companion draws daily pins and routes on its basemap and select
   await expect(secondDate).toHaveText(/^\d{1,2}月\d{1,2}日 周[日一二三四五六]$/);
   await expect(page.locator('[data-review="plan-day-content"] > div > time').first()).toHaveText(await secondDate.innerText());
   await expect(companion).toContainText("THE DAILY ROUTE · 02");
-  await expectCompanionBasemap(companion, 1);
-  await expect(map.locator('.serendipity-map-pin[title="柳浪闻莺 · 用户已确认"]')).toHaveCount(0);
-  const villagePin = map.locator('.serendipity-map-pin[title="龙井村 · 用户已确认"]');
+  await expectCompanionBasemap(companion);
+  await expect(map.locator('.serendipity-map-pin[title="柳浪闻莺"]')).toHaveCount(0);
+  const villagePin = map.locator('.serendipity-map-pin[title="龙井村"]');
   await expect(villagePin).toBeVisible();
   await villagePin.click();
   await expect(tabs.getByRole("tab", { name: "每日行程", exact: true })).toHaveAttribute("aria-selected", "true");
@@ -113,8 +113,8 @@ test("tablet and mobile retain both companion and chapters without horizontal pa
   await expect(page.getByRole("button", { name: /^第 2 天 / })).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByRole("button", { name: /^第 \d+ 项：龙井村寻茶$/ })).toBeVisible();
   await expect(companion).toContainText("THE DAILY ROUTE · 02");
-  const map = await expectCompanionBasemap(companion, 1);
-  await expect(map.locator('.serendipity-map-pin[title="龙井村 · 用户已确认"]')).toBeVisible();
+  const map = await expectCompanionBasemap(companion);
+  await expect(map.locator('.serendipity-map-pin[title="龙井村"]')).toBeVisible();
   expect(await db.planVersion.count({ where: { tripId } })).toBe(1);
 });
 
@@ -131,13 +131,13 @@ test("companion falls back only when tiles fail and retry restores its basemap, 
   await expect(companion.getByLabel("当日动线站点")).toContainText("柳浪闻莺");
   const retry = companion.getByRole("button", { name: "重试地图", exact: true });
   await expect(retry).toBeVisible();
-  await expect(companion.getByTestId("daily-route-diagram")).toHaveCount(2);
+  await expect(companion.getByTestId("daily-route-diagram")).toHaveCount(1);
 
   network.restore();
   await retry.click();
-  const map = await expectCompanionBasemap(companion, 1);
-  await expect(map.locator('.serendipity-map-pin[title="柳浪闻莺 · 用户已确认"]')).toBeVisible();
-  await expect(companion.getByTestId("daily-route-diagram")).toHaveCount(1);
+  const map = await expectCompanionBasemap(companion);
+  await expect(map.locator('.serendipity-map-pin[title="柳浪闻莺"]')).toBeVisible();
+  await expect(companion.getByTestId("daily-route-diagram")).toHaveCount(0);
   expect(await db.planVersion.count({ where: { tripId } })).toBe(1);
 });
 

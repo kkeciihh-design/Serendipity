@@ -136,7 +136,7 @@ test("map loading timeout keeps the itinerary readable", async ({ page, request 
   const mapPanel = page.getByRole("region", { name: "地图定位", exact: true });
   await mapPanel.getByRole("heading", { name: "行程地点", exact: true }).scrollIntoViewIfNeeded();
   await mapPanel.locator('iframe[title="行程地点地图"]').scrollIntoViewIfNeeded();
-  await expect(mapPanel.getByText("地图加载超时，文字地点仍可查看。请重试。", { exact: true })).toBeVisible({ timeout: 25_000 });
+  await expect(mapPanel.getByText("地图加载太慢，地点安排不受影响，可以点「重试地图」。", { exact: true })).toBeVisible({ timeout: 25_000 });
   await expect(mapPanel.getByRole("button", { name: "重试地图", exact: true })).toBeVisible();
   await expect(mapPanel.getByRole("button", { name: "定位：Example Museum", exact: true })).toBeVisible();
   expect(await prisma.planVersion.count({ where: { tripId: trip.id } })).toBe(1);
@@ -148,11 +148,11 @@ test("map numbers and timeline selections stay linked across edits and days", as
   await page.goto(`/trips/${trip.id}`);
   await page.getByRole("tab", { name: "地图", exact: true }).click();
   const mapFrame = page.frameLocator('iframe[title="行程地点地图"]');
-  const hotelPin = mapFrame.locator(".serendipity-map-pin").filter({ hasText: "③⑦" });
+  const hotelPin = mapFrame.locator(".serendipity-map-pin").filter({ hasText: "3·宿" });
   await expect(hotelPin).toBeVisible();
   await page.locator('iframe[title="行程地点地图"]').scrollIntoViewIfNeeded();
   await hotelPin.click();
-  const breakfastPopupButton = mapFrame.getByRole("button", { name: /3\. 08:00–08:30｜早餐/ });
+  const breakfastPopupButton = mapFrame.getByRole("button", { name: /3 08:00–08:30 早餐/ });
   await expect(breakfastPopupButton).toBeVisible();
   await breakfastPopupButton.focus();
   await page.keyboard.press("Enter");
@@ -164,7 +164,7 @@ test("map numbers and timeline selections stay linked across edits and days", as
   await page.getByRole("button", { name: "在地图上看：④Example Museum" }).click();
   // Leaflet briefly retains the previous popup while its fade-out completes.
   await expect(mapFrame.locator(".serendipity-map-popup strong")).toHaveCount(1);
-  await expect(mapFrame.locator(".serendipity-map-popup strong")).toHaveText("Example Museum · 用户已确认");
+  await expect(mapFrame.locator(".serendipity-map-popup strong")).toHaveText("Example Museum");
   await page.getByRole("tab", { name: "每日行程", exact: true }).click();
   await page.getByLabel("开始时间").fill("14:30");
   await page.getByLabel("时长（分钟）", { exact: true }).fill("120");
@@ -174,11 +174,11 @@ test("map numbers and timeline selections stay linked across edits and days", as
   await expect(page.getByRole("button", { name: "查看日程：⑥Example Museum" })).toBeVisible();
 
   await page.getByLabel("地图日期", { exact: true }).selectOption("2");
-  const crossDayPin = mapFrame.locator(".serendipity-map-pin").filter({ hasText: "②⑥" });
+  const crossDayPin = mapFrame.locator(".serendipity-map-pin").filter({ hasText: "2·6" });
   await expect(crossDayPin).toBeVisible();
   await page.locator('iframe[title="行程地点地图"]').scrollIntoViewIfNeeded();
   await crossDayPin.click();
-  const optionalPopupButton = mapFrame.getByRole("button", { name: /6\. 15:00–15:45｜可选加项/ });
+  const optionalPopupButton = mapFrame.getByRole("button", { name: /6 15:00–15:45 可选加项/ });
   await expect(optionalPopupButton).toBeVisible();
   await optionalPopupButton.click();
   await expect(page.getByRole("button", { name: /^第 2 天 / })).toHaveAttribute("aria-pressed", "true");

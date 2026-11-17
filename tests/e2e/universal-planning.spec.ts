@@ -124,7 +124,7 @@ for (const [provider, city] of [
       await expect(timeline).toContainText("手机挂绳随身系好");
     }
     const companion = page.getByRole("complementary", { name: "当日伴随看板" });
-    await expectCompanionBasemap(companion, 1);
+    await expectCompanionBasemap(companion);
     await expect(companion.getByLabel("当日动线站点")).toContainText("①");
     await expect(companion).toContainText("人均");
     await expect(companion).toContainText("2 人");
@@ -146,7 +146,7 @@ for (const [provider, city] of [
     await page.screenshot({ path: path.join(evidence, `${city}-desktop@2x.png`), fullPage: true });
     if (city === "九寨沟") {
       await page.setViewportSize({ width: 390, height: 844 });
-      await expectCompanionBasemap(companion, 1);
+      await expectCompanionBasemap(companion);
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
       await page.screenshot({ path: path.join(evidence, "九寨沟-mobile@2x.png"), fullPage: true });
     }

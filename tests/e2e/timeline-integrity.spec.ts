@@ -4,8 +4,6 @@ import { test, expect } from "./fixtures";
 import { controlledBasemap, expectCompanionBasemap } from "./basemap-helpers";
 import { mockTimelineIntegrityAdvisories, seedTimelineIntegrityTrip } from "./timeline-integrity-helpers";
 
-const visitLabels = Array.from("①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮⑯⑰⑱⑲⑳");
-
 async function expectUncompressedTimeline(timeline: Locator) {
   const rows = await timeline.evaluate((list) => Array.from(list.children, (row) => {
     const card = row.firstElementChild as HTMLElement;
@@ -84,9 +82,9 @@ for (const width of [1600, 390, 320]) {
         const expectedLevel = ["integrity-d1-preparation", "integrity-d1-home-breakfast"].includes(event.id) ? "briefing" : "experience";
         await expect(row).toHaveAttribute("data-timeline-level", expectedLevel);
         await expect(row.getByTestId("timeline-visit-number")).toHaveText(String(index + 1));
-        const pin = map.locator(`.serendipity-map-pin[title="${event.locationName} · 用户已确认 · 区域参考点"]`);
+        const pin = map.locator(`.serendipity-map-pin[title="${event.locationName}"]`);
         await expect(pin).toHaveCount(1);
-        await expect(pin).toHaveText(visitLabels[index]);
+        await expect(pin).toHaveText(String(index + 1));
       }
       await expect(page.locator(`#timeline-event-integrity-d${day}-breakfast`)).toContainText("07:30");
       await expect(page.locator(`#timeline-event-integrity-d${day}-morning-transfer`)).toContainText("08:00");
@@ -111,9 +109,9 @@ test("时间轴与真实地图双向悬停只高亮、不打开编辑或跳动�
   const map = await expectCompanionBasemap(companion);
   const card = page.locator("#timeline-event-integrity-d1-morning-sight > div");
   const main = card.getByRole("button", { name: "第 6 项：柳浪闻莺湖畔漫步", exact: true });
-  const pin = map.locator('.serendipity-map-pin[title="柳浪闻莺湖畔漫步 · 用户已确认 · 区域参考点"]');
+  const pin = map.locator('.serendipity-map-pin[title="柳浪闻莺湖畔漫步"]');
   const otherCard = page.locator("#timeline-event-integrity-d1-late-sight > div");
-  const otherPin = map.locator('.serendipity-map-pin[title="河坊街慢游 · 用户已确认 · 区域参考点"]');
+  const otherPin = map.locator('.serendipity-map-pin[title="河坊街慢游"]');
   await main.scrollIntoViewIfNeeded();
   const scrollBefore = await page.evaluate(() => window.scrollY);
   await main.hover();
