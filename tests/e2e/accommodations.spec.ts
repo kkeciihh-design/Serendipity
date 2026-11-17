@@ -53,7 +53,7 @@ test("hotel search candidates remain distinct from availability and confirm with
   await open(page, trip.id);
   await expect(page.getByRole("combobox", { name: "查看哪晚的住宿", exact: true })).toHaveCount(0);
   await propose(page); await page.getByRole("button", { name: "保存住宿选择", exact: true }).click(); await expect(page.getByTestId("plan-version-select")).toHaveText("第 2 版");
-  await page.getByRole("radio", { name: "已选好酒店", exact: true }).check(); await page.getByLabel("酒店完整名称").fill("演练酒店"); await page.getByRole("button", { name: "搜索酒店", exact: true }).click(); await page.getByRole("radio", { name: /演练酒店（长沙）/ }).check();
+  await page.getByRole("radio", { name: "已选好酒店", exact: true }).locator("..").click(); await expect(page.getByRole("radio", { name: "已选好酒店", exact: true })).toBeChecked(); await page.getByLabel("酒店完整名称").fill("演练酒店"); await page.getByRole("button", { name: "搜索酒店", exact: true }).click(); await page.getByRole("radio", { name: /演练酒店（长沙）/ }).check();
   await page.getByText("入住时间、寄存和怎么去（可选）", { exact: true }).click();
   await page.getByLabel("几点能入住").fill("14:00"); await page.getByLabel("几点前退房").fill("12:00");
   await propose(page); await expect(page.getByRole("region", { name: "调整后的样子", exact: true })).toContainText("确认实际酒店：演练酒店"); await expect(page.getByRole("region", { name: "调整后的样子", exact: true })).toContainText("不表示已预订");
@@ -74,10 +74,10 @@ test("load errors, save failures, cancelled previews and empty hotel searches ke
   });
   await page.goto(`/trips/${trip.id}`); await page.getByRole("tab", { name: "住宿推荐", exact: true }).click(); await page.getByRole("button", { name: "重新加载", exact: true }).click(); await expect(page.getByLabel("几间房")).toBeVisible();
   await page.getByLabel("几间房").fill("2"); await propose(page); await page.getByRole("button", { name: "保存住宿选择", exact: true }).click(); await expect(page.getByRole("tabpanel", { name: "住宿推荐", exact: true }).getByRole("alert")).toContainText("保存失败"); await expect(page.getByLabel("几间房")).toHaveValue("2");
-  await page.getByRole("button", { name: "返回修改", exact: true }).click(); await page.getByRole("radio", { name: "已选好酒店", exact: true }).check();
+  await page.getByRole("button", { name: "返回修改", exact: true }).click(); await page.getByRole("radio", { name: "已选好酒店", exact: true }).locator("..").click(); await expect(page.getByRole("radio", { name: "已选好酒店", exact: true })).toBeChecked();
   await page.route("**/places", (r) => r.fulfill({ json: { candidates: [] } })); await page.getByLabel("酒店完整名称").fill("不存在酒店"); await page.getByRole("button", { name: "搜索酒店", exact: true }).click(); await expect(page.getByText("没找到这家酒店，换个完整店名试试，也可以先定片区。", { exact: true })).toBeVisible();
   expect(await db.planVersion.count({ where: { tripId: trip.id } })).toBe(1);
-  await page.getByRole("radio", { name: "先定片区", exact: true }).check();
+  await page.getByRole("radio", { name: "先定片区", exact: true }).locator("..").click(); await expect(page.getByRole("radio", { name: "先定片区", exact: true })).toBeChecked();
   await page.route(url, async (r) => { if (r.request().method() === "POST") { await new Promise((resolve) => setTimeout(resolve, 1500)); return r.fulfill({ status: 503, json: { error: "迟到结果" } }).catch(() => undefined); } return r.continue(); });
   await page.getByRole("button", { name: "预览住宿选择", exact: true }).click(); await page.getByRole("button", { name: "取消本次查询", exact: true }).click(); await page.waitForTimeout(1700);
   await expect(page.getByRole("region", { name: "调整后的样子", exact: true })).toHaveCount(0); await expect(page.getByRole("button", { name: "预览住宿选择", exact: true })).toBeEnabled();

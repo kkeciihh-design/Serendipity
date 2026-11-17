@@ -875,7 +875,7 @@ test("budget tab shows totals from the plan snapshot and persists confirmed amou
     await page
       .getByLabel("单价（元）")
       .fill("70");
-    await page.getByLabel("已支付").check();
+    await page.getByRole("radio", { name: "已支付", exact: true }).locator("..").click(); await expect(page.getByRole("radio", { name: "已支付", exact: true })).toBeChecked();
     await page.getByRole("button", { name: "确认金额" }).click();
     await expect(
       page.getByText("已保存，存为第 2 版。"),

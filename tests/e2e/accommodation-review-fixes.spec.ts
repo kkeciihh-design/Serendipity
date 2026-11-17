@@ -46,7 +46,7 @@ test("an accommodation event link opens that night and keeps each night's draft 
     await expect(editor.getByLabel("几间房", { exact: true })).toBeVisible();
     expect(loads).toEqual(["d2-hotel"]);
     await editor.getByLabel("几间房", { exact: true }).fill("3");
-    await editor.getByRole("radio", { name: "已选好酒店", exact: true }).check();
+    await editor.getByRole("radio", { name: "已选好酒店", exact: true }).locator("..").click(); await expect(editor.getByRole("radio", { name: "已选好酒店", exact: true })).toBeChecked();
     await editor.getByLabel("酒店完整名称", { exact: true }).fill("第二晚尚未搜索的酒店草稿");
 
     await night.selectOption("d1-hotel");
@@ -55,7 +55,7 @@ test("an accommodation event link opens that night and keeps each night's draft 
     await expect(editor).toHaveAttribute("data-event-id", "d1-hotel");
     await expect(editor.getByLabel("几间房", { exact: true })).toBeVisible();
     await editor.getByLabel("几间房", { exact: true }).fill("5");
-    await editor.getByRole("radio", { name: "先定片区", exact: true }).check();
+    await editor.getByRole("radio", { name: "先定片区", exact: true }).locator("..").click(); await expect(editor.getByRole("radio", { name: "先定片区", exact: true })).toBeChecked();
     await page.goBack();
     await expect(night).toHaveValue("d2-hotel");
     await expect(editor.getByLabel("几间房", { exact: true })).toHaveValue("3");

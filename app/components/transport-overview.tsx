@@ -194,7 +194,7 @@ function TicketFields({ draft, setDraft, disabled, activeTicket, events, places 
   const accessFields = (prefix: "access" | "egress", label: string) => <fieldset className="min-w-0 grid gap-3 border-0 p-0">
     <legend className="mb-2 text-label font-semibold text-ink">{label}</legend>
     <div className="grid grid-cols-2 gap-3 sm:grid-cols-[10rem_8rem_8rem_minmax(0,1fr)]">
-      <label className="grid min-w-0 text-label text-ink-secondary"><span><span className="sr-only">{label}</span>方式</span><select value={draft[`${prefix}Mode`]} disabled={disabled} onChange={(event) => setDraft({ ...draft, [`${prefix}Mode`]: event.target.value })} className="field-control mt-1"><option value="">还没定</option>{Object.entries(accessLabels).map(([value, text]) => <option key={value} value={value}>{text}</option>)}</select></label>
+      <label className="grid min-w-0 text-label text-ink-secondary"><span><span className="sr-only">{label}</span>方式</span><select aria-label={`${label}方式`} value={draft[`${prefix}Mode`]} disabled={disabled} onChange={(event) => setDraft({ ...draft, [`${prefix}Mode`]: event.target.value })} className="field-control mt-1"><option value="">还没定</option>{Object.entries(accessLabels).map(([value, text]) => <option key={value} value={value}>{text}</option>)}</select></label>
       {field(`${prefix}DurationMinutes`, "总耗时（分钟）", "number", { min: 1, max: 1440, step: 1 }, label)}
       {field(`${prefix}FareCents`, "费用（元）", "number", { min: 0, max: 10000, step: 0.01 }, label)}
       {field(`${prefix}Note`, "备注", "text", { maxLength: 240, placeholder: "如：末班 22:30，打车约 ¥40" }, label)}

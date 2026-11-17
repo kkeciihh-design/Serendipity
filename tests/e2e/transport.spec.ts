@@ -369,7 +369,7 @@ test("specified replacement and cancellation preserve a companion ticket and sep
   await page.goto(`/trips/${trip.id}`);
   await page.getByRole("tab", { name: "预算", exact: true }).click();
   await page.getByRole("button", { name: /去程：G6012/ }).first().click();
-  await page.getByLabel("已支付", { exact: true }).check();
+  await page.getByRole("radio", { name: "已支付", exact: true }).locator("..").click(); await expect(page.getByRole("radio", { name: "已支付", exact: true })).toBeChecked();
   await page.getByRole("button", { name: "确认金额", exact: true }).click();
   await expect(page.getByTestId("plan-version-select")).toHaveText("第 4 版");
   const paid = await savedVersion(trip.id);

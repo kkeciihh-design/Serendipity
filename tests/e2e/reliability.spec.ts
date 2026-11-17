@@ -182,7 +182,7 @@ test("confirmed costs and per-stay nights agree across budget and timeline witho
     await budget.getByLabel("单价（元）").fill("300");
     await budget.getByRole("combobox", { name: /^计价方式/ }).selectOption("per_room_per_night");
     await expect(budget.getByLabel("住几晚", { exact: false })).toHaveValue("1");
-    await budget.getByLabel("已支付", { exact: true }).check();
+    await budget.getByRole("radio", { name: "已支付", exact: true }).locator("..").click(); await expect(budget.getByRole("radio", { name: "已支付", exact: true })).toBeChecked();
     await budget.getByRole("button", { name: "确认金额", exact: true }).click();
     await expect(page.getByTestId("plan-version-select")).toHaveText(`第 ${night + 4} 版`);
   }

@@ -90,6 +90,8 @@ test("选中日程后桌面标签页仍支持左右、Home、End，只有当前�
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto(`/trips/${seed.tripId}?view=timeline&day=2`);
   const event = seed.events.find((item) => item.id === "integrity-d2-morning-sight")!;
+  const card = page.locator(`#timeline-event-${event.id}`);
+  await expect(card.getByRole("button", { name: /^行程提醒：/ })).toHaveCount(3);
   await page.locator(`#timeline-event-trigger-${event.id}`).click();
   await expect(page.getByTestId("timeline-event-editor")).toBeFocused();
   const tabs = page.getByRole("tablist", { name: "计划视图", exact: true });

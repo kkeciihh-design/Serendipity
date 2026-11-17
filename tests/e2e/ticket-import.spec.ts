@@ -59,7 +59,7 @@ async function recognize(page: Page, name = "normal.png") {
 }
 async function review(page: Page, mode = "new", id?: string) {
   await panel(page).getByLabel("这张截图用于").selectOption(mode);
-  if (id) await panel(page).getByLabel("原来的票", { exact: true }).selectOption(id);
+  if (id) await panel(page).getByRole("combobox", { name: "原来的票", exact: true }).selectOption(id);
   await panel(page).getByRole("button", { name: "填进票面，继续核对" }).click();
   return page.getByRole("region", { name: "录入车票", exact: true });
 }
@@ -144,7 +144,7 @@ test("same image skipped, companion kept and selected replacement/refund reuse s
   expect(tickets.find((t) => t.id === companion.id)).toEqual(companion); expect(tickets.find((t) => t.id === first.id)?.status).toBe("replaced");
   const replacement = tickets.find((t) => t.id === tickets[0].replacedByTicketId)!;
   importer = await recognize(page, "refund.png"); await expect(importer.getByText("看起来是退票凭证。选出原来那张票，确认已经退掉。")).toBeVisible();
-  await importer.getByLabel("这张截图用于").selectOption("refund"); await importer.getByLabel("原来的票", { exact: true }).selectOption(replacement.id);
+  await importer.getByLabel("这张截图用于").selectOption("refund"); await importer.getByRole("combobox", { name: "原来的票", exact: true }).selectOption(replacement.id);
   await importer.getByRole("button", { name: "去登记退票" }).click();
   const refund = page.getByRole("region", { name: "登记这张票已退？", exact: true });
   await refund.getByRole("button", { name: "返回" }).click(); expect((await current(id)).versionNumber).toBe(row.versionNumber);
