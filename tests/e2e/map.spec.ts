@@ -64,21 +64,23 @@ test("chooses a specific station, persists a new version and keeps history read 
   const trip = await seed(request); await controlledMap(page, trip.id);
   await page.goto(`/trips/${trip.id}`);
   await page.getByRole("tab", { name: "地图", exact: true }).click();
-  await expect(page.getByText("当天还没有已确认的地点", { exact: false })).toBeVisible();
+  await expect(page.getByText("这天的地点还没确认，先按建议位置画出路线。", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "定位：Example Museum", exact: true }).click();
+  await expect(page.getByLabel("城市", { exact: true })).toBeFocused();
   await page.getByLabel("地点名称或公共地标").fill("深圳站");
-  await page.getByRole("button", { name: "搜索地点", exact: true }).click();
+  await page.getByRole("button", { name: "搜索", exact: true }).click();
   await page.getByRole("radio", { name: /深圳北站/ }).check();
   const saved = page.waitForResponse((response) => response.request().method() === "PATCH" && response.url().endsWith("/places"));
-  await page.getByRole("button", { name: "确认地点并保存新版本" }).click();
+  await page.getByRole("button", { name: "保存地点", exact: true }).click();
   expect((await saved).status()).toBe(200);
   await expect(page.getByTestId("plan-version-select")).toHaveText("第 2 版");
-  await expect(page.getByText("用户已确认地点", { exact: true })).toBeVisible();
+  await expect(page.getByRole("list", { name: "当日活动地点", exact: true }).getByText("已确认", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "定位：Example Museum", exact: true })).toBeFocused();
   await page.reload(); await page.getByRole("tab", { name: "地图", exact: true }).click();
-  await expect(page.getByText("深圳市龙华区深圳北站", { exact: false })).toBeVisible();
+  await expect(page.getByRole("list", { name: "当日活动地点", exact: true }).getByText("深圳北站 · 深圳市", { exact: true })).toBeVisible();
   await page.goto(`/trips/${trip.id}?planVersion=1`); await page.getByRole("tab", { name: "地图", exact: true }).click();
   await expect(page.getByRole("button", { name: "定位：Example Museum", exact: true })).toBeDisabled();
-  await expect(page.getByText("当天还没有已确认的地点", { exact: false })).toBeVisible();
+  await expect(page.getByText("这天的地点还没确认，先按建议位置画出路线。", { exact: true })).toBeVisible();
 });
 
 test("mobile day selection, area references and empty results remain usable", async ({ page, request }) => {
@@ -87,10 +89,10 @@ test("mobile day selection, area references and empty results remain usable", as
   await page.goto(`/trips/${trip.id}`); await selectPlanView(page, "map");
   await page.getByRole("button", { name: "定位：住宿区域", exact: true }).click();
   await page.getByLabel("地点名称或公共地标").fill("未知住宿区域");
-  await page.getByRole("button", { name: "搜索地点", exact: true }).click();
-  await expect(page.getByText("没有找到地点。", { exact: false })).toBeVisible();
-  await expect(page.getByRole("button", { name: "确认地点并保存新版本" })).toBeDisabled();
-  await page.getByRole("button", { name: "保留原状并关闭" }).click();
+  await page.getByRole("button", { name: "搜索", exact: true }).click();
+  await expect(page.getByRole("status").getByText("没找到这个地方。换个更具体的名字或附近的地标试试，原来的安排不受影响。", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "保存地点", exact: true })).toBeDisabled();
+  await page.getByRole("button", { name: "取消", exact: true }).click();
   await page.getByLabel("地图日期", { exact: true }).selectOption("2");
   await expect(page.getByRole("button", { name: "定位：返程交通", exact: true })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);

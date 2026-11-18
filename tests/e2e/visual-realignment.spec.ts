@@ -173,22 +173,28 @@ test("顶部横向导航释放整行宽度，预算不拆金额、清单有阅�
     await selectPlanView(page, "map");
     const locations = page.getByRole("list", { name: "当日活动地点", exact: true });
     await expect(locations).toBeVisible();
-    sameWidth(await bounds(workspace), await bounds(locations));
+    sameWidth(await bounds(workspace), await bounds(page.getByRole("region", { name: "当天地点", exact: true })));
     expect((await bounds(locations)).top).toBeGreaterThanOrEqual((await bounds(page.getByRole("region", { name: "当天路线", exact: true }))).bottom);
     const stops = locations.locator(":scope > li");
     expect(await stops.count()).toBeGreaterThan(2);
     const first = await bounds(stops.nth(0)), second = await bounds(stops.nth(1));
     expect(Math.abs(first.top - second.top)).toBeLessThanOrEqual(1);
     expect(second.left).toBeGreaterThan(first.right);
-    expect(first.width).toBeCloseTo(((await bounds(locations)).width - 32) / 3, 0);
+    expect(first.width).toBeCloseTo(((await bounds(locations)).width - 16) / 2, 0);
     await stops.first().getByRole("button", { name: /^定位：/ }).click();
-    const editor = page.getByRole("region", { name: /^定位 / });
+    const editor = page.getByRole("region", { name: /^给「.+」定位$/ });
     await expect(editor).toBeVisible();
-    sameWidth(await bounds(workspace), await bounds(editor));
+    sameWidth(await bounds(page.getByRole("region", { name: "当天路线", exact: true })), await bounds(editor));
+    await expect(editor.getByLabel("城市", { exact: true })).toBeFocused();
+    const map = page.locator('iframe[title="行程地点地图"]');
+    expect((await bounds(map)).right).toBeLessThanOrEqual((await bounds(editor)).left);
+    await expect(map).toBeInViewport();
     await page.screenshot({ path: test.info().outputPath("map.png"), fullPage: true });
     await page.setViewportSize({ width: 390, height: 844 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
-    sameWidth(await bounds(workspace), await bounds(stops.first()));
+    sameWidth(await bounds(workspace), await bounds(page.getByRole("region", { name: "当天地点", exact: true })));
+    expect((await bounds(stops.first())).width).toBeCloseTo((await bounds(locations)).width + 16, 0);
+    expect((await bounds(editor)).top).toBeGreaterThanOrEqual((await bounds(map)).bottom);
   } finally {
     await request.delete(`/api/trips/${tripId}`);
   }

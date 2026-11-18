@@ -2,7 +2,7 @@
 import { businessFetch } from "@/lib/business-fetch";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { ArrowUpRight, CalendarClock, CircleAlert, Info, Loader2, Lock, MapPin, Route, Search, TriangleAlert } from "lucide-react";
+import { ArrowUpRight, BadgeCheck, CircleAlert, CircleDashed, Info, Loader2, Lock, MapPin, Route, Search, TriangleAlert } from "lucide-react";
 import type { Place, SignedPlaceCandidate } from "@/lib/places";
 import { buildPlanOverviewDays } from "@/lib/plan-overview";
 import { numberPlanEvents } from "@/lib/map-link";
@@ -16,16 +16,20 @@ import type { PlanVersionClient } from "./plan-overview";
 import { MapCanvas } from "./map-canvas";
 import { ManualTransitForm } from "./manual-transit-form";
 import { RouteSummary, routeModeLabels } from "./route-summary";
-import timelineStyles from "./plan-timeline.module.css";
 import { eventDestinationContext } from "@/lib/destination-context";
 import { isAreaCandidate } from "@/lib/place-resolution";
 import { formatDayDate } from "@/lib/trip-format";
 import type { PlanEvent } from "@/lib/plan";
 
-const inputStyle = "mt-1 min-h-12 min-w-0 w-full rounded-md border border-sand bg-white px-3 py-2 text-base text-charcoal";
-const actionStyle = "min-h-12 min-w-0 rounded-md border border-sage px-4 py-2 text-sm font-semibold text-sage disabled:opacity-50";
 const panel = "rounded-xl border border-line-hairline bg-surface shadow-elev-1";
+const field = "block h-(--input-h) w-full rounded-lg border border-line bg-surface px-3 text-body text-ink placeholder:text-ink-tertiary hover:border-line-strong focus-visible:border-accent disabled:bg-sunken disabled:text-ink-disabled";
 const fieldMd = "block h-(--control-h-md) w-full rounded-lg border border-line bg-surface px-3 text-body text-ink placeholder:text-ink-tertiary hover:border-line-strong focus-visible:border-accent disabled:bg-sunken disabled:text-ink-disabled";
+const btnText = "-mx-2 inline-flex min-h-(--touch-min) items-center gap-1 rounded-md px-2 text-label text-accent hover:bg-hover active:bg-pressed disabled:text-ink-disabled md:min-h-(--control-h-sm)";
+const btnPrimary = "inline-flex h-(--control-h-md) items-center justify-center gap-2 rounded-lg bg-accent px-4 text-label text-accent-fg transition-colors duration-(--dur-fast) hover:bg-accent-hover active:bg-accent-active disabled:bg-sunken disabled:text-ink-disabled max-md:h-(--touch-min)";
+const btnSecondary = "inline-flex h-(--control-h-md) items-center justify-center gap-2 rounded-lg border border-line bg-surface px-4 text-label text-ink transition-colors duration-(--dur-fast) hover:bg-hover active:bg-pressed disabled:text-ink-disabled max-md:h-(--touch-min)";
+const btnGhost = "inline-flex h-(--control-h-sm) items-center gap-1.5 rounded-md px-3 text-label text-ink-secondary hover:bg-hover hover:text-ink active:bg-pressed";
+const chip = "inline-flex h-(--chip-h) items-center gap-1 rounded-full px-2.5 text-caption font-medium";
+const pinBadge = "grid h-(--chip-h) min-w-(--chip-h) shrink-0 place-items-center rounded-full border-2 border-surface bg-accent px-1 text-small font-semibold text-accent-fg tabular-nums shadow-elev-1 data-[status=source-resolved]:bg-warning-solid data-[status=ai-suggested]:border-dashed data-[status=ai-suggested]:border-accent data-[status=ai-suggested]:bg-surface data-[status=ai-suggested]:text-accent data-[status=unconfirmed]:border-dashed data-[status=unconfirmed]:border-ink-tertiary data-[status=unconfirmed]:bg-surface data-[status=unconfirmed]:text-ink-secondary";
 const toneClass: Record<"info" | "warning" | "danger", string> = { info: "text-info", warning: "text-warning", danger: "text-danger" };
 
 export type MapLinkTarget = "map" | "timeline" | "transport";
@@ -42,6 +46,8 @@ export function PlanMap({ tripId, plan, onSaved, selectedDayNumber, onDayChange,
   const days = buildPlanOverviewDays(plan.events, plan.requestSnapshot);
   const day = days.some((item) => item.dayNumber === selectedDayNumber) ? selectedDayNumber : days[0]?.dayNumber ?? 1;
   const editor = useRef<HTMLElement>(null);
+  const cityInput = useRef<HTMLInputElement>(null);
+  const locationTrigger = useRef<HTMLButtonElement>(null);
   const [cityFilter, setCityFilter] = useState("");
   const [editingId, setEditingId] = useState<string | null>(null);
   const [city, setCity] = useState(plan.requestSnapshot.destination ?? "");
@@ -55,7 +61,7 @@ export function PlanMap({ tripId, plan, onSaved, selectedDayNumber, onDayChange,
   const [routeDepartures, setRouteDepartures] = useState<Record<string, string>>({});
   const [routeFeedback, setRouteFeedback] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
-  const [feedback, setFeedback] = useState("");
+  const [feedback, setFeedback] = useState<{ role: "status" | "alert"; text: string } | null>(null);
   const controller = useRef<AbortController | null>(null);
   useEffect(() => () => controller.current?.abort(), []);
   const events = useMemo(() => numberPlanEvents(routeDayEvents(plan.events, plan.events.find((event) => event.dayNumber === day)?.date ?? "")), [plan.events, day]);
@@ -76,7 +82,7 @@ export function PlanMap({ tripId, plan, onSaved, selectedDayNumber, onDayChange,
   const editing = events.find((item) => item.event.id === editingId)?.event;
   const selected = candidates.find((candidate) => candidate.selectionToken === selectedToken);
   const areaOnly = selected && isAreaCandidate(selected);
-  const resetSearch = () => { controller.current?.abort(); setCandidates([]); setSelectedToken(""); setFeedback(""); setBusy(false); };
+  const resetSearch = () => { controller.current?.abort(); setCandidates([]); setSelectedToken(""); setFeedback(null); setBusy(false); };
   const selectEvent = useCallback((eventId: string) => {
     const event = plan.events.find((item) => item.id === eventId);
     if (event) onEventSelect(eventId, "timeline", event.dayNumber);
@@ -85,14 +91,14 @@ export function PlanMap({ tripId, plan, onSaved, selectedDayNumber, onDayChange,
   const search = async () => {
     if (!editing) return;
     const active = new AbortController(); controller.current?.abort(); controller.current = active;
-    setBusy(true); setCandidates([]); setSelectedToken(""); setFeedback("正在搜索地点…");
+    setBusy(true); setCandidates([]); setSelectedToken(""); setFeedback({ role: "status", text: "正在搜索地点…" });
     try {
       const response = await businessFetch(`/api/trips/${tripId}/plans/${plan.versionNumber}/places`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ expectedEditRevision: plan.editRevision ?? 0, eventId: editing.id, city, keywords }), signal: active.signal });
       const data = await response.json();
-      if (!response.ok) throw new Error(data.error ?? "地点搜索失败。");
+      if (!response.ok) throw new Error(data.error ?? "没能搜索地点，原来的安排没有变。");
       if (active.signal.aborted) return;
-      setCandidates(data.candidates); setFeedback(data.candidates.length ? "请核对城市、名称与完整地址，再选择地点。" : "没有找到地点。可换用更具体的名称或公共地标；此安排仍保留待确认位置。");
-    } catch (error) { if (!active.signal.aborted) setFeedback(error instanceof Error ? error.message : "地点搜索失败，原行程已保留。"); }
+      setCandidates(data.candidates); setFeedback({ role: "status", text: data.candidates.length ? "选一个最接近的，同名的多，看清城市和地址。" : "没找到这个地方。换个更具体的名字或附近的地标试试，原来的安排不受影响。" });
+    } catch (error) { if (!active.signal.aborted) setFeedback({ role: "alert", text: error instanceof Error ? error.message : "没能搜索地点，原来的安排没有变。" }); }
     finally { if (!active.signal.aborted) setBusy(false); }
   };
   const save = async (remove = false) => {
@@ -101,13 +107,15 @@ export function PlanMap({ tripId, plan, onSaved, selectedDayNumber, onDayChange,
     try {
       const response = await businessFetch(`/api/trips/${tripId}/plans/${plan.versionNumber}/places`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ expectedEditRevision: plan.editRevision ?? 0, eventId: editing.id, selectionToken: remove ? null : selectedToken, precision: areaOnly ? "area_reference" : precision }), signal: active.signal });
       const data = await response.json();
-      if (!response.ok) throw new Error(data.error ?? "保存地点失败。");
+      if (!response.ok) throw new Error(data.error ?? "没能保存地点，原来的安排没有变。");
       if (!active.signal.aborted) {
         setEditingId(null);
+        setSaving(false);
         resetSearch();
         onSaved(data.plan);
+        requestAnimationFrame(() => locationTrigger.current!.focus());
       }
-    } catch (error) { if (!active.signal.aborted) setFeedback(error instanceof Error ? error.message : "保存失败，原计划已保留。"); }
+    } catch (error) { if (!active.signal.aborted) setFeedback({ role: "alert", text: error instanceof Error ? error.message : "没能保存地点，原来的安排没有变。" }); }
     finally { if (!active.signal.aborted) { setBusy(false); setSaving(false); } }
   };
   const queryRoute = async (fromId: string, toId: string, mode: RouteMode, departureTime: string) => {
@@ -142,11 +150,15 @@ export function PlanMap({ tripId, plan, onSaved, selectedDayNumber, onDayChange,
     }
   };
   const hasCarryOver = events.some((item) => item.visitLabel === "宿");
-  const openLocationEditor = (event: PlanEvent & { routeCarryOver?: boolean }) => {
+  const openLocationEditor = (event: PlanEvent & { routeCarryOver?: boolean }, trigger: HTMLButtonElement) => {
+    locationTrigger.current = trigger;
     const place = plan.places?.find((item) => item.id === event.placeId);
     const context = eventDestinationContext({ ...plan, places: plan.places ?? [] }, event);
     resetSearch(); setEditingId(event.id); setCity(context.city ?? ""); setKeywords(place ? place.name : context.targetName); setPrecision(place ? place.precision : (event.type === "accommodation" ? "area_reference" : "poi"));
-    requestAnimationFrame(() => editor.current?.scrollIntoView({ behavior: "smooth", block: "center" }));
+    requestAnimationFrame(() => {
+      editor.current?.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "nearest" });
+      cityInput.current!.focus({ preventScroll: true });
+    });
   };
   return <section className="grid gap-(--space-6)" aria-label="地图定位">
     <header className="flex flex-wrap items-center justify-between gap-x-(--space-6) gap-y-(--space-3)">
@@ -172,6 +184,25 @@ export function PlanMap({ tripId, plan, onSaved, selectedDayNumber, onDayChange,
     </div>
     {dayPlaces.length === 0 && <p className="mt-(--space-1) text-small text-ink-secondary">这天的地点还没确认，先按建议位置画出路线。</p>}
     </div>
+    <div className="grid min-w-0 gap-(--space-4)">
+    {editing ? <section ref={editor} aria-labelledby="place-editor-title" className={`${panel} grid gap-(--space-4) p-(--space-5)`}>
+      <h4 id="place-editor-title" className="text-title text-ink">给「{editing.title}」定位</h4>
+      <form className="grid gap-(--space-3)" onSubmit={(event) => { event.preventDefault(); void search(); }}>
+        <label className="grid gap-(--space-2) text-label text-ink">城市<input ref={cityInput} required value={city} maxLength={100} disabled={busy} className={field} onChange={(event) => { setCity(event.target.value); setCandidates([]); setSelectedToken(""); }} /></label>
+        <label className="grid gap-(--space-2) text-label text-ink">地点名称或公共地标<input required value={keywords} maxLength={120} disabled={busy} className={field} aria-describedby="place-hint" onChange={(event) => { setKeywords(event.target.value); setCandidates([]); setSelectedToken(""); }} /><span id="place-hint" className="text-caption text-ink-tertiary">同名的地方多，写全称，比如「深圳北站」。不要填私人住址。</span></label>
+        <button type="submit" disabled={busy} className={`${btnSecondary} justify-self-start`}><Search aria-hidden className="size-(--icon-sm)" />{busy && !saving ? "正在搜索…" : "搜索"}</button>
+      </form>
+      {feedback && <p role={feedback.role} className={feedback.role === "alert" ? "flex items-start gap-(--space-2) rounded-lg border border-danger-line bg-danger-bg px-(--space-3) py-(--space-2) text-small text-danger" : "text-small text-ink-secondary"}>{feedback.text}</p>}
+      <fieldset className="grid gap-(--space-2)"><legend className="sr-only">搜索结果</legend>{candidates.map((candidate) => <label key={candidate.poiId} className="flex cursor-pointer items-start gap-(--space-3) rounded-lg border border-line-hairline p-(--space-3) hover:bg-hover has-[:checked]:border-accent has-[:checked]:bg-accent-soft"><input type="radio" name="place-candidate" className="mt-0.5 size-4 shrink-0 accent-accent" checked={selectedToken === candidate.selectionToken} onChange={() => setSelectedToken(candidate.selectionToken)} disabled={busy} /><span className="min-w-0 break-words text-small"><strong className="block font-medium text-ink">{candidate.name} · {candidate.city}</strong>{candidate.address}<span className="block text-caption text-ink-tertiary">{candidate.category}</span></span></label>)}</fieldset>
+      {selected ? <label className="grid gap-(--space-2) text-label text-ink">精确程度<select value={areaOnly ? "area_reference" : precision} disabled={busy || Boolean(areaOnly)} onChange={(event) => setPrecision(event.target.value as Place["precision"])} className={field}><option value="poi">就是这个地方</option><option value="area_reference">大概在这一带</option></select></label> : null}
+      <footer className="flex flex-wrap items-center justify-end gap-(--space-2) border-t border-line-hairline pt-(--space-4)">
+        {busy && !saving && <button type="button" className={btnGhost} onClick={() => { resetSearch(); setFeedback({ role: "status", text: "已停止搜索。" }); }}>停止搜索</button>}
+        {editing.placeId && <button type="button" disabled={busy} className={btnSecondary} onClick={() => void save(true)}>先不定地点</button>}
+        <button type="button" disabled={busy} className={btnGhost} onClick={() => { resetSearch(); setEditingId(null); }}>取消</button>
+        {!selected && !busy && <span className="text-caption text-ink-tertiary">先选一个搜索结果</span>}
+        <button type="button" disabled={busy || !selected} className={btnPrimary} onClick={() => void save()}>{saving ? "正在保存…" : "保存地点"}</button>
+      </footer>
+    </section> : null}
     <div className={`${panel} min-w-0 divide-y divide-line-hairline`}>
     {(plan.tickets ?? []).some((ticket) => ticket.status === "active" && ticket.confirmedAt) ? <section aria-label="城际交通" className="px-(--space-5) pt-(--space-5)">
       <h4 className="text-title text-ink">城际交通</h4>
@@ -203,7 +234,7 @@ export function PlanMap({ tripId, plan, onSaved, selectedDayNumber, onDayChange,
           const touchedTime = routeDepartures[key] !== undefined;
           const hint = !sameDayConnection ? { tone: "info" as const, Icon: Info, text: "这两项不在同一天，只能查同一天里的路线。", action: null }
             : touchedTime && (!departureTime || departureTime < from.event.endTime) ? { tone: "danger" as const, Icon: TriangleAlert, text: `出发时间不能早于上一项结束的 ${from.event.endTime}。`, action: null }
-            : !placesReady && mode !== "public_transit" ? { tone: "warning" as const, Icon: CircleAlert, text: "起点或终点还没定到具体位置，先去定位再查路线。", action: <button type="button" className="btn-ghost" onClick={() => openLocationEditor(missingPlaceEvent)}>去定位</button> }
+            : !placesReady && mode !== "public_transit" ? { tone: "warning" as const, Icon: CircleAlert, text: "起点或终点还没定到具体位置，先去定位再查路线。", action: <button type="button" className="btn-ghost" onClick={(event) => openLocationEditor(missingPlaceEvent, event.currentTarget)}>去定位</button> }
             : selectionChanged ? { tone: "info" as const, Icon: Info, text: "交通方式或出发时间改了，下面还是原来的路线，点「查路线」更新。", action: null } : null;
           const externalLink = fromPlace && toPlace ? buildAmapTransitLink(fromPlace, toPlace) : null;
           return <article key={key} className="grid gap-(--space-3) py-(--space-4)">
@@ -230,42 +261,37 @@ export function PlanMap({ tripId, plan, onSaved, selectedDayNumber, onDayChange,
     </section>
     </div>
     </div>
-    <div className="min-w-0 space-y-5">
-    <ul aria-label="当日活动地点" className="grid min-w-0 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-      {events.map(({ event, visitLabel }) => {
+    </div>
+    <section aria-labelledby="day-places-title" className={`${panel} px-(--space-5) pb-(--space-2) pt-(--space-5)`}>
+    <h4 id="day-places-title" className="text-title text-ink">当天地点</h4>
+    <ul aria-label="当日活动地点" className="mt-(--space-2) grid gap-x-(--space-8) lg:grid-cols-2">
+      {events.map(({ event, visitLabel, visitNumber }) => {
         const place = plan.places?.find((item) => item.id === event.placeId);
         const presentation = timelinePresentation(event);
         const category = presentation.category === "preparation" ? "prep" : presentation.category;
-        return <li key={event.id} className={`${timelineStyles.eventCard} min-w-0 p-4`} data-category={category} data-selected={selectedEventId === event.id}>
-          <p className="flex items-center gap-2 text-sm text-graphite"><span aria-hidden="true" className={timelineStyles.visitBadge} data-category={category}>{visitLabel}</span>{event.ticketTimingPending ? "票面时刻待补 / 冲突" : `${event.startTime}–${event.endTime}`}</p>
-          <h4 className="mt-1 font-semibold text-charcoal">{event.title}</h4>
-          <p className="mt-1 break-words text-sm leading-6 text-charcoal">{place?.name ?? event.locationName ?? "尚未指定地点"}</p>
-          <p className="mt-1 text-sm text-sage">{place ? place.precision === "area_reference" ? "区域参考点 · 并非已订酒店" : place.confirmation === "source_resolved" ? "来源已解析 · 具体入口待核对" : "用户已确认地点" : "建议位置 · 已纳入每日动线"}</p>
-          {place ? <><p className="mt-1 break-words text-sm leading-6 text-graphite">{place.city} · {place.address}</p><p className="mt-1 text-xs leading-5 text-graphite">{place.source} · {place.coordinateSystem} · 查询于 {new Date(place.retrievedAt).toLocaleDateString("zh-CN")}</p></> : null}
-          <div className="mt-3 flex flex-wrap gap-2">
-            <button type="button" className={`${actionStyle} inline-flex items-center gap-2`} aria-label={`查看日程：${visitLabel}${event.title}`} title={`查看日程：${visitLabel}${event.title}`} onClick={() => onEventSelect(event.id, "timeline", event.dayNumber)}><CalendarClock className="size-4" />查看日程</button>
-            <button type="button" disabled={!plan.isCurrent || busy || event.locked || event.status === "confirmed"} className={`${actionStyle} inline-flex items-center gap-2`} aria-label={`定位：${event.title}`} onClick={() => openLocationEditor(event)}><MapPin className="size-4" />{place ? "修改地点" : "搜索并定位"}</button>
+        const status = !place ? "ai-suggested" : place.confirmation === "user_confirmed" ? "user-confirmed" : "source-resolved";
+        const statusKind = !place || place.precision === "area_reference" ? "neutral" : place.confirmation === "source_resolved" ? "warning" : "success";
+        const statusLabel = !place ? "建议位置" : place.precision === "area_reference" ? "大致区域，不是订好的酒店" : place.confirmation === "source_resolved" ? "找到了地址，入口还要确认" : "已确认";
+        const StatusIcon = statusKind === "success" ? BadgeCheck : statusKind === "warning" ? CircleAlert : CircleDashed;
+        const statusTone = statusKind === "success" ? "bg-success-bg text-success" : statusKind === "warning" ? "bg-warning-bg text-warning" : "bg-sunken text-ink-secondary";
+        const lockHint = event.ticketManaged ? "这个地点跟着车票走，要改请到「门到门交通」里改车票。" : event.locked || event.status === "confirmed" ? "这一项已锁定或已确认，先在日程里解锁再定位。" : null;
+        return <li key={event.id} className="-mx-(--space-2) grid min-w-0 grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-x-(--space-3) gap-y-(--space-1) rounded-lg border-t border-line-hairline px-(--space-2) py-(--space-4) data-[selected=true]:bg-selected" data-category={category} data-selected={selectedEventId === event.id}>
+          <span aria-hidden data-status={status} className={`${pinBadge} ${place && place.precision === "area_reference" ? "rounded-md" : ""}`}>{visitLabel === "宿" ? "宿" : visitNumber}</span>
+          <div className="grid min-w-0 gap-(--space-1)">
+            <p className="text-caption text-ink-tertiary tabular-nums">{event.ticketTimingPending ? "车票时间未填或有冲突" : `${event.startTime}–${event.endTime}`}</p>
+            <h5 className="text-body font-medium text-ink">{event.title}</h5>
+            <p className="break-words text-small text-ink-secondary">{place ? `${place.name} · ${place.city}` : event.locationName ?? "还没定地点"}</p>
+            <span className={`${chip} ${statusTone}`}><StatusIcon aria-hidden className="size-3.5" />{statusLabel}</span>
+            {lockHint && <p className="text-caption text-ink-tertiary">{lockHint}</p>}
           </div>
-          {event.ticketManaged ? <p className="mt-1 text-xs text-graphite">地点由有效票面约束，变更请到门到门交通管理票据。</p> : event.locked || event.status === "confirmed" ? <p className="mt-1 text-xs text-graphite">先在时间轴解除锁定或确认，再修改地点。</p> : null}
+          <div className="flex flex-col items-end gap-(--space-1)">
+            <button type="button" aria-label={`查看日程：${visitLabel}${event.title}`} className={btnText} onClick={() => onEventSelect(event.id, "timeline", event.dayNumber)}>查看日程</button>
+            <button type="button" disabled={!plan.isCurrent || busy || event.locked || event.status === "confirmed"} aria-label={`定位：${event.title}`} className={btnText} onClick={(clickEvent) => openLocationEditor(event, clickEvent.currentTarget)}>定位</button>
+          </div>
         </li>;
       })}
     </ul>
-    {editing ? <section ref={editor} className="min-w-0 rounded-2xl border border-sage bg-sage-soft/40 p-4" aria-label={`定位 ${editing.title}`}>
-      <h4 className="font-semibold text-charcoal">为“{editing.title}”确认地点</h4>
-      <form className="mt-3 grid min-w-0 gap-3 sm:grid-cols-2" onSubmit={(event) => { event.preventDefault(); void search(); }}>
-        <label className="min-w-0 text-sm font-medium">所在城市<input required value={city} maxLength={100} disabled={busy} className={inputStyle} onChange={(event) => { setCity(event.target.value); setCandidates([]); setSelectedToken(""); }} /></label>
-        <label className="min-w-0 text-sm font-medium">地点名称或公共地标<input required value={keywords} maxLength={120} disabled={busy} className={inputStyle} onChange={(event) => { setKeywords(event.target.value); setCandidates([]); setSelectedToken(""); }} /></label>
-        <button type="submit" disabled={busy} className={`${actionStyle} self-end bg-white sm:col-span-2`}><Search className="mr-1 inline size-4" />{busy ? "处理中…" : "搜索地点"}</button>
-      </form>
-      <p className="mt-3 text-sm leading-6 text-graphite" role="status">{feedback || "同名站点请核对完整名称与所在城市，例如深圳站和深圳北站。"}</p>
-      <div className="mt-3 grid gap-3 lg:grid-cols-2">{candidates.map((candidate) => <label key={candidate.poiId} className="flex cursor-pointer items-start gap-3 rounded-md border border-sand bg-white p-3"><input type="radio" name="place-candidate" className="mt-1 size-5 shrink-0" checked={selectedToken === candidate.selectionToken} onChange={() => setSelectedToken(candidate.selectionToken)} disabled={busy} /><span className="min-w-0 break-words text-sm leading-6"><strong className="block">{candidate.name} · {candidate.city}</strong>{candidate.address}<span className="block text-xs text-graphite">{candidate.category} · {candidate.coordinateSystem}</span></span></label>)}</div>
-      {selected ? <label className="mt-3 block text-sm">地点精度<select value={areaOnly ? "area_reference" : precision} disabled={busy || Boolean(areaOnly)} onChange={(event) => setPrecision(event.target.value as Place["precision"])} className={inputStyle}><option value="poi">准确地点（已核对具体站点／门店）</option><option value="area_reference">区域参考点（不是已订酒店）</option></select></label> : null}
-      <div className="mt-4 flex flex-wrap gap-3"><button type="button" disabled={busy || !selected} onClick={() => void save()} className={`${actionStyle} bg-sage text-white`}>确认地点并保存新版本</button>
-        {editing.placeId ? <button type="button" disabled={busy} onClick={() => void save(true)} className={actionStyle}>改为待确认位置</button> : null}
-        <button type="button" disabled={busy} onClick={() => { resetSearch(); setEditingId(null); }} className={actionStyle}>保留原状并关闭</button>
-        {busy && !saving ? <button type="button" onClick={() => { resetSearch(); setFeedback("已取消查询，原计划保持不变。"); }} className={actionStyle}>取消请求</button> : null}</div>
-    </section> : null}
-    </div>
+    </section>
     </div>
   </section>;
 }

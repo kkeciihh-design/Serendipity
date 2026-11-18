@@ -55,7 +55,7 @@ export function PlanCompanion({ plan, day, selectedEventId, highlightedEventId, 
   const remainingCount = remainingActive.length + remainingPending.length + warningCount;
   const emptyDay = <p className="grid justify-items-center gap-(--space-2) px-(--space-6) text-center text-small text-ink-secondary"><MapPin aria-hidden className="size-(--icon-lg) text-ink-disabled" />这天还没有要去的地方。</p>;
 
-  return <aside aria-labelledby="companion-map-title" className={styles.companion}>
+  return <aside aria-label="当天概览" className={styles.companion}>
     <section className={`${panel} overflow-hidden`} aria-labelledby="companion-map-title">
       <header className="flex items-center justify-between gap-(--space-2) px-(--space-4) pb-(--space-3) pt-(--space-4)">
         <h3 id="companion-map-title" className="font-serif text-title text-ink">第 {day.dayNumber} 天的路线</h3>
@@ -80,7 +80,7 @@ export function PlanCompanion({ plan, day, selectedEventId, highlightedEventId, 
       {chartCategories.length > 0 && <div className={styles.budgetBar} aria-hidden="true" data-testid="companion-budget-bar">{chartCategories.map((item) => <span key={item.category} data-category={item.category} style={{ flex: item.maxTotalCents }} />)}</div>}
       {hasKnownCosts && <dl className={styles.budgetCategories}>{categories.map((item) => <div key={item.category} className="flex min-w-0 items-center justify-between gap-(--space-2) text-small">
         <dt className="flex items-center gap-(--space-2) text-ink-tertiary"><span aria-hidden data-category={item.category} className="size-2 shrink-0 rounded-full bg-(--cat-transit)" />{item.label}</dt>
-        <dd className="font-medium text-ink tabular-nums">{!item.knownItemCount && item.unknownItemCount ? "—" : formatMoneyRange(item.minTotalCents, item.maxTotalCents)}</dd>
+        <dd className="font-medium text-ink tabular-nums">{!item.knownItemCount && item.unknownItemCount ? "待定" : formatMoneyRange(item.minTotalCents, item.maxTotalCents)}</dd>
       </div>)}</dl>}
       {budget.unknownItemCount > 0 && <p className="text-caption text-ink-tertiary">{budget.unknownItemCount} 项还没有价格，没算进去。</p>}
     </section>
@@ -88,7 +88,7 @@ export function PlanCompanion({ plan, day, selectedEventId, highlightedEventId, 
     <section aria-labelledby="companion-notes-title" className={`${panel} grid gap-(--space-3) p-(--space-4)`}>
       <header className="flex items-center justify-between gap-(--space-2)">
         <h3 id="companion-notes-title" className="flex items-center gap-(--space-2) text-title text-ink"><Bell aria-hidden className="size-(--icon-sm) text-accent" />出发前，留意一下</h3>
-        <button type="button" onClick={onAdvisories} className={btnText}>查看行程提醒</button>
+        <button type="button" onClick={onAdvisories} className={btnText}>全部提醒</button>
       </header>
       {advisories.error ? <div className="flex items-center justify-between gap-(--space-2)"><p role="alert" className="text-small text-danger">没能读取提醒，其他内容不受影响。</p><button type="button" className={btnText} onClick={() => void advisories.load()}>重试</button></div>
         : advisories.busy ? <div data-review-loading aria-hidden className="grid gap-(--space-2) transition-opacity duration-(--dur-base) delay-(--delay-loading) starting:opacity-0 motion-reduce:transition-none"><span className="h-4 rounded-sm bg-sunken" /><span className="h-4 rounded-sm bg-sunken" /></div>
