@@ -57,7 +57,7 @@ test("the sticky companion draws daily pins and routes on its basemap and select
   await expect(firstDate).toHaveText(/^\d{1,2}月\d{1,2}日 周[日一二三四五六]$/);
   await expect(page.locator('[data-review="plan-day-content"] > div > time').first()).toHaveText(await firstDate.innerText());
   await expect(page).toHaveTitle("杭州 · 两日轻松漫游 · Serendipity");
-  const companion = page.getByRole("complementary", { name: "当日伴随看板" });
+  const companion = page.getByRole("complementary", { name: /^第 \d+ 天的路线$/ });
   const map = await expectCompanionBasemap(companion);
   await expect(map.locator('.serendipity-map-pin[title="柳浪闻莺"]')).toBeVisible();
   await expect(map.locator('.serendipity-map-pin[title="河坊街"]')).toBeVisible();
@@ -82,7 +82,7 @@ test("the sticky companion draws daily pins and routes on its basemap and select
   const secondDate = page.locator('[data-review="plan-days"] button[aria-pressed="true"] time');
   await expect(secondDate).toHaveText(/^\d{1,2}月\d{1,2}日 周[日一二三四五六]$/);
   await expect(page.locator('[data-review="plan-day-content"] > div > time').first()).toHaveText(await secondDate.innerText());
-  await expect(companion).toContainText("THE DAILY ROUTE · 02");
+  await expect(companion).toContainText("第 2 天的路线");
   await expectCompanionBasemap(companion);
   await expect(map.locator('.serendipity-map-pin[title="柳浪闻莺"]')).toHaveCount(0);
   const villagePin = map.locator('.serendipity-map-pin[title="龙井村"]');
@@ -98,7 +98,7 @@ test("tablet and mobile retain both companion and chapters without horizontal pa
   const tripId = await seedEditorialTrip(request);
   await controlledBasemap(page);
   await page.goto(`/trips/${tripId}`);
-  const companion = page.getByRole("complementary", { name: "当日伴随看板" });
+  const companion = page.getByRole("complementary", { name: /^第 \d+ 天的路线$/ });
   const timeline = page.getByRole("list", { name: "当天的行程" });
   for (const width of [768, 390, 320]) {
     await page.setViewportSize({ width, height: 960 });
@@ -112,7 +112,7 @@ test("tablet and mobile retain both companion and chapters without horizontal pa
   await page.getByRole("button", { name: /^第 2 天 / }).click();
   await expect(page.getByRole("button", { name: /^第 2 天 / })).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByRole("button", { name: /^第 \d+ 项：龙井村寻茶$/ })).toBeVisible();
-  await expect(companion).toContainText("THE DAILY ROUTE · 02");
+  await expect(companion).toContainText("第 2 天的路线");
   const map = await expectCompanionBasemap(companion);
   await expect(map.locator('.serendipity-map-pin[title="龙井村"]')).toBeVisible();
   expect(await db.planVersion.count({ where: { tripId } })).toBe(1);
@@ -122,13 +122,13 @@ test("companion falls back only when tiles fail and retry restores its basemap, 
   const tripId = await seedEditorialTrip(request);
   const network = await controlledBasemap(page, false);
   await page.goto(`/trips/${tripId}`);
-  const companion = page.getByRole("complementary", { name: "当日伴随看板" });
-  await companion.getByRole("heading", { name: "今天，走过这些地方", exact: true }).scrollIntoViewIfNeeded();
+  const companion = page.getByRole("complementary", { name: /^第 \d+ 天的路线$/ });
+  await companion.getByRole("heading", { name: /^第 \d+ 天的路线$/ }).scrollIntoViewIfNeeded();
   const fallback = companion.getByTestId("daily-route-diagram").first();
   await expect(fallback).toBeVisible();
   await expect(fallback.getByRole("button", { name: /柳浪闻莺/ })).toBeVisible();
   await expect(fallback.getByTestId("daily-route-line").first()).toBeAttached();
-  await expect(companion.getByLabel("当日动线站点")).toContainText("柳浪闻莺");
+  await expect(companion.getByLabel("当天的站点")).toContainText("柳浪闻莺");
   const retry = companion.getByRole("button", { name: "重试地图", exact: true });
   await expect(retry).toBeVisible();
   await expect(companion.getByTestId("daily-route-diagram")).toHaveCount(1);
@@ -149,23 +149,23 @@ test("companion budget distinguishes unknown amounts from free items and charts 
   await db.planVersion.update({ where: { id: plan.id }, data: { costs: JSON.stringify(unknown) } });
   await controlledBasemap(page);
   await page.goto(`/trips/${tripId}`);
-  const budget = page.getByRole("complementary", { name: "当日伴随看板" }).getByRole("region", { name: "全程预估总花费" });
-  await expect(budget.getByText("尚无报价", { exact: true })).toBeVisible();
+  const budget = page.getByRole("complementary", { name: /^第 \d+ 天的路线$/ }).getByRole("region", { name: "预计花费" });
+  await expect(budget.getByText("还没有价格", { exact: true })).toBeVisible();
   await expect(budget.getByText("0 元", { exact: true })).toHaveCount(0);
   await expect(budget.getByTestId("companion-budget-bar")).toHaveCount(0);
 
   const free = costs.map((cost) => ({ ...cost, unitAmountCents: 0, unitAmountMaxCents: 0 }));
   await db.planVersion.update({ where: { id: plan.id }, data: { costs: JSON.stringify(free) } });
   await page.reload();
-  await expect(budget.getByText("尚无报价", { exact: true })).toHaveCount(0);
+  await expect(budget.getByText("还没有价格", { exact: true })).toHaveCount(0);
   await expect(budget.getByText("0 元", { exact: true }).first()).toBeVisible();
   await expect(budget.getByTestId("companion-budget-bar")).toHaveCount(0);
 
   const mixed = unknown.map((cost) => cost.category === "accommodation" ? { ...cost, unitAmountCents: 26000, unitAmountMaxCents: 26000 } : cost);
   await db.planVersion.update({ where: { id: plan.id }, data: { costs: JSON.stringify(mixed) } });
   await page.reload();
-  await expect(budget.getByText("尚无报价", { exact: true })).toHaveCount(0);
+  await expect(budget.getByText("还没有价格", { exact: true })).toHaveCount(0);
   await expect(budget.getByTestId("companion-budget-bar").locator("span")).toHaveCount(1);
   await expect(budget.getByTestId("companion-budget-bar").locator("span")).toHaveAttribute("data-category", "accommodation");
-  await expect(budget).toContainText("项未报价费用未计入");
+  await expect(budget).toContainText("项还没有价格，没算进去。");
 });

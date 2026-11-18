@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowUpRight, Bell, Check, ChevronDown, MapPin, Wallet } from "lucide-react";
+import { Bell, Check, ChevronDown, MapPin, Maximize2, Wallet } from "lucide-react";
 import { useMemo } from "react";
 import { calculateBudgetSummary, formatMoneyRange } from "@/lib/budget";
 import { travelBudgetCategories } from "@/lib/budget-presentation";
@@ -8,11 +8,18 @@ import { numberPlanEvents } from "@/lib/map-link";
 import { buildDailyRouteLinks, buildDailyRouteMarkers } from "@/lib/route-illustration";
 import { cityRouteOriginIssue } from "@/lib/route-origin";
 import { routeDayEvents } from "@/lib/route-day";
+import { formatDayDate } from "@/lib/trip-format";
 import type { PlanOverviewDay } from "@/lib/plan-overview";
 import type { AdvisoryController } from "./advisory-panel";
 import { MapCanvas } from "./map-canvas";
 import type { PlanVersionClient } from "./plan-overview";
 import styles from "./plan-workspace.module.css";
+
+const panel = "rounded-xl border border-line-hairline bg-surface shadow-elev-1";
+const btnText = styles.textAction;
+const btnIcon = "inline-grid size-(--control-h-sm) place-items-center rounded-md text-ink-secondary transition-colors duration-(--dur-fast) hover:bg-hover hover:text-ink active:bg-pressed";
+const noteList = "divide-y divide-line-hairline";
+const noteRow = "grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-(--space-2) py-(--space-2)";
 
 export function PlanCompanion({ plan, day, selectedEventId, highlightedEventId, onEventHover, advisories, onEventSelect, onMap, onBudget, onAdvisories }: {
   plan: PlanVersionClient;
@@ -30,43 +37,72 @@ export function PlanCompanion({ plan, day, selectedEventId, highlightedEventId, 
   const markers = useMemo(() => buildDailyRouteMarkers(events, plan.places ?? [], plan.requestSnapshot.destination), [events, plan.places, plan.requestSnapshot.destination]);
   const routes = useMemo(() => buildDailyRouteLinks(events, markers, (plan.routeLegs ?? []).filter((route) =>
     !cityRouteOriginIssue(plan.events.find((event) => event.id === route.fromEventId)))), [plan, markers, events]);
+  const siteEvents = useMemo(() => {
+    const locatedEventIds = new Set(markers.flatMap((marker) => marker.events.map((event) => event.id)));
+    return numberPlanEvents(events).filter(({ event }) => locatedEventIds.has(event.id));
+  }, [events, markers]);
   const budget = useMemo(() => calculateBudgetSummary(plan.costs, plan.requestSnapshot), [plan]);
   const active = advisories.view?.items.filter((item) => item.date === day.date && (!item.acknowledged || item.severity === "action")) ?? [];
+  const visibleActive = active.slice(0, 3);
+  const remainingActive = active.slice(3);
   const categories = travelBudgetCategories(budget);
   const hasKnownCosts = categories.some((item) => item.knownItemCount > 0);
   const chartCategories = categories.filter((item) => item.maxTotalCents > 0);
+  const pendingLimit = Math.max(0, 3 - visibleActive.length);
+  const visiblePending = plan.pendingItems.slice(0, pendingLimit);
+  const remainingPending = plan.pendingItems.slice(pendingLimit);
+  const warningCount = plan.validationResults.warnings.length;
+  const remainingCount = remainingActive.length + remainingPending.length + warningCount;
+  const emptyDay = <p className="grid justify-items-center gap-(--space-2) px-(--space-6) text-center text-small text-ink-secondary"><MapPin aria-hidden className="size-(--icon-lg) text-ink-disabled" />这天还没有要去的地方。</p>;
 
-  return <aside aria-label="当日伴随看板" className={styles.companion}>
-    <section className={styles.companionCard} aria-labelledby="companion-map-title">
-      <div className={styles.companionHeading}>
-        <div><p className={styles.eyebrow}>THE DAILY ROUTE · {String(day.dayNumber).padStart(2, "0")}</p><h3 id="companion-map-title">今天，走过这些地方</h3></div>
-        <button type="button" onClick={onMap} className={styles.iconAction} aria-label="打开完整地图"><ArrowUpRight size={19} /></button>
-      </div>
-      {markers.length ? <div className={styles.companionMap}><MapCanvas markers={markers} routes={routes} focusEventId={selectedEventId} highlightedEventId={highlightedEventId} onEventHover={onEventHover} onEventSelect={onEventSelect} compact title="当日路线地图预览" /></div> : <div className={styles.mapPlaceholder}>
-        <MapPin size={27} strokeWidth={1.25} aria-hidden="true" /><p>当天尚未安排日程</p><span>添加安排后即可查看当日动线。</span>
-      </div>}
-      {markers.length ? <><ol className={styles.routeSequence} aria-label="当日动线站点">{numberPlanEvents(events).map(({ event, visitLabel }, index) => <li key={event.id}>{index > 0 ? <span className={styles.sequenceArrow} aria-hidden="true">→</span> : null}<button type="button" data-highlighted={highlightedEventId === event.id || selectedEventId === event.id} onMouseEnter={() => onEventHover(event.id)} onMouseLeave={() => onEventHover(null)} onFocus={() => onEventHover(event.id)} onBlur={() => onEventHover(null)} onClick={() => onEventSelect(event.id)}><span>{visitLabel}</span>{markers.find((marker) => marker.events.some((item) => item.id === event.id))?.name ?? event.title}</button></li>)}</ol><p className={styles.mapCaption}>按当日顺序绘制；建议位置与区域参考仅作动线示意，可打开完整地图核对入口。</p></> : null}
+  return <aside aria-labelledby="companion-map-title" className={styles.companion}>
+    <section className={`${panel} overflow-hidden`} aria-labelledby="companion-map-title">
+      <header className="flex items-center justify-between gap-(--space-2) px-(--space-4) pb-(--space-3) pt-(--space-4)">
+        <h3 id="companion-map-title" className="font-serif text-title text-ink">第 {day.dayNumber} 天的路线</h3>
+        <button type="button" onClick={onMap} aria-label="打开完整地图" className={btnIcon}><Maximize2 aria-hidden className="size-(--icon-sm)" /></button>
+      </header>
+      <MapCanvas markers={markers} routes={routes} focusEventId={selectedEventId} highlightedEventId={highlightedEventId} onEventHover={onEventHover} onEventSelect={onEventSelect} compact bleed title="当天路线地图" empty={emptyDay} />
+      {siteEvents.length > 0 && <ol aria-label="当天的站点" className="flex flex-wrap gap-(--space-1) p-(--space-4)">{siteEvents.map(({ event, visitNumber, visitLabel }) => <li key={event.id}>
+        <button type="button" data-highlighted={highlightedEventId === event.id || selectedEventId === event.id} onMouseEnter={() => onEventHover(event.id)} onMouseLeave={() => onEventHover(null)} onFocus={() => onEventHover(event.id)} onBlur={() => onEventHover(null)} onClick={() => onEventSelect(event.id)} className="inline-flex h-(--chip-h) max-w-full items-center gap-(--space-1) rounded-full border border-line-hairline bg-surface pl-(--space-1) pr-(--space-2) text-caption text-ink-secondary transition-colors duration-(--dur-fast) hover:bg-hover active:bg-pressed data-[highlighted=true]:border-accent data-[highlighted=true]:bg-accent-soft data-[highlighted=true]:text-accent">
+          <span className="grid size-5 shrink-0 place-items-center rounded-full bg-sunken font-semibold tabular-nums">{visitLabel === "宿" ? "宿" : visitNumber}</span>
+          <span className="truncate">{markers.find((marker) => marker.events.some((item) => item.id === event.id))?.name ?? event.title}</span>
+        </button>
+      </li>)}</ol>}
     </section>
 
-    <section className={`${styles.companionCard} ${styles.budgetCard}`} aria-labelledby="companion-budget-title">
-      <div className={styles.companionHeading}><h3 id="companion-budget-title"><Wallet size={16} aria-hidden="true" />全程预估总花费</h3><button type="button" onClick={onBudget} className={styles.textAction}>查看明细 <ArrowUpRight size={14} /></button></div>
-      <p className={styles.budgetTotal} data-testid="companion-budget-total">{hasKnownCosts ? formatMoneyRange(budget.totalMinCents, budget.totalMaxCents) : "尚无报价"}</p>
-      <p className={styles.budgetPerPerson} data-testid="companion-budget-per-person">人均 {hasKnownCosts ? formatMoneyRange(budget.perPersonMinCents, budget.perPersonMaxCents) : "—"}<span> · {budget.factors.travelerCount} 人同行</span></p>
-      <p className={styles.budgetCaption}>交通、门票、餐饮与住宿参考费用{budget.unknownItemCount ? ` · ${budget.unknownItemCount} 项未报价费用未计入` : " · 以实际预订为准"}</p>
-      {chartCategories.length ? <div className={styles.budgetBar} aria-hidden="true" data-testid="companion-budget-bar">{chartCategories.map((item) => <span key={item.category} data-category={item.category} style={{ flex: item.maxTotalCents }} />)}</div> : null}
-      {hasKnownCosts ? <dl className={styles.budgetCategories}>{categories.map((item) => <div key={item.category}><dt><i data-category={item.category} />{item.label}</dt><dd>{!item.knownItemCount && item.unknownItemCount ? "—" : formatMoneyRange(item.minTotalCents, item.maxTotalCents)}</dd></div>)}</dl> : null}
+    <section aria-labelledby="companion-budget-title" className={`${panel} grid gap-(--space-3) p-(--space-4)`}>
+      <header className="flex items-center justify-between gap-(--space-2)">
+        <h3 id="companion-budget-title" className="flex items-center gap-(--space-2) text-title text-ink"><Wallet aria-hidden className="size-(--icon-sm) text-accent" />预计花费</h3>
+        <button type="button" className={btnText} onClick={onBudget}>查看明细</button>
+      </header>
+      <p data-testid="companion-budget-total" className={hasKnownCosts ? "font-serif text-h1 text-ink tabular-nums" : "text-title text-ink-secondary"}>{hasKnownCosts ? formatMoneyRange(budget.totalMinCents, budget.totalMaxCents) : "还没有价格"}</p>
+      <p data-testid="companion-budget-per-person" className="text-small text-ink-secondary tabular-nums">人均 {hasKnownCosts ? formatMoneyRange(budget.perPersonMinCents, budget.perPersonMaxCents) : "待定"} · {budget.factors.travelerCount} 人</p>
+      {chartCategories.length > 0 && <div className={styles.budgetBar} aria-hidden="true" data-testid="companion-budget-bar">{chartCategories.map((item) => <span key={item.category} data-category={item.category} style={{ flex: item.maxTotalCents }} />)}</div>}
+      {hasKnownCosts && <dl className={styles.budgetCategories}>{categories.map((item) => <div key={item.category} className="flex min-w-0 items-center justify-between gap-(--space-2) text-small">
+        <dt className="flex items-center gap-(--space-2) text-ink-tertiary"><span aria-hidden data-category={item.category} className="size-2 shrink-0 rounded-full bg-(--cat-transit)" />{item.label}</dt>
+        <dd className="font-medium text-ink tabular-nums">{!item.knownItemCount && item.unknownItemCount ? "—" : formatMoneyRange(item.minTotalCents, item.maxTotalCents)}</dd>
+      </div>)}</dl>}
+      {budget.unknownItemCount > 0 && <p className="text-caption text-ink-tertiary">{budget.unknownItemCount} 项还没有价格，没算进去。</p>}
     </section>
 
-    <section className={`${styles.companionCard} ${styles.notesCard}`} aria-label="行程关键提醒">
-      <div className={styles.companionHeading}><h3><Bell size={16} aria-hidden="true" />出发前，留意一下</h3><button type="button" onClick={onAdvisories} className={styles.textAction}>查看行程提醒 <ArrowUpRight size={14} /></button></div>
-      {active.length ? <ul className={styles.conciseNotes}>{active.slice(0, 2).map((item) => <li key={item.id}><span className={styles.noteDot} /><button type="button" onClick={onAdvisories}>{item.targetName}：{item.title}</button></li>)}</ul> : null}
-      {advisories.error ? <p role="status">提醒未加载，暂时无法判断。<button type="button" className={styles.textAction} onClick={() => void advisories.load()}>重试</button></p> : !advisories.view ? <p role="status">正在读取提醒…</p> : null}
-      {plan.pendingItems.length ? <>
-        <ul className={styles.conciseNotes}>{plan.pendingItems.slice(0, 3).map((item) => <li key={item.id}><span className={styles.noteCircle} /><details className={styles.noteItem}><summary>{item.title}</summary><p>{item.reason}</p>{item.requiredBefore ? <span>建议在 {item.requiredBefore} 前确认</span> : null}</details></li>)}</ul>
-        {plan.pendingItems.length > 3 ? <details className={styles.notesDetails}><summary>查看其余待确认事项（{plan.pendingItems.length - 3}）<ChevronDown size={14} aria-hidden="true" /></summary><ul>{plan.pendingItems.slice(3).map((item) => <li key={item.id}><strong>{item.title}</strong><p>{item.reason}</p>{item.requiredBefore ? <span>建议在 {item.requiredBefore} 前确认</span> : null}</li>)}</ul></details> : null}
-      </> : advisories.view && !advisories.error && !advisories.busy && !active.length ? <p className={styles.noNotes}><Check size={15} aria-hidden="true" />暂无待确认事项</p> : null}
-      {plan.validationResults.warnings.length ? <details className={styles.notesDetails}><summary>行程校验提醒 · {plan.validationResults.warnings.length}<ChevronDown size={14} aria-hidden="true" /></summary><ul>{plan.validationResults.warnings.map((warning) => <li key={warning}>{warning}</li>)}</ul></details> : null}
+    <section aria-labelledby="companion-notes-title" className={`${panel} grid gap-(--space-3) p-(--space-4)`}>
+      <header className="flex items-center justify-between gap-(--space-2)">
+        <h3 id="companion-notes-title" className="flex items-center gap-(--space-2) text-title text-ink"><Bell aria-hidden className="size-(--icon-sm) text-accent" />出发前，留意一下</h3>
+        <button type="button" onClick={onAdvisories} className={btnText}>查看行程提醒</button>
+      </header>
+      {advisories.error ? <div className="flex items-center justify-between gap-(--space-2)"><p role="alert" className="text-small text-danger">没能读取提醒，其他内容不受影响。</p><button type="button" className={btnText} onClick={() => void advisories.load()}>重试</button></div>
+        : advisories.busy ? <div data-review-loading aria-hidden className="grid gap-(--space-2) transition-opacity duration-(--dur-base) delay-(--delay-loading) starting:opacity-0 motion-reduce:transition-none"><span className="h-4 rounded-sm bg-sunken" /><span className="h-4 rounded-sm bg-sunken" /></div>
+          : null}
+            {(visibleActive.length > 0 || visiblePending.length > 0) && <ul className={noteList}>
+              {visibleActive.map((item) => <li key={item.id} className={noteRow}><span aria-hidden className="mt-2 size-2 rounded-full bg-warning-solid" /><button type="button" onClick={onAdvisories} className="text-left text-small text-ink hover:text-accent">{item.targetName}：{item.title}</button></li>)}
+              {visiblePending.map((item) => <li key={item.id} className={noteRow}><span aria-hidden className="mt-2 size-2 rounded-full border border-accent-line" /><details className="group min-w-0"><summary className="flex cursor-pointer list-none items-center gap-(--space-2) text-small text-ink [&::-webkit-details-marker]:hidden"><span className="min-w-0 flex-1">{item.title}</span><ChevronDown aria-hidden className="size-(--icon-sm) text-ink-tertiary transition-transform duration-(--dur-fast) group-open:rotate-180" /></summary><p className="mt-(--space-1) text-small text-ink-secondary">{item.reason}</p>{item.requiredBefore && <p className="text-caption text-ink-tertiary">{formatDayDate(item.requiredBefore)} 前确认</p>}</details></li>)}
+            </ul>}
+            {remainingCount > 0 && <details className={`group ${styles.notesDetails}`}><summary className="flex min-h-(--control-h-md) cursor-pointer list-none items-center justify-between text-small text-ink-tertiary [&::-webkit-details-marker]:hidden">还有 {remainingCount} 项<ChevronDown aria-hidden className="size-(--icon-sm) transition-transform duration-(--dur-fast) group-open:rotate-180" /></summary><ul className={noteList}>
+              {remainingActive.map((item) => <li key={item.id} className={noteRow}><span aria-hidden className="mt-2 size-2 rounded-full bg-warning-solid" /><button type="button" onClick={onAdvisories} className="text-left text-small text-ink hover:text-accent">{item.targetName}：{item.title}</button></li>)}
+              {remainingPending.map((item) => <li key={item.id} className={noteRow}><span aria-hidden className="mt-2 size-2 rounded-full border border-accent-line" /><div><strong className="font-medium text-ink-secondary">{item.title}</strong><p className="text-ink-tertiary">{item.reason}</p>{item.requiredBefore && <span className="text-caption text-ink-tertiary">{formatDayDate(item.requiredBefore)} 前确认</span>}</div></li>)}
+              {plan.validationResults.warnings.map((warning) => <li key={warning} className={noteRow}><span aria-hidden className="mt-2 size-2 rounded-full border border-accent-line" /><span className="text-small text-ink-secondary">{warning}</span></li>)}
+            </ul></details>}
+            {advisories.view && !active.length && !plan.pendingItems.length && !warningCount && <p className="flex items-center gap-(--space-2) text-caption text-success"><Check aria-hidden className="size-(--icon-sm)" />出发前没有要特别留意的事。</p>}
     </section>
-    <p className={styles.companionFootnote}>留一点余地，给路上的不期而遇。</p>
   </aside>;
 }

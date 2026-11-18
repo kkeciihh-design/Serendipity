@@ -1,14 +1,20 @@
-.diagram { position: relative; isolation: isolate; height: 100%; min-height: var(--map-h-sm); overflow: hidden; background-color: var(--bg-sunken); background-image: radial-gradient(var(--line-hairline) 1px, transparent 1px); background-size: var(--space-6) var(--space-6); }
-.label { position: absolute; z-index: var(--z-raised); top: var(--space-3); left: var(--space-3); right: var(--space-3); display: flex; justify-content: space-between; gap: var(--space-4); color: var(--fg-tertiary); font-size: var(--fs-caption); line-height: var(--lh-caption); letter-spacing: var(--ls-caption); }
-.label span:first-child { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.label span:last-child { flex-shrink: 0; }
+.diagram { position: relative; isolation: isolate; height: 100%; min-height: var(--map-h-sm); margin: 0; overflow: hidden; background-color: var(--bg-sunken); background-image: radial-gradient(var(--line-hairline) 1px, transparent 1px); background-size: var(--space-6) var(--space-6); }
+.caption { position: absolute; z-index: var(--z-raised); top: var(--space-3); left: var(--space-3); max-width: calc(100% - 2 * var(--space-3)); padding: var(--space-1) var(--space-2); overflow: hidden; border-radius: var(--radius-full); background: var(--glass-light-bg); color: var(--fg-tertiary); font-size: var(--fs-caption); line-height: var(--lh-caption); text-overflow: ellipsis; white-space: nowrap; }
 .lines { position: absolute; inset: 0; width: 100%; height: 100%; }
 .line { color: var(--route-sketch); stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-dasharray: 4 5; }
-.arrow { fill: var(--route-sketch); }
-.pin { position: absolute; display: grid; min-width: 30px; height: 30px; padding: 0 var(--space-1); place-items: center; transform: translate(-50%, -50%); border: 2px solid var(--bg-surface); border-radius: var(--radius-full); background: var(--accent); box-shadow: var(--elev-1); color: var(--accent-fg); font: var(--fw-semibold) var(--fs-small)/1 var(--ff-sans); cursor: pointer; }
-.pin:hover { z-index: var(--z-raised); box-shadow: var(--elev-2); }
+.line[data-kind="walking"] { color: var(--route-walk); }
+.line[data-kind="public_transit"] { color: var(--route-transit); }
+.line[data-kind="driving"] { color: var(--route-drive); }
+.line[data-verified="true"] { stroke-dasharray: none; }
+.pin { position: absolute; left: var(--x); top: var(--y); translate: -50% -50%; display: grid; min-width: 30px; height: 30px; padding-inline: var(--space-1); place-items: center; box-sizing: border-box; border: 2px solid var(--bg-surface); border-radius: var(--radius-full); background: var(--accent); color: var(--accent-fg); font: var(--fw-semibold) var(--fs-small)/1 var(--ff-sans); font-variant-numeric: tabular-nums; box-shadow: var(--elev-1); cursor: pointer; transition: scale var(--dur-fast) var(--ease-standard), box-shadow var(--dur-fast) var(--ease-standard); }
+.pin::after { content: ""; position: absolute; inset: -7px; }
+.pin[data-status="source-resolved"] { background: var(--warning-solid); }
+.pin[data-status="ai-suggested"] { border: 2px dashed var(--accent); background: var(--bg-surface); color: var(--accent); }
+.pin[data-status="unconfirmed"] { border: 2px dashed var(--fg-tertiary); background: var(--bg-surface); color: var(--fg-secondary); }
+.pin:hover, .pin[data-highlighted="true"] { z-index: var(--z-raised); scale: 1.08; box-shadow: var(--elev-2); }
 .pin[data-selected="true"] { z-index: var(--z-raised); box-shadow: var(--ring-selected); }
+.pin:active { scale: .96; }
 .pin:focus-visible { outline: 2px solid var(--focus-color); outline-offset: 2px; }
-.pinGroup { position: absolute; display: flex; transform: translate(-50%, -50%); }
-.groupedPin { position: static; transform: none; }
-.legend { position: absolute; bottom: var(--space-2); left: var(--space-3); color: var(--fg-tertiary); font-size: var(--fs-caption); line-height: var(--lh-caption); }
+.pinGroup { position: absolute; left: var(--x); top: var(--y); translate: -50% -50%; display: flex; gap: 2px; padding: 2px; border-radius: var(--radius-full); background: var(--bg-surface); box-shadow: var(--elev-1); }
+.groupedPin { position: relative; left: auto; top: auto; translate: none; min-width: 26px; height: 26px; border-width: 0; box-shadow: none; }
+@media (prefers-reduced-motion: reduce) { .pin { transition: none; } }

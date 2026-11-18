@@ -187,9 +187,9 @@ test("提醒读取失败不会同时显示空状态成功文案", async ({ page,
   const trip = await seed(page, request);
   await page.route(`**/api/trips/${trip.tripId}/advisories*`, route => route.fulfill({ status: 503, json: { error: "合成离线" } }));
   await page.goto(`/trips/${trip.tripId}`);
-  const panel = page.getByRole("complementary", { name: "当日伴随看板" });
-  await expect(panel.getByText("提醒未加载，暂时无法判断。", { exact: false })).toBeVisible();
-  await expect(panel.getByText("暂无待确认事项", { exact: true })).toHaveCount(0);
+  const panel = page.getByRole("complementary", { name: /^第 \d+ 天的路线$/ });
+  await expect(panel.getByText("没能读取提醒，其他内容不受影响。", { exact: true })).toBeVisible();
+  await expect(panel.getByText("出发前没有要特别留意的事。", { exact: true })).toHaveCount(0);
   await expect(panel.getByRole("button", { name: "重试", exact: true })).toBeVisible();
 });
 
@@ -199,9 +199,9 @@ test("未定位活动保留非地理顺序图，预算左栏展示分类汇总�
   await db.planVersion.update({ where: { id: trip.planId }, data: { events: JSON.stringify(referenceEvents), places: "[]" } });
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto(`/trips/${trip.tripId}?day=2&view=timeline`);
-  const companion = page.getByRole("complementary", { name: "当日伴随看板" });
+  const companion = page.getByRole("complementary", { name: /^第 \d+ 天的路线$/ });
   await expect(companion.getByTestId("daily-route-diagram")).toBeVisible();
-  await expect(companion.locator('iframe[title="当日路线地图预览"]')).toHaveCount(0);
+  await expect(companion.locator('iframe[title="当天路线地图"]')).toHaveCount(0);
   await expect(companion.getByTestId("daily-route-line").first()).toBeAttached();
   await page.getByRole("tab", { name: "预算", exact: true }).click();
   const summary = page.locator('[aria-labelledby="plan-budget-summary-title"]');

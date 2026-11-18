@@ -41,7 +41,7 @@ test("recorded configured-model output preserves its detailed itinerary and map 
     await page.getByTestId("create-trip-submit").click();
     await expect(page.getByTestId("plan-version-select")).toHaveText("第 1 版", { timeout: 30000 });
     const timeline = page.getByRole("list", { name: "当天的行程" });
-    const companion = page.getByRole("complementary", { name: "当日伴随看板" });
+    const companion = page.getByRole("complementary", { name: /^第 \d+ 天的路线$/ });
     await expect(timeline).toContainText("黄龙九寨站");
     await expect(timeline).toContainText("彭丰村");
     await expectCompanionBasemap(companion);
@@ -53,7 +53,7 @@ test("recorded configured-model output preserves its detailed itinerary and map 
     await expect(timeline).toContainText("预约");
     await expect(timeline).toContainText("五花海");
     await expectCompanionBasemap(companion);
-    await expect(companion.getByLabel("当日动线站点")).toContainText("①");
+    await expect(companion.getByLabel("当天的站点")).toContainText("1");
     await page.screenshot({ path: path.join(evidence, "live-jiuzhaigou-day2-desktop@2x.png"), fullPage: true });
     await page.setViewportSize({ width: 390, height: 844 });
     await expectCompanionBasemap(companion);

@@ -1,9 +1,17 @@
 "use client";
 
-import { useId, useMemo } from "react";
-import { formatVisitNumber, markerLabel, type MapMarker, type MapRoute } from "@/lib/map-link";
+import { useMemo, type CSSProperties } from "react";
+import type { MapMarker, MapRoute } from "@/lib/map-link";
 import { toWgs84 } from "@/lib/places";
 import styles from "./route-diagram.module.css";
+
+function markerStatus(marker: MapMarker) {
+  return marker.illustrative ? "ai-suggested" : marker.confirmation === "user_confirmed" ? "user-confirmed" : marker.confirmation === "source_resolved" ? "source-resolved" : "unconfirmed";
+}
+
+function pinText(marker: MapMarker) {
+  return marker.events.map((event) => event.visitLabel === "宿" ? "宿" : String(event.visitNumber)).join("·");
+}
 
 function diagramPoints(markers: MapMarker[]) {
   const geographic = markers.map((marker) => marker.latitude != null && marker.longitude != null
@@ -19,13 +27,9 @@ function diagramPoints(markers: MapMarker[]) {
     x: west === east ? 180 : 40 + (point.longitude - west) / width * 280,
     y: south === north ? 130 : 47 + (north - point.latitude) / height * 163,
   } : {
-    // A non-geographic event gets a deterministic sequence position. This is
-    // presentation space only and never leaves the client diagram.
     x: markers.length === 1 ? 180 : 40 + index / (markers.length - 1) * 280,
     y: index % 2 === 0 ? 83 : 194,
   });
-  // Keep adjacent numbered pins readable at a small card size. This is a route
-  // illustration rather than a scale map, so modest collision offsets are OK.
   for (let pass = 0; pass < 40; pass++) {
     for (let a = 0; a < positions.length; a++) {
       for (let b = a + 1; b < positions.length; b++) {
@@ -44,44 +48,49 @@ function diagramPoints(markers: MapMarker[]) {
       position.y = Math.max(43, Math.min(221, position.y));
     }
   }
-  return positions;
+  return positions.map((position) => ({ x: position.x / 3.6, y: position.y / 2.6 }));
 }
 
-export function RouteDiagram({ markers, routes, focusEventId, highlightedEventId, onEventHover, onEventSelect }: {
+export function RouteDiagram({ markers, routes, focusEventId, highlightedEventId, onEventHover, onEventSelect, className = "" }: {
   markers: MapMarker[];
   routes: MapRoute[];
   focusEventId: string | null;
   highlightedEventId?: string | null;
   onEventHover?: (eventId: string | null) => void;
   onEventSelect?: (eventId: string) => void;
+  className?: string;
 }) {
-  const arrowId = useId().replaceAll(":", "");
   const positions = useMemo(() => diagramPoints(markers), [markers]);
   const pointByEvent = new Map(markers.flatMap((marker, index) => marker.events.map((event) => [event.id, positions[index]] as const)));
-  const city = [...new Set(markers.map((marker) => marker.city))].join(" · ");
-  return <div className={styles.diagram} data-testid="daily-route-diagram" aria-label="每日动线示意图">
-    <div className={styles.label}><span>{city || "每日行程"}</span><span>动线示意</span></div>
-    <svg viewBox="0 0 360 260" preserveAspectRatio="none" aria-hidden="true" className={styles.lines}>
-      <defs><marker id={arrowId} viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" className={styles.arrow} /></marker></defs>
+  const city = [...new Set(markers.map((marker) => marker.city).filter((value) => value !== "行程示意"))].join(" · ");
+  return <figure className={`${styles.diagram} ${className}`} data-testid="daily-route-diagram">
+    <figcaption className={styles.caption}>{city ? `${city}路线示意` : "路线示意"}（不按比例）</figcaption>
+    <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" className={styles.lines}>
       {routes.map((route) => {
         const from = pointByEvent.get(route.fromEventId); const to = pointByEvent.get(route.toEventId);
         if (!from || !to || from === to) return null;
-        const dx = to.x - from.x; const dy = to.y - from.y; const distance = Math.hypot(dx, dy);
-        if (distance < 1) return null;
-        const padding = Math.min(17, distance / 3);
-        return <line key={route.id} data-testid="daily-route-line" x1={from.x + dx / distance * padding} y1={from.y + dy / distance * padding} x2={to.x - dx / distance * padding} y2={to.y - dy / distance * padding} className={styles.line} markerEnd={`url(#${arrowId})`} />;
+        return <line key={route.id} data-testid="daily-route-line" data-kind={route.illustrative ? "sketch" : route.mode}
+          data-verified={route.status === "verified"} x1={from.x} y1={from.y} x2={to.x} y2={to.y} vectorEffect="non-scaling-stroke" className={styles.line} />;
       })}
     </svg>
     {markers.map((marker, index) => {
-      const selected = marker.events.some((event) => event.id === focusEventId || event.id === highlightedEventId);
       const point = positions[index];
-      if (marker.events.length > 1) return <div key={marker.placeId} className={styles.pinGroup} style={{ left: `${point.x / 3.6}%`, top: `${point.y / 2.6}%` }}>
-        {marker.events.map((event) => <button key={event.id} type="button" data-testid="daily-route-marker" className={`${styles.pin} ${styles.groupedPin}`} data-selected={event.id === focusEventId || event.id === highlightedEventId} onMouseEnter={() => onEventHover?.(event.id)} onMouseLeave={() => onEventHover?.(null)} onFocus={() => onEventHover?.(event.id)} onBlur={() => onEventHover?.(null)} onClick={() => onEventSelect?.(event.id)} aria-label={`${event.visitLabel ?? formatVisitNumber(event.visitNumber)} ${event.title}`} title={event.title}>{event.visitLabel ?? formatVisitNumber(event.visitNumber)}</button>)}
+      const markerStyle = { "--x": `${point.x}%`, "--y": `${point.y}%` } as CSSProperties;
+      if (marker.events.length > 1) return <div key={marker.placeId} className={styles.pinGroup} style={markerStyle}>
+        {marker.events.map((event) => {
+          const number = event.visitLabel === "宿" ? "宿" : String(event.visitNumber);
+          return <button key={event.id} type="button" data-testid="daily-route-marker" className={`${styles.pin} ${styles.groupedPin}`}
+            data-status={markerStatus(marker)} data-selected={event.id === focusEventId} data-highlighted={event.id === highlightedEventId}
+            onMouseEnter={() => onEventHover?.(event.id)} onMouseLeave={() => onEventHover?.(null)} onFocus={() => onEventHover?.(event.id)} onBlur={() => onEventHover?.(null)} onClick={() => onEventSelect?.(event.id)}
+            aria-label={`${number} ${event.title}`} title={event.title}>{number}</button>;
+        })}
       </div>;
-      return <button key={marker.placeId} type="button" data-testid="daily-route-marker" className={styles.pin} data-selected={selected} style={{ left: `${point.x / 3.6}%`, top: `${point.y / 2.6}%` }} onMouseEnter={() => onEventHover?.(marker.events[0].id)} onMouseLeave={() => onEventHover?.(null)} onFocus={() => onEventHover?.(marker.events[0].id)} onBlur={() => onEventHover?.(null)} onClick={() => onEventSelect?.(marker.events[0].id)} aria-label={`${markerLabel(marker)} ${marker.name}`} title={`${markerLabel(marker)} ${marker.name} · ${marker.address}`}>
-        <span>{markerLabel(marker)}</span>
-      </button>;
+      const selected = marker.events.some((event) => event.id === focusEventId);
+      const highlighted = marker.events.some((event) => event.id === highlightedEventId);
+      return <button key={marker.placeId} type="button" data-testid="daily-route-marker" className={styles.pin} data-status={markerStatus(marker)}
+        data-selected={selected} data-highlighted={highlighted} style={markerStyle}
+        onMouseEnter={() => onEventHover?.(marker.events[0].id)} onMouseLeave={() => onEventHover?.(null)} onFocus={() => onEventHover?.(marker.events[0].id)} onBlur={() => onEventHover?.(null)} onClick={() => onEventSelect?.(marker.events[0].id)}
+        aria-label={`${pinText(marker)} ${marker.name}`} title={marker.name}><span>{pinText(marker)}</span></button>;
     })}
-    <span className={styles.legend}>按日程顺序连线 · 点击编号查看安排</span>
-  </div>;
+  </figure>;
 }

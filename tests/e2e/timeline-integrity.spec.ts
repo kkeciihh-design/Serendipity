@@ -62,7 +62,7 @@ for (const width of [1600, 390, 320]) {
     await page.goto(`/trips/${seed.tripId}`);
     await page.evaluate(() => document.fonts.ready);
     const timeline = page.getByRole("list", { name: "当天的行程", exact: true });
-    const companion = page.getByRole("complementary", { name: "当日伴随看板", exact: true });
+    const companion = page.getByRole("complementary", { name: /^第 \d+ 天的路线$/, exact: true });
 
     for (const day of [1, 2, 3]) {
       await page.getByRole("group", { name: "选择行程日期", exact: true }).getByRole("button").filter({ has: page.getByText(`第 ${day} 天`, { exact: true }) }).click();
@@ -105,7 +105,7 @@ test("时间轴与真实地图双向悬停只高亮、不打开编辑或跳动�
   await controlledBasemap(page);
   await mockTimelineIntegrityAdvisories(page, seed);
   await page.goto(`/trips/${seed.tripId}`);
-  const companion = page.getByRole("complementary", { name: "当日伴随看板", exact: true });
+  const companion = page.getByRole("complementary", { name: /^第 \d+ 天的路线$/, exact: true });
   const map = await expectCompanionBasemap(companion);
   const card = page.locator("#timeline-event-integrity-d1-morning-sight > div");
   const main = card.getByRole("button", { name: "第 6 项：柳浪闻莺湖畔漫步", exact: true });

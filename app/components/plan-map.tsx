@@ -61,7 +61,7 @@ export function PlanMap({ tripId, plan, onSaved, selectedDayNumber, onDayChange,
   const events = useMemo(() => numberPlanEvents(routeDayEvents(plan.events, plan.events.find((event) => event.dayNumber === day)?.date ?? "")), [plan.events, day]);
   const dayPlaces = (plan.places ?? []).filter((place) => events.some((item) => item.event.placeId === place.id));
   const allMarkers = useMemo(() => buildDailyRouteMarkers(events.map((item) => item.event), plan.places ?? [], plan.requestSnapshot.destination), [events, plan.places, plan.requestSnapshot.destination]);
-  const cities = [...new Set(allMarkers.map((place) => place.city))];
+  const cities = [...new Set(allMarkers.map((place) => place.city).filter(Boolean))].filter((city) => city !== "行程示意");
   const filter = cities.includes(cityFilter) ? cityFilter : "";
   const markers = useMemo(() => allMarkers.filter((marker) => !filter || marker.city === filter), [allMarkers, filter]);
   const mapRoutes = useMemo(() => buildDailyRouteLinks(events.map((item) => item.event), markers, (plan.routeLegs ?? []).filter((route) => {
