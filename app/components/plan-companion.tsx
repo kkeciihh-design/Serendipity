@@ -102,7 +102,7 @@ export function PlanCompanion({ plan, day, selectedEventId, highlightedEventId, 
               {remainingPending.map((item) => <li key={item.id} className={noteRow}><span aria-hidden className="mt-2 size-2 rounded-full border border-accent-line" /><div><strong className="font-medium text-ink-secondary">{item.title}</strong><p className="text-ink-tertiary">{item.reason}</p>{item.requiredBefore && <span className="text-caption text-ink-tertiary">{formatDayDate(item.requiredBefore)} 前确认</span>}</div></li>)}
               {plan.validationResults.warnings.map((warning) => <li key={warning} className={noteRow}><span aria-hidden className="mt-2 size-2 rounded-full border border-accent-line" /><span className="text-small text-ink-secondary">{warning}</span></li>)}
             </ul></details>}
-            {advisories.view && !active.length && !plan.pendingItems.length && !warningCount && <p className="flex items-center gap-(--space-2) text-caption text-success"><Check aria-hidden className="size-(--icon-sm)" />出发前没有要特别留意的事。</p>}
+            {!advisories.error && !advisories.busy && advisories.view && !active.length && !plan.pendingItems.length && !warningCount && <p className="flex items-center gap-(--space-2) text-caption text-success"><Check aria-hidden className="size-(--icon-sm)" />出发前没有要特别留意的事。</p>}
     </section>
   </aside>;
 }

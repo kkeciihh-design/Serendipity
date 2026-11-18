@@ -187,10 +187,47 @@ test("提醒读取失败不会同时显示空状态成功文案", async ({ page,
   const trip = await seed(page, request);
   await page.route(`**/api/trips/${trip.tripId}/advisories*`, route => route.fulfill({ status: 503, json: { error: "合成离线" } }));
   await page.goto(`/trips/${trip.tripId}`);
-  const panel = page.getByRole("complementary", { name: /^第 \d+ 天的路线$/ });
+  const panel = page.getByRole("complementary", { name: "当天概览", exact: true });
   await expect(panel.getByText("没能读取提醒，其他内容不受影响。", { exact: true })).toBeVisible();
   await expect(panel.getByText("出发前没有要特别留意的事。", { exact: true })).toHaveCount(0);
   await expect(panel.getByRole("button", { name: "重试", exact: true })).toBeVisible();
+});
+
+test("空提醒成功读取后刷新失败不会保留成功空态", async ({ page, request }) => {
+  const trip = await seed(page, request);
+  await db.planVersion.update({ where: { id: trip.planId }, data: {
+    pendingItems: "[]", validationResults: JSON.stringify({ status: "valid", errors: [], warnings: [] }),
+  } });
+  let failRefresh = false;
+  let release = () => {};
+  const pending = new Promise<void>((resolve) => { release = resolve; });
+  await page.route(`**/api/trips/${trip.tripId}/advisories*`, async (route) => {
+    if (failRefresh) {
+      await pending;
+      await route.fulfill({ status: 503, json: { error: "合成离线" } });
+    } else {
+      await route.fulfill({ json: { advisories: {
+        tripId: trip.tripId, planVersion: 1, editRevision: 0, revision: 1, updatedAt: null,
+        aiStatus: "not_configured", weather: [], missingWeatherEventIds: [], items: [],
+      } } });
+    }
+  });
+  try {
+    await page.goto(`/trips/${trip.tripId}`);
+    const panel = page.getByRole("complementary", { name: "当天概览", exact: true });
+    const notes = panel.getByRole("region", { name: "出发前，留意一下", exact: true });
+    const success = notes.getByText("出发前没有要特别留意的事。", { exact: true });
+    await expect(success).toBeVisible();
+    failRefresh = true;
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await expect(notes.locator("[data-review-loading]")).toHaveCount(1);
+    await expect(success).toHaveCount(0);
+    release();
+    await expect(notes.getByText("没能读取提醒，其他内容不受影响。", { exact: true })).toBeVisible();
+    await expect(notes.locator("[data-review-loading]")).toHaveCount(0);
+    await expect(success).toHaveCount(0);
+    await expect(notes.getByRole("button", { name: "重试", exact: true })).toBeVisible();
+  } finally { release(); }
 });
 
 test("未定位活动保留非地理顺序图，预算左栏展示分类汇总与比例条", async ({ page, request }) => {
@@ -199,7 +236,7 @@ test("未定位活动保留非地理顺序图，预算左栏展示分类汇总�
   await db.planVersion.update({ where: { id: trip.planId }, data: { events: JSON.stringify(referenceEvents), places: "[]" } });
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto(`/trips/${trip.tripId}?day=2&view=timeline`);
-  const companion = page.getByRole("complementary", { name: /^第 \d+ 天的路线$/ });
+  const companion = page.getByRole("complementary", { name: "当天概览", exact: true });
   await expect(companion.getByTestId("daily-route-diagram")).toBeVisible();
   await expect(companion.locator('iframe[title="当天路线地图"]')).toHaveCount(0);
   await expect(companion.getByTestId("daily-route-line").first()).toBeAttached();

@@ -13,7 +13,7 @@ describe("M6 screen map source presentation", () => {
     const resolved = mapMarkerPresentation({ ...marker, confirmation: "source_resolved" });
     const confirmed = mapMarkerPresentation({ ...marker, confirmation: "user_confirmed" });
     expect(resolved.title).toContain("找到了地址，入口还要确认");
-    expect(resolved.title).not.toContain("用户已确认");
+    expect(resolved.title).not.toContain("已确认");
     expect(confirmed.title).toContain("已确认");
     expect(confirmed.title).not.toContain("入口还要确认");
     expect(resolved.className).not.toBe(confirmed.className);

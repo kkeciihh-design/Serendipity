@@ -123,7 +123,7 @@ for (const [provider, city] of [
       await expect(timeline).toContainText("彭丰村藏式牦牛肉汤锅与青稞饼");
       await expect(timeline).toContainText("手机挂绳随身系好");
     }
-    const companion = page.getByRole("complementary", { name: /^第 \d+ 天的路线$/ });
+    const companion = page.getByRole("complementary", { name: "当天概览", exact: true });
     await expectCompanionBasemap(companion);
     await expect(companion.getByLabel("当天的站点")).toContainText("1");
     await expect(companion).toContainText("人均");

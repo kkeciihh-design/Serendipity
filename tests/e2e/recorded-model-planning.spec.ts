@@ -41,7 +41,7 @@ test("recorded configured-model output preserves its detailed itinerary and map 
     await page.getByTestId("create-trip-submit").click();
     await expect(page.getByTestId("plan-version-select")).toHaveText("第 1 版", { timeout: 30000 });
     const timeline = page.getByRole("list", { name: "当天的行程" });
-    const companion = page.getByRole("complementary", { name: /^第 \d+ 天的路线$/ });
+    const companion = page.getByRole("complementary", { name: "当天概览", exact: true });
     await expect(timeline).toContainText("黄龙九寨站");
     await expect(timeline).toContainText("彭丰村");
     await expectCompanionBasemap(companion);

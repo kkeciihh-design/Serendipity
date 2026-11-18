@@ -99,6 +99,39 @@ test("mobile day selection, area references and empty results remain usable", as
   expect(await prisma.planVersion.count({ where: { tripId: trip.id } })).toBe(1);
 });
 
+test("empty map days keep the map container without creating an iframe", async ({ page, request }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const trip = await seed(request, true);
+  await controlledMap(page, trip.id);
+  const content = planFixture(requestFixture(2, { destination: "深圳" }));
+  await prisma.planVersion.updateMany({ where: { tripId: trip.id }, data: {
+    events: "[]", costs: "[]",
+  } });
+  await page.goto(`/trips/${trip.id}?day=1`);
+  await selectPlanView(page, "map");
+  const panel = page.getByRole("region", { name: "地图定位", exact: true });
+  const empty = panel.getByText("这天还没有要去的地方。", { exact: true });
+  await expect(empty).toBeVisible();
+  await empty.scrollIntoViewIfNeeded();
+  await expect(panel.locator("iframe")).toHaveCount(0);
+  await expect(panel.locator("[data-review-loading]")).toHaveCount(0);
+  const emptyBox = (await empty.locator("..").locator("..").boundingBox())!;
+  expect(emptyBox.height).toBeGreaterThan(0);
+  await prisma.planVersion.updateMany({ where: { tripId: trip.id }, data: {
+    events: JSON.stringify(content.events.map((event) => ({ ...event, placeId: "hotel" }))),
+  } });
+  await page.reload();
+  const frame = panel.locator('iframe[title="行程地点地图"]');
+  await expect(frame).toBeVisible();
+  const mapBox = (await frame.locator("..").boundingBox())!;
+  expect(Math.abs(mapBox.height - emptyBox.height)).toBeLessThan(1);
+  expect(Math.abs(mapBox.width - emptyBox.width)).toBeLessThan(1);
+  await prisma.planVersion.updateMany({ where: { tripId: trip.id }, data: { events: "[]" } });
+  await page.reload();
+  await expect(empty).toBeVisible();
+  await expect(panel.locator("iframe")).toHaveCount(0);
+});
+
 test("untrusted writes and unauthenticated settings cannot change maps", async ({ request }) => {
   const trip = await seed(request);
   for (const method of ["post", "patch"] as const) {
