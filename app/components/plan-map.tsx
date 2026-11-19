@@ -113,7 +113,10 @@ export function PlanMap({ tripId, plan, onSaved, selectedDayNumber, onDayChange,
         setSaving(false);
         resetSearch();
         onSaved(data.plan);
-        requestAnimationFrame(() => locationTrigger.current!.focus());
+        requestAnimationFrame(() => {
+          locationTrigger.current = document.querySelector<HTMLButtonElement>(`button[aria-label="${CSS.escape(`定位：${editing.title}`)}"]`);
+          locationTrigger.current!.focus();
+        });
       }
     } catch (error) { if (!active.signal.aborted) setFeedback({ role: "alert", text: error instanceof Error ? error.message : "没能保存地点，原来的安排没有变。" }); }
     finally { if (!active.signal.aborted) { setBusy(false); setSaving(false); } }

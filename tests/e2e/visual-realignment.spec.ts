@@ -180,13 +180,22 @@ test("顶部横向导航释放整行宽度，预算不拆金额、清单有阅�
     const first = await bounds(stops.nth(0)), second = await bounds(stops.nth(1));
     expect(Math.abs(first.top - second.top)).toBeLessThanOrEqual(1);
     expect(second.left).toBeGreaterThan(first.right);
-    expect(first.width).toBeCloseTo(((await bounds(locations)).width - 16) / 2, 0);
+    const listSpacing = await locations.evaluate((list) => ({
+      columnGap: Number.parseFloat(getComputedStyle(list).columnGap),
+      rowMargin: Number.parseFloat(getComputedStyle(list.firstElementChild!).marginInlineStart),
+      space8: Number.parseFloat(getComputedStyle(list).getPropertyValue("--space-8")),
+      space2: Number.parseFloat(getComputedStyle(list).getPropertyValue("--space-2")),
+    }));
+    expect(listSpacing.columnGap).toBe(listSpacing.space8);
+    expect(listSpacing.rowMargin).toBe(-listSpacing.space2);
+    expect(first.width).toBeCloseTo(((await bounds(locations)).width - listSpacing.columnGap) / 2 - 2 * listSpacing.rowMargin, 0);
     await stops.first().getByRole("button", { name: /^定位：/ }).click();
     const editor = page.getByRole("region", { name: /^给「.+」定位$/ });
     await expect(editor).toBeVisible();
     sameWidth(await bounds(page.getByRole("region", { name: "当天路线", exact: true })), await bounds(editor));
     await expect(editor.getByLabel("城市", { exact: true })).toBeFocused();
-    const map = page.locator('iframe[title="行程地点地图"]');
+    const map = page.getByRole("figure", { name: "杭州路线示意（不按比例）", exact: true });
+    await expect(page.locator('iframe[title="行程地点地图"]')).toHaveCount(0);
     expect((await bounds(map)).right).toBeLessThanOrEqual((await bounds(editor)).left);
     await expect(map).toBeInViewport();
     await page.screenshot({ path: test.info().outputPath("map.png"), fullPage: true });

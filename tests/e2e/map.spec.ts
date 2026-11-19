@@ -183,7 +183,7 @@ test("map numbers and timeline selections stay linked across edits and days", as
   await page.goto(`/trips/${trip.id}`);
   await page.getByRole("tab", { name: "地图", exact: true }).click();
   const mapFrame = page.frameLocator('iframe[title="行程地点地图"]');
-  const hotelPin = mapFrame.locator(".serendipity-map-pin").filter({ hasText: "3·宿" });
+  const hotelPin = mapFrame.locator(".serendipity-map-pin").filter({ hasText: "3·7" });
   await expect(hotelPin).toBeVisible();
   await page.locator('iframe[title="行程地点地图"]').scrollIntoViewIfNeeded();
   await hotelPin.click();

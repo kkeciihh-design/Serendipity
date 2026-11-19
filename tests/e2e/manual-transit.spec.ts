@@ -125,7 +125,7 @@ test("opens a safe public-transit link without a key or a plan write", async ({ 
   expect(url.searchParams.has("date")).toBe(false);
   expect(url.searchParams.has("time")).toBe(false);
   expect(url.href).not.toContain(trip.id);
-  await expect(card.getByText(/链接只传入地点，不会自动设置日期和时刻/)).toBeVisible();
+  await expect(card.getByText(`打开后选 ${formatDayDate(trip.snapshot.startDate!)} 08:30 出发，高德不会自动带上时间。`, { exact: true })).toBeVisible();
   await page.context().route("https://uri.amap.com/**", (route) => route.fulfill({ contentType: "text/html", body: "<title>External route test</title>" }));
   const popupPromise = page.waitForEvent("popup");
   await link.click();

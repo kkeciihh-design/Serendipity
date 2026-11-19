@@ -291,6 +291,7 @@ export function MapFrame() {
         updateMarkers(pending.markers, pending.routes, pending.focusEventId);
         map.on("dragstart", () => { userMoved = true; });
         map.on("resize", fitCamera);
+        map.on("popupclose", () => { if (compact) fitCamera(); });
         // Tiles may already be loaded before the parent receives the frame event.
         window.parent.postMessage({ type: "serendipity-map", state: "initialized", preview }, window.location.origin);
       } else {

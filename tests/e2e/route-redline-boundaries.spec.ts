@@ -95,7 +95,7 @@ test("wrong-station outgoing routes are unavailable in the UI and API, and old g
   const diagram = mapRegion.getByTestId("daily-route-diagram");
   await expect(diagram).toBeVisible();
   const diagramMarkers = diagram.getByTestId("daily-route-marker");
-  const orderedLabels = ["1 出行准备", "2 深圳北站", "3 早餐", "4 长沙博物馆", "5 午餐", "6 休息", "宿 住宿区域"];
+  const orderedLabels = ["1 出行准备", "2 深圳北站", "3 早餐", "4 长沙博物馆", "5 午餐", "6 休息", "7 住宿区域"];
   await expect(diagramMarkers).toHaveCount(orderedLabels.length);
   for (const [index, label] of orderedLabels.entries()) {
     await expect(diagramMarkers.nth(index)).toHaveAttribute("aria-label", label);
