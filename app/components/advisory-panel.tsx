@@ -40,6 +40,10 @@ export function useAdvisories(tripId: string, plan: PlanVersionClient | null) {
     window.addEventListener("focus", reload); window.addEventListener("serendipity:advisories-changed", reload);
     return () => { window.clearInterval(interval); window.removeEventListener("focus", reload); window.removeEventListener("serendipity:advisories-changed", reload); const active = controller.current; controller.current = null; active?.abort(); lock.current = false; };
   }, [request]);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setMessage(""), 3000);
+    return () => window.clearTimeout(timer);
+  }, [message]);
   // Time advances even when a read fails: never keep an expired forecast badge.
   const visible = view && view.planVersion === version && (view.editRevision ?? 0) === editRevision && isCurrent ? { ...view,
     weather: view.weather.map((w) => ({ ...w, status: effectiveWeatherStatus(w) })),

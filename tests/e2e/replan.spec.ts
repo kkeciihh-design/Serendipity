@@ -94,7 +94,7 @@ test("cancel, duplicate click, offline failure and input recovery do not lose th
   let posts = 0; await page.route(`**/api/trips/${id}/replan`, async (route) => { if (route.request().method() === "POST") posts++; await route.continue(); });
   await panel(page).getByRole("button", { name: "生成调整预览", exact: true }).evaluate((el: HTMLButtonElement) => { el.click(); el.click(); });
   await expect(panel(page).getByTestId("replan-preview")).toBeVisible(); expect(posts).toBe(1); await page.unroute(`**/api/trips/${id}/replan`);
-  await context.setOffline(true); await panel(page).getByRole("button", { name: "确认应用这份方案", exact: true }).click(); await expect(panel(page).getByRole("status")).toBeVisible();
+  await context.setOffline(true); await panel(page).getByRole("button", { name: "确认应用这份方案", exact: true }).click(); await expect(panel(page).getByRole("alert")).toBeVisible();
   expect(await db.planVersion.count({ where: { tripId: id } })).toBe(1); await context.setOffline(false);
   await panel(page).getByRole("button", { name: "重新读取", exact: true }).click(); await expect(panel(page).getByTestId("replan-preview")).toBeVisible();
   await expect(panel(page).getByLabel("这次想怎么调整？")).toHaveValue("下雨了");
