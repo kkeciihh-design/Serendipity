@@ -155,8 +155,8 @@ test("顶部横向导航释放整行宽度，预算不拆金额、清单有阅�
     await page.screenshot({ path: test.info().outputPath("budget.png"), fullPage: true });
 
     await selectPlanView(page, "checklist");
-    const checklist = page.getByRole("region", { name: "出发前准备清单", exact: true });
-    await expect(checklist.getByLabel("只看待准备", { exact: true })).toBeVisible();
+    const checklist = page.getByRole("region", { name: "出发前清单", exact: true });
+    await expect(checklist.getByLabel("只看没准备的", { exact: true })).toBeVisible();
     sameWidth(await bounds(workspace), await bounds(checklist));
     const groups = checklist.locator("section");
     await expect(groups).toHaveCount(4);

@@ -56,7 +56,7 @@ test("reminders show dated evidence, remain accessible at three widths and link 
   await item(page, "reservation:d1-activity").getByRole("button", { name: "去清单", exact: true }).click();
   await expect(page.getByRole("tab", { name: "出发前清单", exact: true })).toHaveAttribute("aria-selected", "true");
   const checklist = page.locator('[data-checklist-id="reservation:d1-activity"]'); await expect(checklist).toBeVisible();
-  await checklist.getByRole("checkbox").click(); await expect(page.getByRole("tabpanel", { name: "出发前清单", exact: true }).getByRole("status")).toContainText("已保存到本机");
+  await checklist.getByRole("checkbox").click(); await expect(page.getByRole("tabpanel", { name: "出发前清单", exact: true }).getByRole("status")).toContainText("已保存");
   await page.getByRole("tab", { name: "行程提醒", exact: true }).click(); await expect(item(page, "reservation:d1-activity")).toHaveCount(0);
 });
 
