@@ -29,7 +29,7 @@ async function write(request: APIRequestContext, id: string, change: ExecutionCh
   const r = await request.post(`/api/trips/${id}/execution`, { data: { expectedRevision: execution.revision, expectedPlanVersion: execution.planVersion, change } });
   expect(r.status()).toBe(200); return r.json();
 }
-async function open(page: Page, id: string) { await page.goto(`/trips/${id}/execute`); await expect(page.getByRole("button", { name: "重新读取", exact: true })).toBeVisible(); await expect(page.getByText(/北京时间 · 使用本机服务器/)).toBeVisible(); }
+async function open(page: Page, id: string) { await page.goto(`/trips/${id}/execute`); await expect(page.getByRole("button", { name: "刷新", exact: true })).toBeVisible(); await expect(page.getByText(/北京时间 · 使用本机服务器/)).toBeVisible(); }
 test("T20: denied geolocation, manual arrival/completion, refresh/reopen and mobile navigation", async ({ page, request, context, browser }) => {
   const trip = await seed(request, true); await fs.mkdir(evidence, { recursive: true });
   await page.setViewportSize({ width: 390, height: 844 }); await context.grantPermissions([]);
@@ -74,14 +74,14 @@ test("offline and response failure retain progress, require reread, and do not d
   await context.setOffline(true); await page.getByRole("button", { name: "完成这一步", exact: true }).click();
   await expect(page.getByRole("main").getByRole("alert")).toContainText("重新读取");
   expect(JSON.parse((await db.executionState.findUniqueOrThrow({ where: { tripId: trip.id } })).payload).items).toEqual([]);
-  await context.setOffline(false); await page.getByRole("button", { name: "重新读取", exact: true }).click();
+  await context.setOffline(false); await page.getByRole("button", { name: "刷新", exact: true }).click();
   await expect(page.getByRole("button", { name: "完成这一步", exact: true })).toBeEnabled();
   await page.route(`**/api/trips/${trip.id}/execution`, async (route) => {
     if (route.request().method() !== "POST") return route.continue();
     await route.fetch(); await route.fulfill({ status: 503, json: { error: "模拟响应在提交后丢失" } });
   });
   await page.getByRole("button", { name: "完成这一步", exact: true }).click(); await expect(page.getByRole("main").getByRole("alert")).toContainText("提交后丢失");
-  await page.unroute(`**/api/trips/${trip.id}/execution`); await page.getByRole("button", { name: "重新读取", exact: true }).click();
+  await page.unroute(`**/api/trips/${trip.id}/execution`); await page.getByRole("button", { name: "刷新", exact: true }).click();
   await expect(page.getByText(/已完成 1 \//)).toBeVisible();
 });
 test("foreground return and device clock skew show expired redlines without advancing manual state", async ({ page, request }) => {
@@ -89,11 +89,11 @@ test("foreground return and device clock skew show expired redlines without adva
   await page.clock.install({ time: new Date(serverTime) });
   await page.route(`**/api/trips/${trip.id}/execution`, async (route) => { const response = await route.fetch(), body = await response.json(); await route.fulfill({ response, json: { ...body, serverNow: new Date(serverTime).toISOString() } }); });
   await page.goto(`/trips/${trip.id}/execute`); await expect(page.getByText(/北京时间 · 使用本机服务器/)).toBeVisible();
-  await expect(page.getByRole("region", { name: "下一条红线" })).toContainText("距建议行动还有");
+  await expect(page.getByRole("region", { name: "下一班车" })).toContainText("距建议行动还有");
   serverTime = `${trip.endDate}T18:00:00+08:00`; await page.clock.setSystemTime(new Date(serverTime));
   await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
-  await expect(page.getByRole("region", { name: "下一条红线" })).toContainText("已到或已过建议行动时间");
-  await expect(page.getByRole("region", { name: "下一条红线" })).toContainText("已无法衔接");
+  await expect(page.getByRole("region", { name: "下一班车" })).toContainText("已到或已过建议行动时间");
+  await expect(page.getByRole("region", { name: "下一班车" })).toContainText("已无法衔接");
   await expect(page.getByText("尚未开始旅行", { exact: true })).toBeVisible();
   await page.clock.setSystemTime(new Date(`${trip.endDate}T19:00:00+08:00`)); await page.evaluate(() => window.dispatchEvent(new Event("focus")));
   await expect(page.getByText(/设备与服务器时钟相差较大/)).toBeVisible();

@@ -95,5 +95,5 @@ test("closed recommendations, history and write permissions stay protected", asy
   const edit = await request.patch(`/api/trips/${id}/plans/1`, { data: { type: "event", eventId: "d1-rest", timeEdit: "start_duration", startTime: "14:15", durationMinutes: 30, note: "新版本", locked: false, status: "suggested", remove: false } }); expect(edit.status()).toBe(200);
   expect((await edit.json()).plan.versionNumber).toBe(2);
   expect((await request.post(`/api/trips/${id}/advisories`, { data: { action: "refresh", expectedPlanVersion: 1, expectedRevision: 1 } })).status()).toBe(409);
-  await page.goto(`/trips/${id}?planVersion=1&view=advisories`); await expect(panel(page)).toContainText("当前提醒不作为历史快照展示"); await expect(panel(page).locator("article")).toHaveCount(0);
+  await page.goto(`/trips/${id}?planVersion=1&view=advisories`); await expect(panel(page)).toContainText("这是旧版本，提醒只跟着当前计划走。"); await expect(panel(page).locator("article")).toHaveCount(0);
 });

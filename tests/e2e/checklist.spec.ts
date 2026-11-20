@@ -75,12 +75,12 @@ test("failed loading and form save preserve input; two-page conflicts require re
     if (route.request().method() === "POST" && !failedSave) { failedSave = true; return route.fulfill({ status: 503, json: { error: "测试保存失败" } }); }
     return route.continue();
   });
-  await page.goto(`/trips/${id}?view=checklist`); await expect(panel(page).getByRole("alert")).toContainText("测试读取失败"); await panel(page).getByRole("button", { name: "重试读取清单", exact: true }).click(); await expect(phone(page)).toBeVisible();
+  await page.goto(`/trips/${id}?view=checklist`); await expect(panel(page).getByRole("alert")).toContainText("测试读取失败"); await panel(page).getByRole("button", { name: "刷新", exact: true }).click(); await expect(phone(page)).toBeVisible();
   await panel(page).getByRole("button", { name: "添加自建事项", exact: true }).click(); await page.getByLabel("事项名称", { exact: true }).fill("自备眼镜"); await page.getByRole("button", { name: "保存事项", exact: true }).click(); await expect(panel(page).getByRole("alert")).toContainText("测试保存失败"); await expect(page.getByLabel("事项名称", { exact: true })).toHaveValue("自备眼镜");
   await panel(page).getByRole("button", { name: "重试刚才的保存", exact: true }).click(); await saved(page);
   const second = await browser.newPage(); await open(second, id); await phone(page).click(); await saved(page);
   await phone(second).click(); await expect(panel(second).getByRole("alert")).toContainText("其他页面"); await expect(phone(second)).not.toBeChecked();
-  await panel(second).getByRole("button", { name: "核对已保存结果", exact: true }).click(); await expect(phone(second)).toBeChecked(); await second.close();
+  await panel(second).getByRole("button", { name: "刷新", exact: true }).click(); await expect(phone(second)).toBeChecked(); await second.close();
 });
 test("links navigate to the correct event and ticket; history and cross-origin mutations are protected", async ({ page, request }) => {
   const id = await seed(request); await open(page, id);
@@ -95,5 +95,5 @@ test("links navigate to the correct event and ticket; history and cross-origin m
   const edited = await request.patch(`/api/trips/${id}/plans/1`, { data: { type: "event", eventId: "d1-rest", timeEdit: "start_duration", startTime: "14:15", durationMinutes: 30, note: "准备资料已变化", locked: false, status: "suggested", remove: false } }); expect(edited.status()).toBe(200);
   expect((await edited.json()).plan.versionNumber).toBe(2);
   expect((await request.post(`/api/trips/${id}/checklist`, { data: { expectedPlanVersion: 1, expectedRevision: view.revision, expectedBasis: view.basis, change: { action: "sync" } } })).status()).toBe(409);
-  await page.goto(`/trips/${id}?planVersion=1&view=checklist`); await expect(panel(page)).toContainText("当前准备进度不作为历史勾选展示"); await expect(panel(page).getByRole("checkbox")).toHaveCount(0);
+  await page.goto(`/trips/${id}?planVersion=1&view=checklist`); await expect(panel(page)).toContainText("勾选进度只记在当前计划上。"); await expect(panel(page).getByRole("checkbox")).toHaveCount(0);
 });

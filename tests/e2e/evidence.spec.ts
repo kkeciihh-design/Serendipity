@@ -58,11 +58,11 @@ test("old opening-hours verification shows needs-review after refresh without re
   await expect(museumEvidenceBadge(page)).toHaveText("需复核");
   await expect(museumEvidenceBadge(page)).not.toHaveText("已核验");
   let drawer = await openHours(page);
-  await expect(drawer.getByText("需复核", { exact: true })).toBeVisible();
+  await expect(drawer.getByText("可能过时", { exact: true })).toBeVisible();
   await expect(drawer.getByText(/原有摘录不足以复核入场及离场限制/)).toBeVisible();
   await page.reload();
   drawer = await openHours(page);
-  await expect(drawer.getByText("需复核", { exact: true })).toBeVisible();
+  await expect(drawer.getByText("可能过时", { exact: true })).toBeVisible();
   expect(await prisma.evidenceFact.findUnique({ where: { id: before.id } })).toEqual(before);
 });
 
@@ -78,15 +78,21 @@ test("shows traceable field values, unknown dates and conflicts without claiming
   await expect(museumEvidenceBadge(page)).toContainText("来源冲突");
   await expect(museumEvidenceBadge(page)).not.toHaveText("已核验");
   const drawer = await openHours(page);
-  await expect(drawer.getByText("来源冲突", { exact: true })).toBeVisible();
+  await expect(drawer.getByText("说法不一", { exact: true })).toBeVisible();
   await expect(drawer.getByText("09:00–17:00", { exact: true })).toBeVisible();
-  await expect(drawer.getByRole("link", { name: "打开来源页面" })).toHaveAttribute("href", "https://www.example.com/visit");
+  await expect(drawer.getByRole("link", { name: "打开这个网页" })).toHaveAttribute("href", "https://www.example.com/visit");
   await expect(drawer.getByText("Official source excerpt", { exact: false })).toBeVisible();
   await expect(drawer.getByText("来源未标注内容日期")).toBeVisible();
-  await expect(drawer.getByText("来源适用日期")).toBeVisible();
-  await drawer.getByRole("button", { name: "关闭", exact: true }).click();
+  await expect(drawer.getByText("适用日期", { exact: true })).toBeVisible();
+  const opener = page.getByRole("button", { name: /^开放时间/ });
+  await expect(drawer.getByRole("button", { name: "关闭", exact: true })).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(drawer.getByRole("link", { name: "打开这个网页" })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(drawer).toBeHidden();
+  await expect(opener).toBeFocused();
   await page.getByRole("button", { name: /^价格/ }).click();
-  await expect(page.getByRole("dialog").getByText("建议确认", { exact: true })).toBeVisible();
+  await expect(page.getByRole("dialog").getByText("待确认", { exact: true })).toBeVisible();
   await expect(page.getByText("未能明确确认适用日期")).toBeVisible();
 });
 
@@ -120,10 +126,10 @@ for (const outcome of ["success", "failure"] as const) {
       await expect(museumEvidenceBadge(page)).toHaveAttribute("data-status", "verified");
       await expect(museumEvidenceBadge(page)).toHaveText("已核验");
       const drawer = await openHours(page);
-      await drawer.getByLabel("官方域名").fill("example.com");
-      await drawer.getByRole("button", { name: "读取并核验" }).click();
+      await drawer.getByLabel("官网地址").fill("example.com");
+      await drawer.getByRole("button", { name: "查找官网信息" }).click();
       await beginning;
-      await expect(drawer.getByText("需复核", { exact: true })).toBeVisible();
+      await expect(drawer.getByText("可能过时", { exact: true })).toBeVisible();
       await drawer.getByRole("button", { name: "关闭", exact: true }).click();
       await page.getByLabel("备注", { exact: true }).fill("来源需要重新复核。");
       if (edit === "time") await page.locator('input[type="time"]').fill("10:15");
@@ -143,7 +149,7 @@ for (const outcome of ["success", "failure"] as const) {
       await (await delivered).finished();
       await page.getByRole("button", { name: /^开放时间/ }).click();
       const currentDrawer = page.getByRole("dialog");
-      await expect(currentDrawer.getByText("需复核", { exact: true })).toBeVisible();
+      await expect(currentDrawer.getByText("可能过时", { exact: true })).toBeVisible();
       await expect(currentDrawer).not.toContainText("LATE OLD");
       await expect(currentDrawer).toContainText("当前安排的核验目标已变化；原来源事实保留，需重新核对适用性。");
       expect(await prisma.evidenceFact.findUnique({ where: { id: oldFact.id } })).toEqual(historyBefore);
@@ -158,7 +164,7 @@ for (const outcome of ["success", "failure"] as const) {
       await page.goto(`/trips/${trip.id}?planVersion=1`);
       const historical = await openHours(page);
       await expect(historical).toContainText("这个历史版本保存时来源仍在复核");
-      await expect(historical.getByRole("button", { name: "读取并核验" })).toBeDisabled();
+      await expect(historical.getByRole("button", { name: "查找官网信息" })).toBeDisabled();
     } finally { release(); }
   });
   }
@@ -173,10 +179,10 @@ test("rejects a response for a different plan or field even in the active drawer
   await page.goto(`/trips/${trip.id}`);
   await selectMuseum(page);
   const drawer = await openHours(page);
-  await drawer.getByLabel("官方域名").fill("example.com");
-  await drawer.getByRole("button", { name: "读取并核验" }).click();
+  await drawer.getByLabel("官网地址").fill("example.com");
+  await drawer.getByRole("button", { name: "查找官网信息" }).click();
   await expect(drawer).toContainText("来源结果属于其他计划或字段");
-  await expect(drawer.getByText("需复核", { exact: true })).toBeVisible();
+  await expect(drawer.getByText("可能过时", { exact: true })).toBeVisible();
   await expect(museumEvidenceBadge(page)).toHaveAttribute("data-status", "stale");
   await expect(museumEvidenceBadge(page)).toHaveText("需复核");
 });

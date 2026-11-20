@@ -1,14 +1,18 @@
 "use client";
 import { businessFetch } from "@/lib/business-fetch";
+import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Sparkles, RotateCcw, ShieldCheck } from "lucide-react";
+import { ChevronDown, Sparkles, RotateCcw, ShieldCheck } from "lucide-react";
 import { formatMoneyRange } from "@/lib/budget";
 import { sanitizeTravelerText } from "@/lib/content-sanitizer";
-import { formatRedlineTime } from "@/lib/redlines";
+import { formatMoment } from "@/lib/trip-format";
 import { getTripHardTimeConstraints } from "@/lib/trip-hard-constraints";
 import type { ReplanCandidateView } from "@/lib/replan-service";
 import { reasonRequestsIndoor, type ReplanGoal } from "@/lib/replan-goal";
 import type { PlanRequestState, PlanVersionClient } from "./plan-overview";
+
+const btnText = "-mx-2 inline-flex min-h-(--touch-min) items-center gap-1 rounded-md px-2 text-label text-accent hover:bg-hover active:bg-pressed disabled:text-ink-disabled md:min-h-(--control-h-sm)";
+const detailsSummary = "flex min-h-(--control-h-md) cursor-pointer list-none items-center gap-2 text-small font-medium text-ink-secondary hover:text-ink [&::-webkit-details-marker]:hidden";
 
 export function ReplanPanel({ tripId, plan, requestState, onSaved, onOpenRequirements, initialGoal }: { tripId: string; plan: PlanVersionClient; requestState: PlanRequestState; onSaved: (plan: PlanVersionClient) => void; onOpenRequirements?: () => void; initialGoal?: ReplanGoal | null }) {
   const [reason, setReason] = useState("");
@@ -62,15 +66,19 @@ export function ReplanPanel({ tripId, plan, requestState, onSaved, onOpenRequire
   const lockedEvents = plan.events.filter((event) => event.locked);
   const activeTickets = (plan.tickets ?? []).filter((ticket) => ticket.status === "active");
   const paidCosts = plan.costs.filter((cost) => cost.paymentStatus === "paid");
-  if (!plan.isCurrent) return <p className="p-5 text-sm text-graphite">历史版本只读，请返回当前计划后调整剩余行程。</p>;
-  return <section className="rounded-xl border border-line-hairline bg-surface p-5 shadow-elev-1 sm:p-7" aria-label="AI 重新规划">
-    <div className="grid items-start gap-6 lg:grid-cols-12" data-testid="replan-workbench">
-    <div className="min-w-0 lg:col-span-7">
-    <div className="flex flex-wrap items-start justify-between gap-3"><div><h3 className="flex items-center gap-2 font-serif text-h3 text-ink"><Sparkles className="size-5 text-accent" aria-hidden="true" />调整剩余旅行</h3><p className="mt-2 text-sm leading-6 text-graphite">说说发生了什么，先比较变化，再决定是否应用。已确定安排、有效票据和费用会受到保护。</p></div>
-      <button type="button" disabled={!!busy} onClick={() => { void read(); }} className="btn-ghost">重新读取</button></div>
+  if (!plan.isCurrent) return <div className="rounded-lg bg-sunken px-4 py-6 text-center text-small text-ink-secondary"><p>这是旧版本，只能查看。</p><p className="mt-1">这是旧版本，回到当前计划后才能调整行程。</p><Link href={`/trips/${tripId}?view=replan`} className="btn-secondary mt-3">回到当前计划</Link></div>;
+  return <>
+  <section className="rounded-xl border border-line-hairline bg-surface shadow-elev-1" aria-label="AI 重新规划">
+    <header className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-6 gap-y-2 px-5 pt-5 md:px-6 md:pt-6"><div><h3 className="flex items-center gap-2 font-serif text-h3 text-ink"><Sparkles className="size-5 text-accent" aria-hidden="true" />调整剩余旅行</h3><p className="mt-1 max-w-measure text-small text-ink-secondary">说说发生了什么，先比较变化，再决定是否应用。已确定安排、有效票据和费用会受到保护。</p></div>
+      <button type="button" disabled={!!busy} onClick={() => { void read(); }} className="btn-ghost">重新读取</button></header>
+    {message && <p role="status" aria-live="polite" className="mt-4 px-5 text-small text-ink-secondary md:px-6">{message}{needsRequest && <a href="#request-workspace" onClick={(event) => { if (onOpenRequirements) { event.preventDefault(); onOpenRequirements(); } }} className="-mx-2 inline-flex min-h-(--touch-min) items-center gap-1 rounded-md px-2 text-label text-accent hover:bg-hover active:bg-pressed disabled:text-ink-disabled md:min-h-(--control-h-sm)">修改并确认旅行需求</a>}</p>}
+    <div className="space-y-8 px-5 pb-5 pt-4 md:px-6 md:pb-6">
+    <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_var(--w-aside)]" data-testid="replan-workbench">
+    <div className="min-w-0">
     {!ready && <p className="mt-4 rounded-lg border border-warning-line bg-warning-bg px-4 py-3 text-small text-warning">请先保存并确认旅行需求。<a href="#request-workspace" onClick={(event) => { if (onOpenRequirements) { event.preventDefault(); onOpenRequirements(); } }} className="-mx-2 inline-flex min-h-(--touch-min) items-center gap-1 rounded-md px-2 text-label text-accent hover:bg-hover active:bg-pressed disabled:text-ink-disabled md:min-h-(--control-h-sm)">前往旅行需求</a></p>}
     <label htmlFor="replan-reason" className="mt-5 block text-label text-ink">这次想怎么调整？</label>
     <textarea id="replan-reason" maxLength={600} rows={3} value={reason} disabled={!!busy} onChange={(e) => { setReason(e.target.value); if (!reasonRequestsIndoor(e.target.value)) setGoal(null); setCandidate(null); setExposureConfirmations([]); }} placeholder="例如：下雨了，把下午的户外游览改为室内；晚起一小时；不去某个景点" className="mt-2 block min-h-24 w-full rounded-lg border border-line bg-surface px-3 py-2.5 text-body text-ink placeholder:text-ink-tertiary hover:border-line-strong focus-visible:border-accent disabled:bg-sunken disabled:text-ink-disabled" />
+    <div className="mt-3 flex flex-wrap gap-2">{["下雨了，把户外活动换成室内场馆", "节奏慢一点，每天晚起一小时", "多安排地道老字号小吃与夜宵", "压缩整体花销，换更高性价比方案", "减少步行爬坡，优化省力交通接驳", "提前返程衔接，留足去车站买特产时间"].map((text) => <button type="button" disabled={!!busy} onClick={() => { setReason(text); setGoal(null); setCandidate(null); setExposureConfirmations([]); }} key={text} className="inline-flex h-(--chip-h) items-center rounded-full border border-line px-3 text-caption text-ink-secondary hover:bg-hover active:bg-pressed disabled:text-ink-disabled">{text}</button>)}</div>
     <div data-review="replan-goal">{!(goal || reasonRequestsIndoor(reason)) && <p className="mt-3 text-caption text-ink-tertiary">室内替换尚未选择目标；输入调整原因或从天气提醒进入后，可核对日期与活动。</p>}
     {(goal || reasonRequestsIndoor(reason)) && <fieldset className="mt-3 rounded-lg bg-sunken p-4" disabled={!!busy} aria-label="室内替换目标">
       <legend className="px-1 text-sm font-semibold">核对替换日期与活动</legend>
@@ -82,12 +90,12 @@ export function ReplanPanel({ tripId, plan, requestState, onSaved, onOpenRequire
       {goal?.weatherBasis && <p className="mt-2 text-xs text-graphite">来自天气提醒；生成和应用时都会重新检查日期、位置和预报时效。</p>}
       {goal && <button type="button" className="mt-2 -mx-2 inline-flex min-h-(--touch-min) items-center gap-1 rounded-md px-2 text-label text-accent hover:bg-hover active:bg-pressed disabled:text-ink-disabled md:min-h-(--control-h-sm)" onClick={() => { setGoal(null); setCandidate(null); }}>清除已选目标，按原话重新识别</button>}
     </fieldset>}</div>
-    <div className="mt-3 flex flex-wrap gap-2">{["下雨了，把户外活动换成室内场馆", "节奏慢一点，每天晚起一小时", "多安排地道老字号小吃与夜宵", "压缩整体花销，换更高性价比方案", "减少步行爬坡，优化省力交通接驳", "提前返程衔接，留足去车站买特产时间"].map((text) => <button type="button" disabled={!!busy} onClick={() => { setReason(text); setGoal(null); setCandidate(null); setExposureConfirmations([]); }} key={text} className="inline-flex h-(--chip-h) items-center rounded-full border border-line px-3 text-caption text-ink-secondary hover:bg-hover active:bg-pressed disabled:text-ink-disabled">{text}</button>)}</div>
+
     <div className="mt-4 flex flex-wrap gap-3"><button type="button" onClick={() => { void submit("preview"); }} disabled={!!busy || !ready || reason.trim().length < 2} className="app-primary-cta inline-flex h-(--control-h-md) items-center justify-center gap-2 px-4 text-label max-md:h-(--touch-min)">{busy === "preview" ? "正在规划…" : "生成调整预览"}</button>
-      {canUndo && <button type="button" disabled={!!busy || !ready} onClick={() => { void submit("undo"); }} className="btn-secondary"><RotateCcw className="size-4" aria-hidden="true" />预览撤销上次调整</button>}
+      {canUndo && <button type="button" disabled={!!busy || !ready} onClick={() => { void submit("undo"); }} className={btnText}><RotateCcw className="size-4" aria-hidden="true" />预览撤销上次调整</button>}
       {busy && busy !== "cancel" && <button type="button" onClick={() => controller.current?.abort()} className="btn-ghost">停止等待</button>}</div>
     </div>
-    <aside className="min-w-0 p-5 lg:col-span-5 lg:border-l lg:border-line-hairline lg:pl-8" aria-label="当前受保护的行程边界">
+    <aside className="min-w-0 lg:border-l lg:border-line-hairline lg:pl-8" aria-label="当前受保护的行程边界">
       <h4 className="flex items-baseline gap-2 text-title text-ink"><ShieldCheck className="size-4 text-ink-tertiary" aria-hidden="true" />当前受保护的行程边界</h4>
       <div className="mt-5 space-y-5 text-sm leading-6">
         <div><p className="font-semibold text-ink">硬时间红线</p><div className="mt-2 flex flex-wrap gap-2">{hardTimes.length ? hardTimes.map((constraint) => <span key={`${constraint.kind}-${constraint.date}`} className="inline-flex h-(--chip-h) items-center gap-1 rounded-full bg-warning-bg px-2.5 text-caption font-medium text-warning">{constraint.date} · {constraint.label}</span>) : <p className="text-graphite">未设置固定出发/返程硬时间</p>}</div></div>
@@ -96,10 +104,11 @@ export function ReplanPanel({ tripId, plan, requestState, onSaved, onOpenRequire
       </div>
     </aside>
     </div>
-    {message && <p role="status" className="mt-4 rounded-lg bg-sunken px-4 py-3 text-small text-ink-secondary">{message}{needsRequest && <a href="#request-workspace" onClick={(event) => { if (onOpenRequirements) { event.preventDefault(); onOpenRequirements(); } }} className="-mx-2 inline-flex min-h-(--touch-min) items-center gap-1 rounded-md px-2 text-label text-accent hover:bg-hover active:bg-pressed disabled:text-ink-disabled md:min-h-(--control-h-sm)">修改并确认旅行需求</a>}</p>}
-    {candidate && <div className="plan-replan-preview mt-6 pt-5" data-testid="replan-preview">
-      <h4 className="text-title text-ink">{candidate.kind === "undo" ? "撤销预览" : "方案对比"}</h4>
-      <p className="mt-2 text-sm text-graphite">基于计划 V{candidate.baseVersion} · 已确认需求 R{candidate.requestRevision} · {candidate.changes.length} 项变化</p>
+    </div>
+  </section>
+  {candidate && <section className="mt-8 rounded-xl border border-line-hairline bg-surface shadow-elev-1" data-testid="replan-preview">
+    <header className="px-5 pt-5 md:px-6 md:pt-6"><h4 className="font-serif text-h3 text-ink">{candidate.kind === "undo" ? "撤销预览" : "方案对比"}</h4><p className="mt-1 max-w-measure text-small text-ink-secondary">基于计划 V{candidate.baseVersion} · 已确认需求 R{candidate.requestRevision} · {candidate.changes.length} 项变化</p></header>
+    <div className="space-y-8 px-5 pb-5 pt-4 md:px-6 md:pb-6">
       {candidate.goal && <div className="mt-3 rounded-lg bg-sunken p-4 text-small" aria-label="替换目标核对"><p>目标：{candidate.goal.targetDate ?? "所选日期"} · {candidate.goal.eventIds.map((id) => plan.events.find((event) => event.id === id)?.title ?? id).join("、")} → 具体室内活动</p>
         <p className="mt-1">{candidate.goalReview?.status === "satisfied" ? "活动环境已有对应依据；开放与预约仍按各自来源判断。" : "室内环境仍是建议，请逐项核对。"}</p>
         {candidate.goalReview?.confirmationEventIds.map((id) => <label key={id} className="mt-3 flex gap-2"><input type="checkbox" className="size-5 accent-accent" checked={exposureConfirmations.includes(id)} disabled={!!busy} onChange={(event) => setExposureConfirmations((items) => event.target.checked ? [...items, id] : items.filter((item) => item !== id))} /><span>我已核对“{candidate.plan.events.find((event) => event.id === id)?.title}”本次活动为室内（不代表营业、预约或运营条件已核验）</span></label>)}
@@ -114,9 +123,10 @@ export function ReplanPanel({ tripId, plan, requestState, onSaved, onOpenRequire
         <div className="mt-2 grid gap-3 text-sm leading-6 sm:grid-cols-2"><div className={!change.after || (change.before && change.before.title !== change.after.title) ? "text-ink-tertiary line-through decoration-line-strong" : undefined}><span className={!change.after || (change.before && change.before.title !== change.after.title) ? "text-ink-tertiary" : "text-graphite"}>原安排</span><p>{change.before ? `${change.before.date} ${change.before.startTime}–${change.before.endTime} ${change.before.title}` : "无"}</p></div><div><span className="text-sage">新安排</span><p>{change.after ? `${change.after.date} ${change.after.startTime}–${change.after.endTime} ${change.after.title}` : "取消这项活动"}</p><p className="text-graphite">{change.after?.locationName} {change.after?.note ? sanitizeTravelerText(change.after.note) : ""}</p></div></div>
       </article>)}</div>
       <p className="mt-4 text-sm">预算：{formatMoneyRange(candidate.budget.before.totalMinCents, candidate.budget.before.totalMaxCents)} → {formatMoneyRange(candidate.budget.after.totalMinCents, candidate.budget.after.totalMaxCents)}。未知费用仍需确认，取消不代表退款。</p>
-      <details className="mt-4 text-sm"><summary className="min-h-11 cursor-pointer py-3 font-semibold text-sage">路线、红线与清单影响</summary><p className="leading-6">{candidate.plan.routeLegs.length} 段路线 · {candidate.checklist.filter((i) => !i.deleted && !i.orphaned).length} 项准备事项</p>{candidate.redlines.map((r) => <p key={r.input.id} className="mt-2 leading-6">{r.input.direction === "return" ? "返程" : "出发"}：建议 {formatRedlineTime(r.suggestedAt)}；{r.precision === "verified" ? "按所列来源核验" : "估算 / 待确认"}。{r.reason}</p>)}<ul className="mt-2 list-disc space-y-2 pl-5">{candidate.warnings.map((w, i) => <li key={i}>{w}</li>)}</ul></details>
-      <p className="mt-4 text-caption text-ink-tertiary">最近核验：{formatRedlineTime(candidate.verifiedAt)}（北京时间）。应用时会重新检查当前时钟；已经赶不上会拒绝，实质变化会重新展示预览。</p>
+      <details className="group mt-4 text-sm"><summary className={detailsSummary}>路线、红线与清单影响<ChevronDown aria-hidden="true" className="size-4 transition-transform duration-(--dur-fast) group-open:rotate-180" /></summary><p className="leading-6">{candidate.plan.routeLegs.length} 段路线 · {candidate.checklist.filter((i) => !i.deleted && !i.orphaned).length} 项准备事项</p>{candidate.redlines.map((r) => <p key={r.input.id} className="mt-2 leading-6">{r.input.direction === "return" ? "返程" : "出发"}：建议 {formatMoment(r.suggestedAt)}；{r.precision === "verified" ? "按所列来源核验" : "估算 / 待确认"}。{r.reason}</p>)}<ul className="mt-2 list-disc space-y-2 pl-5">{candidate.warnings.map((w, i) => <li key={i}>{w}</li>)}</ul></details>
+      <p className="mt-4 text-caption text-ink-tertiary">最近核验：{formatMoment(candidate.verifiedAt)}。应用时会重新检查当前时钟；已经赶不上会拒绝，实质变化会重新展示预览。</p>
       <div className="mt-4 flex flex-wrap gap-3"><button type="button" disabled={!!busy || !ready} onClick={() => { void submit("apply"); }} className="app-primary-cta inline-flex h-(--control-h-md) items-center justify-center gap-2 px-4 text-label max-md:h-(--touch-min)">{busy === "apply" ? "正在复核…" : "确认应用这份方案"}</button><button type="button" disabled={!!busy} onClick={() => { void submit("cancel"); }} className="btn-secondary">取消这份候选</button></div>
-    </div>}
-  </section>;
+    </div>
+  </section>}
+  </>;
 }
