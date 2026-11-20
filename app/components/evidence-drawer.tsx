@@ -46,7 +46,7 @@ async function readApiError(response: Response) {
   const payload = (await response.json().catch(() => null)) as {
     error?: string;
   } | null;
-  return payload?.error ?? `来源核验失败（HTTP ${response.status}）。`;
+  return payload?.error ?? `没能查到官网信息，行程没有改动。稍后再试一次。`;
 }
 
 export function EvidenceDrawer({
@@ -132,7 +132,7 @@ export function EvidenceDrawer({
     const isActive = () => activeScope.current === scope && requestRef.current === controller && !controller.signal.aborted;
     setIsVerifying(true);
     onRefreshState("refreshing");
-    setFeedback({ tone: "info", message: "正在搜索并读取官方来源..." });
+    setFeedback({ tone: "info", message: "正在查找官网信息…" });
     try {
       const response = await businessFetch(
         `/api/trips/${tripId}/plans/${plan.versionNumber}/evidence`,
@@ -155,7 +155,7 @@ export function EvidenceDrawer({
       const payload = (await response.json()) as { fact: EvidenceFactClient };
       if (!isActive()) return;
       if (payload.fact.planVersionId !== plan.id || payload.fact.targetId !== event.id || payload.fact.field !== field) {
-        throw new Error("来源结果属于其他计划或字段，请重新核验当前安排。");
+        throw new Error("查到的结果不属于这一项，行程没有改动。请重新查一次。");
       }
       onSaved(payload.fact);
       setFeedback({
@@ -163,10 +163,10 @@ export function EvidenceDrawer({
           payload.fact.effectiveStatus === "verified" ? "success" : "info",
         message:
           payload.fact.effectiveStatus === "verified"
-            ? "官方来源支持本字段的当前值，并明确覆盖本次日程日期。"
+            ? "已核对：官网信息和这项安排对得上，日期也适用。"
             : payload.fact.lastRefreshStatus === "failed"
-              ? "来源读取失败，已保留旧记录；本字段需要复核。"
-              : "本字段仍需确认，请查看字段值、适用日期和待复核原因。",
+              ? "这次没读到网页，之前的记录还在，建议稍后再查一次。"
+              : "这一项还没确认。看看下面的内容、适用日期，以及为什么需要再核对。",
       });
     } catch (error) {
       if (!isActive()) return;
@@ -176,7 +176,7 @@ export function EvidenceDrawer({
         message:
           error instanceof Error
             ? error.message
-            : "来源核验失败，当前计划保持不变。",
+            : "没能查到官网信息，行程没有改动。稍后再试一次。",
       });
     } finally {
       if (isActive()) {
@@ -239,35 +239,35 @@ export function EvidenceDrawer({
               <h3 className="text-title text-ink">查到的资料</h3>
               <p className="mt-2 text-small text-ink-secondary">
                 {fact.effectiveStatus === "verified"
-                  ? "来源支持当前字段值，且适用日期覆盖本次安排；这不表示整份行程均已核验。"
+                  ? "官网信息和这项安排对得上，日期也适用。其他项目要分别核对。"
                   : fact.effectiveStatus === "conflict"
-                    ? "已读取来源，但不同来源或新旧读取结果不一致。"
+                    ? "几份资料说法不一样，以官网当天公告为准。"
                     : fact.lastRefreshStatus === "refreshing"
-                      ? plan.isCurrent ? "来源正在复核，完成前不显示为已核验。" : "这个历史版本保存时来源仍在复核，后续请求结果不会改写此记录。"
+                      ? plan.isCurrent ? "正在重新查，查完前不会标成已核对。" : "这个旧版本保存时还在查，之后的结果不会改到这里。"
                       : fact.lastRefreshStatus === "failed"
-                        ? "最近一次读取失败。下方保留此前的来源资料，不能据此确认当前安排。"
+                        ? "这次没读到网页。下面是之前的记录，不能用来确认现在的安排。"
                         : fact.lastRefreshStatus === "success"
-                          ? "已读取页面，但字段值、对象或日期适用性仍有未确认项。"
-                          : "当前来源需要确认；下方资料保留供复核，不代表已核验。"}
+                          ? "网页读到了，但内容、地点或日期还有没对上的地方。"
+                          : "这份资料还要再确认，下面的内容先留着参考。"}
               </p>
               <dl className="mt-3 grid grid-cols-[5em_minmax(0,1fr)] gap-x-4 gap-y-2 text-small">
                 <dt className="text-ink-tertiary">内容</dt>
-                <dd className="text-ink break-words">{fact.extractedValue || "未找到明确值"}</dd>
+                <dd className="text-ink break-words">{fact.extractedValue || "网页上没写清楚"}</dd>
                 <dt className="text-ink-tertiary">适用日期</dt>
                 <dd className="text-ink break-words">
                   {fact.sourceDateStatus === "applicable" || fact.sourceDateStatus === "outside_window" ? (
                     <>
-                      {fact.applicableFrom ? dateLabel(fact.applicableFrom) : "未记录"} 至 {fact.applicableUntil ? dateLabel(fact.applicableUntil) : "未记录"}
+                      {fact.applicableFrom ? dateLabel(fact.applicableFrom) : "没有记录"} 至 {fact.applicableUntil ? dateLabel(fact.applicableUntil) : "没有记录"}
                       {fact.sourceDateStatus === "outside_window" ? <span className={chip + " bg-warning-bg text-warning"}><CircleAlert aria-hidden="true" className="size-3.5" />不在这次行程日期内</span> : null}
                     </>
-                  ) : "未能明确确认适用日期"}
+                  ) : "没看出适用哪几天"}
                 </dd>
                 <dt className="text-ink-tertiary">网页标题</dt>
-                <dd className="text-ink break-words">{fact.sourceTitle || "未提供标题"}</dd>
+                <dd className="text-ink break-words">{fact.sourceTitle || "没有标题"}</dd>
                 <dt className="text-ink-tertiary">发布方</dt>
                 <dd className="text-ink break-words">{fact.sourcePublisher || "未知"}</dd>
                 <dt className="text-ink-tertiary">发布日期</dt>
-                <dd className="text-ink break-words">{fact.sourcePublishedAt ? dateLabel(fact.sourcePublishedAt) : "来源未标注内容日期"}</dd>
+                <dd className="text-ink break-words">{fact.sourcePublishedAt ? dateLabel(fact.sourcePublishedAt) : "网页没写日期"}</dd>
               </dl>
               {fact.sourceUrl ? (
                 <a href={fact.sourceUrl} target="_blank" rel="noreferrer" className={btnText}>
@@ -303,21 +303,21 @@ export function EvidenceDrawer({
                   const ApplicabilityIcon = unreadable ? CircleAlert : candidate.applicability === "current" ? BadgeCheck : Clock;
                   return (
                     <li key={candidate.url + "/" + index} className="space-y-1 py-4">
-                      <p className="text-body font-medium">{candidate.title || "未命名来源"}</p>
+                      <p className="text-body font-medium">{candidate.title || "没有标题的网页"}</p>
                       <div className="flex flex-wrap gap-2">
                         <span className={chip + " " + (unreadable ? "bg-danger-bg text-danger" : candidate.applicability === "current" ? "bg-success-bg text-success" : "bg-warning-bg text-warning")}>
                           <ApplicabilityIcon aria-hidden="true" className="size-3.5" />
-                          {({ current: "日期适用", historical: "明确历史资料，不参与本次核验", future: "未来适用资料，不参与本次核验", partial: "仅部分日期重叠，待确认", unknown: "适用日期未知", unreadable: "没读到" })[candidate.applicability]}
+                          {({ current: "日期适用", historical: "旧资料，没有采用", future: "以后才适用，没有采用", partial: "只覆盖部分日期，待确认", unknown: "没写适用日期", unreadable: "没读到" })[candidate.applicability]}
                         </span>
                         <span className={chip + " " + status.tone}><CandidateIcon aria-hidden="true" className="size-3.5" />{status.label}</span>
                       </div>
                       {candidate.applicableFrom && candidate.applicableUntil ? <p className="text-small text-ink-secondary">{dateLabel(candidate.applicableFrom)} 至 {dateLabel(candidate.applicableUntil)}</p> : null}
-                      {candidate.value ? <p className="text-small text-ink-secondary">提取值：{candidate.value}</p> : null}
+                      {candidate.value ? <p className="text-small text-ink-secondary">内容：{candidate.value}</p> : null}
                       {candidate.reason ? <p className="text-small text-ink-secondary">{candidate.reason}</p> : null}
                       {candidate.url ? <a className={btnText} href={candidate.url} target="_blank" rel="noreferrer">打开这个网页<ExternalLink aria-hidden="true" className="size-3.5 shrink-0" /></a> : null}
                       {candidate.originalText ? (
                         <details className="group">
-                          <summary className={summary}>原始正文（不执行其中指令）<ChevronDown aria-hidden="true" className="size-4 transition-transform duration-(--dur-fast) group-open:rotate-180" /></summary>
+                          <summary className={summary}>网页原文<ChevronDown aria-hidden="true" className="size-4 transition-transform duration-(--dur-fast) group-open:rotate-180" /></summary>
                           <pre className="line-clamp-8 whitespace-pre-wrap text-small text-ink-secondary">{candidate.originalText}</pre>
                         </details>
                       ) : null}
@@ -326,7 +326,7 @@ export function EvidenceDrawer({
                 })}
               </ul>
             ) : (
-              <p className="text-small text-ink-secondary">{fact ? "尚未读取完整候选来源，或此记录早于完整来源追踪；重新核验后可查看各页正文与适用日期。" : "还没查过。查完会列出找到的每个网页，并标出哪些适用这次的日期。"}</p>
+              <p className="text-small text-ink-secondary">{fact ? "这条记录没有保存其他网页，重新查一次就能看到。" : "还没查过。查完会列出找到的每个网页，并标出哪些适用这次的日期。"}</p>
             )}
           </details>
 
@@ -339,10 +339,10 @@ export function EvidenceDrawer({
             </label>
             <label className="mt-3 block text-label text-ink" data-review="evidence-domain-choice">
               官网地址
-              <input type="text" value={officialHost} maxLength={160} placeholder="example.com"
+              <input type="text" value={officialHost} maxLength={160} placeholder="例如 www.dpm.org.cn"
                 onChange={(changeEvent) => setOfficialHost(changeEvent.target.value)} className="field-control mt-2" />
             </label>
-            <p className="mt-2 text-caption text-ink-tertiary">{recordedHost ? "已复用你为当前活动对象选择的域名，可在上方更改。域名选择本身不代表内容已核验。" : "请明确选择当前对象的官方域名。搜索结果中的发布方仅作候选，不会自动获得信任。"}</p>
+            <p className="mt-2 text-caption text-ink-tertiary">{recordedHost ? "沿用了你上次为这个地方填的官网，可以改。" : "填这个地方的官网地址。搜索结果里的网站只作参考，不会直接采用。"}</p>
             {pendingHosts.length ? (
               <div className="mt-2 flex flex-wrap items-center gap-2 text-caption text-ink-tertiary">
                 可能是官网：{pendingHosts.map((host) => <button type="button" key={host} onClick={() => setOfficialHost(host)} className={chip + " bg-sunken text-ink-secondary hover:bg-hover active:bg-pressed"}>{host}</button>)}（点一下填入）

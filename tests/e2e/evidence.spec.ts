@@ -82,7 +82,7 @@ test("shows traceable field values, unknown dates and conflicts without claiming
   await expect(drawer.getByText("09:00–17:00", { exact: true })).toBeVisible();
   await expect(drawer.getByRole("link", { name: "打开这个网页" })).toHaveAttribute("href", "https://www.example.com/visit");
   await expect(drawer.getByText("Official source excerpt", { exact: false })).toBeVisible();
-  await expect(drawer.getByText("来源未标注内容日期")).toBeVisible();
+  await expect(drawer.getByText("网页没写日期")).toBeVisible();
   await expect(drawer.getByText("适用日期", { exact: true })).toBeVisible();
   const opener = page.getByRole("button", { name: /^开放时间/ });
   await expect(drawer.getByRole("button", { name: "关闭", exact: true })).toBeFocused();
@@ -93,7 +93,7 @@ test("shows traceable field values, unknown dates and conflicts without claiming
   await expect(opener).toBeFocused();
   await page.getByRole("button", { name: /^价格/ }).click();
   await expect(page.getByRole("dialog").getByText("待确认", { exact: true })).toBeVisible();
-  await expect(page.getByText("未能明确确认适用日期")).toBeVisible();
+  await expect(page.getByText("没看出适用哪几天")).toBeVisible();
 });
 
 for (const outcome of ["success", "failure"] as const) {
@@ -163,7 +163,7 @@ for (const outcome of ["success", "failure"] as const) {
       }
       await page.goto(`/trips/${trip.id}?planVersion=1`);
       const historical = await openHours(page);
-      await expect(historical).toContainText("这个历史版本保存时来源仍在复核");
+      await expect(historical).toContainText("这个旧版本保存时还在查，之后的结果不会改到这里。");
       await expect(historical.getByRole("button", { name: "查找官网信息" })).toBeDisabled();
     } finally { release(); }
   });
@@ -181,7 +181,7 @@ test("rejects a response for a different plan or field even in the active drawer
   const drawer = await openHours(page);
   await drawer.getByLabel("官网地址").fill("example.com");
   await drawer.getByRole("button", { name: "查找官网信息" }).click();
-  await expect(drawer).toContainText("来源结果属于其他计划或字段");
+  await expect(drawer).toContainText("查到的结果不属于这一项，行程没有改动。请重新查一次。");
   await expect(drawer.getByText("可能过时", { exact: true })).toBeVisible();
   await expect(museumEvidenceBadge(page)).toHaveAttribute("data-status", "stale");
   await expect(museumEvidenceBadge(page)).toHaveText("需复核");
