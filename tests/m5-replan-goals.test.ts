@@ -36,7 +36,7 @@ describe("M5 synthetic goal contracts", () => {
     const empty = renderToStaticMarkup(createElement(ReplanPanel, props));
     expect(empty).toContain('data-review="replan-goal"'); expect(empty).toContain('data-testid="replan-workbench"');
     const selected = renderToStaticMarkup(createElement(ReplanPanel, { ...props, initialGoal: { version: 1, kind: "indoor_replacement", targetDate: "2026-11-08", eventIds: ["d2-activity"], quote: "第二日下雨则改室内" } }));
-    expect(selected).toContain('aria-label="室内替换目标"'); expect(selected).toContain('value="2026-11-08" selected=""');
+    expect(selected).toContain('aria-label="换成室内的活动"'); expect(selected).toContain('value="2026-11-08" selected=""');
     expect(selected).toContain('checked=""');
   });
 });
