@@ -105,7 +105,7 @@ test("T29 stale requirements, single-day privacy opt-in, history selection and H
   await page.getByRole("region", { name: "最近文字导出" }).getByRole("button").last().click(); await expect(page.getByLabel("导出文字")).toHaveValue(old);
   const html = await request.post(`/api/trips/${trip.id}/exports`, { data: { expectedPlanVersion: 1, options: {} } }); expect(html.status()).toBe(201);
   const panel = await (await request.get(`/api/trips/${trip.id}/exports`)).json(); expect(panel.files).toHaveLength(1); expect(panel.files[0].format).toBe("mobile-html");
-  await page.goto(`/trips/${trip.id}/mobile`); await expect(page.getByRole("link", { name: "下载此 HTML" })).toBeVisible();
+  await page.goto(`/trips/${trip.id}/mobile`); await expect(page.getByRole("link", { name: "下载文件" })).toBeVisible();
   expect((await (await request.get(`/api/trips/${trip.id}/exports?kind=text`)).json()).files).toHaveLength(2);
   await fs.writeFile(path.join(evidence, "stale-request.txt"), opted, "utf8");
 });

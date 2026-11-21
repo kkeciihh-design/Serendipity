@@ -29,16 +29,16 @@ for (const days of [2, 4]) test(`T22/T26: ${days}-day actual download opens offl
   await request.post(`/api/trips/${trip.id}/execution`, { data: { expectedPlanVersion: 1, expectedRevision: 0, change: { action: "start", eventId: "d1-activity" } } });
   await request.post(`/api/trips/${trip.id}/execution`, { data: { expectedPlanVersion: 1, expectedRevision: 1, change: { action: "complete", eventId: "d1-activity" } } });
   await page.setViewportSize({ width: 390, height: 844 }); await page.goto(`/trips/${trip.id}/mobile`);
-  await page.getByRole("button", { name: "生成预览", exact: true }).click();
-  const preview = page.frameLocator('iframe[title="独立手机 HTML 预览"]');
+  await page.getByRole("button", { name: "生成手机一页版", exact: true }).click();
+  const preview = page.frameLocator('iframe[title="手机一页版预览"]');
   const savedTrip = await db.trip.findUniqueOrThrow({ where: { id: trip.id } });
   await expect(preview.getByRole("heading", { level: 1 })).toHaveText(tripDisplayTitle({ ...savedTrip, snapshot: trip.snapshot }));
   for (const width of [390, 768, 1440]) {
     await page.setViewportSize({ width, height: 1000 }); expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-    await page.getByRole("region", { name: "随身预览" }).scrollIntoViewIfNeeded();
+    await page.getByRole("region", { name: "预览", exact: true }).scrollIntoViewIfNeeded();
     await page.screenshot({ path: path.join(evidence, `panel-${days}days-${width}.png`), fullPage: true });
   }
-  const downloadEvent = page.waitForEvent("download"); await page.getByRole("link", { name: "下载此 HTML" }).click(); const download = await downloadEvent;
+  const downloadEvent = page.waitForEvent("download"); await page.getByRole("link", { name: "下载文件" }).click(); const download = await downloadEvent;
   const filePath = path.join(evidence, `${days}days-offline.html`); await download.saveAs(filePath);
   const html = await fs.readFile(filePath, "utf8"); expect(html).not.toContain(PRIVATE_ADDRESS); expect(html).not.toContain("08车06A");
   expect(html).toContain("☑ 已确认"); expect(html).toContain("已手动完成"); expect(html).toContain("22:55"); expect(html).toContain("前一天");
@@ -58,8 +58,8 @@ for (const days of [2, 4]) test(`T22/T26: ${days}-day actual download opens offl
   await offline.getByRole("link", { name: "回到顶部 ↑", exact: true }).click();
   await offline.screenshot({ path: path.join(evidence, `offline-${days}days-full.png`), fullPage: true });
   expect(external).toEqual([]); await offline.reload(); await expect(offline.getByRole("heading", { name: "关键时间红线" })).toBeVisible();
-  await mobile.close(); await page.reload(); await expect(page.getByRole("link", { name: "下载此 HTML" })).toBeVisible();
-  const reopened = await browser.newPage(); await reopened.goto(`/trips/${trip.id}/mobile`); await expect(reopened.getByRole("link", { name: "下载此 HTML" })).toBeVisible(); await reopened.close();
+  await mobile.close(); await page.reload(); await expect(page.getByRole("link", { name: "下载文件" })).toBeVisible();
+  const reopened = await browser.newPage(); await reopened.goto(`/trips/${trip.id}/mobile`); await expect(reopened.getByRole("link", { name: "下载文件" })).toBeVisible(); await reopened.close();
   const row = await db.trip.findUniqueOrThrow({ where: { id: trip.id }, include: { currentPlanVersion: true, request: true, execution: true, checklist: true } });
   await fs.writeFile(path.join(evidence, `synthetic-${days}days.json`), JSON.stringify(row, null, 2));
   await fs.writeFile(path.join(evidence, `offline-${days}days-result.json`), JSON.stringify({ environment: "Windows Edge; mobile/touch viewport emulation, not a physical phone", javaScriptEnabled: false, offline: true, externalRequests: external, days, file: filePath, metadata }, null, 2));
@@ -69,14 +69,14 @@ test("T29: changed request never changes export basis; one-day options, privacy 
   await request.patch(`/api/trips/${trip.id}/request`, { data: { expectedRequestRevision: 2, request: { ...trip.snapshot, startDate: "2040-01-01", endDate: "2040-01-04", travelerCount: 20, budgetAmountCents: 900000 } } });
   await page.goto(`/trips/${trip.id}/mobile`); await page.getByLabel("导出日期").selectOption(trip.snapshot.startDate!);
   await page.getByRole("checkbox", { name: "显示家和住处等私人地址" }).check(); await page.getByRole("checkbox", { name: "显示座位号" }).check();
-  await page.getByRole("button", { name: "生成预览", exact: true }).click();
+  await page.getByRole("button", { name: "生成手机一页版", exact: true }).click();
   const preview = page.frameLocator("iframe"); await expect(preview.getByText(/计划待更新：/)).toBeVisible();
   await expect(preview.locator("section.day")).toHaveCount(1); await expect(preview.getByText(/4 人/)).toBeVisible(); await expect(preview.getByText(/08车06A/)).toBeVisible();
   await expect(preview.getByText(/9000 元/)).toHaveCount(0);
   const { files } = await (await request.get(`/api/trips/${trip.id}/exports`)).json();
   const original = await (await request.get(`/api/trips/${trip.id}/exports/${files[0].id}`)).text();
   expect(original).toContain(PRIVATE_ADDRESS); expect(original).toContain("1500 元"); expect(original).not.toContain("2040-01-01");
-  await page.getByRole("checkbox", { name: "显示家和住处等私人地址" }).uncheck(); await expect(page.getByRole("region", { name: "随身预览" }).getByRole("status")).toContainText("旧文件");
+  await page.getByRole("checkbox", { name: "显示家和住处等私人地址" }).uncheck(); await expect(page.getByRole("region", { name: "预览", exact: true }).getByRole("status")).toContainText("旧文件");
   expect(await (await request.get(`/api/trips/${trip.id}/exports/${files[0].id}`)).text()).toBe(original);
   await fs.writeFile(path.join(evidence, "stale-request-result.json"), JSON.stringify({ planVersion: files[0].planVersion, requestRevision: files[0].requestRevision, requirementUpToDate: files[0].requirementUpToDate, dates: files[0].options.dates }, null, 2));
 });
@@ -84,7 +84,7 @@ test("generation failures recover; stale/foreign/invalid requests create no file
   const trip = await seed(request), other = await seed(request);
   await page.goto(`/trips/${trip.id}/mobile`);
   await page.route(`**/api/trips/${trip.id}/exports`, (r) => r.request().method() === "POST" ? r.fulfill({ status: 503, json: { error: "模拟存储失败，请重试" } }) : r.continue());
-  await page.getByRole("button", { name: "生成预览", exact: true }).click(); await expect(page.getByRole("main").getByRole("alert")).toContainText("模拟存储失败");
+  await page.getByRole("button", { name: "生成手机一页版", exact: true }).click(); await expect(page.getByRole("main").getByRole("alert")).toContainText("模拟存储失败");
   expect(await db.exportFile.count({ where: { tripId: trip.id } })).toBe(0);
   await page.unroute(`**/api/trips/${trip.id}/exports`);
   for (const data of [{ expectedPlanVersion: 99, options: {} }, { expectedPlanVersion: 1, options: { dates: ["1999-01-01"] } }, { expectedPlanVersion: 1, options: { includePrivateAddress: "false" } }]) {
@@ -92,7 +92,7 @@ test("generation failures recover; stale/foreign/invalid requests create no file
   }
   expect((await request.post(`/api/trips/${trip.id}/exports`, { headers: { Origin: "https://foreign.invalid" }, data: { expectedPlanVersion: 1, options: {} } })).status()).toBe(403);
   expect((await request.get(`/api/trips/${trip.id}/exports`, { headers: { Host: "untrusted.invalid" } })).status()).toBe(401);
-  await page.getByRole("button", { name: "生成预览", exact: true }).click(); await expect(page.getByRole("link", { name: "下载此 HTML" })).toBeVisible();
+  await page.getByRole("button", { name: "生成手机一页版", exact: true }).click(); await expect(page.getByRole("link", { name: "下载文件" })).toBeVisible();
   const { files } = await (await request.get(`/api/trips/${trip.id}/exports`)).json();
   expect((await request.get(`/api/trips/${other.id}/exports/${files[0].id}`)).status()).toBe(404);
   const output = await request.get(`/api/trips/${trip.id}/exports/${files[0].id}?download=1`);
