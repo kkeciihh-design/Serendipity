@@ -24,7 +24,7 @@ for (const days of [2, 4]) test(`${days} day images: full previews, exact PNG do
   const trip = await seed(request, days), endpoint = `/api/trips/${trip.id}/exports`;
   await page.goto(`/trips/${trip.id}/image`);
   await page.getByRole("button", { name: "生成长图预览" }).click();
-  await expect(page.getByRole("status")).toContainText("已生成", { timeout: 50_000 });
+  await expect(page.getByRole("region", { name: "准备旅行长图" }).getByRole("status")).toContainText("已生成", { timeout: 50_000 });
   const { files } = await (await request.get(`${endpoint}?kind=long-image`)).json(), file = files[0];
   // Saved advisories add content even to a two-day plan. Segment count is
   // content-dependent; every downloaded segment and event is checked below.
@@ -46,11 +46,15 @@ for (const days of [2, 4]) test(`${days} day images: full previews, exact PNG do
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await page.screenshot({ path: path.join(output, `${days}days-ui-${width}.png`) });
   }
-  await page.getByLabel("包含票面座位").check(); await expect(page.getByText("选项已改变", { exact: false })).toBeVisible();
+  await page.getByLabel("显示座位号").check(); await expect(page.getByText("设置改过了，下面还是旧的图。点「生成长图」更新。", { exact: true })).toBeVisible();
   expect((await (await request.get(`${endpoint}?kind=long-image`)).json()).files).toHaveLength(1);
   const reopened = await browser.newContext(); const p2 = await reopened.newPage(); await p2.goto(`/trips/${trip.id}/image`);
-  await expect(p2.getByRole("status")).toContainText(`共 ${file.parts.length} 张`); await reopened.close();
-  await page.reload(); await expect(page.getByRole("status")).toContainText(`共 ${file.parts.length} 张`);
+  await expect(p2.getByRole("region", { name: "完整长图预览" })).toContainText(`共 ${file.parts.length} 张`);
+  await expect(p2.getByRole("region", { name: "准备旅行长图" }).getByRole("status")).toBeEmpty();
+  await reopened.close();
+  await page.reload();
+  await expect(page.getByRole("region", { name: "完整长图预览" })).toContainText(`共 ${file.parts.length} 张`);
+  await expect(page.getByRole("region", { name: "准备旅行长图" }).getByRole("status")).toBeEmpty();
   await fs.writeFile(path.join(output, `${days}days-file.json`), JSON.stringify(file, null, 2));
   const source = await db.trip.findUniqueOrThrow({ where: { id: trip.id }, include: { request: true, currentPlanVersion: true } });
   await fs.writeFile(path.join(output, `synthetic-${days}days.json`), JSON.stringify(source));
@@ -61,7 +65,7 @@ test("unconfirmed map authorization preserves the document with an explicit down
   trip.p.places[0].provider = "amap";
   await db.planVersion.update({ where: { id: trip.planId }, data: { places: JSON.stringify(trip.p.places) } });
   await page.goto(`/trips/${trip.id}/image`); await page.getByRole("button", { name: "生成长图预览" }).click();
-  await expect(page.getByLabel("长图导出选项").getByRole("status")).toContainText("已生成", { timeout: 50_000 });
+  await expect(page.getByLabel("准备旅行长图").getByRole("status")).toContainText("已生成", { timeout: 50_000 });
   const downgradedFiles: ExportFileSummary[] = (await (await request.get(`${endpoint}?kind=long-image`)).json()).files;
   expect(downgradedFiles).toHaveLength(1);
   const downgraded = downgradedFiles[0];
@@ -76,7 +80,7 @@ test("unconfirmed map authorization preserves the document with an explicit down
   expect(document).toContain("当日访问顺序（无地图）");
   expect([...new Set(downgraded.parts!.flatMap(part => part.eventIds))].sort()).toEqual(trip.p.events.map(event => event.id).sort());
   await page.getByLabel("包含位置示意图").uncheck(); await page.getByRole("button", { name: "生成长图预览" }).click();
-  await expect(page.getByRole("region", { name: "长图导出选项", exact: true }).getByRole("status")).toContainText("已生成", { timeout: 50_000 });
+  await expect(page.getByRole("region", { name: "准备旅行长图", exact: true }).getByRole("status")).toContainText("已生成", { timeout: 50_000 });
   const { files } = await (await request.get(`${endpoint}?kind=long-image`)).json();
   expect(files).toHaveLength(2);
   expect(files[0].mapCapability).toMatchObject({ requested: false, days: [
@@ -109,7 +113,7 @@ test("concurrent requests do not queue extra browsers; date selection creates a 
   const old = (await (await request.get(`${endpoint}?kind=long-image`)).json()).files[0];
   const bytes = await (await request.get(`${endpoint}/${old.id}`)).body();
   await page.goto(`/trips/${trip.id}/image`); await page.getByLabel("导出日期").selectOption(trip.p.requestSnapshot.endDate!);
-  await page.getByRole("button", { name: "生成长图预览" }).click(); await expect(page.getByRole("region", { name: "长图导出选项", exact: true }).getByRole("status")).toContainText("已生成", { timeout: 50_000 });
+  await page.getByRole("button", { name: "生成长图预览" }).click(); await expect(page.getByRole("region", { name: "准备旅行长图", exact: true }).getByRole("status")).toContainText("已生成", { timeout: 50_000 });
   const files = (await (await request.get(`${endpoint}?kind=long-image`)).json()).files;
   expect(files).toHaveLength(2); expect(files[0].options.dates).toEqual([trip.p.requestSnapshot.endDate]);
   expect(await (await request.get(`${endpoint}/${old.id}`)).body()).toEqual(bytes);

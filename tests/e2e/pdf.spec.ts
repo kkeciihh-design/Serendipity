@@ -23,7 +23,7 @@ for (const days of [2, 4]) test(`${days} day PDF: privacy confirmation, exact do
   await page.goto(`/trips/${trip.id}/pdf`);
   await expect(page.getByRole("button", { name: "生成PDF预览" })).toBeDisabled();
   await page.getByLabel("已确认以上隐私选项").check(); await page.getByRole("button", { name: "生成PDF预览" }).click();
-  await expect(page.getByRole("status")).toContainText("已生成", { timeout: 50_000 });
+  await expect(page.getByRole("region", { name: "准备旅行手册" }).getByRole("status")).toContainText("已生成", { timeout: 50_000 });
   const { files } = await (await request.get(`${endpoint}?kind=pdf`)).json(), file = files[0];
   expect(file.pdfContent.mode).toBe("complete"); expect(file.pdf.pages).toBeGreaterThan(1); expect(file.pdf.pages).toBeLessThanOrEqual(days * 4);
   expect(file.pdf.eventIds.sort()).toEqual(trip.p.events.map((e) => e.id).sort());
@@ -36,11 +36,15 @@ for (const days of [2, 4]) test(`${days} day PDF: privacy confirmation, exact do
     await page.setViewportSize({ width, height: 900 }); expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await page.screenshot({ path: path.join(output, `${days}days-ui-${width}.png`) });
   }
-  await page.getByLabel("包含票面座位").check(); await expect(page.getByLabel("已确认以上隐私选项")).not.toBeChecked();
-  await expect(page.getByText("选项已改变", { exact: false })).toBeVisible();
+  await page.getByLabel("显示座位号").check(); await expect(page.getByLabel("已确认以上隐私选项")).not.toBeChecked();
+  await expect(page.getByText("设置改过了，下面还是旧文件。点「生成 PDF」更新。", { exact: true })).toBeVisible();
   const context = await browser.newContext(); const fresh = await context.newPage(); await fresh.goto(`/trips/${trip.id}/pdf`);
-  await expect(fresh.getByRole("status")).toContainText(`共 ${file.pdf.pages} 页`); await context.close();
-  await page.reload(); await expect(page.getByRole("status")).toContainText(`共 ${file.pdf.pages} 页`);
+  await expect(fresh.getByRole("region", { name: "PDF手册预览" })).toContainText(`共 ${file.pdf.pages} 页`);
+  await expect(fresh.getByRole("region", { name: "准备旅行手册" }).getByRole("status")).toBeEmpty();
+  await context.close();
+  await page.reload();
+  await expect(page.getByRole("region", { name: "PDF手册预览" })).toContainText(`共 ${file.pdf.pages} 页`);
+  await expect(page.getByRole("region", { name: "准备旅行手册" }).getByRole("status")).toBeEmpty();
   await fs.writeFile(path.join(output, `${days}days-file.json`), JSON.stringify(file, null, 2));
   const source = await db.trip.findUniqueOrThrow({ where: { id: trip.id }, include: { request: true, currentPlanVersion: true } });
   await fs.writeFile(path.join(output, `synthetic-${days}days.json`), JSON.stringify(source));
@@ -49,10 +53,10 @@ test("AI coordinates need no manual confirmation; preview failure recovers; inva
   const trip = await seed(request), endpoint = `/api/trips/${trip.id}/exports`;
   await db.planVersion.update({ where: { id: trip.planId }, data: { places: "[]", events: JSON.stringify(trip.p.events.map((e) => ({ ...e, placeId: null, latitude: 24.91, longitude: 118.58 }))) } });
   await page.goto(`/trips/${trip.id}/pdf`); await page.getByLabel("已确认以上隐私选项").check(); await page.getByRole("button", { name: "生成PDF预览" }).click();
-  await expect(page.getByRole("status")).toContainText("已生成", { timeout: 50_000 });
+  await expect(page.getByRole("region", { name: "准备旅行手册" }).getByRole("status")).toContainText("已生成", { timeout: 50_000 });
   expect((await (await request.get(`${endpoint}?kind=pdf`)).json()).files[0].pdfContent.mode).toBe("complete");
   await page.getByLabel("资料内容").selectOption("simplified"); await page.getByLabel("已确认以上隐私选项").check(); await page.getByRole("button", { name: "生成PDF预览" }).click();
-  await expect(page.getByRole("region", { name: "PDF导出选项", exact: true }).getByRole("status")).toContainText("已生成", { timeout: 50_000 });
+  await expect(page.getByRole("region", { name: "准备旅行手册", exact: true }).getByRole("status")).toContainText("已生成", { timeout: 50_000 });
   const { files } = await (await request.get(`${endpoint}?kind=pdf`)).json(); expect(files[0].pdfContent.mode).toBe("simplified");
   await page.route(`**/exports/${files[0].id}`, (route) => route.abort()); await page.reload();
   await expect(page.getByLabel("PDF手册预览").getByRole("alert")).toContainText("预览加载失败"); await page.unroute(`**/exports/${files[0].id}`);

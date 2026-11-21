@@ -41,7 +41,7 @@ for (const days of [2, 4]) test(`${days} days: real clipboard paste, UTF-8 downl
   expect(text).not.toContain(PRIVATE_ADDRESS); expect(text).not.toContain("08车06A");
   await expect(page.getByRole("region", { name: "文字预览", exact: true }).locator("img")).toHaveCount(0);
   await page.getByRole("button", { name: "复制全文", exact: true }).click();
-  await expect(page.getByRole("status")).toContainText("已复制完整纯文字");
+  await expect(page.getByRole("region", { name: "文字预览", exact: true }).getByRole("status").filter({ hasText: /已复制|已全选|自动复制不可用/ })).toContainText("已复制完整纯文字");
   // Windows clipboard uses CRLF; textarea and UTF-8 files use LF.
   expect((await page.evaluate(() => navigator.clipboard.readText())).replaceAll("\r\n", "\n")).toBe(text);
   // A local test paste target receives the real keyboard paste; nothing is sent.
@@ -69,7 +69,7 @@ for (const days of [2, 4]) test(`${days} days: real clipboard paste, UTF-8 downl
   await expect(page.getByText(/选项与当前文件不同/)).toBeVisible(); await expect(page.getByRole("link", { name: "下载 .txt", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "生成文字预览" }).click(); await expect(page.getByRole("link", { name: "下载 .md", exact: true })).toBeVisible();
   const md = await page.getByLabel("导出文字").inputValue(); expect(md).toContain("## 关键时间红线"); expect(md).toContain("- ☑ 已确认");
-  await page.getByRole("button", { name: "复制全文", exact: true }).click(); await expect(page.getByRole("status")).toContainText("已复制完整Markdown"); expect((await page.evaluate(() => navigator.clipboard.readText())).replaceAll("\r\n", "\n")).toBe(md);
+  await page.getByRole("button", { name: "复制全文", exact: true }).click(); await expect(page.getByRole("region", { name: "文字预览", exact: true }).getByRole("status").filter({ hasText: /已复制|已全选|自动复制不可用/ })).toContainText("已复制完整Markdown"); expect((await page.evaluate(() => navigator.clipboard.readText())).replaceAll("\r\n", "\n")).toBe(md);
   const mdDownload = page.waitForEvent("download"); await page.getByRole("link", { name: "下载 .md", exact: true }).click(); await (await mdDownload).saveAs(path.join(evidence, `${days}days.md`));
   expect(await fs.readFile(path.join(evidence, `${days}days.md`), "utf8")).toBe(md);
   await fs.writeFile(path.join(evidence, `synthetic-${days}days.json`), JSON.stringify(await db.trip.findUniqueOrThrow({ where: { id: trip.id }, include: { request: true, currentPlanVersion: true, checklist: true, execution: true } }), null, 2));
@@ -79,10 +79,10 @@ for (const days of [2, 4]) test(`${days} days: real clipboard paste, UTF-8 downl
 test("clipboard rejection and unavailable API preserve select-all and download; failed generation recovers", async ({ page, request }) => {
   const trip = await seed(request), text = await generate(page, trip.id);
   await page.evaluate(() => Object.defineProperty(navigator.clipboard, "writeText", { configurable: true, value: () => Promise.reject(new DOMException("Permission denied", "NotAllowedError")) }));
-  await page.getByRole("button", { name: "复制全文", exact: true }).click(); await expect(page.getByRole("status")).toContainText("权限被拒绝");
+  await page.getByRole("button", { name: "复制全文", exact: true }).click(); await expect(page.getByRole("region", { name: "文字预览", exact: true }).getByRole("status").filter({ hasText: /已复制|已全选|自动复制不可用/ })).toContainText("权限被拒绝");
   expect(await page.getByLabel("导出文字").evaluate((el: HTMLTextAreaElement) => el.selectionEnd - el.selectionStart)).toBe(text.length);
   await page.evaluate(() => Object.defineProperty(navigator, "clipboard", { configurable: true, value: undefined }));
-  await page.getByRole("button", { name: "复制全文", exact: true }).click(); await expect(page.getByRole("status")).toContainText("自动复制不可用");
+  await page.getByRole("button", { name: "复制全文", exact: true }).click(); await expect(page.getByRole("region", { name: "文字预览", exact: true }).getByRole("status").filter({ hasText: /已复制|已全选|自动复制不可用/ })).toContainText("自动复制不可用");
   await page.getByRole("button", { name: "全选文字", exact: true }).click();
   expect(await page.getByLabel("导出文字").evaluate((el: HTMLTextAreaElement) => el.selectionEnd - el.selectionStart)).toBe(text.length);
   const download = page.waitForEvent("download"); await page.getByRole("link", { name: "下载 .txt", exact: true }).click(); await (await download).saveAs(path.join(evidence, "clipboard-denied.txt"));
@@ -92,17 +92,17 @@ test("clipboard rejection and unavailable API preserve select-all and download; 
   await page.getByRole("button", { name: "生成文字预览" }).click(); await expect(page.getByRole("main").getByRole("alert")).toContainText("模拟存储失败"); await expect(page.getByLabel("导出文字")).toHaveValue(text);
   expect(await db.exportFile.count({ where: { tripId: trip.id } })).toBe(1);
   await page.unroute(`**/api/trips/${trip.id}/exports`); await page.getByRole("button", { name: "生成文字预览" }).click();
-  await expect(page.getByRole("region", { name: "文字导出记录" }).getByRole("button")).toHaveCount(2);
+  await expect(page.getByRole("region", { name: "最近文字导出" }).getByRole("button")).toHaveCount(2);
 });
 test("T29 stale requirements, single-day privacy opt-in, history selection and HTML isolation", async ({ page, request }) => {
   const trip = await seed(request, 4);
   await request.patch(`/api/trips/${trip.id}/request`, { data: { expectedRequestRevision: 2, request: { ...trip.snapshot, startDate: "2040-01-01", endDate: "2040-01-04", travelerCount: 20, budgetAmountCents: 900000 } } });
   const old = await generate(page, trip.id); expect(old).toContain("计划待更新"); expect(old).toContain("4 人"); expect(old).not.toContain("2040");
-  await page.getByLabel("导出日期").selectOption(trip.snapshot.startDate!); await page.getByLabel("包含私人起终点地址").check(); await page.getByLabel("包含票面座位").check();
+  await page.getByLabel("导出日期").selectOption(trip.snapshot.startDate!); await page.getByLabel("显示家和住处等私人地址").check(); await page.getByLabel("显示座位号").check();
   await page.getByRole("button", { name: "生成文字预览" }).click();
   await expect(page.getByLabel("导出文字")).toHaveValue(new RegExp(PRIVATE_ADDRESS));
   const opted = await page.getByLabel("导出文字").inputValue(); expect(opted).toContain("08车06A"); expect(opted).not.toContain("第 2 天"); expect(opted).toContain("不是所选日期小计"); expect(opted).toContain("22:55");
-  await page.getByRole("region", { name: "文字导出记录" }).getByRole("button").last().click(); await expect(page.getByLabel("导出文字")).toHaveValue(old);
+  await page.getByRole("region", { name: "最近文字导出" }).getByRole("button").last().click(); await expect(page.getByLabel("导出文字")).toHaveValue(old);
   const html = await request.post(`/api/trips/${trip.id}/exports`, { data: { expectedPlanVersion: 1, options: {} } }); expect(html.status()).toBe(201);
   const panel = await (await request.get(`/api/trips/${trip.id}/exports`)).json(); expect(panel.files).toHaveLength(1); expect(panel.files[0].format).toBe("mobile-html");
   await page.goto(`/trips/${trip.id}/mobile`); await expect(page.getByRole("link", { name: "下载此 HTML" })).toBeVisible();
@@ -111,7 +111,7 @@ test("T29 stale requirements, single-day privacy opt-in, history selection and H
 });
 test("empty state, API validation, stale versions, access isolation and application-only deletion", async ({ page, request }) => {
   const empty = (await (await request.post("/api/trips", { data: { originalRequest: "没有计划的文字导出测试" } })).json()).trip;
-  await page.goto(`/trips/${empty.id}/text`); await expect(page.getByText("还没有已保存的计划，请返回旅行先生成。")).toBeVisible(); await expect(page.getByRole("button", { name: "生成文字预览" })).toBeDisabled();
+  await page.goto(`/trips/${empty.id}/text`); await expect(page.getByRole("region", { name: "准备文字资料" }).getByText("这趟旅行还没有可导出的行程，先回到行程页生成一版。", { exact: true })).toBeVisible(); await expect(page.getByRole("button", { name: "生成文字预览" })).toBeDisabled();
   const trip = await seed(request), url = `/api/trips/${trip.id}/exports`;
   for (const data of [{ format: "docx", expectedPlanVersion: 1, options: {} }, { format: "plain-text", expectedPlanVersion: 99, options: {} }, { format: "markdown", expectedPlanVersion: 1, options: { includeSeats: "false" } }, { format: "plain-text", expectedPlanVersion: 1, options: { dates: ["1999-01-01"] } }]) expect((await request.post(url, { data })).status()).toBeGreaterThanOrEqual(400);
   expect((await request.post(url, { headers: { Origin: "https://foreign.invalid" }, data: { format: "plain-text", expectedPlanVersion: 1, options: {} } })).status()).toBe(403);

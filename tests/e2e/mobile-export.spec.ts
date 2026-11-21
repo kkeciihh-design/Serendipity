@@ -35,7 +35,7 @@ for (const days of [2, 4]) test(`T22/T26: ${days}-day actual download opens offl
   await expect(preview.getByRole("heading", { level: 1 })).toHaveText(tripDisplayTitle({ ...savedTrip, snapshot: trip.snapshot }));
   for (const width of [390, 768, 1440]) {
     await page.setViewportSize({ width, height: 1000 }); expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-    await page.getByRole("region", { name: "手机一页预览" }).scrollIntoViewIfNeeded();
+    await page.getByRole("region", { name: "随身预览" }).scrollIntoViewIfNeeded();
     await page.screenshot({ path: path.join(evidence, `panel-${days}days-${width}.png`), fullPage: true });
   }
   const downloadEvent = page.waitForEvent("download"); await page.getByRole("link", { name: "下载此 HTML" }).click(); const download = await downloadEvent;
@@ -68,7 +68,7 @@ test("T29: changed request never changes export basis; one-day options, privacy 
   const trip = await seed(request, 4);
   await request.patch(`/api/trips/${trip.id}/request`, { data: { expectedRequestRevision: 2, request: { ...trip.snapshot, startDate: "2040-01-01", endDate: "2040-01-04", travelerCount: 20, budgetAmountCents: 900000 } } });
   await page.goto(`/trips/${trip.id}/mobile`); await page.getByLabel("导出日期").selectOption(trip.snapshot.startDate!);
-  await page.getByRole("checkbox", { name: "包含私人起终点地址" }).check(); await page.getByRole("checkbox", { name: "包含票面座位" }).check();
+  await page.getByRole("checkbox", { name: "显示家和住处等私人地址" }).check(); await page.getByRole("checkbox", { name: "显示座位号" }).check();
   await page.getByRole("button", { name: "生成预览", exact: true }).click();
   const preview = page.frameLocator("iframe"); await expect(preview.getByText(/计划待更新：/)).toBeVisible();
   await expect(preview.locator("section.day")).toHaveCount(1); await expect(preview.getByText(/4 人/)).toBeVisible(); await expect(preview.getByText(/08车06A/)).toBeVisible();
@@ -76,7 +76,7 @@ test("T29: changed request never changes export basis; one-day options, privacy 
   const { files } = await (await request.get(`/api/trips/${trip.id}/exports`)).json();
   const original = await (await request.get(`/api/trips/${trip.id}/exports/${files[0].id}`)).text();
   expect(original).toContain(PRIVATE_ADDRESS); expect(original).toContain("1500 元"); expect(original).not.toContain("2040-01-01");
-  await page.getByRole("checkbox", { name: "包含私人起终点地址" }).uncheck(); await expect(page.getByRole("status")).toContainText("旧文件");
+  await page.getByRole("checkbox", { name: "显示家和住处等私人地址" }).uncheck(); await expect(page.getByRole("region", { name: "随身预览" }).getByRole("status")).toContainText("旧文件");
   expect(await (await request.get(`/api/trips/${trip.id}/exports/${files[0].id}`)).text()).toBe(original);
   await fs.writeFile(path.join(evidence, "stale-request-result.json"), JSON.stringify({ planVersion: files[0].planVersion, requestRevision: files[0].requestRevision, requirementUpToDate: files[0].requirementUpToDate, dates: files[0].options.dates }, null, 2));
 });

@@ -82,21 +82,28 @@ test("单一删除入口在标题编辑开关前后保持原生模态、默认�
 
 test("历史 HTML 不覆盖下一份选项且差异提示持续，生成后恢复一致", async ({ page, request }) => {
   const trip = await seed(page, request);
-  const base = { format: "mobile-html", planVersion: 1, requestRevision: 2, generatedAt: "2026-10-30T04:00:00Z", options: { dates: null, includePrivateAddress: false, includeSeats: false, publicLandmark: "" }, filename: "test.html" };
-  const files = [{ ...base, id: "first" }, { ...base, id: "older", generatedAt: "2026-10-29T04:00:00Z" }];
+  const base = { format: "mobile-html", planVersion: 1, editRevision: 0, requirementUpToDate: true, requestRevision: 2, generatedAt: "2026-10-30T04:00:00Z", options: { dates: null, includeMap: true, includePrivateAddress: false, includeSeats: false, publicLandmark: "" }, filename: "test.html" };
+  const files = Array.from({ length: 7 }, (_, index) => ({
+    ...base, id: `history-${index}`, generatedAt: `2026-10-${30 - index}T04:00:00Z`,
+  }));
   await page.route(`**/api/trips/${trip.tripId}/exports`, async route => {
     if (route.request().method() === "POST") {
       const input = route.request().postDataJSON();
       await route.fulfill({ json: { file: { ...base, id: "new", options: input.options } } });
-    } else await route.fulfill({ json: { plan: { versionNumber: 1, requestRevision: 2, dates: ["2026-11-14", "2026-11-15"] }, files } });
+    } else await route.fulfill({ json: { plan: { versionNumber: 1, editRevision: 0, requestRevision: 2, dates: ["2026-11-14", "2026-11-15"] }, files } });
   });
   await page.goto(`/trips/${trip.tripId}/mobile`);
-  await page.getByLabel("包含票面座位", { exact: true }).check();
+  await page.getByLabel("显示座位号", { exact: true }).check();
   await page.getByRole("combobox", { name: "导出日期", exact: true }).selectOption("2026-11-15");
-  await page.getByRole("region", { name: "导出记录", exact: true }).getByRole("button").last().click();
+  const history = page.getByRole("region", { name: "最近导出", exact: true });
+  await expect(history.getByRole("button")).toHaveCount(5);
+  await history.locator("summary").getByText("更早的 2 份", { exact: true }).click();
+  await expect(history.getByRole("button")).toHaveCount(7);
+  await history.getByRole("button").last().click();
+  await expect(history.getByRole("button").last()).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByText(/选项已修改，请生成新预览/)).toBeVisible();
-  await expect(page.getByLabel("包含票面座位", { exact: true })).toBeChecked();
-  await page.getByRole("button", { name: "重新读取", exact: true }).click();
+  await expect(page.getByLabel("显示座位号", { exact: true })).toBeChecked();
+  await page.getByRole("button", { name: "刷新", exact: true }).click();
   await expect(page.getByRole("combobox", { name: "导出日期", exact: true })).toHaveValue("2026-11-15");
   await expect(page.getByText(/选项已修改，请生成新预览/)).toBeVisible();
   await page.getByRole("button", { name: "生成预览", exact: true }).click();
