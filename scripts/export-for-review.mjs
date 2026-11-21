@@ -31,7 +31,7 @@ const boards = [
   {
     filename: "05-全站总览-2-核心内页全长.jpg",
     keys: ["trips-list", "trip-detail", "settings", "runtime"],
-    labels: ["我的旅行 /trips 全长", "旅行详情 · 全部日期静态展开", "个人设置 · AI 模型与偏好", "运行状态 /runtime 全长"],
+    labels: ["我的旅行 /trips 全长", "旅行详情 · 全部日期静态展开", "设置 · AI 与偏好", "运行状态 /runtime 全长"],
   },
   {
     filename: "06-全站总览-3-详情子面板全长.jpg",
@@ -41,7 +41,7 @@ const boards = [
   {
     filename: "07-全站总览-4-设置各分类.jpg",
     keys: ["settings", "settings-sources", "settings-gallery", "settings-data"],
-    labels: ["AI 模型与偏好", "地图、天气与联网源", "山河壁纸画廊", "数据备份与安全"],
+    labels: ["AI 与偏好", "地图与联网服务", "首页风景", "备份与密码"],
   },
   {
     filename: "08-全站总览-5-地图与出行准备.jpg",

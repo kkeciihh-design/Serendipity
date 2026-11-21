@@ -26,7 +26,7 @@ async function login(page: Page) {
   }
   const heading = page.getByRole("heading", { name: "留一份旅行备份" });
   if (!await heading.isVisible() || !await page.locator("#data-management").isVisible()) {
-    await page.getByRole("tab", { name: /数据备份与安全/ }).click();
+    await page.getByRole("tab", { name: "备份与密码", exact: true }).click();
   }
   await expect(heading).toBeVisible();
 }
@@ -41,13 +41,13 @@ async function seed(request: APIRequestContext) {
 test("backup endpoint requires admin session and CSRF; malformed files never establish a barrier", async ({ page, request }) => {
   expect((await request.get("/api/settings/backup")).status()).toBe(401);
   await login(page);
-  for (const [hash, tab] of [["travel-backup", "数据备份与安全"], ["gallery", "山河壁纸画廊"], ["sources", "地图、天气与联网源"], ["data-management", "数据备份与安全"]]) {
+  for (const [hash, tab] of [["travel-backup", "备份与密码"], ["gallery", "首页风景"], ["sources", "地图与联网服务"], ["data-management", "备份与密码"]]) {
     await page.goto(`/settings#${hash}`);
-    await expect(page.getByRole("tab", { name: new RegExp(tab) })).toHaveAttribute("aria-selected", "true");
+    await expect(page.getByRole("tab", { name: tab, exact: true })).toHaveAttribute("aria-selected", "true");
   }
   for (const hash of ["sources", "gallery", "travel-backup", "data-management"]) {
     await page.evaluate(value => { window.location.hash = value; }, hash);
-    await expect(page.getByRole("tab", { name: /数据备份与安全/ })).toHaveAttribute("aria-selected", ["travel-backup", "data-management"].includes(hash) ? "true" : "false");
+    await expect(page.getByRole("tab", { name: "备份与密码", exact: true })).toHaveAttribute("aria-selected", ["travel-backup", "data-management"].includes(hash) ? "true" : "false");
   }
   await expect(page.locator("#data-management")).toBeVisible();
   expect((await page.request.post("/api/settings/backup", { data: { action: "resume" } })).status()).toBe(401);

@@ -142,13 +142,23 @@ test("all four inner pages share the same desktop and mobile content edges", asy
       await page.evaluate(() => document.fonts.ready);
       const home = await edges(homeContainer);
       let reference: { left: number; right: number } | undefined;
-      for (const [url, content] of [["/settings", ".settings-container"], ["/runtime", ".runtime-container"], ["/trips", 'section[aria-labelledby="trips-title"]'], [`/trips/${trip.id}`, '[class*="editorShell"]']] as const) {
+      for (const [url, content] of [["/settings", ".settings-container.page-container"], ["/runtime", ".runtime-container"], ["/trips", 'section[aria-labelledby="trips-title"]'], [`/trips/${trip.id}`, '[class*="editorShell"]']] as const) {
         await page.goto(url);
         const cover = page.locator(url.startsWith("/trips/") ? ".trip-cover-inner" : ".editorial-cover-inner");
         await expect(cover).toBeVisible();
         await expect(page.locator(content)).toBeVisible();
         await page.evaluate(() => document.fonts.ready);
         const head = await edges(cover), body = await edges(page.locator(content));
+        if (url === "/settings") {
+          const { viewport, gutter, pageWidth } = await page.evaluate(() => {
+            const css = getComputedStyle(document.documentElement);
+            return { viewport: document.documentElement.clientWidth, gutter: parseFloat(css.getPropertyValue("--gutter")), pageWidth: parseFloat(css.getPropertyValue("--w-page")) };
+          });
+          const expectedWidth = Math.min(viewport - 2 * gutter, pageWidth);
+          expect(body.width).toBe(expectedWidth);
+          expect(body.left).toBe((viewport - expectedWidth) / 2);
+          expect(body.right).toBe((viewport + expectedWidth) / 2);
+        }
         aligned(head, body);
         expect(body.left).toBe(home.left);
         expect(body.right).toBe(home.right);
@@ -160,7 +170,7 @@ test("all four inner pages share the same desktop and mobile content edges", asy
   } finally { await request.delete(`/api/trips/${trip.id}`); }
 });
 
-test("settings cards fit their content with matching top rules and secondary-left primary-right actions", async ({ page }) => {
+test("settings cards stack with matching widths and secondary-left primary-right actions", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto("/settings");
   await page.evaluate(() => document.fonts.ready);
@@ -171,9 +181,22 @@ test("settings cards fit their content with matching top rules and secondary-lef
   expect(Math.abs(format.top - model.top)).toBeLessThanOrEqual(1);
   expect(model.left).toBeGreaterThan(format.right);
   expect(Math.abs(a.width - b.width)).toBeLessThanOrEqual(1);
-  expect(Math.abs(a.top - b.top)).toBeLessThanOrEqual(1);
+  aligned(a, b);
+  const rowGap = await page.locator(".settings-panel-ai-service").evaluate(element => parseFloat(getComputedStyle(element).rowGap));
+  expect(b.top).toBeGreaterThan(a.bottom);
+  expect(Math.abs(b.top - a.bottom - rowGap)).toBeLessThanOrEqual(1);
   for (const card of [ai, prompts]) {
-    await expect(card).toHaveCSS("border-top-width", "1px");
+    await expect(card).toHaveCSS("border-top-width", "0px");
+    const shadow = await card.evaluate(element => {
+      const probe = document.createElement("div");
+      probe.style.boxShadow = "var(--elev-1)";
+      element.append(probe);
+      const expected = getComputedStyle(probe).boxShadow;
+      probe.remove();
+      return { actual: getComputedStyle(element).boxShadow, expected };
+    });
+    expect(shadow.actual).not.toBe("none");
+    expect(shadow.actual).toBe(shadow.expected);
     const actions = card.locator(".settings-card-actions");
     await expect(actions.locator("button").nth(1)).toHaveClass(/app-primary-cta/);
     const first = await edges(actions.locator("button").first(), true), primary = await edges(actions.locator("button").nth(1), true);

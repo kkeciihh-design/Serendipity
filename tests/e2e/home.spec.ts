@@ -67,7 +67,7 @@ test("首页以首屏输入舱开始，保留导航、可访问说明与图片�
 test("顶部导航继续打开旅行列表与设置", async ({ page }) => {
   const destinations = [
     { name: "我的旅行", path: "/trips", heading: "我的旅行" },
-    { name: "个人设置", path: "/settings", heading: "个人设置" },
+    { name: "个人设置", path: "/settings", heading: "设置" },
   ];
   for (const destination of destinations) {
     await page.goto("/");
