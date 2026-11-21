@@ -170,21 +170,47 @@ test("all four inner pages share the same desktop and mobile content edges", asy
   } finally { await request.delete(`/api/trips/${trip.id}`); }
 });
 
-test("settings cards stack with matching widths and secondary-left primary-right actions", async ({ page }) => {
+test("settings cards stack, model input remains usable, and primary actions align right", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto("/settings");
   await page.evaluate(() => document.fonts.ready);
   const ai = page.locator(".settings-ai"), prompts = page.locator(".settings-prompts");
   const [a, b] = await Promise.all([edges(ai), edges(prompts)]);
-  const format = await edges(ai.locator("> div:nth-child(2) > div").nth(0), true);
-  const model = await edges(ai.locator("> div:nth-child(2) > div").nth(1), true);
-  expect(Math.abs(format.top - model.top)).toBeLessThanOrEqual(1);
-  expect(model.left).toBeGreaterThan(format.right);
   expect(Math.abs(a.width - b.width)).toBeLessThanOrEqual(1);
   aligned(a, b);
   const rowGap = await page.locator(".settings-panel-ai-service").evaluate(element => parseFloat(getComputedStyle(element).rowGap));
   expect(b.top).toBeGreaterThan(a.bottom);
   expect(Math.abs(b.top - a.bottom - rowGap)).toBeLessThanOrEqual(1);
+
+  const connectionFields = ai.locator(".settings-connection-fields");
+  const gridColumns = await connectionFields.evaluate(element => getComputedStyle(element).gridTemplateColumns.split(" ").length);
+  expect(gridColumns).toBe(1);
+  const orderedFields = [
+    ai.getByLabel("连接方式", { exact: true }),
+    ai.getByLabel("服务地址", { exact: true }),
+    ai.getByLabel("密钥", { exact: true }),
+    ai.getByLabel("模型", { exact: true }),
+  ];
+  const fieldBoxes = await Promise.all(orderedFields.map(field => edges(field, true)));
+  for (let index = 1; index < fieldBoxes.length; index++) {
+    expect(fieldBoxes[index].top).toBeGreaterThan(fieldBoxes[index - 1].bottom);
+    expect(Math.abs(fieldBoxes[index].left - fieldBoxes[0].left)).toBeLessThanOrEqual(1);
+  }
+  const modelInput = ai.locator("#ai-model");
+  const modelRow = connectionFields.locator(".settings-field-row").filter({ has: modelInput });
+  const fetchModels = modelRow.getByRole("button", { name: "获取模型列表", exact: true });
+  const [modelBox, fetchBox, modelRowBox] = await Promise.all([
+    edges(modelInput, true), edges(fetchModels, true), edges(modelRow, true),
+  ]);
+  expect(modelBox.width).toBeGreaterThan(600);
+  expect(modelBox.width).toBeGreaterThan(fetchBox.width);
+  expect(Math.abs(modelBox.height - 44)).toBeLessThanOrEqual(1);
+  expect(Math.abs(fetchBox.height - 44)).toBeLessThanOrEqual(1);
+  expect(Math.abs(modelBox.bottom - fetchBox.bottom)).toBeLessThanOrEqual(1);
+  expect(Math.abs(modelBox.left - modelRowBox.left)).toBeLessThanOrEqual(1);
+  expect(modelBox.right).toBeLessThan(fetchBox.left);
+  expect(Math.abs(fetchBox.right - modelRowBox.right)).toBeLessThanOrEqual(1);
+
   for (const card of [ai, prompts]) {
     await expect(card).toHaveCSS("border-top-width", "0px");
     const shadow = await card.evaluate(element => {
@@ -216,9 +242,9 @@ test("settings cards stack with matching widths and secondary-left primary-right
     expect(Math.abs(cardBox.bottom - actionBox.bottom - cardInset)).toBeLessThanOrEqual(1);
   }
   await expect(prompts.getByText(/版本\s*\d/)).toHaveCount(0);
-  await expect(page.getByTestId("prompt-readiness")).toHaveText(/^(?:自定义已生效|默认准则就绪)$/);
+  await expect(page.getByTestId("prompt-readiness")).toHaveText(/^(?:已自定义|使用默认)$/);
   await expect(page.getByTestId("prompt-readiness")).toHaveAttribute("data-revision", /\d+/);
-  await expect(ai.locator(".settings-card-actions button").first()).toHaveText("连通检测");
+  await expect(ai.locator(".settings-card-actions button").first()).toHaveText("测试连接");
   await expect(prompts.locator(".settings-card-actions button").first()).toHaveText("恢复默认");
 });
 

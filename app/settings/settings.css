@@ -73,7 +73,14 @@ a.settings-links, .settings-links a { color: var(--fg-link); text-decoration: un
 a.settings-links:hover, .settings-links a:hover { color: var(--accent-hover); }
 .settings-modules h2 { font-family: var(--ff-serif); font-size: var(--fs-h3); font-weight: var(--fw-medium); }
 .settings-modules :is(section, details) { scroll-margin-top: var(--space-6); }
-.settings-prompt-fields { display: grid; gap: var(--space-5); }
+.settings-connection-fields { display: grid; gap: var(--space-5); }
+.settings-field-row { display: flex; gap: var(--space-2); }
+.settings-field-row > .settings-input { flex: 1; min-width: 0; }
+.settings-prompts .settings-advanced > summary { display: flex; align-items: center; gap: var(--space-2); list-style: none; }
+.settings-prompts .settings-advanced > summary::-webkit-details-marker { display: none; }
+.settings-prompts .settings-advanced > summary svg { width: var(--icon-sm); height: var(--icon-sm); transition: transform var(--dur-fast) var(--ease-standard); }
+.settings-prompts .settings-advanced[open] > summary svg { transform: rotate(90deg); }
+.settings-prompts .settings-advanced > .settings-field { margin-top: var(--space-3); }
 .gallery-section-heading { display: flex; justify-content: space-between; align-items: center; gap: var(--space-4); }
 .gallery-section-heading > div { min-width: 0; }
 .gallery-section-heading h2 { margin: 0; }

@@ -7,7 +7,7 @@ test("settings visit panels lazily and preserve unsaved map keys across categori
     await route.fulfill({ json: { provider: "osm", configured: false, checkedAt: null, capabilities: null } });
   });
   await page.goto("/settings");
-  await expect(page.getByRole("heading", { name: "AI 基本连接" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "AI 服务", exact: true })).toBeVisible();
   await expect(page.locator("#map-settings")).toHaveCount(0);
   await expect(page.locator("#gallery-collection")).toHaveCount(0);
   expect(mapReads).toBe(0);
@@ -88,6 +88,12 @@ test("a late model response cannot replace models for a newly edited connection"
   const oldGate = new Promise<void>(resolve => { releaseOld = resolve; });
   let oldStarted = false;
   let oldFinished = false;
+  let oldRequestFailure = "";
+  page.on("requestfailed", request => {
+    if (request.url().endsWith("/api/settings/models") && request.postData()?.includes("old-connection")) {
+      oldRequestFailure = request.failure()?.errorText ?? "unknown request failure";
+    }
+  });
   await page.route("**/api/settings/models", async route => {
     const old = route.request().postDataJSON().baseUrl.includes("old-connection");
     if (old) {
@@ -105,13 +111,14 @@ test("a late model response cannot replace models for a newly edited connection"
   });
   try {
     await page.goto("/settings");
-    await page.getByLabel("Base URL", { exact: true }).fill("http://127.0.0.1:1/old-connection/v1");
+    await page.getByLabel("服务地址", { exact: true }).fill("http://127.0.0.1:1/old-connection/v1");
     await page.locator("#ai-api-key").fill("test-key-only-intercepted");
-    await page.getByRole("button", { name: "获取模型", exact: true }).click();
+    await page.getByRole("button", { name: "获取模型列表", exact: true }).click();
     await expect.poll(() => oldStarted).toBe(true);
-    await page.getByLabel("Base URL", { exact: true }).fill("http://127.0.0.1:1/new-connection/v1");
-    await expect(page.getByRole("button", { name: "获取模型", exact: true })).toBeEnabled();
-    await page.getByRole("button", { name: "获取模型", exact: true }).click();
+    await page.getByLabel("服务地址", { exact: true }).fill("http://127.0.0.1:1/new-connection/v1");
+    await expect.poll(() => oldRequestFailure).toMatch(/abort|cancel/i);
+    await expect(page.getByRole("button", { name: "获取模型列表", exact: true })).toBeEnabled();
+    await page.getByRole("button", { name: "获取模型列表", exact: true }).click();
     const models = page.locator("#ai-model-options");
     const modelInput = page.locator("#ai-model");
     await expect.poll(async () => ({

@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
+  ChevronRight,
   ExternalLink,
   Eye,
   EyeOff,
@@ -101,6 +102,36 @@ export function SettingsWorkspace({
     modelsRequest.current?.abort();
   }, []);
 
+  useEffect(() => {
+    if (modelFeedback && modelFeedback.tone === "success") {
+      const feedback = modelFeedback;
+      const timer = window.setTimeout(() => {
+        setModelFeedback((current) => current === feedback ? null : current);
+      }, 3000);
+      return () => window.clearTimeout(timer);
+    }
+  }, [modelFeedback]);
+
+  useEffect(() => {
+    if (connectionFeedback && connectionFeedback.tone === "success") {
+      const feedback = connectionFeedback;
+      const timer = window.setTimeout(() => {
+        setConnectionFeedback((current) => current === feedback ? null : current);
+      }, 3000);
+      return () => window.clearTimeout(timer);
+    }
+  }, [connectionFeedback]);
+
+  useEffect(() => {
+    if (promptFeedback && promptFeedback.tone === "success") {
+      const feedback = promptFeedback;
+      const timer = window.setTimeout(() => {
+        setPromptFeedback((current) => current === feedback ? null : current);
+      }, 3000);
+      return () => window.clearTimeout(timer);
+    }
+  }, [promptFeedback]);
+
   const currentSnapshot: ConfigurationSnapshot = {
     provider,
     baseUrl: baseUrl.trim(),
@@ -115,16 +146,16 @@ export function SettingsWorkspace({
   const providerHelp = provider === "openai-chat-completions"
     ? {
         href: "https://platform.openai.com/docs/api-reference/chat",
-        label: "Chat Completions 官方接口说明",
+        label: "查看 Chat Completions 文档",
       }
     : provider === "openai-responses"
       ? {
           href: "https://platform.openai.com/docs/api-reference/responses",
-          label: "Responses 官方接口说明",
+          label: "查看 Responses 文档",
         }
       : {
           href: "https://docs.anthropic.com/en/api/messages",
-          label: "Anthropic Messages 官方接口说明",
+          label: "查看 Anthropic Messages 文档",
         };
 
   const invalidateModels = () => {
@@ -162,7 +193,7 @@ export function SettingsWorkspace({
     setIsFetchingModels(true);
     setModelFeedback({
       tone: "info",
-      message: "正在获取模型列表...",
+      message: "正在获取模型列表…",
     });
 
     try {
@@ -187,13 +218,13 @@ export function SettingsWorkspace({
 
       if (version !== modelsRequestVersion.current || controller.signal.aborted) return;
       if (!response.ok || !payload.ok || !Array.isArray(payload.models)) {
-        throw new Error(payload.error ?? "获取模型列表失败，请检查配置。");
+        throw new Error(payload.error ?? "没能获取模型列表。检查一下服务地址和密钥，也可以直接填写模型名。");
       }
 
       setModels(payload.models);
       setModelFeedback({
         tone: "success",
-        message: `已获取 ${payload.models.length} 个模型。`,
+        message: `已找到 ${payload.models.length} 个模型`,
       });
     } catch (error) {
       if (version !== modelsRequestVersion.current || controller.signal.aborted) return;
@@ -203,7 +234,7 @@ export function SettingsWorkspace({
         message:
           error instanceof Error
             ? error.message
-            : "获取模型列表失败，请检查配置。",
+            : "没能获取模型列表。检查一下服务地址和密钥，也可以直接填写模型名。",
       });
     } finally {
       if (version === modelsRequestVersion.current) {
@@ -224,7 +255,7 @@ export function SettingsWorkspace({
     setIsTesting(true);
     setConnectionFeedback({
       tone: "info",
-      message: "正在连接 AI 服务...",
+      message: "正在测试连接…",
     });
 
     try {
@@ -245,7 +276,7 @@ export function SettingsWorkspace({
 
       if (!response.ok || !payload.ok || !payload.testToken) {
         throw new Error(
-          payload.error ?? "连接测试失败，请检查配置。",
+          payload.error ?? "没能连上 AI 服务。检查一下服务地址、密钥和模型名是否填对。",
         );
       }
 
@@ -253,7 +284,7 @@ export function SettingsWorkspace({
       setTestedSnapshot(currentSnapshot);
       setConnectionFeedback({
         tone: "success",
-        message: `连接测试通过：${payload.responsePreview ?? "已收到文本响应"}`,
+        message: "已连上 AI 服务",
       });
     } catch (error) {
       setTestToken(null);
@@ -263,7 +294,7 @@ export function SettingsWorkspace({
         message:
           error instanceof Error
             ? error.message
-            : "连接测试失败，请检查配置。",
+            : "没能连上 AI 服务。检查一下服务地址、密钥和模型名是否填对。",
       });
     } finally {
       setIsTesting(false);
@@ -278,7 +309,7 @@ export function SettingsWorkspace({
     setIsSavingConnection(true);
     setConnectionFeedback({
       tone: "info",
-      message: "正在保存 AI 配置...",
+      message: "正在保存…",
     });
 
     try {
@@ -286,7 +317,7 @@ export function SettingsWorkspace({
       if (!verifiedToken) {
         const tested = await fetch("/api/settings/test", {method:"POST",headers:{"Content-Type":"application/json","x-csrf-token":csrfToken},body:JSON.stringify(currentSnapshot)});
         const result = await tested.json();
-        if (!tested.ok || !result.ok || !result.testToken) throw new Error(result.error ?? "连接检测失败，请检查接口与密钥。");
+        if (!tested.ok || !result.ok || !result.testToken) throw new Error(result.error ?? "没能连上 AI 服务。检查一下服务地址和密钥是否填对。");
         verifiedToken = result.testToken;
       }
       const response = await fetch("/api/settings", {
@@ -298,7 +329,7 @@ export function SettingsWorkspace({
         body: JSON.stringify({ ...currentSnapshot, testToken: verifiedToken }),
       });
       if (!response.ok) {
-        throw new Error(await readApiError(response, "保存 AI 配置失败。"));
+        throw new Error(await readApiError(response, "没能保存，原来的设置还在。稍后再试一次。"));
       }
 
       const savedSettings = (await response.json()) as SafeSettings;
@@ -313,7 +344,7 @@ export function SettingsWorkspace({
       setTestedSnapshot(null);
       setConnectionFeedback({
         tone: "success",
-        message: "配置已保存。连接检测仅代表检测时的结果。",
+        message: "已保存",
       });
       router.refresh();
     } catch (error) {
@@ -322,7 +353,7 @@ export function SettingsWorkspace({
         message:
           error instanceof Error
             ? error.message
-            : "保存 AI 配置失败，原配置保持不变。",
+            : "没能保存，原来的设置还在。稍后再试一次。",
       });
     } finally {
       setIsSavingConnection(false);
@@ -442,7 +473,7 @@ export function SettingsWorkspace({
     setIsSavingPrompt(true);
     setPromptFeedback({
       tone: "info",
-      message: "正在保存偏好...",
+      message: "正在保存…",
     });
 
     try {
@@ -458,7 +489,7 @@ export function SettingsWorkspace({
         }),
       });
       if (!response.ok) {
-        throw new Error(await readApiError(response, "保存偏好失败。"));
+        throw new Error(await readApiError(response, "没能保存偏好，稍后再试一次。"));
       }
 
       const savedSettings = (await response.json()) as SafeSettings;
@@ -468,7 +499,7 @@ export function SettingsWorkspace({
       setPromptBackup(null);
       setPromptFeedback({
         tone: "success",
-        message: "旅行偏好已保存。",
+        message: "已保存",
       });
     } catch (error) {
       setPromptFeedback({
@@ -476,7 +507,7 @@ export function SettingsWorkspace({
         message:
           error instanceof Error
             ? error.message
-            : "保存偏好失败，当前内容保持不变。",
+            : "没能保存偏好，你写的内容还在。稍后再试一次。",
       });
     } finally {
       setIsSavingPrompt(false);
@@ -506,24 +537,26 @@ export function SettingsWorkspace({
   const promptDirty =
     basePrompt !== settings.prompts.basePrompt ||
     systemPrompt !== settings.prompts.systemPrompt;
+  const connectionIncomplete =
+    !baseUrl.trim() || !model.trim() ||
+    (!apiKey.trim() && !settings.ai.keyConfigured);
 
   return <SettingsTabs panels={{
-    "ai-service": <><section id="model-settings" className="settings-ai dashboard-card">
+    "ai-service": <>
+      <section id="model-settings" className="settings-ai dashboard-card">
         <div className="settings-card-head">
-          <h2 className="text-xl font-semibold text-charcoal">AI 基本连接</h2>
+          <h3>AI 服务</h3>
           <span
             className="settings-chip"
             data-tone={connectionDirty ? "warning" : settings.ai.keyConfigured ? "success" : "neutral"}
           >
-            {isTesting || isSavingConnection ? "正在检测或保存…" : connectionDirty ? "当前修改尚未保存" : settings.ai.keyConfigured ? "配置已保存" : "添加接口与密钥"}
+            {connectionDirty ? "有改动未保存" : settings.ai.keyConfigured ? "已设置" : "未设置"}
           </span>
         </div>
 
-        <div className="settings-connection-fields mt-5 grid gap-5 sm:grid-cols-2">
+        <div className="settings-connection-fields">
           <div className="settings-field">
-            <label htmlFor="ai-provider">
-              上游格式
-            </label>
+            <label htmlFor="ai-provider">连接方式</label>
             <select
               id="ai-provider"
               name="ai-provider"
@@ -531,16 +564,76 @@ export function SettingsWorkspace({
               onChange={(event) => updateProvider(event.target.value)}
               className="settings-input"
             >
-              <option value="openai-chat-completions">Chat Completions</option>
-              <option value="openai-responses">Responses</option>
-              <option value="anthropic-messages">Anthropic Messages</option>
+              <option value="openai-chat-completions">多数服务通用：Chat Completions</option>
+              <option value="openai-responses">OpenAI 新版：Responses</option>
+              <option value="anthropic-messages">Claude 专用：Anthropic Messages</option>
             </select>
+            <p className="settings-help">
+              按服务商文档选择；拿不准就选第一项。{" "}
+              <a
+                href={providerHelp.href}
+                target="_blank"
+                rel="noreferrer"
+                className="settings-btn"
+                data-variant="text"
+              >
+                {providerHelp.label}
+                <ExternalLink aria-hidden="true" />
+              </a>
+            </p>
           </div>
           <div className="settings-field">
-            <label htmlFor="ai-model">
-              模型
-            </label>
-            <div className="mt-3 flex gap-2">
+            <label htmlFor="ai-base-url">服务地址</label>
+            <input
+              id="ai-base-url"
+              name="ai-base-url"
+              value={baseUrl}
+              onChange={(event) => updateBaseUrl(event.target.value)}
+              maxLength={2048}
+              required
+              className="settings-input"
+            />
+            <p className="settings-help">填服务商文档里写的 Base URL，例如 https://api.openai.com/v1。</p>
+          </div>
+          <div className="settings-field">
+            <label htmlFor="ai-api-key">密钥</label>
+            <div className="settings-field-row">
+              <input
+                id="ai-api-key"
+                name="ai-api-key"
+                type={showApiKey ? "text" : "password"}
+                value={apiKey}
+                onChange={(event) => updateApiKey(event.target.value)}
+                placeholder={settings.ai.keyConfigured ? "已保存，不改就留空" : "粘贴服务商给的 API Key"}
+                maxLength={400}
+                autoComplete="new-password"
+                className="settings-input flex-1 min-w-0"
+              />
+              <button
+                type="button"
+                onClick={() => setShowApiKey((visible) => !visible)}
+                aria-label="显示密钥"
+                aria-pressed={showApiKey}
+                className="settings-btn w-(--input-h)"
+                data-variant="secondary"
+                data-size="field"
+              >
+                {showApiKey ? (
+                  <EyeOff aria-hidden="true" />
+                ) : (
+                  <Eye aria-hidden="true" />
+                )}
+              </button>
+            </div>
+            <p className="settings-help">
+              {settings.ai.keyConfigured
+                ? `${settings.ai.keyMasked}。换了服务地址要重新填写。`
+                : "在服务商控制台生成 API Key，粘贴到这里。"}
+            </p>
+          </div>
+          <div className="settings-field">
+            <label htmlFor="ai-model">模型</label>
+            <div className="settings-field-row">
               <input
                 id="ai-model"
                 name="ai-model"
@@ -559,12 +652,13 @@ export function SettingsWorkspace({
                   !baseUrl.trim() ||
                   (!apiKey.trim() && !settings.ai.keyConfigured)
                 }
+                aria-busy={isFetchingModels}
                 className="settings-btn"
                 data-variant="secondary"
                 data-size="field"
               >
                 <List aria-hidden="true" />
-                {isFetchingModels ? "获取中..." : "获取模型"}
+                {isFetchingModels ? "正在获取…" : "获取模型列表"}
               </button>
             </div>
             {models.length > 0 ? (
@@ -576,102 +670,50 @@ export function SettingsWorkspace({
                 ))}
               </datalist>
             ) : null}
+            <p className="settings-help">填服务商给的模型名，或点「获取模型列表」挑选。</p>
             {modelFeedback ? (
               <p
-                aria-live="polite"
+                role={modelFeedback.tone === "error" ? "alert" : "status"}
                 className="settings-help"
                 data-tone={modelFeedback.tone}
               >
                 {modelFeedback.message}
               </p>
             ) : null}
-            <a
-              href={providerHelp.href}
-              target="_blank"
-              rel="noreferrer"
-              className="settings-btn"
-              data-variant="text"
-            >
-              {providerHelp.label}
-              <ExternalLink aria-hidden="true" />
-            </a>
-          </div>
-          <div className="settings-field sm:col-span-2">
-            <label htmlFor="ai-base-url">
-              Base URL
-            </label>
-            <input
-              id="ai-base-url"
-              name="ai-base-url"
-              value={baseUrl}
-              onChange={(event) => updateBaseUrl(event.target.value)}
-              maxLength={2048}
-              required
-              className="settings-input"
-            />
-          </div>
-          <div className="settings-field sm:col-span-2">
-            <label htmlFor="ai-api-key">
-              API Key
-            </label>
-            <div className="mt-3 flex gap-2">
-              <input
-                id="ai-api-key"
-                name="ai-api-key"
-                type={showApiKey ? "text" : "password"}
-                value={apiKey}
-                onChange={(event) => updateApiKey(event.target.value)}
-                maxLength={400}
-                autoComplete="new-password"
-                className="settings-input flex-1 min-w-0"
-              />
-              <button
-                type="button"
-                onClick={() => setShowApiKey((visible) => !visible)}
-                aria-label={showApiKey ? "隐藏 API Key" : "显示 API Key"}
-                className="settings-btn w-(--input-h)"
-                data-variant="secondary"
-                data-size="field"
-              >
-                {showApiKey ? (
-                  <EyeOff aria-hidden="true" />
-                ) : (
-                  <Eye aria-hidden="true" />
-                )}
-              </button>
-            </div>
-            <p className="settings-help">
-              {settings.ai.keyConfigured
-                ? `${settings.ai.keyMasked}；同一站点可留空沿用。更换服务站点时，请填写新站点的 API Key。`
-                : "尚未保存 API Key。"}
-            </p>
           </div>
         </div>
 
+        {connectionIncomplete ? (
+          <p id="ai-connection-hint" className="settings-help">填好服务地址、密钥和模型名，就能测试和保存。</p>
+        ) : null}
         <div className="settings-card-actions settings-actions">
           <button
             type="button"
             onClick={testConnection}
             disabled={isTesting || !baseUrl.trim() || !model.trim()}
+            aria-describedby={connectionIncomplete ? "ai-connection-hint" : undefined}
+            aria-busy={isTesting}
             className="settings-btn"
             data-variant="secondary"
           >
             <PlugZap aria-hidden="true" />
-            {isTesting ? "检测中…" : "连通检测"}
+            {isTesting ? "正在测试…" : "测试连接"}
           </button>
           <button
             type="button"
             onClick={saveConnection}
             disabled={isSavingConnection || isTesting || !baseUrl.trim() || !model.trim() || (!apiKey.trim() && !settings.ai.keyConfigured)}
+            aria-describedby={connectionIncomplete ? "ai-connection-hint" : undefined}
+            aria-busy={isSavingConnection}
             className="app-primary-cta settings-btn"
           >
             <Save aria-hidden="true" />
-            {isSavingConnection ? "检测并保存中…" : "保存配置"}
+            {isSavingConnection ? "正在测试并保存…" : "保存连接"}
           </button>
         </div>
         {connectionFeedback ? (
           <p
-            aria-live="polite"
+            role={connectionFeedback.tone === "error" ? "alert" : "status"}
             className="settings-feedback"
             data-tone={connectionFeedback.tone}
           >
@@ -682,17 +724,14 @@ export function SettingsWorkspace({
 
       <section className="settings-prompts dashboard-card">
         <div className="settings-card-head">
-          <h2 className="text-xl font-semibold text-charcoal">规划风格提示词</h2>
+          <h3>规划偏好</h3>
           <span data-testid="prompt-readiness" data-revision={settings.prompts.version} className="settings-chip" data-tone={settings.prompts.basePrompt !== DEFAULT_BASE_PROMPT || settings.prompts.systemPrompt !== DEFAULT_SYSTEM_PROMPT ? "success" : "neutral"}>
-            {settings.prompts.basePrompt !== DEFAULT_BASE_PROMPT || settings.prompts.systemPrompt !== DEFAULT_SYSTEM_PROMPT ? "自定义已生效" : "默认准则就绪"}
+            {settings.prompts.basePrompt !== DEFAULT_BASE_PROMPT || settings.prompts.systemPrompt !== DEFAULT_SYSTEM_PROMPT ? "已自定义" : "使用默认"}
           </span>
         </div>
-        <div className="settings-prompt-fields mt-5">
+        <div className="settings-prompt-fields">
           <div className="settings-field">
-            <label htmlFor="base-prompt">
-              旅行偏好
-            </label>
-            <p id="base-prompt-guidance" className="settings-help">把你喜欢的旅行节奏写在这里，让每一程都更合心意。</p>
+            <label htmlFor="base-prompt">旅行偏好</label>
             <textarea
               id="base-prompt"
               name="base-prompt"
@@ -704,24 +743,26 @@ export function SettingsWorkspace({
               maxLength={6000}
               className="settings-input"
             />
+            <p id="base-prompt-guidance" className="settings-help">写下你喜欢的节奏、口味和体力，AI 排行程时会照着来。</p>
           </div>
-          <div className="settings-field">
-            <label htmlFor="system-prompt">
-              规划准则
-            </label>
-            <p id="system-prompt-guidance" className="settings-help">写下希望被照顾的小细节，给旅途留一些从容的余地。</p>
-            <textarea
-              id="system-prompt"
-              name="system-prompt"
-              aria-describedby="system-prompt-guidance"
-              placeholder="例如：每天围绕一个片区慢慢逛，交通之间留足余量；雨天准备一处室内去处，晚餐后不再赶路。"
-              value={systemPrompt}
-              onChange={(event) => setSystemPrompt(event.target.value)}
-              rows={6}
-              maxLength={6000}
-              className="settings-input"
-            />
-          </div>
+          <details className="settings-advanced">
+            <summary><ChevronRight aria-hidden="true" />高级设置</summary>
+            <div className="settings-field">
+              <label htmlFor="system-prompt">规划准则</label>
+              <textarea
+                id="system-prompt"
+                name="system-prompt"
+                aria-describedby="system-prompt-guidance"
+                placeholder="例如：拿不准的信息要说明；不要替我承诺预约和价格。"
+                value={systemPrompt}
+                onChange={(event) => setSystemPrompt(event.target.value)}
+                rows={6}
+                maxLength={6000}
+                className="settings-input"
+              />
+              <p id="system-prompt-guidance" className="settings-help">AI 每次规划都会遵守这些规则。默认规则能防止它乱承诺，一般不用改。</p>
+            </div>
+          </details>
         </div>
         <div className="settings-card-actions settings-actions">
           <button
@@ -731,7 +772,7 @@ export function SettingsWorkspace({
               setBasePrompt(DEFAULT_BASE_PROMPT);
               setSystemPrompt(DEFAULT_SYSTEM_PROMPT);
             }}
-            className="settings-btn"
+            className="settings-btn settings-actions-start"
             data-variant="text"
           >
             <RotateCcw aria-hidden="true" />
@@ -741,12 +782,16 @@ export function SettingsWorkspace({
             type="button"
             onClick={savePrompts}
             disabled={isSavingPrompt || !promptDirty}
+            aria-busy={isSavingPrompt}
             className="app-primary-cta settings-btn"
           >
             <Save aria-hidden="true" />
-            {isSavingPrompt ? "正在保存..." : "保存偏好"}
+            {isSavingPrompt ? "正在保存…" : "保存偏好"}
           </button>
-          {promptBackup ? (
+        </div>
+        {promptBackup ? (
+          <p role="status" className="settings-feedback" data-tone="neutral">
+            已换回默认内容，保存后生效。{" "}
             <button
               type="button"
               onClick={() => {
@@ -758,13 +803,13 @@ export function SettingsWorkspace({
               data-variant="text"
             >
               <Undo2 aria-hidden="true" />
-              撤销恢复
+              撤销
             </button>
-          ) : null}
-        </div>
+          </p>
+        ) : null}
         {promptFeedback ? (
           <p
-            aria-live="polite"
+            role={promptFeedback.tone === "error" ? "alert" : "status"}
             className="settings-feedback"
             data-tone={promptFeedback.tone}
           >
@@ -772,8 +817,7 @@ export function SettingsWorkspace({
           </p>
         ) : null}
       </section>
-
-</>,
+    </>,
     sources: <div className="settings-sources">
       <MapSettings csrfToken={csrfToken}/>
       <div className="settings-panel-sources settings-source-stack">

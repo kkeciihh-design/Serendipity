@@ -3,6 +3,7 @@ import { AddressInfo } from "node:net";
 import { test, expect } from "./fixtures";
 import {
   DEFAULT_BASE_PROMPT,
+  DEFAULT_SYSTEM_PROMPT,
 } from "../../lib/prompt-defaults";
 
 const testApiKey = "sk-e2e-secret-value";
@@ -108,20 +109,35 @@ test("configures a personal password and a working AI connection", async ({
   await page.getByLabel("个人密码").first().fill("e2e-password-123");
   await page.getByLabel("确认个人密码").fill("e2e-password-123");
   await page.getByRole("button", { name: "设置密码" }).click();
-  await expect(page.getByRole("heading", { name: "AI 基本连接" })).toBeVisible();
+  const aiService = page.locator("#model-settings");
+  await expect(aiService.getByRole("heading", { name: "AI 服务", exact: true })).toBeVisible();
   await expect(settingsPanel.getByText("连接 AI 服务，告诉它你喜欢怎么玩。", { exact: true })).toBeVisible();
 
-  await page.getByLabel("上游格式").selectOption("openai-chat-completions");
-  await page.getByLabel("Base URL").fill(aiBaseUrl);
+  const connectionMode = aiService.getByLabel("连接方式", { exact: true });
+  await expect(connectionMode.locator("option")).toHaveText([
+    "多数服务通用：Chat Completions",
+    "OpenAI 新版：Responses",
+    "Claude 专用：Anthropic Messages",
+  ]);
+  await connectionMode.selectOption("openai-chat-completions");
+  await aiService.getByLabel("服务地址", { exact: true }).fill(aiBaseUrl);
   await page.getByLabel("模型", { exact: true }).fill("e2e-model");
+  const keyInput = aiService.locator("#ai-api-key");
+  const keyToggle = aiService.getByRole("button", { name: "显示密钥", exact: true });
+  await expect(keyInput).toHaveAttribute("type", "password");
+  await expect(keyToggle).toHaveAttribute("aria-pressed", "false");
+  await keyToggle.click();
+  await expect(keyInput).toHaveAttribute("type", "text");
+  await expect(keyToggle).toHaveAttribute("aria-pressed", "true");
+  await keyToggle.click();
   await page.locator("#ai-api-key").fill("wrong-key");
-  await page.getByRole("button", { name: "保存配置" }).click();
-  await expect(page.getByText("服务拒绝了这个 API Key，请核对密钥权限。")).toBeVisible();
-  await expect(page.getByRole("button", { name: "保存配置" })).toBeEnabled();
+  await aiService.getByRole("button", { name: "保存连接" }).click();
+  await expect(aiService.getByRole("alert")).toHaveText("服务拒绝了这个 API Key，请核对密钥权限。");
+  await expect(aiService.getByRole("button", { name: "保存连接" })).toBeEnabled();
 
   await page.locator("#ai-api-key").fill(testApiKey);
-  await page.getByRole("button", { name: "获取模型" }).click();
-  await expect(page.getByText("已获取 2 个模型。")).toBeVisible();
+  await aiService.getByRole("button", { name: "获取模型列表" }).click();
+  await expect(aiService.getByRole("status").filter({ hasText: "已找到 2 个模型" })).toHaveText("已找到 2 个模型");
   await page.locator("#ai-model").fill("e2e-model");
   await expect.poll(async () => ({
     value: await page.locator("#ai-model").inputValue(),
@@ -129,9 +145,9 @@ test("configures a personal password and a working AI connection", async ({
     candidates: await page.locator("#ai-model-options option").evaluateAll(options => options.map(option => option.getAttribute("value")).sort()),
   })).toEqual({ value: "e2e-model", list: "ai-model-options", candidates: ["e2e-alt-model", "e2e-model"] });
 
-  await page.getByRole("button", { name: "保存配置" }).click();
-  await expect(page.getByText("配置已保存。连接检测仅代表检测时的结果。", { exact: true })).toBeVisible();
-  await expect(page.getByText("配置已保存", { exact: true })).toBeVisible();
+  await aiService.getByRole("button", { name: "保存连接" }).click();
+  await expect(aiService.getByRole("status").filter({ hasText: "已保存" })).toHaveText("已保存");
+  await expect(aiService.locator(".settings-chip")).toHaveText("已设置");
   await expect(page.getByRole("heading", { name: "来源搜索" })).toHaveCount(0);
   await page.getByRole("tab", { name: "地图与联网服务", exact: true }).click();
   await expect(page.getByRole("heading", { name: "来源搜索" })).toBeVisible();
@@ -180,25 +196,41 @@ test("prompts save, restore defaults, and leave trips unchanged", async ({
   await page.goto("/settings?locked=1");
   await page.getByLabel("个人密码").fill("e2e-password-123");
   await page.getByRole("button", { name: "进入设置" }).click();
-  await expect(page.getByRole("heading", { name: "规划风格提示词" })).toBeVisible();
+  const prompts = page.locator(".settings-prompts");
+  await expect(prompts.getByRole("heading", { name: "规划偏好", exact: true })).toBeVisible();
+  const advanced = prompts.locator("details.settings-advanced");
+  await expect(advanced).toHaveJSProperty("open", false);
+  await expect(advanced.locator("summary")).toHaveText("高级设置");
+  await advanced.locator("summary").click();
+  await expect(advanced).toHaveJSProperty("open", true);
+  await expect(prompts.locator("#base-prompt-guidance")).toHaveText("写下你喜欢的节奏、口味和体力，AI 排行程时会照着来。");
+  await expect(advanced.locator("#system-prompt-guidance")).toHaveText("AI 每次规划都会遵守这些规则。默认规则能防止它乱承诺，一般不用改。");
 
-  await page.getByLabel("旅行偏好", { exact: true }).fill("测试基础 Prompt");
-  await page.getByLabel("规划准则", { exact: true }).fill("测试系统 Prompt");
-  await page.getByRole("button", { name: "保存偏好" }).click();
-  await expect(page.getByText("旅行偏好已保存。")).toBeVisible();
-  await expect(page.getByTestId("prompt-readiness")).toHaveText("自定义已生效");
-  await expect(page.getByTestId("prompt-readiness")).toHaveAttribute("data-revision", "2");
+  const basePrompt = prompts.getByLabel("旅行偏好", { exact: true });
+  const systemPrompt = prompts.getByLabel("规划准则", { exact: true });
+  await basePrompt.fill("测试基础 Prompt");
+  await systemPrompt.fill("测试系统 Prompt");
+  await prompts.getByRole("button", { name: "保存偏好" }).click();
+  await expect(prompts.getByRole("status").filter({ hasText: "已保存" })).toHaveText("已保存");
+  await expect(prompts.getByTestId("prompt-readiness")).toHaveText("已自定义");
+  await expect(prompts.getByTestId("prompt-readiness")).toHaveAttribute("data-revision", "2");
 
-  await page.getByRole("button", { name: "恢复默认" }).click();
-  await expect(page.getByLabel("旅行偏好", { exact: true })).toHaveValue(DEFAULT_BASE_PROMPT);
-  await page.getByRole("button", { name: "撤销恢复" }).click();
-  await expect(page.getByLabel("旅行偏好", { exact: true })).toHaveValue("测试基础 Prompt");
+  await prompts.getByRole("button", { name: "恢复默认" }).click();
+  await expect(basePrompt).toHaveValue(DEFAULT_BASE_PROMPT);
+  await expect(systemPrompt).toHaveValue(DEFAULT_SYSTEM_PROMPT);
+  const restoreNotice = prompts.getByRole("status").filter({ hasText: "已换回默认内容，保存后生效。" });
+  await expect(restoreNotice.getByText("已换回默认内容，保存后生效。", { exact: true })).toBeVisible();
+  await restoreNotice.getByRole("button", { name: "撤销", exact: true }).click();
+  await expect(basePrompt).toHaveValue("测试基础 Prompt");
+  await expect(systemPrompt).toHaveValue("测试系统 Prompt");
 
-  await page.getByRole("button", { name: "恢复默认" }).click();
-  await page.getByRole("button", { name: "保存偏好" }).click();
-  await expect(page.getByText("旅行偏好已保存。")).toBeVisible();
-  await expect(page.getByTestId("prompt-readiness")).toHaveText("默认准则就绪");
-  await expect(page.getByTestId("prompt-readiness")).toHaveAttribute("data-revision", "3");
+  await prompts.getByRole("button", { name: "恢复默认" }).click();
+  await expect(basePrompt).toHaveValue(DEFAULT_BASE_PROMPT);
+  await expect(systemPrompt).toHaveValue(DEFAULT_SYSTEM_PROMPT);
+  await prompts.getByRole("button", { name: "保存偏好" }).click();
+  await expect(prompts.getByRole("status").filter({ hasText: "已保存" })).toHaveText("已保存");
+  await expect(prompts.getByTestId("prompt-readiness")).toHaveText("使用默认");
+  await expect(prompts.getByTestId("prompt-readiness")).toHaveAttribute("data-revision", "3");
 
   const unchangedTripResponse = await request.get(`/api/trips/${trip.id}`);
   const unchangedTrip = (await unchangedTripResponse.json()) as {
@@ -231,7 +263,7 @@ test("logout requires the correct password again", async ({ page }) => {
 
 test("a fresh local visit opens all settings tabs with native page scrolling", async ({ page }) => {
   await page.goto("/settings");
-  await expect(page.getByRole("heading", { name: "AI 基本连接" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "AI 服务" })).toBeVisible();
   await expect(page.getByRole("button", { name: "进入设置" })).toHaveCount(0);
   await expect(page.locator('.settings-sidebar [role="tab"]')).toHaveCount(4);
   await expect(page.getByRole("tablist", { name: "设置分类", exact: true }).getByRole("tab")).toHaveText(["AI 与偏好", "地图与联网服务", "首页风景", "备份与密码"]);
