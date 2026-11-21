@@ -150,27 +150,27 @@ export function ExecutionPanel({ tripId }: { tripId: string }) {
           <p className="mt-3 text-h3 font-semibold tabular-nums text-ink">最晚 {formatMoment(nextRedline.suggestedAt)} 出门</p>
           <p className="mt-2 text-small tabular-nums text-ink-secondary">{urgency?.remainingSeconds === null ? "还算不出剩多久" : (urgency?.remainingSeconds ?? 0) <= 0 ? "该出门了" : `还有 ${formatCountdown(urgency!.remainingSeconds!)}`}</p>
           <p className="mt-2 text-caption text-ink-tertiary">{nextRedline.input.direction === "departure" ? "去程" : "返程"} · {nextRedline.precision === "verified" ? "已核对" : "估算"}</p>
-          <p className="mt-2 text-small">{check?.status === "infeasible" ? "按现在的安排赶不上，看看车票，或调整后面的行程。" : check?.status === "insufficient_margin" ? "时间很紧，尽快出发。" : check?.status === "feasible" ? "按估算来得及，路上留意时间。" : "当前路线与时间可行性待确认。"}</p>
-          <p className="mt-2 text-caption text-ink-tertiary">计算假设从「{nextRedline.input.origin}」出发到「{nextRedline.input.destination}」，未用当前位置自动替换起点；建议不是官方截止。</p>
+          <p className="mt-2 text-small">{check?.status === "infeasible" ? "按现在的安排赶不上，看看车票，或调整后面的行程。" : check?.status === "insufficient_margin" ? "时间很紧，尽快出发。" : check?.status === "feasible" ? "按估算来得及，路上留意时间。" : "来不来得及还说不准。"}</p>
+          <p className="mt-2 text-caption text-ink-tertiary">按从「{nextRedline.input.origin}」去「{nextRedline.input.destination}」估算，不是车站的停止检票时间。</p>
         </>}
         <Link className={btnText + " mt-3"} href={`/trips/${tripId}?view=transport#time-redlines`}>看出门时间怎么算</Link>
       </section>}
       <section aria-label="我在哪" className="rounded-xl border border-line-hairline bg-surface p-5 shadow-elev-1">
         <h2 className="text-title text-ink">我在哪</h2>
-        <p className="mt-2 break-words text-small">{location?.source === "manual" ? `手动记录：${location.label}` : location?.source === "geolocation" ? "浏览器本次定位" : summary.estimatedLocation ? `预计位置：${summary.estimatedLocation}（按时间表推测，未经定位确认）` : "位置未知：可手动填写，也可选择获取本次定位。"}</p>
-        {location && <p className="mt-2 text-caption text-ink-tertiary">记录于 {formatMoment(location.recordedAt)}，不是持续实时位置。{now !== null && now - Date.parse(location.recordedAt) > 300_000 ? "此记录已超过 5 分钟，请核对。" : ""}</p>}
+        <p className="mt-2 break-words text-small">{location?.source === "manual" ? `${location.label}（手动填的）` : location?.source === "geolocation" ? `已定位，误差约 ${Math.round(location.accuracy)} 米` : summary.estimatedLocation ? `按计划应该在${summary.estimatedLocation}附近` : "还不知道你在哪，可以手动填，也可以定位。"}</p>
+        {location && <p className="mt-2 text-caption text-ink-tertiary">{formatMoment(location.recordedAt)} 记录{now !== null && now - Date.parse(location.recordedAt) > 300_000 ? "已经是 5 分钟前的位置了。" : ""}</p>}
         <div className="mt-3 grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto]">
-          <label className="block min-w-0 text-label text-ink">手动位置<input value={manual} onChange={(event) => setManual(event.target.value)} maxLength={120} placeholder="例如：长沙南站东进站口" className="field-control mt-2" /></label>
+          <label className="block min-w-0 text-label text-ink">手动填位置<input value={manual} onChange={(event) => setManual(event.target.value)} maxLength={120} placeholder="例如：长沙南站东进站口" className="field-control mt-2" /></label>
           <button type="button" className="btn-secondary self-end sm:h-(--input-h)" disabled={busy || needsRead || !manual.trim()} onClick={() => void save({ action: "manual_location", label: manual.trim() })}>保存</button>
         </div>
         <div className="mt-3 flex flex-wrap items-center gap-2"><button type="button" className="btn-secondary" aria-busy={locating} disabled={busy || needsRead || locating} onClick={() => void locate()}>{locating ? <LoaderCircle className="size-4 animate-spin motion-reduce:animate-none" aria-hidden="true" /> : <LocateFixed className="size-4" aria-hidden="true" />}用当前定位</button>{location && <button type="button" className={btnText + " text-danger"} disabled={busy || needsRead} onClick={() => void save({ action: "clear_location" })}>清除记录</button>}</div>
         {geoMessage && <p role="status" className="mt-3 text-small text-ink-secondary">{geoMessage}</p>}
-        <p className="mt-3 text-caption text-ink-tertiary">定位可选，仅保存最近一次位置，不持续收集轨迹。选择步骤不等于到达；定位也不会自动完成步骤。</p>
+        <p className="mt-3 text-caption text-ink-tertiary">只记最近一次位置，不记录轨迹。</p>
       </section>
-      {state.items.length > 0 && <details className="group"><summary className="flex min-h-(--control-h-md) cursor-pointer list-none items-center gap-2 text-small font-medium text-ink-secondary hover:text-ink [&::-webkit-details-marker]:hidden">查看到达与完成记录<ChevronDown aria-hidden="true" className="size-4 transition-transform duration-(--dur-fast) group-open:rotate-180" /></summary><ul className="mt-3 divide-y divide-line-hairline text-small">{state.items.map((item) => <li key={item.eventId} className="py-3"><strong>{item.title}</strong><p className="tabular-nums">到达：{item.arrivedAt ? formatMoment(item.arrivedAt) : "未记录"} · 完成：{item.completedAt ? formatMoment(item.completedAt) : "未完成"}</p></li>)}</ul></details>}
+      {state.items.length > 0 && <details className="group"><summary className="flex min-h-(--control-h-md) cursor-pointer list-none items-center gap-2 text-small font-medium text-ink-secondary hover:text-ink [&::-webkit-details-marker]:hidden">到达和完成记录<ChevronDown aria-hidden="true" className="size-4 transition-transform duration-(--dur-fast) group-open:rotate-180" /></summary><ul className="mt-3 divide-y divide-line-hairline text-small">{state.items.map((item) => <li key={item.eventId} className="py-3"><strong>{item.title}</strong><p className="tabular-nums">{item.arrivedAt ? `${formatMoment(item.arrivedAt)} 到达` : "没记到达"} · {item.completedAt ? `${formatMoment(item.completedAt)} 完成` : "未完成"}</p></li>)}</ul></details>}
       <footer className="space-y-3">
         <Link className="btn-secondary w-full" href={`/trips/${tripId}?view=replan#plan-views`}>计划有变？调整剩余行程</Link>
-        <p className="text-caption text-ink-tertiary">退出执行模式不删除记录。页面关闭后不会继续定位或准点提醒；断网不能提交进度，也不提供离线重开。</p>
+        <p className="text-caption text-ink-tertiary">关掉页面后不会再定位或提醒；没网时不能记录进度。</p>
       </footer>
     </>}
     <TripBottomNav tripId={tripId} />

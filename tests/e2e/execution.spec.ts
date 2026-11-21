@@ -44,7 +44,7 @@ test("T20: denied geolocation, manual arrival/completion, refresh/reopen and mob
   await expect(page.getByRole("region", { name: "当前步骤", exact: true }).getByRole("heading", { name: "Example Museum" })).toBeVisible();
   await expect(page.getByRole("region", { name: "接下来" })).toContainText(/估算|已核对/);
   await page.getByRole("button", { name: "我到了", exact: true }).click(); await expect(page.getByText("已到达", { exact: true })).toBeVisible();
-  await expect(page.getByRole("region", { name: "我在哪" })).toContainText("手动记录：Example Museum");
+  await expect(page.getByRole("region", { name: "我在哪" })).toContainText("Example Museum（手动填的）");
   for (const width of [390, 768, 1440]) {
     await page.setViewportSize({ width, height: 1000 }); await page.evaluate(() => window.scrollTo(0, 0));
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
@@ -67,8 +67,8 @@ test("optional browser location stores only the last point, never advances progr
   const trip = await seed(request); await context.grantPermissions(["geolocation"]); await context.setGeolocation({ latitude: 28.1, longitude: 113.1, accuracy: 30 });
   await open(page, trip.id); await page.getByRole("button", { name: "用当前定位", exact: true }).click();
   await expect(page.getByText(/位置已记下/)).toBeVisible(); await expect(page.getByText("还没出发", { exact: true })).toBeVisible();
-  await page.getByLabel("手动位置", { exact: true }).fill("公共地标出口"); await page.getByRole("button", { name: "保存" }).click();
-  await expect(page.getByRole("region", { name: "我在哪" })).toContainText("手动记录：公共地标出口");
+  await page.getByLabel("手动填位置", { exact: true }).fill("公共地标出口"); await page.getByRole("button", { name: "保存" }).click();
+  await expect(page.getByRole("region", { name: "我在哪" })).toContainText("公共地标出口（手动填的）");
   expect((await db.executionState.findUniqueOrThrow({ where: { tripId: trip.id } })).payload).not.toContain("113.1");
 });
 test("offline and response failure retain progress, require reread, and do not duplicate completion", async ({ page, request, context }) => {
