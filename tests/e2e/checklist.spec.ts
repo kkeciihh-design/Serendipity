@@ -35,7 +35,7 @@ test("checklist supports responsive creation, edit, deletion, regeneration and r
   await expect(panel(page)).toContainText("出发前要准备的事，勾掉一项少一件。");
   await phone(page).click(); await saved(page);
   await panel(page).getByRole("button", { name: "添加事项", exact: true }).click();
-  await page.getByLabel("要准备什么", { exact: true }).fill("带相机"); await page.getByLabel("对应的安排", { exact: true }).selectOption("d1-activity"); await page.getByLabel("备注", { exact: true }).fill("备用电池");
+  await page.getByLabel("要准备什么", { exact: true }).fill("带相机"); await page.getByRole("combobox", { name: "对应的安排", exact: true }).selectOption("d1-activity"); await page.getByLabel("备注", { exact: true }).fill("备用电池");
   await page.setViewportSize({ width: 390, height: 1000 }); await page.getByRole("form", { name: "添加事项" }).evaluate((el) => el.scrollIntoView({ block: "start" }));
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true); await page.screenshot({ path: path.join(evidence, "custom-form-390.png") });
   await page.getByRole("button", { name: "保存", exact: true }).click(); await saved(page);

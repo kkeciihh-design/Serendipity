@@ -37,12 +37,12 @@ test("T20: denied geolocation, manual arrival/completion, refresh/reopen and mob
   await page.getByRole("button", { name: "用当前定位", exact: true }).click();
   await expect(page.getByText(/没能定位，可能没开权限/)).toBeVisible({ timeout: 15000 });
   await page.getByRole("button", { name: "开始旅行", exact: true }).click();
-  await expect(page.getByLabel("换一步")).toBeEnabled();
-  await page.getByLabel("换一步", { exact: true }).selectOption("d1-activity");
+  await expect(page.getByRole("combobox", { name: "换一步", exact: true })).toBeEnabled();
+  await page.getByRole("combobox", { name: "换一步", exact: true }).selectOption("d1-activity");
   await expect(page.getByRole("region", { name: "当前步骤", exact: true }).getByRole("heading", { name: "Example Museum" })).toHaveCount(0);
   await page.getByRole("button", { name: "切到这一步", exact: true }).click();
   await expect(page.getByRole("region", { name: "当前步骤", exact: true }).getByRole("heading", { name: "Example Museum" })).toBeVisible();
-  await expect(page.getByRole("region", { name: "接下来" })).toContainText(/估算|已核对/);
+  await expect(page.getByRole("region", { name: "接下来" })).toContainText("这两站之间还没有路线，打开地图看看怎么走。");
   await page.getByRole("button", { name: "我到了", exact: true }).click(); await expect(page.getByText("已到达", { exact: true })).toBeVisible();
   await expect(page.getByRole("region", { name: "我在哪" })).toContainText("Example Museum（手动填的）");
   for (const width of [390, 768, 1440]) {

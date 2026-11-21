@@ -191,7 +191,7 @@ test("rejects a response for a different plan or field even in the active drawer
   await drawer.getByLabel("官网地址").fill("example.com");
   await drawer.getByRole("button", { name: "查找官网信息" }).click();
   await expect(drawer).toContainText("查到的结果不属于这一项，行程没有改动。请重新查一次。");
-  await expect(drawer.getByText("可能过时", { exact: true })).toBeVisible();
+  await expect(drawer.getByText("没读到", { exact: true })).toBeVisible();
   await expect(museumEvidenceBadge(page)).toHaveAttribute("data-status", "stale");
   await expect(museumEvidenceBadge(page)).toHaveText("需复核");
 });
