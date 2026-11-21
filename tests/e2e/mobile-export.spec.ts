@@ -3,7 +3,7 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { createHash } from "node:crypto";
 import { database as db } from "./database";
-import type { APIRequestContext } from "@playwright/test";
+import type { APIRequestContext, Route } from "@playwright/test";
 import { test, expect } from "./fixtures";
 import { exportFixture, PRIVATE_ADDRESS } from "../helpers/export-fixtures";
 import { tripDisplayTitle } from "../../lib/trip-title";
@@ -100,4 +100,64 @@ test("generation failures recover; stale/foreign/invalid requests create no file
   const filePath = path.join(evidence, "survives-trip-deletion.html"); await fs.writeFile(filePath, await output.text());
   expect((await request.delete(`/api/trips/${trip.id}`)).ok()).toBe(true);
   expect((await request.get(`/api/trips/${trip.id}/exports/${files[0].id}`)).status()).toBe(404); expect((await fs.stat(filePath)).size).toBeGreaterThan(1000);
+});
+
+test("export reading and generation have distinct busy states and stopping preserves recovery", async ({ page, request }) => {
+  const trip = await seed(request);
+  const endpoint = "/api/trips/" + trip.id + "/exports";
+  const response = await request.get(endpoint); expect(response.ok()).toBe(true);
+  const panel = await response.json();
+  let heldRead: Route | undefined, heldGeneration: Route | undefined, generationCalls = 0;
+  await page.route("**" + endpoint, (route) => {
+    if (route.request().method() === "GET") { heldRead = route; return; }
+    if (route.request().method() === "POST") { heldGeneration = route; generationCalls++; return; }
+    return route.continue();
+  });
+  await page.goto("/trips/" + trip.id + "/mobile");
+  const settings = page.locator('[data-review="mobile-export-options"]');
+  const generate = page.locator('[data-review="mobile-export-generate"]');
+  await expect(settings).toHaveAttribute("aria-busy", "true");
+  await expect(generate).toHaveAttribute("aria-busy", "false");
+  await expect(settings.getByText("正在生成…", { exact: true })).toHaveCount(0);
+  await expect(settings.getByRole("button", { name: "停止等待", exact: true })).toHaveCount(0);
+  await expect.poll(() => Boolean(heldRead)).toBe(true);
+  await heldRead!.fulfill({ status: 200, json: panel });
+  await expect(generate).toBeEnabled();
+  await generate.click();
+  await expect(generate).toHaveAttribute("aria-busy", "true");
+  await expect(generate).toBeDisabled();
+  await expect(settings).toHaveAttribute("aria-busy", "false");
+  await expect.poll(() => generationCalls).toBe(1);
+  await settings.getByRole("button", { name: "停止等待", exact: true }).click();
+  await expect(generate).toBeEnabled();
+  await expect(generate).toHaveAttribute("aria-busy", "false");
+  await expect(settings.getByRole("status")).toContainText("已停止等待。文件可能仍在生成，稍后点「刷新」看看。");
+  await heldGeneration!.fulfill({ status: 503, json: { error: "迟到的生成错误" } });
+  await expect(settings.getByRole("alert")).toHaveCount(0);
+  await expect(settings.getByRole("button", { name: "停止等待", exact: true })).toHaveCount(0);
+  expect(generationCalls).toBe(1);
+  expect(await db.exportFile.count({ where: { tripId: trip.id } })).toBe(0);
+});
+
+test("export read errors handle HTML and network failures with a working refresh action", async ({ page, request }) => {
+  const trip = await seed(request);
+  const endpoint = "/api/trips/" + trip.id + "/exports";
+  let mode: "html" | "network" | "ready" = "html";
+  await page.route("**" + endpoint, (route) => {
+    if (route.request().method() !== "GET" || mode === "ready") return route.continue();
+    if (mode === "network") return route.abort("failed");
+    return route.fulfill({ status: 502, contentType: "text/html", body: "<h1>Unavailable</h1>" });
+  });
+  await page.goto("/trips/" + trip.id + "/mobile");
+  const settings = page.locator('[data-review="mobile-export-options"]');
+  const alert = settings.getByRole("alert");
+  await expect(alert).toContainText("没能载入导出记录，请点「刷新」再试。");
+  await expect(alert).not.toContainText(/SyntaxError|Unexpected token/);
+  mode = "network";
+  await alert.getByRole("button", { name: "刷新", exact: true }).click();
+  await expect(alert).toContainText("没能连上 Serendipity，确认应用还开着，再试一次。");
+  mode = "ready";
+  await alert.getByRole("button", { name: "刷新", exact: true }).click();
+  await expect(alert).toHaveCount(0);
+  await expect(page.locator('[data-review="mobile-export-generate"]')).toBeEnabled();
 });
