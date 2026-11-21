@@ -46,7 +46,8 @@ test("reminders show dated evidence, remain accessible at three widths and link 
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true); await page.screenshot({ path: path.join(evidence, `advisories-${width}.png`) });
   }
   const known = item(page, "opening:d1-activity").getByRole("button", { name: "知道了", exact: true }); await known.focus(); await known.press("Enter"); await saved(page);
-  const actionGroup = panel(page).locator("section").filter({ has: page.getByRole("heading").filter({ has: page.getByText("需要处理", { exact: true }) }) });
+  const actionGroup = panel(page).getByRole("heading", { level: 4 }).filter({ has: page.getByText("需要处理", { exact: true }) }).locator("xpath=ancestor::section[1]");
+  await expect(actionGroup).toHaveCount(1);
   await expect(actionGroup.getByRole("heading").filter({ has: page.getByText("需要处理", { exact: true }) })).toBeVisible(); await expect(actionGroup.locator('[data-advisory-id="opening:d1-activity"]')).toContainText("已知道");
   await page.reload(); await expect(item(page, "opening:d1-activity")).toContainText("已知道");
   const reopened = await browser.newPage(); await open(reopened, id); await expect(item(reopened, "opening:d1-activity")).toContainText("已知道"); await reopened.close();
