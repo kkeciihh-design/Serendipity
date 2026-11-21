@@ -1,5 +1,6 @@
+import Link from "next/link";
 import { tripPageMetadata } from "@/lib/trip-page-metadata";
-export async function generateMetadata({ params }: { params: Promise<{ id: string }> }) { return tripPageMetadata((await params).id, "旅行执行"); }
+export async function generateMetadata({ params }: { params: Promise<{ id: string }> }) { return tripPageMetadata((await params).id, "旅途中"); }
 import { notFound } from "next/navigation";
 import { requirePageAppAccess } from "@/lib/page-access";
 import { getTrip } from "@/lib/trips";
@@ -24,9 +25,9 @@ export default async function ExecutePage({ params }: { params: Promise<{ id: st
 
   return (
     <main className="bg-canvas pb-16 max-sm:pb-28">
-      <EditorialCover photo={photo} nav={<TripWorkshopNav tripId={id} execution />} title="旅行执行模式" note={<>按每天的安排从容出发，随时核对下一站与返程时间。<span className="mt-1 block text-sm text-stage-fg-secondary">{displayTitle}</span></>} />
-      <div className="mx-auto max-w-narrow px-(--gutter) py-6 md:py-8">
-        {trip.currentPlanVersionId ? <ExecutionPanel tripId={id} /> : <p className="mt-6 rounded-lg bg-sunken px-4 py-6 text-center text-small text-ink-secondary">还没有旅行计划。返回旅行确认需求并生成计划后即可开始。</p>}
+      <EditorialCover photo={photo} nav={<TripWorkshopNav tripId={id} execution />} kicker={displayTitle} title="旅途中" note="一步一步走，下一站和返程时间都在这里。" />
+      <div className="mx-auto max-w-narrow space-y-6 px-(--gutter) py-6 md:py-8">
+        {trip.currentPlanVersionId ? <ExecutionPanel tripId={id} /> : <div className="rounded-lg bg-sunken px-4 py-6 text-center"><p className="text-small text-ink-secondary">这趟旅行还没有计划。先回到行程生成计划，再来这里。</p><Link className="app-primary-cta mt-4 inline-flex h-(--control-h-md) items-center justify-center gap-2 px-4 text-label max-md:h-(--touch-min)" href={`/trips/${id}`}>回到行程</Link></div>}
       </div>
     </main>
   );

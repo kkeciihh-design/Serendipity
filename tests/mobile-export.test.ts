@@ -9,7 +9,7 @@ describe("mobile HTML snapshot projection", () => {
     const snapshot = await exportFixture(), html = renderMobileHtml(snapshot, options);
     expect(html).toContain("前一天"); expect(html).toContain("22:55");
     expect(html).toContain("停止检票"); expect(html).toContain("估算"); expect(html).toContain("静态资料");
-    expect(html).not.toMatch(/<script|<link|<img|充裕|距建议行动还有/);
+    expect(html).not.toMatch(/<script|<link|<img|充裕|还有 \d+ (?:小时 \d+ 分|分钟)/);
     expect(html).toContain("下一步"); expect(html).toContain("北京时间");
   });
   it("T26 removes addresses, seats, coordinate URLs, raw payloads and active markup across fields", async () => {
