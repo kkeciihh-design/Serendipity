@@ -46,7 +46,8 @@ test("reminders show dated evidence, remain accessible at three widths and link 
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true); await page.screenshot({ path: path.join(evidence, `advisories-${width}.png`) });
   }
   const known = item(page, "opening:d1-activity").getByRole("button", { name: "知道了", exact: true }); await known.focus(); await known.press("Enter"); await saved(page);
-  await expect(panel(page).getByRole("heading", { name: "需要处理", exact: true })).toBeVisible(); await expect(item(page, "opening:d1-activity")).toContainText("已知道");
+  const actionGroup = panel(page).locator("section").filter({ has: page.getByRole("heading").filter({ has: page.getByText("需要处理", { exact: true }) }) });
+  await expect(actionGroup.getByRole("heading").filter({ has: page.getByText("需要处理", { exact: true }) })).toBeVisible(); await expect(actionGroup.locator('[data-advisory-id="opening:d1-activity"]')).toContainText("已知道");
   await page.reload(); await expect(item(page, "opening:d1-activity")).toContainText("已知道");
   const reopened = await browser.newPage(); await open(reopened, id); await expect(item(reopened, "opening:d1-activity")).toContainText("已知道"); await reopened.close();
   await item(page, "opening:d1-activity").getByRole("button", { name: "看安排", exact: true }).click();
@@ -95,5 +96,5 @@ test("closed recommendations, history and write permissions stay protected", asy
   const edit = await request.patch(`/api/trips/${id}/plans/1`, { data: { type: "event", eventId: "d1-rest", timeEdit: "start_duration", startTime: "14:15", durationMinutes: 30, note: "新版本", locked: false, status: "suggested", remove: false } }); expect(edit.status()).toBe(200);
   expect((await edit.json()).plan.versionNumber).toBe(2);
   expect((await request.post(`/api/trips/${id}/advisories`, { data: { action: "refresh", expectedPlanVersion: 1, expectedRevision: 1 } })).status()).toBe(409);
-  await page.goto(`/trips/${id}?planVersion=1&view=advisories`); await expect(panel(page)).toContainText("这是旧版本，提醒只跟着当前计划走。"); await expect(panel(page).locator("article")).toHaveCount(0);
+  await page.goto(`/trips/${id}?planVersion=1&view=advisories`); await expect(panel(page)).toContainText("这是旧版本，提醒只跟着当前计划走。"); await expect(panel(page).locator("[data-advisory-id]")).toHaveCount(0);
 });

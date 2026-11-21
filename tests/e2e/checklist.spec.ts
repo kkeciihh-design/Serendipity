@@ -75,12 +75,12 @@ test("failed loading and form save preserve input; two-page conflicts require re
     if (route.request().method() === "POST" && !failedSave) { failedSave = true; return route.fulfill({ status: 503, json: { error: "测试保存失败" } }); }
     return route.continue();
   });
-  await page.goto(`/trips/${id}?view=checklist`); await expect(panel(page).getByRole("alert")).toContainText("测试读取失败"); await panel(page).getByRole("button", { name: "重新读取", exact: true }).click(); await expect(phone(page)).toBeVisible();
+  await page.goto(`/trips/${id}?view=checklist`); await expect(panel(page).getByRole("alert")).toContainText("测试读取失败"); await panel(page).getByRole("alert").getByRole("button", { name: "刷新", exact: true }).click(); await expect(phone(page)).toBeVisible();
   await panel(page).getByRole("button", { name: "添加事项", exact: true }).click(); await page.getByLabel("要准备什么", { exact: true }).fill("自备眼镜"); await page.getByRole("button", { name: "保存", exact: true }).click(); await expect(panel(page).getByRole("alert")).toContainText("测试保存失败"); await expect(page.getByLabel("要准备什么", { exact: true })).toHaveValue("自备眼镜");
   await panel(page).getByRole("button", { name: "再试一次", exact: true }).click(); await saved(page);
   const second = await browser.newPage(); await open(second, id); await phone(page).click(); await saved(page);
   await phone(second).click(); await expect(panel(second).getByRole("alert")).toContainText("其他页面"); await expect(phone(second)).not.toBeChecked();
-  await panel(second).getByRole("button", { name: "重新读取", exact: true }).click(); await expect(phone(second)).toBeChecked(); await second.close();
+  await panel(second).getByRole("alert").getByRole("button", { name: "刷新", exact: true }).click(); await expect(phone(second)).toBeChecked(); await second.close();
 });
 test("links navigate to the correct event and ticket; history and cross-origin mutations are protected", async ({ page, request }) => {
   const id = await seed(request); await open(page, id);

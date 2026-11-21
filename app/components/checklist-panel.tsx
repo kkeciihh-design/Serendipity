@@ -24,8 +24,14 @@ export function ChecklistPanel({ tripId, plan, onEvent, advisories = [], onAdvis
   const [editing, setEditing] = useState<{ id: string; customId: string; fields: ChecklistFields } | null>(null);
   const [onlyPending, setOnlyPending] = useState(false);
   const [focusedId, setFocusedId] = useState<string | null>(null);
+  const titleInputRef = useRef<HTMLInputElement>(null);
   const lock = useRef(false), controller = useRef<AbortController | null>(null);
   const url = `/api/trips/${tripId}/checklist`;
+  const editingOpen = editing !== null;
+
+  useEffect(() => {
+    if (editingOpen && titleInputRef.current) titleInputRef.current.focus();
+  }, [editingOpen]);
 
   useEffect(() => {
     if (message === "已移到下方，需要时可以恢复。") {
@@ -71,14 +77,14 @@ export function ChecklistPanel({ tripId, plan, onEvent, advisories = [], onAdvis
       const response = await businessFetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, signal: abort.signal,
         body: JSON.stringify({ expectedPlanVersion: plan.versionNumber, expectedEditRevision: view.editRevision ?? 0, expectedRevision: view.revision, expectedBasis: view.basis, change }) });
       const body = await response.json();
-      if (!response.ok) throw new Error(body.error || "没能保存，点「重新读取」看看现在的状态。");
+      if (!response.ok) throw new Error(body.error || "没能保存，点「刷新」看看现在的状态。");
       if (controller.current !== abort) return;
       setView(body.checklist); setMessage(change.action === "delete" ? "已移到下方，需要时可以恢复。" : change.action === "sync" ? "已按行程更新，你的勾选和自己加的事项都还在。" : "已保存");
       window.dispatchEvent(new Event("serendipity:advisories-changed"));
       if (change.action === "add" || change.action === "edit") setEditing(null);
     } catch (e) {
       if (controller.current !== abort) return;
-      setError(e instanceof Error && e.name !== "AbortError" ? `${e.message} 不确定有没有保存的话，点「重新读取」看看。` : "没收到结果，不确定有没有保存。点「重新读取」看看。");
+      setError(e instanceof Error && e.name !== "AbortError" ? `${e.message} 请刷新后再试。` : "没收到结果，不确定有没有保存。点「刷新」看看。");
       setFailed(change); setMessage("");
     } finally { window.clearTimeout(timeout); if (controller.current === abort) { lock.current = false; setBusy(false); } }
   }
@@ -94,11 +100,11 @@ export function ChecklistPanel({ tripId, plan, onEvent, advisories = [], onAdvis
       const event = plan.events.find((event) => item.eventIds.includes(event.id) && event.type === "accommodation");
       const stay = event?.accommodationSelection;
       const name = stay?.areaName ?? event?.locationName;
-      const key = item.group === "accommodation" && name ? JSON.stringify([name, stay?.conditionNote, item.note]) : item.id;
+      const key = !item.custom && item.group === "accommodation" && name ? JSON.stringify([name, stay?.conditionNote, item.note]) : item.id;
       const group = groups.get(key) ?? { name: name ?? item.title, items: [] };
       group.items.push(item); groups.set(key, group);
     }
-    return [...groups.entries()].map(([key, group]) => group.items.length === 1 ? row(group.items[0]) : <li key={key} className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 py-3"><div className="flex min-h-(--touch-min) min-w-(--touch-min) items-start justify-center pt-0.5" aria-hidden="true"><CircleDashed className="size-4 text-ink-tertiary" /></div><div className="min-w-0"><p className="text-body font-medium text-ink">{group.name}：逐日确认（{group.items.filter(item => item.completed).length}/{group.items.length}）</p><details className="group"><summary className={detailsSummary}>{group.name}<ChevronDown aria-hidden="true" className="size-4 transition-transform duration-(--dur-fast) group-open:rotate-180" /></summary><ul className="divide-y divide-line-hairline">{group.items.map((item) => <li key={item.id} id={`checklist-${item.id}`} data-checklist-id={item.id} data-focused={focusedId === item.id ? "" : undefined} className={`py-2 transition-colors duration-(--dur-slow) ${focusedId === item.id ? "bg-selected" : ""}`}><div className="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-3"><label className="flex min-h-(--touch-min) min-w-(--touch-min) items-start justify-center pt-0.5"><input type="checkbox" className="size-5 accent-accent" aria-label={item.title} checked={item.completed} disabled={busy} onChange={(event) => void save({ action: "complete", id: item.id, completed: event.target.checked })} /></label><div className="min-w-0 text-small text-ink">{item.date ? formatDayDate(item.date) : "不限日期"}{item.note && <p className="text-small text-ink-secondary">{item.note}</p>}</div></div></li>)}</ul></details></div></li>);
+    return [...groups.entries()].map(([key, group]) => group.items.length === 1 ? row(group.items[0]) : <li key={key} className="py-3"><div className="min-w-0"><p className="text-body font-medium text-ink">{group.name}：逐日确认（{group.items.filter(item => item.completed).length}/{group.items.length}）</p><details className="group"><summary className={detailsSummary}>{group.name}<ChevronDown aria-hidden="true" className="size-4 transition-transform duration-(--dur-fast) group-open:rotate-180" /></summary><ul className="divide-y divide-line-hairline">{group.items.map((item) => <li key={item.id} id={`checklist-${item.id}`} data-checklist-id={item.id} data-focused={focusedId === item.id ? "" : undefined} className={`py-2 transition-colors duration-(--dur-slow) ${focusedId === item.id ? "bg-selected" : ""}`}><div className="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-3"><label className="flex min-h-(--touch-min) min-w-(--touch-min) items-start justify-center pt-0.5"><input type="checkbox" className="size-5 accent-accent" aria-label={item.title} checked={item.completed} disabled={busy} onChange={(event) => void save({ action: "complete", id: item.id, completed: event.target.checked })} /></label><div className="min-w-0 text-small text-ink">{item.date ? formatDayDate(item.date) : "不限日期"}{item.note && <p className="text-small text-ink-secondary">{item.note}</p>}</div></div></li>)}</ul></details></div></li>);
   }
   function row(item: ChecklistItem, archivedRow = false) {
     const linked = plan.events.filter((event) => item.eventIds.includes(event.id));
@@ -135,11 +141,11 @@ export function ChecklistPanel({ tripId, plan, onEvent, advisories = [], onAdvis
       <div className="flex flex-wrap justify-end gap-2"><button type="button" disabled={busy || !view} className="btn-secondary" onClick={() => { setEditing({ id: "", customId: crypto.randomUUID(), fields: { ...blank } }); }}><Plus className="size-4" aria-hidden="true" />添加事项</button><button type="button" disabled={busy || !view} className="btn-ghost" onClick={() => void save({ action: "sync" })}><RefreshCw className={busy ? "size-4 animate-spin" : "size-4"} aria-hidden="true" />按行程更新</button></div>
     </header>
     {(busy || message) && <p role="status" aria-live="polite" className="mt-3 px-5 text-small text-ink-secondary md:px-6">{message}</p>}
-    {error && <div role="alert" className="mx-5 mt-3 flex items-start gap-3 rounded-lg border border-danger-line bg-danger-bg px-4 py-3 text-small text-danger md:mx-6"><p className="min-w-0 flex-1">{error}</p><button type="button" className={btnText + " shrink-0 text-danger"} disabled={busy} onClick={() => void (failed ? save(failed) : load())}>{failed ? "再试一次" : "重新读取"}</button></div>}
+    {error && <div role="alert" className="mx-5 mt-3 flex items-start gap-3 rounded-lg border border-danger-line bg-danger-bg px-4 py-3 text-small text-danger md:mx-6"><p className="min-w-0 flex-1">{error}</p><button type="button" className={btnText + " shrink-0 text-danger"} disabled={busy} onClick={() => void load()}>刷新</button>{failed && <button type="button" className={btnText + " shrink-0 text-danger"} disabled={busy} onClick={() => void save(failed)}>再试一次</button>}</div>}
     {editing && <form aria-labelledby="checklist-form-title" onSubmit={(event) => { event.preventDefault(); void save(editing.id ? { action: "edit", id: editing.id, fields: editing.fields } : { action: "add", id: editing.customId, fields: editing.fields }); }} className="mx-5 mb-5 rounded-lg bg-sunken p-4 md:mx-6">
       <fieldset disabled={busy} className="grid min-w-0 gap-4 sm:grid-cols-2"><legend id="checklist-form-title" className="mb-1 text-label font-semibold text-ink">{editing.id ? "编辑事项" : "添加事项"}</legend>
-        <label className="block text-label text-ink sm:col-span-2">要准备什么<input autoFocus required maxLength={160} value={editing.fields.title} onChange={(event) => setEditing({ ...editing, fields: { ...editing.fields, title: event.target.value } })} className="field-control mt-2 min-w-0" /></label>
-        <div className="min-w-0"><select aria-label={checklistGroups[editing.fields.group]} name="group" value={editing.fields.group} onChange={(event) => setEditing({ ...editing, fields: { ...editing.fields, group: event.target.value as ChecklistFields["group"] } })} className="field-control min-w-0 w-full">{Object.entries(checklistGroups).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></div>
+        <label className="block text-label text-ink sm:col-span-2">要准备什么<input ref={titleInputRef} required maxLength={160} value={editing.fields.title} onChange={(event) => setEditing({ ...editing, fields: { ...editing.fields, title: event.target.value } })} className="field-control mt-2 min-w-0" /></label>
+        <label className="block min-w-0 text-label text-ink">分组<select name="group" value={editing.fields.group} onChange={(event) => setEditing({ ...editing, fields: { ...editing.fields, group: event.target.value as ChecklistFields["group"] } })} className="field-control min-w-0 w-full">{Object.entries(checklistGroups).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>
         <label className="block min-w-0 text-label text-ink">哪一天<input type="date" value={editing.fields.date ?? ""} disabled={Boolean(editing.fields.eventId)} onChange={(event) => setEditing({ ...editing, fields: { ...editing.fields, date: event.target.value || null } })} className="field-control mt-2 min-w-0" /></label>
         <label className="block min-w-0 text-label text-ink">对应的安排<select value={editing.fields.eventId ?? ""} onChange={(event) => { const planEvent = plan.events.find((item) => item.id === event.target.value); setEditing({ ...editing, fields: { ...editing.fields, eventId: planEvent?.id ?? null, date: planEvent?.date ?? editing.fields.date } }); }} className="field-control mt-2 min-w-0 w-full">
           <option value="">不对应具体安排</option>{editing.fields.eventId && !plan.events.some((event) => event.id === editing.fields.eventId) && <option value={editing.fields.eventId}>原来的安排已删除，请重新选</option>}{plan.events.map((event) => <option key={event.id} value={event.id}>{formatDayDate(event.date)} {event.startTime} {event.title}</option>)}

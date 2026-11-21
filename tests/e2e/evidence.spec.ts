@@ -94,6 +94,15 @@ test("shows traceable field values, unknown dates and conflicts without claiming
   await page.getByRole("button", { name: /^价格/ }).click();
   await expect(page.getByRole("dialog").getByText("待确认", { exact: true })).toBeVisible();
   await expect(page.getByText("没看出适用哪几天")).toBeVisible();
+  await page.getByRole("dialog").getByRole("button", { name: "关闭", exact: true }).click();
+  await prisma.evidenceFact.updateMany({ where: { planVersionId: row.id, field: "opening_hours" },
+    data: { lastRefreshStatus: "failed", lastRefreshError: "测试读取失败" } });
+  await page.reload();
+  const failedDrawer = await openHours(page);
+  await expect(failedDrawer.getByText("没读到", { exact: true })).toBeVisible();
+  await expect(failedDrawer).toContainText("这次没读到网页。下面是之前的记录，不能用来确认现在的安排。");
+  await expect(failedDrawer).toContainText("周一闭馆，与当前安排冲突。");
+  await expect(failedDrawer.getByText("09:00–17:00", { exact: true })).toBeVisible();
 });
 
 for (const outcome of ["success", "failure"] as const) {

@@ -51,7 +51,7 @@ for (const constraint of ["总预算不超过1000元。最好少走路", "最好
     const id = await seed(request, constraint); await open(page, id);
     await panel(page).getByLabel("这次想怎么调整？").fill("M1超预算");
     await panel(page).getByRole("button", { name: "生成调整方案", exact: true }).click();
-    await expect(panel(page).getByRole("status")).toContainText("明确预算上限");
+    await expect(panel(page).getByRole("alert")).toContainText("明确预算上限");
     await expect(panel(page).getByTestId("replan-preview")).toHaveCount(0);
     expect(await db.planVersion.count({ where: { tripId: id } })).toBe(1);
     expect(await db.replanCandidate.count({ where: { tripId: id } })).toBe(0);
@@ -96,7 +96,7 @@ test("cancel, duplicate click, offline failure and input recovery do not lose th
   await expect(panel(page).getByTestId("replan-preview")).toBeVisible(); expect(posts).toBe(1); await page.unroute(`**/api/trips/${id}/replan`);
   await context.setOffline(true); await panel(page).getByRole("button", { name: "应用这份方案", exact: true }).click(); await expect(panel(page).getByRole("alert")).toBeVisible();
   expect(await db.planVersion.count({ where: { tripId: id } })).toBe(1); await context.setOffline(false);
-  await panel(page).getByRole("button", { name: "重新读取", exact: true }).click(); await expect(panel(page).getByTestId("replan-preview")).toBeVisible();
+  await panel(page).getByRole("alert").getByRole("button", { name: "重新读取", exact: true }).click(); await expect(panel(page).getByTestId("replan-preview")).toBeVisible();
   await expect(panel(page).getByLabel("这次想怎么调整？")).toHaveValue("下雨了");
 });
 test("changed checklist reopens preview, changed request rejects it and requirement edits link to confirmation", async ({ page, request }) => {
@@ -107,7 +107,7 @@ test("changed checklist reopens preview, changed request rejects it and requirem
   expect(await db.planVersion.count({ where: { tripId: id } })).toBe(1);
   const req = await db.tripRequest.findUniqueOrThrow({ where: { tripId: id } }); const snapshot = JSON.parse(req.confirmedRequest!); snapshot.travelerCount = 3;
   await request.patch(`/api/trips/${id}/request`, { data: { expectedRequestRevision: 2, request: snapshot } });
-  await panel(page).getByRole("button", { name: "应用这份方案", exact: true }).click(); await expect(panel(page).getByRole("status")).toContainText("确认");
+  await panel(page).getByRole("button", { name: "应用这份方案", exact: true }).click(); await expect(panel(page).getByRole("alert")).toContainText("确认");
   expect(await db.planVersion.count({ where: { tripId: id } })).toBe(1);
   const second = await seed(request); await open(page, second); await panel(page).getByLabel("这次想怎么调整？").fill("改去上海"); await panel(page).getByRole("button", { name: "生成调整方案", exact: true }).click();
   await expect(panel(page).getByRole("link", { name: "去修改需求", exact: true })).toBeVisible();
@@ -130,7 +130,7 @@ test("execution completion in another browser page invalidates a model response 
     await executionPage.getByRole("button", { name: "完成这一步", exact: true }).click();
     await expect(executionPage.getByText(/已完成 1 \//)).toBeVisible();
   } finally { releaseExecutionModel?.(); releaseExecutionModel = null; }
-  await expect(panel(page).getByRole("status")).toContainText("执行进度");
+  await expect(panel(page).getByRole("alert")).toContainText("执行进度");
   expect(await db.planVersion.count({ where: { tripId: id } })).toBe(1);
   expect(await db.replanCandidate.count({ where: { tripId: id } })).toBe(0);
   await executionPage.close();

@@ -152,7 +152,7 @@ test("重新规划的未提交草稿在切换视图后保留", async ({ page, re
   expect((await loaded).status()).toBe(200);
   const reason = page.getByLabel("这次想怎么调整？", { exact: true });
   await reason.fill("明天下雨，把户外活动调整到室内，保留原返程。");
-  await expect(page.getByRole("button", { name: "生成调整预览", exact: true })).toBeEnabled();
+  await expect(page.getByRole("button", { name: "生成调整方案", exact: true })).toBeEnabled();
   await page.getByRole("tab", { name: "预算", exact: true }).click();
   await page.getByRole("tab", { name: "AI 重新规划", exact: true }).click();
   await expect(reason).toHaveValue("明天下雨，把户外活动调整到室内，保留原返程。");

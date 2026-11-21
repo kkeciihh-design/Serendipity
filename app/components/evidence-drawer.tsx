@@ -238,14 +238,14 @@ export function EvidenceDrawer({
             <section>
               <h3 className="text-title text-ink">查到的资料</h3>
               <p className="mt-2 text-small text-ink-secondary">
-                {fact.effectiveStatus === "verified"
-                  ? "官网信息和这项安排对得上，日期也适用。其他项目要分别核对。"
-                  : fact.effectiveStatus === "conflict"
-                    ? "几份资料说法不一样，以官网当天公告为准。"
-                    : fact.lastRefreshStatus === "refreshing"
-                      ? plan.isCurrent ? "正在重新查，查完前不会标成已核对。" : "这个旧版本保存时还在查，之后的结果不会改到这里。"
-                      : fact.lastRefreshStatus === "failed"
-                        ? "这次没读到网页。下面是之前的记录，不能用来确认现在的安排。"
+                {fact.lastRefreshStatus === "failed"
+                  ? "这次没读到网页。下面是之前的记录，不能用来确认现在的安排。"
+                  : fact.effectiveStatus === "verified"
+                    ? "官网信息和这项安排对得上，日期也适用。其他项目要分别核对。"
+                    : fact.effectiveStatus === "conflict"
+                      ? "几份资料说法不一样，以官网当天公告为准。"
+                      : fact.lastRefreshStatus === "refreshing"
+                        ? plan.isCurrent ? "正在重新查，查完前不会标成已核对。" : "这个旧版本保存时还在查，之后的结果不会改到这里。"
                         : fact.lastRefreshStatus === "success"
                           ? "网页读到了，但内容、地点或日期还有没对上的地方。"
                           : "这份资料还要再确认，下面的内容先留着参考。"}
@@ -345,7 +345,7 @@ export function EvidenceDrawer({
             <p className="mt-2 text-caption text-ink-tertiary">{recordedHost ? "沿用了你上次为这个地方填的官网，可以改。" : "填这个地方的官网地址。搜索结果里的网站只作参考，不会直接采用。"}</p>
             {pendingHosts.length ? (
               <div className="mt-2 flex flex-wrap items-center gap-2 text-caption text-ink-tertiary">
-                可能是官网：{pendingHosts.map((host) => <button type="button" key={host} onClick={() => setOfficialHost(host)} className={chip + " bg-sunken text-ink-secondary hover:bg-hover active:bg-pressed"}>{host}</button>)}（点一下填入）
+                可能是官网：{pendingHosts.map((host) => <button type="button" key={host} onClick={() => setOfficialHost(host)} className="inline-flex min-h-(--touch-min) items-center md:min-h-(--chip-h)"><span className={chip + " bg-sunken text-ink-secondary hover:bg-hover active:bg-pressed"}>{host}</span></button>)}（点一下填入）
               </div>
             ) : null}
           </section>
