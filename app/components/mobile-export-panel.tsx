@@ -3,11 +3,13 @@ import { exportDraftMatches, appendExportFile, describeExportOptions, isExportOu
 import { readJson, useExportRequest } from "./use-export-request";
 import { businessFetch } from "@/lib/business-fetch";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
-import { exportFormatLabels, type ExportFileSummary } from "@/lib/export-snapshot";
+import type { ExportFileSummary } from "@/lib/export-snapshot";
 import { formatRedlineTime } from "@/lib/redlines";
 import { formatDayDate, formatMoment } from "@/lib/trip-format";
 import { Check, LoaderCircle, RotateCw } from "lucide-react";
 type PanelData = { plan: { versionNumber: number; editRevision: number; requestRevision: number; dates: string[] } | null; files: ExportFileSummary[] };
+const mobileFormatLabel = "手机一页版";
+
 export function MobileExportPanel({ tripId }: { tripId: string }) {
   const id = useId();
   const [data, setData] = useState<PanelData | null>(null);
@@ -39,7 +41,7 @@ export function MobileExportPanel({ tripId }: { tripId: string }) {
       const body = await readJson<{ file: ExportFileSummary }>(r, "没能生成，请重试。");
       if (controller.signal.aborted) return;
       setSelected(body.file); setData((old) => old ? { ...old, files: appendExportFile(old.files, body.file) } : old);
-      setGeneratedMessage(`已生成 ${exportFormatLabels[body.file.format]}`);
+      setGeneratedMessage(`已生成 ${mobileFormatLabel}`);
       if (window.matchMedia("(width < 64rem)").matches) previewRef.current?.scrollIntoView({ block: "start" });
     });
   }
@@ -47,19 +49,20 @@ export function MobileExportPanel({ tripId }: { tripId: string }) {
   const plan = data && data.plan;
   const changed = selected && !exportDraftMatches(selected, { date, includeMap, includePrivateAddress, includeSeats, publicLandmark });
   const outdated = selected && data && isExportOutdated(selected, plan);
-  const loading = pending === "read" || (!data && !error);
+  const loading = !data && !error;
+  const reading = pending === "read" || loading;
   function renderHistoryFile(historyFile: ExportFileSummary) {
     const active = selected?.id === historyFile.id;
     return <li key={historyFile.id}><button disabled={busy} onClick={() => { setGeneratedMessage(""); setSelected(historyFile); if (window.matchMedia("(width < 64rem)").matches) previewRef.current?.scrollIntoView({ block: "start" }); }} aria-pressed={active} className="flex min-h-11 w-full items-center justify-between gap-3 rounded-lg px-3 py-2 text-left hover:bg-hover active:bg-pressed aria-pressed:bg-selected aria-pressed:text-accent disabled:cursor-not-allowed disabled:text-ink-disabled">
       <span className="min-w-0"><span className="block text-label text-ink">{formatMoment(historyFile.generatedAt)}</span><span className="block truncate text-small text-ink-tertiary">{describeExportOptions(historyFile)}</span></span>
-      <span className="flex shrink-0 items-center gap-2 text-small text-ink-tertiary">{exportFormatLabels[historyFile.format]}{active && <Check className="size-4" aria-hidden="true" />}</span>
+      <span className="flex shrink-0 items-center gap-2 text-small text-ink-tertiary">{mobileFormatLabel}{active && <Check className="size-4" aria-hidden="true" />}</span>
     </button></li>;
   }
   return <div className="mt-6 grid items-start gap-6 lg:grid-cols-[var(--w-aside)_minmax(0,1fr)] lg:grid-rows-[auto_1fr]">
-    <section data-review="mobile-export-options" data-review-loading={!data && !error ? "mobile-export" : undefined} aria-labelledby={`${id}-settings`} aria-busy={loading} className="rounded-xl bg-surface p-5 shadow-elev-1 sm:p-6 lg:col-start-1 lg:row-start-1">
+    <section data-review="mobile-export-options" data-review-loading={!data && !error ? "mobile-export" : undefined} aria-labelledby={`${id}-settings`} aria-busy={reading} className="rounded-xl bg-surface p-5 shadow-elev-1 sm:p-6 lg:col-start-1 lg:row-start-1">
       <div className="flex flex-wrap items-center justify-between gap-2"><h2 id={`${id}-settings`} className="font-serif text-h3">导出设置</h2><button onClick={read} disabled={busy} className="inline-flex min-h-11 items-center gap-1 text-label text-accent underline-offset-4 hover:underline disabled:cursor-not-allowed disabled:text-ink-disabled disabled:no-underline"><RotateCw className="size-4" aria-hidden="true" />刷新</button></div>
-      {loading ? <div aria-hidden="true" className="mt-4 space-y-4"><div className="h-11 rounded-lg bg-sunken" /><div className="h-11 rounded-lg bg-sunken" /><div className="h-11 rounded-lg bg-sunken" /></div> : error && error.kind === "read" ? <div role="alert" className="mt-3 rounded-lg border border-danger-line bg-danger-bg p-3 text-small text-danger"><p>{error.message}</p><button disabled={busy} onClick={read} className="btn-secondary mt-2"><RotateCw className="size-4" aria-hidden="true" />刷新</button></div> : plan ? <p className="mt-1 text-small text-ink-tertiary">基于第 {plan.versionNumber} 版行程</p> : <p className="mt-1 text-small text-ink-tertiary">{data ? "这趟旅行还没有可导出的行程，先回到行程页生成一版。" : "正在载入…"}</p>}
-      <div hidden={loading} className="mt-4 space-y-6">
+      {reading ? <div aria-hidden="true" className="mt-4 space-y-4"><div className="h-11 rounded-lg bg-sunken" /><div className="h-11 rounded-lg bg-sunken" /><div className="h-11 rounded-lg bg-sunken" /></div> : error && error.kind === "read" ? <div role="alert" className="mt-3 rounded-lg border border-danger-line bg-danger-bg p-3 text-small text-danger"><p>{error.message}</p><button disabled={busy} onClick={read} className="btn-secondary mt-2"><RotateCw className="size-4" aria-hidden="true" />刷新</button></div> : plan ? <p className="mt-1 text-small text-ink-tertiary">基于第 {plan.versionNumber} 版行程</p> : <p className="mt-1 text-small text-ink-tertiary">{data ? "这趟旅行还没有可导出的行程，先回到行程页生成一版。" : "正在载入…"}</p>}
+      <div hidden={reading} className="mt-4 space-y-6">
         <fieldset disabled={!plan || pending === "generate"} className="space-y-4">
           <legend className="text-label text-ink-secondary">内容</legend>
           <label className="grid gap-2 text-label text-ink-secondary">导出日期<select value={date} onChange={(e) => { setDate(e.target.value); }} className="field-control font-normal"><option value="all">全部日期</option>{plan && plan.dates.map((d, i) => <option key={d} value={d}>第 {i + 1} 天 · {formatDayDate(d)}</option>)}</select></label>

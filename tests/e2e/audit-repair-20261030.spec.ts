@@ -86,31 +86,50 @@ test("历史 HTML 不覆盖下一份选项且差异提示持续，生成后恢�
   const files = Array.from({ length: 7 }, (_, index) => ({
     ...base, id: `history-${index}`, generatedAt: `2026-10-${30 - index}T04:00:00Z`,
   }));
+  let holdRefresh = false;
+  let releaseRefresh = () => {};
+  const refreshDelay = new Promise<void>((resolve) => { releaseRefresh = resolve; });
   await page.route(`**/api/trips/${trip.tripId}/exports`, async route => {
     if (route.request().method() === "POST") {
       const input = route.request().postDataJSON();
       await route.fulfill({ json: { file: { ...base, id: "new", options: input.options } } });
-    } else await route.fulfill({ json: { plan: { versionNumber: 1, editRevision: 0, requestRevision: 2, dates: ["2026-11-14", "2026-11-15"] }, files } });
+    } else {
+      if (holdRefresh) await refreshDelay;
+      await route.fulfill({ json: { plan: { versionNumber: 1, editRevision: 0, requestRevision: 2, dates: ["2026-11-14", "2026-11-15"] }, files } });
+    }
   });
   await page.goto(`/trips/${trip.tripId}/mobile`);
   await page.getByLabel("显示座位号", { exact: true }).check();
   await page.getByRole("combobox", { name: "导出日期", exact: true }).selectOption("2026-11-15");
   const history = page.getByRole("region", { name: "最近生成", exact: true });
-  await expect(history.getByRole("button")).toHaveCount(5);
+  const historyFiles = history.getByRole("listitem").getByRole("button");
+  await expect(historyFiles).toHaveCount(5);
+  await expect(historyFiles.first().getByText("手机一页版", { exact: true })).toBeVisible();
   await history.locator("summary").filter({ hasText: /^更早的 2 份$/ }).click();
-  await expect(history.getByRole("button")).toHaveCount(7);
-  await history.getByRole("button").last().click();
-  await expect(history.getByRole("button").last()).toHaveAttribute("aria-pressed", "true");
+  await expect(historyFiles).toHaveCount(7);
+  await historyFiles.last().click();
+  await expect(historyFiles.last()).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByText("设置改过了，下面还是旧文件。点「生成手机一页版」更新。", { exact: true })).toBeVisible();
   await expect(page.getByLabel("显示座位号", { exact: true })).toBeChecked();
-  await page.getByRole("button", { name: "刷新", exact: true }).click();
+  const settings = page.getByRole("region", { name: "导出设置", exact: true });
+  const previewRegion = page.getByRole("region", { name: "预览", exact: true });
+  const preview = previewRegion.getByTitle("手机一页版预览", { exact: true });
+  const savedPreview = await preview.elementHandle();
+  holdRefresh = true;
+  try {
+    await settings.getByRole("button", { name: "刷新", exact: true }).click();
+    await expect(settings).toHaveAttribute("aria-busy", "true");
+    await expect(previewRegion).toHaveAttribute("aria-busy", "false");
+    expect(await savedPreview.evaluate((node) => node.isConnected)).toBe(true);
+  } finally { releaseRefresh(); }
+  await expect(settings).toHaveAttribute("aria-busy", "false");
   await expect(page.getByRole("combobox", { name: "导出日期", exact: true })).toHaveValue("2026-11-15");
   await expect(page.getByText("设置改过了，下面还是旧文件。点「生成手机一页版」更新。", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "生成手机一页版", exact: true }).click();
   await expect(page.getByText("设置改过了，下面还是旧文件。点「生成手机一页版」更新。", { exact: true })).toHaveCount(0);
   await expect(page.getByRole("link", { name: "下载文件" })).toHaveAttribute("href", /\/new\?download=1$/);
   await expect(page.getByRole("link", { name: "在新标签页打开", exact: true })).toBeVisible();
-  const preview = page.locator('iframe[title="手机一页版预览"]');
+  await expect(settings.getByRole("status")).toHaveText("已生成 手机一页版");
   await expect(preview).toBeVisible();
   await expect(preview).toHaveAttribute("src", /\/new$/);
 });

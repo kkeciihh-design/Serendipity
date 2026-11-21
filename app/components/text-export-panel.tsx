@@ -88,7 +88,9 @@ export function TextExportPanel({ tripId }: { tripId: string }) {
   const plan = data && data.plan;
   const changed = file && !exportDraftMatches(file, { date, includePrivateAddress, includeSeats, publicLandmark, format });
   const outdated = file && data && isExportOutdated(file, plan);
-  const loading = pending === "read" || (!data && !error);
+  const loading = !data && !error;
+  const reading = pending === "read" || loading;
+  const previewLoading = !preview && reading;
   function renderHistoryFile(historyFile: ExportFileSummary) {
     const active = file?.id === historyFile.id;
     return <li key={historyFile.id}><button disabled={busy || copying} onClick={() => selectFile(historyFile)} aria-pressed={active} className="flex min-h-11 w-full items-center justify-between gap-3 rounded-lg px-3 py-2 text-left hover:bg-hover active:bg-pressed aria-pressed:bg-selected aria-pressed:text-accent disabled:cursor-not-allowed disabled:text-ink-disabled">
@@ -97,10 +99,10 @@ export function TextExportPanel({ tripId }: { tripId: string }) {
     </button>{error && error.kind === "file" && openingFileId === historyFile.id && <p role="alert" className="mt-3 rounded-lg border border-danger-line bg-danger-bg p-3 text-small text-danger">{error.message}</p>}</li>;
   }
   return <div className="mt-6 grid items-start gap-6 lg:grid-cols-[var(--w-aside)_minmax(0,1fr)] lg:grid-rows-[auto_1fr]">
-    <section aria-labelledby={`${id}-settings`} aria-busy={loading} className="rounded-xl bg-surface p-5 shadow-elev-1 sm:p-6 lg:col-start-1 lg:row-start-1">
+    <section aria-labelledby={`${id}-settings`} aria-busy={reading} className="rounded-xl bg-surface p-5 shadow-elev-1 sm:p-6 lg:col-start-1 lg:row-start-1">
       <div className="flex flex-wrap items-center justify-between gap-2"><h2 id={`${id}-settings`} className="font-serif text-h3">导出设置</h2><button onClick={read} disabled={busy || copying} className="inline-flex min-h-11 items-center gap-1 text-label text-accent underline-offset-4 hover:underline disabled:cursor-not-allowed disabled:text-ink-disabled disabled:no-underline"><RotateCw className="size-4" aria-hidden="true" />刷新</button></div>
-      {loading ? <div aria-hidden="true" className="mt-4 space-y-4"><div className="h-11 rounded-lg bg-sunken" /><div className="h-11 rounded-lg bg-sunken" /><div className="h-11 rounded-lg bg-sunken" /></div> : error && error.kind === "read" ? <div role="alert" className="mt-3 rounded-lg border border-danger-line bg-danger-bg p-3 text-small text-danger"><p>{error.message}</p><button disabled={busy} onClick={read} className="btn-secondary mt-2"><RotateCw className="size-4" aria-hidden="true" />刷新</button></div> : <p className="mt-1 text-small text-ink-tertiary">{plan ? `基于第 ${plan.versionNumber} 版行程` : data ? "这趟旅行还没有可导出的行程，先回到行程页生成一版。" : "正在载入…"}</p>}
-      <div hidden={loading} className="mt-4 space-y-6">
+      {reading ? <div aria-hidden="true" className="mt-4 space-y-4"><div className="h-11 rounded-lg bg-sunken" /><div className="h-11 rounded-lg bg-sunken" /><div className="h-11 rounded-lg bg-sunken" /></div> : error && error.kind === "read" ? <div role="alert" className="mt-3 rounded-lg border border-danger-line bg-danger-bg p-3 text-small text-danger"><p>{error.message}</p><button disabled={busy} onClick={read} className="btn-secondary mt-2"><RotateCw className="size-4" aria-hidden="true" />刷新</button></div> : <p className="mt-1 text-small text-ink-tertiary">{plan ? `基于第 ${plan.versionNumber} 版行程` : data ? "这趟旅行还没有可导出的行程，先回到行程页生成一版。" : "正在载入…"}</p>}
+      <div hidden={reading} className="mt-4 space-y-6">
         <fieldset disabled={!plan || pending === "generate"} className="space-y-4">
           <legend className="text-label text-ink-secondary">内容</legend>
           <label className="grid gap-2 text-label text-ink-secondary">格式<select value={format} onChange={(e) => setFormat(e.target.value as TextExportFormat)} className="field-control font-normal"><option value="plain-text">纯文字（适合备忘录和聊天）</option><option value="markdown">Markdown（保留标题和清单格式）</option></select></label>
@@ -117,9 +119,9 @@ export function TextExportPanel({ tripId }: { tripId: string }) {
       <p role="status" aria-live="polite" className="mt-3 flex min-h-6 flex-wrap items-center justify-between gap-2 text-small text-ink-secondary"><span>{stopped && "已停止等待。文件可能仍在生成，稍后点「刷新」看看。"}</span>{!stopped && <span>{pending === "generate" ? "正在生成…" : !pending && !error ? generatedMessage : ""}</span>}{pending === "generate" && <button onClick={() => { cancel(); setStopped(true); }} className="inline-flex min-h-11 items-center gap-1 text-label text-accent underline-offset-4 hover:underline">停止等待</button>}</p>
       {error && error.kind === "generate" && <p role="alert" className="mt-3 rounded-lg border border-danger-line bg-danger-bg p-3 text-small text-danger">{error.message}</p>}
     </section>
-    <section ref={previewRegion} aria-labelledby={`${id}-preview`} aria-busy={loading} className="min-w-0 scroll-mt-6 rounded-xl bg-surface p-5 shadow-elev-1 sm:p-6 lg:sticky lg:top-6 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:self-start">
+    <section ref={previewRegion} aria-labelledby={`${id}-preview`} aria-busy={previewLoading} className="min-w-0 scroll-mt-6 rounded-xl bg-surface p-5 shadow-elev-1 sm:p-6 lg:sticky lg:top-6 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:self-start">
       <h2 id={`${id}-preview`} className="font-serif text-h3">预览</h2>
-      {loading ? <div aria-hidden="true" className="mt-4 aspect-[3/4] rounded-lg bg-sunken" /> : data && !data.plan ? <div className="my-20 text-center leading-8 text-ink-secondary"><p>这趟旅行还没有可导出的行程，先回到行程页生成一版。</p><a href={`/trips/${tripId}`} className="btn-secondary mt-4">回到行程</a></div> : preview && file ? <>
+      {previewLoading ? <div aria-hidden="true" className="mt-4 aspect-[3/4] rounded-lg bg-sunken" /> : data && !data.plan ? <div className="my-20 text-center leading-8 text-ink-secondary"><p>这趟旅行还没有可导出的行程，先回到行程页生成一版。</p><a href={`/trips/${tripId}`} className="btn-secondary mt-4">回到行程</a></div> : preview && file ? <>
         <p className="mt-3 text-sm leading-6 text-graphite">{exportFormatLabels[file.format]}，{formatRedlineTime(file.generatedAt)} 生成</p>
         <p className="mt-1 text-sm text-graphite">{describeExportOptions(file)}</p>
         {(changed || outdated) && <div role="status" className="mt-3 rounded-lg border border-warning-line bg-warning-bg p-3 text-small text-warning">{changed && <p>设置改过了，下面还是旧的文字。点「生成文字」更新。</p>}{outdated && <p>行程在这之后改过，这份文字可能不是最新的。</p>}<button disabled={busy || copying || !plan} onClick={generate} className="inline-flex min-h-11 items-center gap-1 text-label text-accent underline-offset-4 hover:underline disabled:cursor-not-allowed disabled:text-ink-disabled disabled:no-underline">重新生成</button></div>}

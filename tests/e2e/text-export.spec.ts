@@ -41,7 +41,7 @@ for (const days of [2, 4]) test(`${days} days: real clipboard paste, UTF-8 downl
   expect(text).not.toContain(PRIVATE_ADDRESS); expect(text).not.toContain("08车06A");
   await expect(page.getByRole("region", { name: "预览", exact: true }).locator("img")).toHaveCount(0);
   await page.getByRole("button", { name: "复制全文", exact: true }).click();
-  await expect(page.getByRole("region", { name: "预览", exact: true }).locator('p[role="status"]')).toHaveText("已复制全文");
+  await expect(page.getByRole("region", { name: "预览", exact: true }).getByRole("status").filter({ hasText: "已复制全文" })).toHaveText("已复制全文");
   // Windows clipboard uses CRLF; textarea and UTF-8 files use LF.
   expect((await page.evaluate(() => navigator.clipboard.readText())).replaceAll("\r\n", "\n")).toBe(text);
   // A local test paste target receives the real keyboard paste; nothing is sent.
@@ -63,13 +63,37 @@ for (const days of [2, 4]) test(`${days} days: real clipboard paste, UTF-8 downl
   const response = await request.get(`/api/trips/${trip.id}/exports/${file.id}`);
   expect(response.headers()["content-type"]).toBe("text/plain; charset=utf-8"); expect(response.headers()["content-security-policy"]).toContain("sandbox");
   expect(createHash("sha256").update(await fs.readFile(output)).digest("hex")).toBe(file.sha256);
+  const settings = page.getByRole("region", { name: "导出设置", exact: true });
+  const preview = page.getByRole("region", { name: "预览", exact: true });
+  const previewText = preview.getByRole("textbox", { name: "行程文字", exact: true });
+  await previewText.evaluate((node: HTMLTextAreaElement) => node.setSelectionRange(1, 6));
+  const savedText = await previewText.elementHandle();
+  let releaseRefresh = () => {};
+  const refreshDelay = new Promise<void>((resolve) => { releaseRefresh = resolve; });
+  const readTextExports = `**/api/trips/${trip.id}/exports?kind=text`;
+  await page.route(readTextExports, async (route) => { await refreshDelay; await route.continue(); });
+  try {
+    await settings.getByRole("button", { name: "刷新", exact: true }).click();
+    await expect(settings).toHaveAttribute("aria-busy", "true");
+    await expect(preview).toHaveAttribute("aria-busy", "false");
+    expect(await savedText.evaluate((node) => node.isConnected)).toBe(true);
+    await expect(previewText).toHaveValue(text);
+    expect(await savedText.evaluate((node) => node instanceof HTMLTextAreaElement ? [node.selectionStart, node.selectionEnd] : null)).toEqual([1, 6]);
+  } finally { releaseRefresh(); }
+  await expect(settings).toHaveAttribute("aria-busy", "false");
+  await page.unroute(readTextExports);
   await page.reload(); await expect(page.getByLabel("行程文字")).toHaveValue(text);
   const reopened = await browser.newPage(); await reopened.goto(`/trips/${trip.id}/text`); await expect(reopened.getByLabel("行程文字")).toHaveValue(text); await reopened.close();
   await page.getByRole("combobox", { name: "格式", exact: true }).selectOption("markdown");
-  await expect(page.getByText("设置改过了，下面还是旧的文字。点「生成文字」更新。", { exact: true })).toBeVisible(); await expect(page.getByRole("link", { name: "下载文件", exact: true })).toHaveAttribute("download", /\.txt$/);
-  await page.getByRole("button", { name: "生成文字" }).click(); await expect(page.getByRole("link", { name: "下载文件", exact: true })).toHaveAttribute("download", /\.md$/);
+  const downloadLink = page.getByRole("link", { name: "下载文件", exact: true });
+  await expect(page.getByText("设置改过了，下面还是旧的文字。点「生成文字」更新。", { exact: true })).toBeVisible();
+  await expect(downloadLink).toBeVisible();
+  await expect(downloadLink).toHaveAttribute("download", /\.txt$/);
+  await page.getByRole("button", { name: "生成文字" }).click();
+  await expect(downloadLink).toHaveAttribute("download", /\.md$/);
+  await expect(downloadLink).toBeVisible();
   const md = await page.getByLabel("行程文字").inputValue(); expect(md).toContain("## 关键时间红线"); expect(md).toContain("- ☑ 已确认");
-  await page.getByRole("button", { name: "复制全文", exact: true }).click(); await expect(page.getByRole("region", { name: "预览", exact: true }).locator('p[role="status"]')).toHaveText("已复制全文"); expect((await page.evaluate(() => navigator.clipboard.readText())).replaceAll("\r\n", "\n")).toBe(md);
+  await page.getByRole("button", { name: "复制全文", exact: true }).click(); await expect(page.getByRole("region", { name: "预览", exact: true }).getByRole("status").filter({ hasText: "已复制全文" })).toHaveText("已复制全文"); expect((await page.evaluate(() => navigator.clipboard.readText())).replaceAll("\r\n", "\n")).toBe(md);
   const mdDownload = page.waitForEvent("download"); await page.getByRole("link", { name: "下载文件", exact: true }).click(); await (await mdDownload).saveAs(path.join(evidence, `${days}days.md`));
   expect(await fs.readFile(path.join(evidence, `${days}days.md`), "utf8")).toBe(md);
   await fs.writeFile(path.join(evidence, `synthetic-${days}days.json`), JSON.stringify(await db.trip.findUniqueOrThrow({ where: { id: trip.id }, include: { request: true, currentPlanVersion: true, checklist: true, execution: true } }), null, 2));
@@ -79,10 +103,10 @@ for (const days of [2, 4]) test(`${days} days: real clipboard paste, UTF-8 downl
 test("clipboard rejection and unavailable API preserve select-all and download; failed generation recovers", async ({ page, request }) => {
   const trip = await seed(request), text = await generate(page, trip.id);
   await page.evaluate(() => Object.defineProperty(navigator.clipboard, "writeText", { configurable: true, value: () => Promise.reject(new DOMException("Permission denied", "NotAllowedError")) }));
-  await page.getByRole("button", { name: "复制全文", exact: true }).click(); await expect(page.getByRole("region", { name: "预览", exact: true }).locator('p[role="status"]')).toHaveText("没能自动复制，文字已全选，按 Ctrl+C（Mac 按 ⌘C）复制。");
+  await page.getByRole("button", { name: "复制全文", exact: true }).click(); await expect(page.getByRole("region", { name: "预览", exact: true }).getByRole("status").filter({ hasText: "没能自动复制，文字已全选，按 Ctrl+C（Mac 按 ⌘C）复制。" })).toHaveText("没能自动复制，文字已全选，按 Ctrl+C（Mac 按 ⌘C）复制。");
   expect(await page.getByLabel("行程文字").evaluate((el: HTMLTextAreaElement) => el.selectionEnd - el.selectionStart)).toBe(text.length);
   await page.evaluate(() => Object.defineProperty(navigator, "clipboard", { configurable: true, value: undefined }));
-  await page.getByRole("button", { name: "复制全文", exact: true }).click(); await expect(page.getByRole("region", { name: "预览", exact: true }).locator('p[role="status"]')).toHaveText("没能自动复制，文字已全选，按 Ctrl+C（Mac 按 ⌘C）复制。");
+  await page.getByRole("button", { name: "复制全文", exact: true }).click(); await expect(page.getByRole("region", { name: "预览", exact: true }).getByRole("status").filter({ hasText: "没能自动复制，文字已全选，按 Ctrl+C（Mac 按 ⌘C）复制。" })).toHaveText("没能自动复制，文字已全选，按 Ctrl+C（Mac 按 ⌘C）复制。");
   await page.getByRole("button", { name: "全选文字", exact: true }).click();
   expect(await page.getByLabel("行程文字").evaluate((el: HTMLTextAreaElement) => el.selectionEnd - el.selectionStart)).toBe(text.length);
   const download = page.waitForEvent("download"); await page.getByRole("link", { name: "下载文件", exact: true }).click(); await (await download).saveAs(path.join(evidence, "clipboard-denied.txt"));

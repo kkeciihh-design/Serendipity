@@ -63,7 +63,7 @@ export function PdfPanel({ tripId }: { tripId: string }) {
   function renderHistoryFile(f: ExportFileSummary) {
     return <li key={f.id}><button disabled={busy} aria-pressed={f.id === file?.id} onClick={() => { setFile(f); setGeneratedMessage(""); if (window.matchMedia("(width < 64rem)").matches) preview.current?.scrollIntoView({ block: "start" }); }} className="flex min-h-11 w-full items-center justify-between gap-3 rounded-lg px-3 py-2 text-left hover:bg-hover active:bg-pressed aria-pressed:bg-selected aria-pressed:text-accent disabled:cursor-not-allowed disabled:text-ink-disabled">
       <span className="min-w-0"><span className="block text-label text-ink">{formatMoment(f.generatedAt)}</span><span className="block truncate text-small text-ink-tertiary">{describeExportOptions(f)}</span></span>
-      <span className="flex shrink-0 items-center gap-2 text-small text-ink-tertiary"><span>{f.pdfContent?.mode === "complete" ? "完整版" : "精简版"} · {f.pdf?.pages} 页</span>{f.id === file?.id && <Check className="size-4 shrink-0" aria-hidden="true" />}</span>
+      <span className="flex shrink-0 items-center gap-2 text-small text-ink-tertiary"><span>{f.pdf?.pages} 页</span>{f.id === file?.id && <Check className="size-4 shrink-0" aria-hidden="true" />}</span>
     </button></li>;
   }
   return <div className="mt-6 grid items-start gap-6 lg:grid-cols-[var(--w-aside)_minmax(0,1fr)] lg:grid-rows-[auto_1fr]">
