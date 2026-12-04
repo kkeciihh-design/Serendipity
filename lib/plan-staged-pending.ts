@@ -30,13 +30,14 @@ function topic(item: Pending): Topic {
   const title = cleanTitle(item.title);
   if (/预算|总费用|总花费/.test(title)) return { bucket: "budget", entity: "" };
   if (item.category === "weather" || /天气|气象|降雨|风力预报/.test(title)) {
-    return { bucket: "weather", entity: title.replace(/(?:出行|出发|旅行|首日|次日|当日|当天|今日|明日|周末|第?[一二三四五六七八九十\d]+[天日]|天气|气象|降雨|风力).*$/, "") };
+    const weatherTitle = title.replace(/(?:\d{4}年)?\d{1,2}月\d{1,2}日?/g, "");
+    return { bucket: "weather", entity: weatherTitle.replace(/(?:出行|出发|旅行|首日|次日|当日|当天|今日|明日|周末|第?[一二三四五六七八九十\d]+[天日]|天气|气象|降雨|风力).*$/, "") };
   }
   if (/(?:雨天|下雨).*?(?:室内|备选|替代)|室内(?:备选|替代)/.test(title) || /(?:雨天|室内)(?:备选|替代)/.test(item.reason)) {
     return { bucket: "indoor", entity: indoorVenue(item) };
   }
   if (item.category === "transport_ticket" || /车票|机票|往返大交通/.test(title)) {
-    const route = cleanTitle(item.title.replace(/[—–→-]+/g, "至")).match(/^(.+?)(?:至|到|往返)(.+?)(?:往返|方向|铁路|高铁|火车|车次|车票|机票|航班|去程|返程|$)/);
+    const route = cleanTitle(item.title.replace(/[—–→-]+/g, "至")).match(/^(.+?)(?:至|到|往返)(.+?)(?:往返|单程|方向|铁路|高铁|火车|车次|车票|机票|航班|去程|返程|$)/);
     const ends = route?.slice(1).map(part => {
       const place = part.replace(/(?:高铁|火车)?站$/, "");
       return place.length > 2 ? place.replace(/[南北东西]$/, "") : place;
@@ -44,8 +45,8 @@ function topic(item: Pending): Topic {
     const mode = /飞机|航班|机票/.test(title) ? "flight" : /铁路|高铁|火车|车次/.test(title) ? "rail" : "unknown";
     // Only genuinely generic ticket tasks can inherit a sole route. Preserve
     // unparsed names (e.g. a named rail corridor) as distinct entities.
-    const unnamed = title.replace(/往返|去程|返程|大交通|铁路|高铁|火车|车次|车票|机票|航班|安排|信息|预订|购买|及|与|和/g, "");
-    return { bucket: "transport", entity: ends ? ends.sort().join("↔") : unnamed, mode };
+    const unnamed = title.replace(/往返|单程|去程|返程|大交通|铁路|高铁|火车|车次|车票|机票|航班|安排|信息|预订|购买|及|与|和/g, "");
+    return { bucket: "transport", entity: ends ? /往返|来回/.test(title) ? ends.sort().join("↔") : ends.join("→") : unnamed, mode };
   }
   if (item.category === "accommodation" || /住宿|酒店|退房|入住|行李寄存|寄存行李/.test(title)) {
     return { bucket: "lodging", entity: title.replace(/(?:地铁站)?(?:周边|附近)?(?:住宿|酒店|退房|入住|行李寄存|寄存行李).*$/, "") };
@@ -66,6 +67,12 @@ function resolvedTopics(items: Pending[]) {
       return { ...current, bucket: "indoor" };
     }
     if (current.bucket === "transport") {
+      // A stated round trip may subsume its directional reminders. Without
+      // that umbrella, opposite one-way bookings remain separate tasks.
+      const roundTrip = current.entity.includes("→") ? current.entity.split("→").sort().join("↔") : current.entity;
+      const covered = topics.some(other => other.bucket === "transport" && other.entity === roundTrip
+        && (current.mode === "unknown" || other.mode === "unknown" || other.mode === current.mode));
+      if (covered && current.entity.includes("→")) current = { ...current, entity: roundTrip };
       const routes = [...new Set(topics.filter(other => other.bucket === "transport" && other.entity
         && (current.mode === "unknown" || other.mode === "unknown" || other.mode === current.mode)).map(other => other.entity))];
       const entity = current.entity || (routes.length === 1 ? routes[0] : "");
@@ -87,7 +94,7 @@ export function mergeStagedPending(items: Pending[], prefix: string): PlanPendin
     const key = JSON.stringify([bucket, entity, mode]);
     let group = groups.get(key);
     if (!group) {
-      const labels: Record<string, string> = { transport: `${entity.replace("↔", "—")}往返${mode === "flight" ? "航班与机票" : mode === "rail" ? "铁路车次与车票" : "大交通与车票"}`, lodging: `${entity}住宿与行李寄存`,
+      const labels: Record<string, string> = { transport: `${entity.replace("↔", "—")}${entity.includes("→") ? "单程" : "往返"}${mode === "flight" ? "航班与机票" : mode === "rail" ? "铁路车次与车票" : "大交通与车票"}`, lodging: `${entity}住宿与行李寄存`,
         weather: `${entity}天气`, indoor: `${entity}雨天室内备选`, budget: "预算复核", venue: `${entity}开放、预约与游览安排` };
       const title = labels[bucket] || item.title;
       group = { item: { ...item, title: title.length <= 160 ? title : item.title, id: `${prefix}.p${String(groups.size + 1).padStart(2, "0")}` }, reasons: new Set() };

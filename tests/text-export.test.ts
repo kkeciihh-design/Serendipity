@@ -35,7 +35,8 @@ describe.each<TextExportFormat>(["plain-text", "markdown"])("%s snapshot export"
     s.checklist.items.push(checklistItemSchema.parse({ id: "packing", title: "证件 & 充电器 🧳", group: "essentials", note: "提醒", date: "2026-10-20", eventId: null, eventIds: [], ticketIds: [], source: "custom", sourceLabel: "用户自建", sourceKey: "packing", signature: "custom", officialUrl: null, custom: true, completed: true, completedAt: s.generatedAt, deleted: false, orphaned: false, changeNote: "请重新核对" }));
     const raw = renderTextExport(s, { ...options, dates: [first] }, format), text = readable(raw);
     expect(text).toContain("☑ 已确认 · 随身物品 · 证件 & 充电器 🧳"); expect(text).toContain("请重新核对");
-    expect(text).toContain("不是所选日期小计"); expect(text).not.toContain("第 2 天");
+    expect(text).toContain("不是所选日期小计");
+    expect([...text.matchAll(/^(?:【|## )第 (\d+) 天 ·/gm)].map(match => Number(match[1]))).toEqual([1]);
     expect(text).toMatch(/23:30–\d{4}-\d{2}-\d{2} 00:30/);
     if (format === "markdown") expect(raw).toContain("- ☑ 已确认");
     expect(() => renderTextExport(s, { ...options, dates: ["1999-01-01"] }, format)).toThrow("不属于");

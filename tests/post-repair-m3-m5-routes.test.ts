@@ -73,4 +73,20 @@ it.each([false, true])("offers a reviewable indoor replacement with an existing 
   expect(state.oldRowUnchanged).toBe(true); expect(state.versionsAfter).toBe(state.versionsBefore);
   expect(error, "A missing replacement location should be reviewable with pending routes, per M5 cross-batch acceptance").toBeUndefined();
   expect(candidate?.goalReview?.confirmationEventIds).toContain("d2-activity");
+  expect(state.candidates).toBe(1);
+  if (withRoute) {
+    expect(candidate!.plan.routeLegs).toHaveLength(1);
+    expect(candidate!.plan.routeLegs[0]).toMatchObject({ sourceStatus: "unknown", applicability: "reconfirmation_required",
+      durationSeconds: null, arrivalTime: null, polyline: [], conflict: null });
+    expect(candidate!.warnings.join(" ")).toContain("确认具体入口");
+    expect(candidate!.plan.costs.find(cost => cost.id.startsWith("route-"))?.unitAmountCents).toBeNull();
+    // A proven timing conflict must still reject without adding a candidate.
+    await expect(service.previewReplan({ tripId: trip.id, reason: "第二天改室内", expectedPlanVersion: plan.versionNumber, expectedEditRevision: plan.editRevision, expectedRequestRevision: plan.requestRevision }, {
+      now: () => now, completion: async (): Promise<AICompletionResult> => ({ ok: true, content: JSON.stringify(replacement) }), redlines: async () => [],
+      routes: async () => ({ ...refreshed, plan: { ...refreshed.plan, routeLegs: [{ ...refreshed.plan.routeLegs[0],
+        durationSeconds: 7200, arrivalTime: "14:00", sourceStatus: "valid_reference", applicability: "applicable", conflict: "到达晚于后续活动开始" }] } }),
+    })).rejects.toThrow("路线与活动时刻冲突");
+    expect(await db.replanCandidate.count({ where: { tripId: trip.id } })).toBe(1);
+    expect(await db.planVersion.findUniqueOrThrow({ where: { id: plan.id } })).toEqual(rawBefore);
+  }
 });

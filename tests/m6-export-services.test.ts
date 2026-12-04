@@ -154,7 +154,13 @@ describe("M6 normal saved-plan export chains", () => {
       const file = await saveExport(`ten-day-five-nonconsecutive-${format}`, plan, format, fiveDates);
       const text = readable(file.row.html);
       for (const day of [2, 4, 6, 8, 10]) expect(text).toContain(`第 ${day} 天`);
-      for (const day of [1, 3, 5, 7, 9]) expect(text).not.toContain(`第 ${day} 天`);
+      // Whole-trip preparation warnings may mention other days. Only the
+      // selected itinerary chapters belong in this document.
+      const dayHeadings = format === "mobile-html"
+        ? [...text.matchAll(/<h2>第 (\d+) 天/g)].map(match => Number(match[1]))
+        : [...text.matchAll(/^(?:【|## )第 (\d+) 天 ·/gm)].map(match => Number(match[1]));
+      expect(dayHeadings).toEqual([2, 4, 6, 8, 10]);
+      for (const day of [1, 3, 5, 7, 9]) expect(text).not.toContain(`合成博物馆第${day}日`);
       if (format === "mobile-html") expect(new Set([...file.row.html.matchAll(/data-event="([^"]+)"/g)].map((match) => match[1]))).toEqual(expectedIds);
       expect(text).toContain("合成夜间卧铺列车"); expect(text).toContain("合成西安至敦煌夜车中转");
       files.push(file.summary);
@@ -176,7 +182,7 @@ describe("M6 normal saved-plan export chains", () => {
     for (const format of ["mobile-html", "plain-text", "markdown"] as const) {
       const file = await saveExport(`overnight-ticket-arrival-${format}`, ticketed, format, ["2026-11-21"]);
       const text = readable(file.row.html);
-      for (const detail of ["K9001", "合成抵达站", "2026-11-21", "06:00", "合成卧铺行李到站自取", "人工参考待核实"]) expect(text).toContain(detail);
+      for (const detail of ["K9001", "合成抵达站", "2026-11-21", "06:00", "合成卧铺行李到站自取", "公交/地铁接驳仅为人工耗时参考", "门到门接驳尚未获班次保证"]) expect(text).toContain(detail);
       expect(text).not.toContain("08车06A"); expect(file.snapshot.plan.tickets[0]).toEqual(originalTicket);
     }
     expect((await plans.getPlanVersion(base.tripId, ticketed.versionNumber)).tickets[0]).toEqual(originalTicket);

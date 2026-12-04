@@ -174,12 +174,18 @@ describe("M2 source candidate discovery", () => {
     const route: RouteLeg = { ...reference, mode: "driving", status: "estimated", manualReference: undefined, distanceMeters: 1000,
       polyline: [{ longitude: 113.3, latitude: 40.1 }, { longitude: 113.31, latitude: 40.11 }], includedTimes: ["driving"] };
     plan = await plans.savePlanRouteEdit({ tripId: plan.tripId, expectedPlanVersion: plan.versionNumber, route });
-    const network = vi.fn(async () => new Response(JSON.stringify([sourceReply("大同", "新合成入口", "museum", 3103)]))); vi.stubGlobal("fetch", network);
+    const network = vi.fn(async (input: string | URL | Request) => {
+      const url = new URL(input instanceof Request ? input.url : String(input));
+      if (url.hostname === "nominatim.openstreetmap.org") return Response.json([sourceReply("大同", "新合成入口", "museum", 3103)]);
+      if (url.hostname === "routing.openstreetmap.de") return Response.json({ code: "NoRoute" });
+      throw new Error(`Unexpected provider: ${url.hostname}`);
+    }); vi.stubGlobal("fetch", network);
     const found = await attractions.searchPlanAttractions(plan.tripId, plan.versionNumber, "d1-activity", { keywords: "新合成入口" }), card = found.candidates[0];
     const proposal = await attractions.previewAttractionReplacement(plan.tripId, plan.versionNumber, "d1-activity", card.id, undefined, card.selectionToken);
     expect(proposal.canApply).toBe(true);
     const saved = await attractions.applyAttractionReplacement(plan.tripId, plan.versionNumber, "d1-activity", card.id, proposal.previewToken);
-    expect(network).toHaveBeenCalledTimes(1);
+    expect(network.mock.calls.map(([input]) => new URL(input instanceof Request ? input.url : String(input)).hostname))
+      .toEqual(["nominatim.openstreetmap.org", "routing.openstreetmap.de"]);
     expect(saved.routeLegs.find((item) => item.id === route.id)).toMatchObject({ status: "pending_confirmation", durationSeconds: null, polyline: [] });
     const routeCost = saved.costs.find((item) => item.id.startsWith("route-") && item.linkedEventId === "d1-activity");
     expect(routeCost).toBeDefined(); expect(routeCost!.unitAmountCents).toBeNull();

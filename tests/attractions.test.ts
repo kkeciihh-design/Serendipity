@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { attractionCatalog } from "../lib/attraction-catalog";
 import { attractionExclusionReasons, buildAttractionCard, buildAttractionRecommendations, catalogEntryForEvent, confirmedBudgetLimit } from "../lib/attractions";
 import { derivePlanCosts } from "../lib/budget";
-import type { EvidenceFactClient } from "../lib/evidence";
+import { CURRENT_EVIDENCE_EVALUATION_VERSION, type EvidenceFactClient } from "../lib/evidence";
 import { normalizePlanOutput } from "../lib/plan";
 import type { PlanVersionRecord } from "../lib/plan-service";
 import { placeIdentity, placeSchema } from "../lib/places";
@@ -153,11 +153,13 @@ describe("attraction recommendations and field truth", () => {
       sourcePublishedAt: null, sourceDateStatus: "applicable", extractedValue: value, searchProvider: "test", searchQuery: "test",
       retrievedAt: new Date().toISOString(), applicableFrom: `${event.date}T00:00:00+08:00`, applicableUntil: `${event.date}T23:59:59+08:00`,
       lastRefreshAt: null, lastRefreshStatus: "success", lastRefreshError: null, contentQuote: "本次预约规则", conflictReason: null };
-    const opening = { ...base, id: "opening-fact", field: "opening_hours" as const, evaluationVersion: 1, extractedValue: "09:00–17:00" };
+    const opening = { ...base, id: "opening-fact", field: "opening_hours" as const, evaluationVersion: CURRENT_EVIDENCE_EVALUATION_VERSION, extractedValue: "09:00–17:00", contentQuote: "开放时间：每日09:00–17:00" };
     const card = buildAttractionCard(attractionCatalog[0], plan, event, true, [base, opening]);
     expect(card.reservation.required).toBe(value === "required");
+    expect(card.reservation.status).toBe("verified");
     expect(card.reservation.text).not.toContain("required");
     expect(card.opening).toMatchObject({ status: "verified", applicableFrom: event.date, applicableUntil: event.date });
+    expect(buildAttractionCard(attractionCatalog[0], plan, event, true, [{ ...opening, evaluationVersion: 1 }]).opening.status).toBe("pending");
     const partialWindow = { ...opening, applicableFrom: `${event.date}T11:00:00+08:00`, applicableUntil: `${event.date}T13:00:00+08:00` };
     expect(buildAttractionCard(attractionCatalog[0], plan, event, true, [partialWindow]).opening.status).toBe("pending");
   });

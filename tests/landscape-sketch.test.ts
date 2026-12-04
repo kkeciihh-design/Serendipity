@@ -17,13 +17,18 @@ describe("live landscape rendering", () => {
     ["杭州", "hangzhou", "jiangnan", "bridge", "jade"],
     ["成都", "chengdu", "karst", "pavilion", "ochre"],
     ["青岛", "qingdao", "coast", "lighthouse", "ice"],
-  ])("renders %s sample cards and dialogs with the destination's composition", (name, alias, scene, motif, palette) => {
+  ])("renders the %s sample link and mounted dialog with the destination's composition", (name, alias, scene, motif, palette) => {
     expect(inferLandscape(name)).toMatchObject({ scene, palette, motif, texture: "water" });
     expect(inferSceneArchetype(alias.toUpperCase())).toBe(scene);
     const trip = sampleTrips.find((trip) => trip.destination === name)!;
     const card = renderToStaticMarkup(createElement(SampleTripCard, { trip, mode: "sketch", onStartPlanning() {} }));
     const dialog = renderToStaticMarkup(createElement(SampleTripDialog, { trip, mode: "sketch", onClose() {}, onStartPlanning() {} }));
-    for (const markup of [card, dialog]) {
+    expect(card).toContain('data-review="open-sample"');
+    expect(card).toContain('aria-haspopup="dialog"');
+    expect(card).toContain(trip.title);
+    expect(card).not.toContain('data-testid="sample-trip-dialog"');
+    expect(dialog).toContain('data-testid="sample-trip-dialog"');
+    for (const markup of [dialog, render(name)]) {
       expect(markup).toContain(`data-landscape-archetype="${scene}"`);
       expect(markup).toContain(`data-landscape-motif="${motif}"`);
     }

@@ -122,8 +122,8 @@ describe("shared export privacy and saved advisories", () => {
     addPlace(snapshot, event.id, name, `${name}，合成商业路88号`, 113, 28.3);
     const original = JSON.stringify(snapshot);
     expect(exportPrivacy(snapshot, options).privateIds.has(event.id)).toBe(false);
-    for (const [index, document] of (await documents(snapshot)).entries()) {
-      expect(document).toContain(index === 2 ? name.replace(/[()]/g, "\\$&") : name);
+    for (const document of await documents(snapshot)) {
+      expect(document).toContain(name);
     }
     const map = renderGeographicMap(snapshot, options, event.date);
     expect(map).toContain(name.replace(/[（(].*$/, ""));

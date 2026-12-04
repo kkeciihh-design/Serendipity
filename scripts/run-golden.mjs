@@ -37,6 +37,7 @@ Object.assign(env, {
   SERENDIPITY_GOLDEN_ARTIFACT_DIR: path.join(root, "artifacts"),
   SERENDIPITY_GOLDEN_BROWSER_DIR: path.join(root, "browser"),
   XDG_CACHE_HOME: path.join(root, "cache"), npm_config_cache: path.join(root, "cache", "npm"),
+  LOCALAPPDATA: path.join(root, "cache"), XDG_DATA_HOME: path.join(root, "cache"),
   TEMP: path.join(root, "tmp"), TMP: path.join(root, "tmp"),
   PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: "1", NODE_ENV: "test",
   NODE_OPTIONS: `--import=${pathToFileURL(path.join(projectRoot, "scripts", "golden-network-guard.mjs")).href}`,
@@ -58,6 +59,19 @@ const manifest = { root, head, workingDiffSha256, startedAt, command: ["node", "
 fs.writeFileSync(path.join(root, "reports", "run.json"), JSON.stringify(manifest, null, 2));
 console.log(`Golden isolation root: ${root}`);
 const log = fs.createWriteStream(path.join(root, "reports", "console.log"));
+// The complete unit suite includes real local OCR and its network-denial
+// control. Recreate anonymous samples inside this run, never reuse user data.
+const ocrFiles = args.map((file) => file.replaceAll("\\", "/"));
+if (ocrFiles.some((file) => /^tests\/ticket-ocr-(real|offline)\.test\.ts$/.test(file))) {
+  const samples = spawnSync(process.execPath, [path.join(projectRoot, "scripts/create-phase16-samples.mjs")], {
+    cwd: projectRoot, env, encoding: "utf8", windowsHide: true, timeout: 60_000,
+  });
+  for (const output of [samples.stdout, samples.stderr]) if (output) { process.stdout.write(output); log.write(output); }
+  if (samples.status !== 0) throw new Error("Could not create isolated anonymous OCR samples.");
+  env.SERENDIPITY_VERIFY_OCR = "1";
+  env.SERENDIPITY_VERIFY_OCR_OFFLINE = "1";
+  env.SERENDIPITY_OCR_NETWORK_LOG = path.join(root, "reports", "ocr-network.jsonl");
+}
 const child = spawn(process.execPath, [path.join(projectRoot, "node_modules", "vitest", "vitest.mjs"), "run", "--configLoader", "runner", "--config", path.join(projectRoot, "vitest.golden.config.mts"), ...args], { cwd: projectRoot, env, stdio: ["ignore", "pipe", "pipe"], windowsHide: true });
 for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => child.kill(signal));
 for (const [stream, output] of [[child.stdout, process.stdout], [child.stderr, process.stderr]]) stream.on("data", (chunk) => { output.write(chunk); log.write(chunk); });

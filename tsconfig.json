@@ -9,6 +9,9 @@
   ],
   "exclude": [
     "node_modules",
+    ".next-*",
+    "test-data",
+    "Serendipity 日常使用",
     "tmp",
     "output",
     "audit"

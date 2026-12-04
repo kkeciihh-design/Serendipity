@@ -7,6 +7,16 @@ import { assertTestDataPath, verifiedGoldenRoot } from "../../scripts/test-data-
 import { isolatedDatabase } from "../helpers/test-database";
 
 describe("M1 external golden runner", () => {
+  it("keeps Vitest's persistent token and suite artifacts inside the allocated root", () => {
+    const root = verifiedGoldenRoot()!;
+    expect(process.env.LOCALAPPDATA).toBe(path.join(root, "cache"));
+    expect(process.env.XDG_DATA_HOME).toBe(path.join(root, "cache"));
+    expect(fs.statSync(assertTestDataPath(process.env.SERENDIPITY_GOLDEN_ARTIFACT_DIR!)).isDirectory()).toBe(true);
+    if (process.platform === "win32" || process.platform === "linux") {
+      expect(fs.readFileSync(path.join(root, "cache", "vitest", ".vitest-secret-token"), "utf8").trim()).not.toBe("");
+    }
+  });
+
   it("requires the random allocation receipt and prevents paths escaping it", () => {
     const root = verifiedGoldenRoot()!;
     expect(root).toMatch(/serendipity-golden-/);

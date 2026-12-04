@@ -74,7 +74,7 @@ function candidate(poiId: string): PlaceCandidate {
 
 async function locate(current: SavedPlan) {
   for (const [eventId, poiId] of [["d1-breakfast", "1"], ["d1-activity", "2"]]) {
-    current = await plans.savePlanPlaceEdit({ tripId: current.tripId, expectedPlanVersion: current.versionNumber, eventId, candidate: candidate(poiId), precision: "poi" });
+    current = await plans.savePlanPlaceEdit({ tripId: current.tripId, expectedPlanVersion: current.versionNumber, expectedEditRevision: current.editRevision, eventId, candidate: candidate(poiId), precision: "poi" });
   }
   return current;
 }
@@ -114,7 +114,7 @@ describe("audit cost and route reliability", () => {
       for (const [index, cost] of hotels.entries()) {
         expect(cost.nightCount).toBe(1);
         current = await plans.savePlanCostEdit({
-          tripId: current.tripId, expectedPlanVersion: current.versionNumber,
+          tripId: current.tripId, expectedPlanVersion: current.versionNumber, expectedEditRevision: current.editRevision,
           edit: costEdit(cost, { unit: "per_room_per_night", unitAmountCents: 30000, paymentStatus: index === 0 ? "paid" : "not_paid" }),
         });
       }
@@ -139,9 +139,9 @@ describe("audit cost and route reliability", () => {
     const legacyVersion = current.versionNumber;
     const hotel = current.costs.find((cost) => cost.id === "cost-d1-hotel")!;
     expect(costItemLineTotals(hotel, budgetFactorsFromSnapshot(current.requestSnapshot)).minCents).toBe(90000);
-    current = await plans.savePlanEventEdit({ tripId: current.tripId, expectedPlanVersion: current.versionNumber, edit: eventEdit(current.events[0], { note: "仅添加备注" }) });
+    current = await plans.savePlanEventEdit({ tripId: current.tripId, expectedPlanVersion: current.versionNumber, expectedEditRevision: current.editRevision, edit: eventEdit(current.events[0], { note: "仅添加备注" }) });
     expect(costItemLineTotals(current.costs.find((cost) => cost.id === hotel.id)!, budgetFactorsFromSnapshot(current.requestSnapshot)).minCents).toBe(90000);
-    current = await plans.savePlanCostEdit({ tripId: current.tripId, expectedPlanVersion: current.versionNumber, edit: costEdit(hotel, { nightCount: 1 }) });
+    current = await plans.savePlanCostEdit({ tripId: current.tripId, expectedPlanVersion: current.versionNumber, expectedEditRevision: current.editRevision, edit: costEdit(hotel, { nightCount: 1 }) });
     expect(current.costs.find((cost) => cost.id === hotel.id)).toMatchObject({ nightCount: 1, paymentStatus: "paid", unitAmountCents: 30000 });
     expect(costItemLineTotals(current.costs.find((cost) => cost.id === hotel.id)!, budgetFactorsFromSnapshot(current.requestSnapshot)).minCents).toBe(30000);
     expect((await prisma.planVersion.findUniqueOrThrow({ where: { tripId_versionNumber: { tripId: current.tripId, versionNumber: legacyVersion } } })).costs).toBe(legacyJson);
@@ -151,7 +151,7 @@ describe("audit cost and route reliability", () => {
     const current = await seed(4);
     const hotel = current.costs.find((cost) => cost.category === "accommodation")!;
     for (const nightCount of [0, -1, 5, 1.5]) {
-      await expect(plans.savePlanCostEdit({ tripId: current.tripId, expectedPlanVersion: current.versionNumber, edit: costEdit(hotel, { nightCount }) })).rejects.toThrow("计费晚数");
+      await expect(plans.savePlanCostEdit({ tripId: current.tripId, expectedPlanVersion: current.versionNumber, expectedEditRevision: current.editRevision, edit: costEdit(hotel, { nightCount }) })).rejects.toThrow("计费晚数");
     }
     expect(await plans.listPlanVersions(current.tripId)).toHaveLength(1);
   });
@@ -159,9 +159,13 @@ describe("audit cost and route reliability", () => {
   it("confirms an unchanged estimate once without claiming payment", async () => {
     const original = await seed();
     const cost = original.costs[0];
-    const saved = await plans.savePlanCostEdit({ tripId: original.tripId, expectedPlanVersion: original.versionNumber, edit: costEdit(cost) });
+    const saved = await plans.savePlanCostEdit({ tripId: original.tripId, expectedPlanVersion: original.versionNumber, expectedEditRevision: original.editRevision, edit: costEdit(cost) });
     expect(saved.costs[0]).toMatchObject({ unitAmountCents: 1800, certainty: "user_confirmed", source: "user_confirmed", paymentStatus: "not_paid" });
-    await expect(plans.savePlanCostEdit({ tripId: saved.tripId, expectedPlanVersion: saved.versionNumber, edit: costEdit(saved.costs[0]) })).rejects.toThrow("没有需要保存");
+    const snapshot = await prisma.planVersion.findUniqueOrThrow({ where: { id: saved.id } });
+    const repeated = await plans.savePlanCostEdit({ tripId: saved.tripId, expectedPlanVersion: saved.versionNumber, expectedEditRevision: saved.editRevision, edit: costEdit(saved.costs[0]) });
+    expect(repeated).toEqual({ ...saved, mutationStatus: "unchanged" });
+    expect(await prisma.planVersion.findUniqueOrThrow({ where: { id: saved.id } })).toEqual(snapshot);
+    expect(await prisma.planEditRevision.count({ where: { planVersionId: saved.id } })).toBe(0);
     expect(await plans.listPlanVersions(saved.tripId)).toHaveLength(2);
   });
 
@@ -170,13 +174,15 @@ describe("audit cost and route reliability", () => {
     expect(current.validationResults.warnings.join(" ")).toContain("超过确认预算");
     const original = current;
     const target = current.costs.find((cost) => cost.linkedEventId === "d1-activity")!;
-    current = await plans.savePlanCostEdit({ tripId: current.tripId, expectedPlanVersion: current.versionNumber, edit: costEdit(target, { unitAmountCents: 1000 }) });
+    current = await plans.savePlanCostEdit({ tripId: current.tripId, expectedPlanVersion: current.versionNumber, expectedEditRevision: current.editRevision, edit: costEdit(target, { unitAmountCents: 1000 }) });
     expect(calculateBudgetSummary(current.costs, current.requestSnapshot).totalMinCents).toBe(22600);
     expect(eventCostSummary("d1-activity", current.costs, current.requestSnapshot)).toMatchObject({ minCents: 1000, maxCents: 1000, certainty: "user_confirmed" });
-    expect(current.validationResults.warnings).toEqual([]);
-    expect((await trips.getTrip(current.tripId))?.status).toBe("planned");
+    const scheduleWarnings = original.validationResults.warnings.filter(warning => warning.includes("SCHEDULE_DAY_GAP"));
+    expect(scheduleWarnings).toHaveLength(2);
+    expect(current.validationResults.warnings).toEqual(scheduleWarnings);
+    expect((await trips.getTrip(current.tripId))?.status).toBe("plan_needs_review");
     expect((await plans.getPlanVersion(current.tripId, original.versionNumber)).costs).toEqual(original.costs);
-    current = await plans.savePlanCostEdit({ tripId: current.tripId, expectedPlanVersion: current.versionNumber, edit: costEdit(current.costs.find((cost) => cost.id === target.id)!, { unit: "per_person", unitAmountCents: 2000, unitAmountMaxCents: 10000 }) });
+    current = await plans.savePlanCostEdit({ tripId: current.tripId, expectedPlanVersion: current.versionNumber, expectedEditRevision: current.editRevision, edit: costEdit(current.costs.find((cost) => cost.id === target.id)!, { unit: "per_person", unitAmountCents: 2000, unitAmountMaxCents: 10000 }) });
     expect(eventCostSummary("d1-activity", current.costs, current.requestSnapshot)).toMatchObject({ minCents: 4000, maxCents: 20000 });
     expect(current.validationResults.warnings.join(" ")).toContain("可能超过确认预算");
     expect((await trips.getTrip(current.tripId))?.status).toBe("plan_needs_review");
@@ -185,7 +191,7 @@ describe("audit cost and route reliability", () => {
   it("removes only an unconfirmed unpaid estimate from the active budget", async () => {
     const original = await seed(2, {}, optionalActivity);
     expect(calculateBudgetSummary(original.costs, original.requestSnapshot).totalMinCents).toBe(73400);
-    const saved = await plans.savePlanEventEdit({ tripId: original.tripId, expectedPlanVersion: original.versionNumber, edit: eventEdit(original.events.find((event) => event.id === "optional-activity")!, { remove: true }) });
+    const saved = await plans.savePlanEventEdit({ tripId: original.tripId, expectedPlanVersion: original.versionNumber, expectedEditRevision: original.editRevision, edit: eventEdit(original.events.find((event) => event.id === "optional-activity")!, { remove: true }) });
     expect(saved.costs.some((cost) => cost.linkedEventId === "optional-activity")).toBe(false);
     expect(calculateBudgetSummary(saved.costs, saved.requestSnapshot).totalMinCents).toBe(23400);
     expect((await plans.getPlanVersion(original.tripId, original.versionNumber)).costs).toEqual(original.costs);
@@ -204,9 +210,12 @@ describe("audit cost and route reliability", () => {
     expect(current.costs.some((cost) => cost.linkedEventId === "optional-activity")).toBe(false);
     expect(calculateBudgetSummary(current.costs, current.requestSnapshot).totalMinCents).toBe(23400);
     expect((await prisma.planVersion.findUniqueOrThrow({ where: { id: current.id } })).costs).toBe(oldJson);
-    const saved = await plans.savePlanEventEdit({ tripId: current.tripId, expectedPlanVersion: current.versionNumber, edit: eventEdit(current.events[0], { note: "保存当前计划" }) });
+    const saved = await plans.savePlanEventEdit({ tripId: current.tripId, expectedPlanVersion: current.versionNumber, expectedEditRevision: current.editRevision, edit: eventEdit(current.events[0], { note: "保存当前计划" }) });
     expect(saved.costs.some((cost) => cost.linkedEventId === "optional-activity")).toBe(false);
-    const history = await plans.getPlanVersion(saved.tripId, originalVersion);
+    expect(saved.versionNumber).toBe(originalVersion);
+    expect(saved.editRevision).toBe(current.editRevision + 1);
+    expect(await plans.listPlanVersions(saved.tripId)).toHaveLength(1);
+    const history = await plans.getPlanVersion(saved.tripId, originalVersion, current.editRevision);
     expect(history.costs).toEqual(oldCosts);
     expect(calculateBudgetSummary(history.costs, history.requestSnapshot).totalMinCents).toBe(73400);
     expect((await prisma.planVersion.findUniqueOrThrow({ where: { id: history.id } })).costs).toBe(oldJson);
@@ -214,8 +223,8 @@ describe("audit cost and route reliability", () => {
 
   it.each(["not_paid", "paid", "refund_pending"] as const)("retains user-confirmed %s cost facts after removing their event", async (paymentStatus) => {
     let current = await seed(2, {}, optionalActivity);
-    current = await plans.savePlanCostEdit({ tripId: current.tripId, expectedPlanVersion: current.versionNumber, edit: costEdit(current.costs.find((cost) => cost.linkedEventId === "optional-activity")!, { paymentStatus }) });
-    const saved = await plans.savePlanEventEdit({ tripId: current.tripId, expectedPlanVersion: current.versionNumber, edit: eventEdit(current.events.find((event) => event.id === "optional-activity")!, { remove: true }) });
+    current = await plans.savePlanCostEdit({ tripId: current.tripId, expectedPlanVersion: current.versionNumber, expectedEditRevision: current.editRevision, edit: costEdit(current.costs.find((cost) => cost.linkedEventId === "optional-activity")!, { paymentStatus }) });
+    const saved = await plans.savePlanEventEdit({ tripId: current.tripId, expectedPlanVersion: current.versionNumber, expectedEditRevision: current.editRevision, edit: eventEdit(current.events.find((event) => event.id === "optional-activity")!, { remove: true }) });
     expect(saved.costs.find((cost) => cost.linkedEventId === "optional-activity")).toMatchObject({ eventRemoved: true, unitAmountCents: 50000, paymentStatus, certainty: "user_confirmed" });
     expect(calculateBudgetSummary(saved.costs, saved.requestSnapshot).totalMinCents).toBe(73400);
   });
@@ -229,7 +238,7 @@ describe("audit cost and route reliability", () => {
     let current = await seed(2, { travelerCount: travelers }, addTransit(segments, oldTotal));
     current = await locate(current);
     const before = current;
-    current = await plans.savePlanRouteEdit({ tripId: current.tripId, expectedPlanVersion: current.versionNumber, route: reference(current, newFare) });
+    current = await plans.savePlanRouteEdit({ tripId: current.tripId, expectedPlanVersion: current.versionNumber, expectedEditRevision: current.editRevision, route: reference(current, newFare) });
     expect(current.costs.filter((cost) => cost.category === "local_transport")).toHaveLength(1);
     expect(current.costs.find((cost) => cost.id.startsWith("route-"))).toMatchObject({ unit: "per_person", unitAmountCents: newFare, paymentStatus: "not_paid" });
     expect(current.costs.some((cost) => cost.linkedEventId.startsWith("transit-"))).toBe(false);
@@ -237,13 +246,13 @@ describe("audit cost and route reliability", () => {
     expect(current.routeLegs[0].transportEventIds).toEqual(Array.from({ length: segments }, (_, index) => `transit-${index}`));
     expect(calculateBudgetSummary(current.costs, current.requestSnapshot).categories.find((group) => group.category === "local_transport")?.minTotalCents).toBe(expected);
     expect((await plans.getPlanVersion(before.tripId, before.versionNumber)).costs).toEqual(before.costs);
-    const rechecked = await plans.savePlanRouteEdit({ tripId: current.tripId, expectedPlanVersion: current.versionNumber, route: reference(current, newFare) });
+    const rechecked = await plans.savePlanRouteEdit({ tripId: current.tripId, expectedPlanVersion: current.versionNumber, expectedEditRevision: current.editRevision, route: reference(current, newFare) });
     expect(rechecked.costs).toEqual(current.costs);
   });
 
   it("replaces stale transit estimates with an unknown fare when the new reference has no price", async () => {
     let current = await locate(await seed(2, { travelerCount: 3 }, addTransit(2, 2400)));
-    current = await plans.savePlanRouteEdit({ tripId: current.tripId, expectedPlanVersion: current.versionNumber, route: reference(current, null) });
+    current = await plans.savePlanRouteEdit({ tripId: current.tripId, expectedPlanVersion: current.versionNumber, expectedEditRevision: current.editRevision, route: reference(current, null) });
     expect(current.costs.filter((cost) => cost.category === "local_transport")).toHaveLength(1);
     expect(current.costs.find((cost) => cost.id.startsWith("route-"))).toMatchObject({ unitAmountCents: null, certainty: "pending_confirmation" });
     const summary = calculateBudgetSummary(current.costs, current.requestSnapshot).categories.find((group) => group.category === "local_transport")!;
@@ -254,9 +263,9 @@ describe("audit cost and route reliability", () => {
 
   it("leaves a still-planned transit expense unknown when its route no longer has both endpoints", async () => {
     let current = await locate(await seed(2, { travelerCount: 2 }, addTransit(1, 1000)));
-    current = await plans.savePlanRouteEdit({ tripId: current.tripId, expectedPlanVersion: current.versionNumber, route: reference(current) });
+    current = await plans.savePlanRouteEdit({ tripId: current.tripId, expectedPlanVersion: current.versionNumber, expectedEditRevision: current.editRevision, route: reference(current) });
     const original = current;
-    current = await plans.savePlanPlaceEdit({ tripId: current.tripId, expectedPlanVersion: current.versionNumber, eventId: "d1-breakfast", candidate: null, precision: "poi" });
+    current = await plans.savePlanPlaceEdit({ tripId: current.tripId, expectedPlanVersion: current.versionNumber, expectedEditRevision: current.editRevision, eventId: "d1-breakfast", candidate: null, precision: "poi" });
     expect(current.routeLegs).toHaveLength(1);
     expect(current.routeLegs[0]).toMatchObject({ durationSeconds: null, arrivalTime: null, polyline: [],
       applicability: "reconfirmation_required", sourceStatus: "unknown", manualReference: { requiresReconfirmation: true } });
@@ -271,21 +280,21 @@ describe("audit cost and route reliability", () => {
 
   it("keeps a moved transit event unknown after rechecking its former route", async () => {
     let current = await locate(await seed(2, { travelerCount: 2 }, addTransit(1, 1000)));
-    current = await plans.savePlanRouteEdit({ tripId: current.tripId, expectedPlanVersion: current.versionNumber, route: reference(current) });
+    current = await plans.savePlanRouteEdit({ tripId: current.tripId, expectedPlanVersion: current.versionNumber, expectedEditRevision: current.editRevision, route: reference(current) });
     const original = current;
     expect(current.costs.some((cost) => cost.linkedEventId === "transit-0")).toBe(false);
-    current = await plans.savePlanEventEdit({ tripId: current.tripId, expectedPlanVersion: current.versionNumber,
+    current = await plans.savePlanEventEdit({ tripId: current.tripId, expectedPlanVersion: current.versionNumber, expectedEditRevision: current.editRevision,
       edit: eventEdit(current.events.find((event) => event.id === "transit-0")!, { timeEdit: "start_end", startTime: "12:00", endTime: "12:15" }) });
     expect(current.routeLegs[0]).toMatchObject({ manualReference: { requiresReconfirmation: true } });
     expect(current.costs.find((cost) => cost.linkedEventId === "transit-0")).toMatchObject({ unitAmountCents: null, certainty: "pending_confirmation" });
-    current = await plans.savePlanRouteEdit({ tripId: current.tripId, expectedPlanVersion: current.versionNumber, route: reference(current) });
+    current = await plans.savePlanRouteEdit({ tripId: current.tripId, expectedPlanVersion: current.versionNumber, expectedEditRevision: current.editRevision, route: reference(current) });
     expect(current.routeLegs[0].transportEventIds).toEqual([]);
     expect(current.costs.find((cost) => cost.linkedEventId === "transit-0")).toMatchObject({ unitAmountCents: null, certainty: "pending_confirmation" });
     expect(current.costs.find((cost) => cost.id.startsWith("route-"))).toMatchObject({ unit: "per_person", unitAmountCents: 600 });
     const category = calculateBudgetSummary(current.costs, current.requestSnapshot).categories.find((group) => group.category === "local_transport")!;
     expect(category.minTotalCents).toBe(1200);
     expect(category.unknownItemCount).toBe(1);
-    const noted = await plans.savePlanEventEdit({ tripId: current.tripId, expectedPlanVersion: current.versionNumber,
+    const noted = await plans.savePlanEventEdit({ tripId: current.tripId, expectedPlanVersion: current.versionNumber, expectedEditRevision: current.editRevision,
       edit: eventEdit(current.events.find((event) => event.id === "transit-0")!, { note: "后续单独核对这趟交通" }) });
     expect(noted.costs).toEqual(current.costs);
     expect((await plans.getPlanVersion(original.tripId, original.versionNumber)).costs).toEqual(original.costs);
@@ -294,8 +303,8 @@ describe("audit cost and route reliability", () => {
   it.each(["not_paid", "paid", "refund_pending"] as const)("preserves %s confirmed transport facts and explains a different route price", async (paymentStatus) => {
     let current = await locate(await seed(2, { travelerCount: 2 }, addTransit(1, 1000)));
     const transport = current.costs.find((cost) => cost.linkedEventId === "transit-0")!;
-    current = await plans.savePlanCostEdit({ tripId: current.tripId, expectedPlanVersion: current.versionNumber, edit: costEdit(transport, { paymentStatus }) });
-    current = await plans.savePlanRouteEdit({ tripId: current.tripId, expectedPlanVersion: current.versionNumber, route: reference(current) });
+    current = await plans.savePlanCostEdit({ tripId: current.tripId, expectedPlanVersion: current.versionNumber, expectedEditRevision: current.editRevision, edit: costEdit(transport, { paymentStatus }) });
+    current = await plans.savePlanRouteEdit({ tripId: current.tripId, expectedPlanVersion: current.versionNumber, expectedEditRevision: current.editRevision, route: reference(current) });
     expect(current.costs.filter((cost) => cost.id.startsWith("route-"))).toEqual([]);
     const preserved = current.costs.find((cost) => cost.id === transport.id)!;
     expect(preserved).toMatchObject({ unit: "one_time", unitAmountCents: 1000, paymentStatus, source: "user_confirmed" });
@@ -307,15 +316,15 @@ describe("audit cost and route reliability", () => {
   it("keeps the unpaid remainder unknown when only one transfer has a paid fact", async () => {
     let current = await locate(await seed(2, { travelerCount: 2 }, addTransit(2, 2000)));
     const paid = current.costs.find((cost) => cost.linkedEventId === "transit-0")!;
-    current = await plans.savePlanCostEdit({ tripId: current.tripId, expectedPlanVersion: current.versionNumber, edit: costEdit(paid, { unitAmountCents: 400, paymentStatus: "paid" }) });
-    current = await plans.savePlanRouteEdit({ tripId: current.tripId, expectedPlanVersion: current.versionNumber, route: reference(current) });
+    current = await plans.savePlanCostEdit({ tripId: current.tripId, expectedPlanVersion: current.versionNumber, expectedEditRevision: current.editRevision, edit: costEdit(paid, { unitAmountCents: 400, paymentStatus: "paid" }) });
+    current = await plans.savePlanRouteEdit({ tripId: current.tripId, expectedPlanVersion: current.versionNumber, expectedEditRevision: current.editRevision, route: reference(current) });
     expect(current.costs.find((cost) => cost.id === paid.id)).toMatchObject({ unitAmountCents: 400, paymentStatus: "paid" });
     expect(current.costs.some((cost) => cost.linkedEventId === "transit-1")).toBe(false);
     expect(current.costs.find((cost) => cost.id.startsWith("route-"))).toMatchObject({ unitAmountCents: null, certainty: "pending_confirmation" });
     const category = calculateBudgetSummary(current.costs, current.requestSnapshot).categories.find((group) => group.category === "local_transport")!;
     expect(category.minTotalCents).toBe(400);
     expect(category.unknownItemCount).toBe(1);
-    const noted = await plans.savePlanEventEdit({ tripId: current.tripId, expectedPlanVersion: current.versionNumber, edit: eventEdit(current.events[0], { note: "不改变金额" }) });
+    const noted = await plans.savePlanEventEdit({ tripId: current.tripId, expectedPlanVersion: current.versionNumber, expectedEditRevision: current.editRevision, edit: eventEdit(current.events[0], { note: "不改变金额" }) });
     expect(noted.costs).toEqual(current.costs);
   });
 
@@ -325,8 +334,8 @@ describe("audit cost and route reliability", () => {
   ])("does not charge again after $action of a paid transit event (legacy association: $legacy)", async ({ action, legacy }) => {
     let current = await locate(await seed(2, { travelerCount: 1 }, addTransit(1, 600)));
     const paid = current.costs.find((cost) => cost.linkedEventId === "transit-0")!;
-    current = await plans.savePlanCostEdit({ tripId: current.tripId, expectedPlanVersion: current.versionNumber, edit: costEdit(paid, { paymentStatus: "paid" }) });
-    current = await plans.savePlanRouteEdit({ tripId: current.tripId, expectedPlanVersion: current.versionNumber, route: reference(current) });
+    current = await plans.savePlanCostEdit({ tripId: current.tripId, expectedPlanVersion: current.versionNumber, expectedEditRevision: current.editRevision, edit: costEdit(paid, { paymentStatus: "paid" }) });
+    current = await plans.savePlanRouteEdit({ tripId: current.tripId, expectedPlanVersion: current.versionNumber, expectedEditRevision: current.editRevision, route: reference(current) });
     if (legacy) {
       const oldRoutes = current.routeLegs.map((route) => {
         const { transportEventIds, coverage, protectedCostIds, inputFingerprint, ...old } = route;
@@ -341,7 +350,7 @@ describe("audit cost and route reliability", () => {
     const transit = current.events.find((event) => event.id === "transit-0")!;
     const edit = action === "delete" ? eventEdit(transit, { remove: true }) :
       eventEdit(transit, { timeEdit: "start_end", startTime: "12:00", endTime: "12:15" });
-    current = await plans.savePlanEventEdit({ tripId: current.tripId, expectedPlanVersion: current.versionNumber, edit });
+    current = await plans.savePlanEventEdit({ tripId: current.tripId, expectedPlanVersion: current.versionNumber, expectedEditRevision: current.editRevision, edit });
     expect(current.costs.find((cost) => cost.id === paid.id)).toMatchObject({ unitAmountCents: 600, paymentStatus: "paid", eventRemoved: action === "delete" });
     expect(current.costs.filter((cost) => cost.id.startsWith("route-"))).toEqual([]);
     expect(current.routeLegs[0]).toMatchObject({ transportEventIds: [], coverage: { transportEventIds: [] }, protectedCostIds: [paid.id],
@@ -353,7 +362,7 @@ describe("audit cost and route reliability", () => {
     const history = await prisma.planVersion.findUniqueOrThrow({ where: { id: original.id } });
     expect(history.costs).toBe(originalRow.costs);
     expect(history.routeLegs).toBe(originalRow.routeLegs);
-    const checked = await plans.savePlanRouteEdit({ tripId: current.tripId, expectedPlanVersion: current.versionNumber, route: reference(current) });
+    const checked = await plans.savePlanRouteEdit({ tripId: current.tripId, expectedPlanVersion: current.versionNumber, expectedEditRevision: current.editRevision, route: reference(current) });
     const reopened = await plans.getPlanVersion(checked.tripId, checked.versionNumber);
     expect(reopened.routeLegs[0]).toMatchObject({ transportEventIds: [], protectedCostIds: [paid.id] });
     expect(reopened.costs.filter(cost => cost.id.startsWith("route-"))).toEqual([]);
@@ -386,16 +395,20 @@ describe("audit cost and route reliability", () => {
 
   it("preserves route references for note, confirmation and lock changes, then invalidates a real time change", async () => {
     let current = await locate(await seed());
-    current = await plans.savePlanRouteEdit({ tripId: current.tripId, expectedPlanVersion: current.versionNumber, route: reference(current) });
+    current = await plans.savePlanRouteEdit({ tripId: current.tripId, expectedPlanVersion: current.versionNumber, expectedEditRevision: current.editRevision, route: reference(current) });
     const original = current;
     for (const change of [{ note: "记得带水" }, { status: "confirmed" as const }, { locked: true }, { locked: false }]) {
-      current = await plans.savePlanEventEdit({ tripId: current.tripId, expectedPlanVersion: current.versionNumber, edit: eventEdit(current.events.find((event) => event.id === "d1-breakfast")!, change) });
+      current = await plans.savePlanEventEdit({ tripId: current.tripId, expectedPlanVersion: current.versionNumber, expectedEditRevision: current.editRevision, edit: eventEdit(current.events.find((event) => event.id === "d1-breakfast")!, change) });
       expect(current.routeLegs).toEqual(original.routeLegs);
       expect(current.costs.find((cost) => cost.id.startsWith("route-"))).toEqual(original.costs.find((cost) => cost.id.startsWith("route-")));
     }
-    current = await plans.savePlanEventEdit({ tripId: current.tripId, expectedPlanVersion: current.versionNumber, edit: eventEdit(current.events.find((event) => event.id === "d1-activity")!, { timeEdit: "start_end", endTime: "11:00" }) });
+    current = await plans.savePlanEventEdit({ tripId: current.tripId, expectedPlanVersion: current.versionNumber, expectedEditRevision: current.editRevision, edit: eventEdit(current.events.find((event) => event.id === "d1-activity")!, { timeEdit: "start_end", endTime: "11:00" }) });
     expect(current.routeLegs).toEqual(original.routeLegs);
-    current = await plans.savePlanEventEdit({ tripId: current.tripId, expectedPlanVersion: current.versionNumber, edit: eventEdit(current.events.find((event) => event.id === "d1-breakfast")!, { timeEdit: "start_end", endTime: "09:00" }) });
+    const protectedInput = { tripId: current.tripId, expectedPlanVersion: current.versionNumber, expectedEditRevision: current.editRevision,
+      edit: eventEdit(current.events.find((event) => event.id === "d1-breakfast")!, { timeEdit: "start_end", endTime: "09:00" }) };
+    await expect(plans.savePlanEventEdit(protectedInput)).rejects.toThrow("解除保护并编辑");
+    expect((await plans.getPlanVersion(current.tripId, current.versionNumber)).routeLegs).toEqual(current.routeLegs);
+    current = await plans.savePlanEventEdit({ ...protectedInput, edit: { ...protectedInput.edit, releaseProtection: true, status: "suggested" } });
     expect(current.routeLegs[0]).toMatchObject({ durationSeconds: null, arrivalTime: null, manualReference: { requiresReconfirmation: true } });
     expect(current.costs.find((cost) => cost.id.startsWith("route-"))).toMatchObject({ unitAmountCents: null });
     expect((await plans.getPlanVersion(original.tripId, original.versionNumber)).routeLegs).toEqual(original.routeLegs);

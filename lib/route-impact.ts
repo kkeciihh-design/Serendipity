@@ -118,7 +118,10 @@ function pendingRoute(plan: RoutePlanInput, change: ReturnType<typeof classifyRo
     candidateRecheck: { attempts: 1, status: "not_applicable", requestedDepartureTime: departureTime, finalDepartureTime: departureTime, reason },
     scheduleBasis: reason, cost: { minCents: null, maxCents: null, basis: "路线尚待核对，费用未知", source: "行程邻接推导" },
     cacheKey: fingerprint, source: "行程邻接推导", retrievedAt: new Date().toISOString(), conflict: null };
-  return bindRouteInputs({ ...invalidateRouteReference(seed, pair.date, departureTime), mode, scheduleBasis: reason.slice(0, 240) }, plan);
+  // Unknown duration cannot prove a timing collision. Keep the missing-route
+  // warning and unknown fare, while a known departure-date mismatch still blocks.
+  return bindRouteInputs({ ...invalidateRouteReference(seed, pair.date, departureTime), mode,
+    scheduleBasis: reason.slice(0, 240), conflict: change.dateMismatch ? reason : null }, plan);
 }
 
 /** Network preparation only. The caller owns capture, CAS, costs and the single commit transaction. */

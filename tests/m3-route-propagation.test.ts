@@ -185,7 +185,10 @@ it.each(["edit", "execution", "cancel", "generation"] as const)("M3-10 rejects a
   if (originalGeneration) await db.$executeRawUnsafe('UPDATE InstanceState SET dataGeneration = ? WHERE id = \'singleton\'', originalGeneration);
   expect(error).toBeInstanceOf(Error);
   const latest = (await plans.listPlanVersions(before.tripId))[0];
-  expect(latest.versionNumber).toBe(before.versionNumber + (kind === "edit" ? 1 : 0));
+  expect(latest.versionNumber).toBe(before.versionNumber);
+  expect(latest.editRevision).toBe(before.editRevision + (kind === "edit" ? 1 : 0));
+  expect(await db.planVersion.count({ where: { tripId: before.tripId } })).toBe(before.versionNumber);
+  if (kind === "edit") expect(latest.events.find(event => event.id === ids[1])?.locked).toBe(true);
   expect(latest.events.find(event => event.id === ids[0])?.endTime).toBe("12:00");
   expect(latest.routeLegs).toEqual(before.routeLegs); expect(latest.costs).toEqual(before.costs);
 });

@@ -2,9 +2,10 @@ import { chromium } from "@playwright/test";
 import fs from "node:fs/promises";
 import path from "node:path";
 import sharp from "sharp";
+import { assertTestDataPath, isolatedTestRoot } from "./test-data-safety.mjs";
 
 // Invented, anonymous samples only. No personal ticket is read or retained.
-const directory = path.resolve("test-data", "phase16-samples");
+const directory = assertTestDataPath(path.join(isolatedTestRoot(), "phase16-samples"));
 await fs.mkdir(directory, { recursive: true });
 const browser = await chromium.launch({ channel: "msedge", headless: true });
 const page = await browser.newPage({ viewport: { width: 1000, height: 950 }, deviceScaleFactor: 1 });

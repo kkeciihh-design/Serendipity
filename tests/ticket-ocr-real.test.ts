@@ -4,12 +4,13 @@ import path from "node:path";
 import sharp from "sharp";
 import { recognizeTicketImage } from "../lib/ticket-ocr-service";
 import { verificationEvidenceDirectory } from "./helpers/evidence-directory";
+import { assertTestDataPath, isolatedTestRoot } from "../scripts/test-data-safety.mjs";
 
 // Opt-in because this exercises the actual CPU OCR models, never a mock.
 it.skipIf(process.env.SERENDIPITY_VERIFY_OCR !== "1")("recognizes anonymous normal, rotated, blurry, missing and changed ticket images with real local OCR", async () => {
   const results = [];
   for (const name of ["normal", "missing", "overnight", "refund", "change", "rotated", "blurred"]) {
-    let bytes = await fs.readFile(path.resolve("test-data/phase16-samples", `${name}.png`));
+    let bytes = await fs.readFile(assertTestDataPath(path.join(isolatedTestRoot(), "phase16-samples", `${name}.png`)));
     // Same correction offered by the UI before submission.
     if (name === "rotated") bytes = await sharp(bytes).rotate(270).png().toBuffer();
     const draft = await recognizeTicketImage(bytes, "image/png");

@@ -24,7 +24,7 @@ export default defineConfig([
       ...jsxA11y.flatConfigs.recommended.rules,
     },
   },
-  globalIgnores([".next/**", ".next-*/**", "node_modules/**", "test-data/**", "output/**", "tmp/**", "next-env.d.ts", "audit/**"]),
+  globalIgnores(["**/.next*/**", "Serendipity 日常使用/**", "node_modules/**", "test-data/**", "output/**", "tmp/**", "next-env.d.ts", "audit/**"]),
   {
     files: ["scripts/**/*.{js,mjs}"],
     languageOptions: {

@@ -127,7 +127,7 @@ describe("historical hotel return repair", () => {
   it("runs the maintenance script in preview and apply modes against only its explicit data directory", async () => {
     const { trip } = await fixture();
     const args = [path.resolve("scripts/repair-evening-returns.mjs"), "--data-dir", database.directory,
-      "--trip", trip.id, "--version", "1", "--execution-revision", "0"];
+      "--trip", trip.id, "--version", "1", "--edit-revision", "0", "--execution-revision", "0"];
     const preview = spawnSync(process.execPath, args, { encoding: "utf8", windowsHide: true, timeout: 30000 });
     expect(preview.status, preview.stderr).toBe(0);
     expect(JSON.parse(preview.stdout)).toMatchObject({ outcome: "preview", expectedPlanVersion: 1, expectedExecutionRevision: 0, planVersion: 1 });

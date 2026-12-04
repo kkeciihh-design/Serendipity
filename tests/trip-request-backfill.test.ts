@@ -2,8 +2,9 @@ import fs from "node:fs";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { assertTestDataTree, isolatedTestRoot } from "../scripts/test-data-safety.mjs";
 
-const testDirectory = path.resolve("test-data", "trip-request-backfill");
+const testDirectory = path.join(isolatedTestRoot(), "trip-request-backfill");
 const databasePath = path.join(testDirectory, "serendipity.db");
 let database: DatabaseSync;
 
@@ -15,6 +16,7 @@ function migrationSql(name: string) {
 }
 
 beforeAll(() => {
+  assertTestDataTree(testDirectory);
   fs.rmSync(testDirectory, { recursive: true, force: true });
   fs.mkdirSync(testDirectory, { recursive: true });
   database = new DatabaseSync(databasePath);
@@ -37,7 +39,8 @@ beforeAll(() => {
 });
 
 afterAll(() => {
-  database.close();
+  database?.close();
+  assertTestDataTree(testDirectory);
   fs.rmSync(testDirectory, { recursive: true, force: true });
 });
 

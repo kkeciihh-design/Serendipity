@@ -95,6 +95,7 @@ export function renderTextExport(snapshot: ExportSnapshot, rawOptions: MobileExp
         const origin = events.find((e) => e.id === r.fromEventId), hidden = !options.includePrivateAddress && (privateIds.has(event.id) || !!origin && privateIds.has(origin.id));
         item(`到这里：${hidden ? "私人路线起终点已隐藏" : `${origin?.locationName ?? "起点待确认"} → ${event.locationName ?? "地点待确认"}`}；${routeModeLabels[r.mode]}，${minutes(r.durationSeconds)}。`);
         item(`参考出发 ${r.date} ${r.departureTime}${r.status === "verified" ? "" : "（路线待确认）"}${!hidden && r.scheduleBasis ? `；${r.scheduleBasis}` : ""}`);
+        if (!hidden && r.source) item(`路线来源：${r.source}`);
         if (!hidden) for (const step of r.steps) item(step.instruction);
       }
       for (const t of tickets) {

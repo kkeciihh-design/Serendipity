@@ -96,6 +96,9 @@ describe("synthetic modifiers, boundaries and transport timing", () => {
       task("transport_ticket", "深圳至长沙去程车票"), task("transport_ticket", "长沙至深圳返程车票")], "test")).toHaveLength(6);
     expect(mergeStagedPending([task("transport_ticket", "深圳至长沙往返铁路车票"), task("transport_ticket", "深圳至长沙往返机票")], "test")).toHaveLength(2);
     expect(mergeStagedPending([task("transport_ticket", "湖南至上海往返高铁"), task("transport_ticket", "湖北至上海往返高铁")], "test")).toHaveLength(2);
+    const oneWay = mergeStagedPending([task("transport_ticket", "深圳至长沙去程车票"), task("transport_ticket", "长沙至深圳返程车票")], "test");
+    expect(oneWay.map(item => item.title)).toEqual(["深圳→长沙单程大交通与车票", "长沙→深圳单程大交通与车票"]);
+    expect(mergeStagedPending(oneWay, "test")).toEqual(oneWay);
   });
   it("keeps protected or conflicting station transfers unchanged and flags their long wait", () => {
     const plan = saved();

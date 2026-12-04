@@ -209,11 +209,11 @@ export function normalizeNodeType(value: unknown): "departure_transport" | "loca
   if (/返程|回程|返家|return|inbound/.test(text)) return "return_transport";
   if (/去程|出发交通|departure|outbound/.test(text)) return "departure_transport";
   if (/美食|用餐|吃饭|早饭|午饭|晚饭|早餐|午餐|晚餐|餐饮|food|dining|breakfast|lunch|dinner|restaurant/.test(text)) return "meal";
-  if (/缓冲|机动|自由活动|休息|午休|散步|漫步|buffer|free(?:_activity|_time)?|break|stroll/.test(text)) return "rest";
   // Returning to a room already checked into is not another paid hotel night.
   // Explicit internal types above remain authoritative, including accommodation.
   if (/(?:返回|回到|回)(?:酒店|民宿|住处|住宿).*(?:休息|休整|就寝|睡觉)/.test(text)) return "rest";
   if (/住宿|酒店|民宿|入住|睡觉|hotel|lodging|stay/.test(text)) return "accommodation";
+  if (/缓冲|机动|自由活动|休息|午休|散步|漫步|buffer|free(?:_activity|_time)?|break|stroll/.test(text)) return "rest";
   if (/交通|乘车|高铁|火车|公交|地铁|打车|动车|巴士|航班|transport|transit|transfer|train|taxi|flight|bus/.test(text)) return "local_transport";
   if (/游览|景区|打卡|景点|游玩|观光|attraction|sight|visit/.test(text)) return "activity";
   if (/休息|午休|休闲|自由活动|break|relax/.test(text)) return "rest";

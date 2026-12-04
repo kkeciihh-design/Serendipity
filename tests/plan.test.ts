@@ -65,7 +65,7 @@ function event(input: Partial<PlanEvent> & Pick<PlanEvent, "id" | "dayNumber" | 
   };
 }
 
-function completePlan(days: number): PlanContent {
+function completePlan(days: number, continuous = false): PlanContent {
   const dates = futureDates(days).dates;
   const events: PlanEvent[] = [];
 
@@ -139,6 +139,14 @@ function completePlan(days: number): PlanContent {
         }),
       );
     }
+    // Success fixtures also satisfy the current two-hour gap review rule.
+    // Keep sparse fixtures for tests that deliberately move boundary times.
+    if (continuous) {
+      events.push(event({ id: `day-${dayNumber}-afternoon`, dayNumber, date, startTime: "15:00", endTime: "16:00",
+        suggestedDurationSeconds: 3600, type: "activity", title: "街区展览参观" }));
+      if (dayNumber < days) events.push(event({ id: `day-${dayNumber}-dinner`, dayNumber, date, startTime: "18:00", endTime: "19:00",
+        suggestedDurationSeconds: 3600, type: "meal", title: "晚餐" }));
+    }
   });
 
   events.push(
@@ -183,14 +191,14 @@ function completePlan(days: number): PlanContent {
 describe("basic plan validation", () => {
   it("accepts complete two-day and four-day drafts", () => {
     for (const days of [2, 4]) {
-      const result = validatePlan(completePlan(days), snapshotFor(days));
+      const result = validatePlan(completePlan(days, true), snapshotFor(days));
       expect(result.errors).toEqual([]);
       expect(result.status).toBe("valid");
     }
   });
 
   it.each([2, 3, 4])("accepts a %i-day itinerary without preparation/rest quotas and with one return-day meal", (days) => {
-    const plan = completePlan(days);
+    const plan = completePlan(days, true);
     plan.events = plan.events.filter((item) => item.type !== "preparation" && item.type !== "rest" &&
       item.id !== `day-${days}-breakfast`);
     expect(validatePlan(plan, snapshotFor(days))).toMatchObject({ status: "valid", errors: [], warnings: [] });
@@ -278,18 +286,22 @@ describe("basic plan validation", () => {
   });
 
   it("accepts a cross-midnight event within the trip dates", () => {
-    const plan = completePlan(2);
+    const plan = completePlan(2, true);
     const dates = futureDates(2).dates;
     const activity = plan.events.find(
       (item) => item.id === "day-1-activity",
     )!;
+    plan.events.push({ ...activity, id: "day-1-morning", title: "上午城市公园游览" });
     activity.startTime = "23:00";
     activity.endTime = "01:00";
     activity.endDate = dates[1];
     activity.suggestedDurationSeconds = 7200;
+    plan.events.push(event({ id: "overnight-rest", dayNumber: 2, date: dates[1], startTime: "01:00", endTime: "07:00",
+      suggestedDurationSeconds: 21600, type: "rest", title: "返回已入住酒店睡眠休息" }));
 
     const result = validatePlan(plan, snapshotFor(2));
     expect(result.errors).toEqual([]);
+    expect(result.warnings).toEqual([]);
     expect(result.status).toBe("valid");
   });
 

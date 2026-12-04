@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { PrismaClient } from "@prisma/client";
@@ -16,11 +16,16 @@ vi.mock("../lib/settings", () => ({ storedAIConfiguration: async () => ({ provid
 const now = "2026-11-06T04:00:00Z";
 let database: ReturnType<typeof isolatedDatabase>, db: PrismaClient;
 let trips: typeof import("../lib/trips"), requests: typeof import("../lib/trip-request-service"), plans: typeof import("../lib/plan-service"), service: typeof import("../lib/replan-service");
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date(now));
+});
+afterEach(() => vi.useRealTimers());
 beforeAll(async () => {
   database = isolatedDatabase("m5-replan"); db = new PrismaClient({ datasources: { db: { url: database.databaseUrl } } });
   trips = await import("../lib/trips"); requests = await import("../lib/trip-request-service"); plans = await import("../lib/plan-service"); service = await import("../lib/replan-service");
 });
-afterAll(async () => { await Promise.all([trips?.closeTripStore(), requests?.closeTripRequestStore(), plans?.closePlanStore(), service?.closeReplanStore(), (await import("../lib/evidence-service")).closeEvidenceStore(), db?.$disconnect()]); database?.cleanup(); });
+afterAll(async () => { vi.useRealTimers(); await Promise.all([trips?.closeTripStore(), requests?.closeTripRequestStore(), plans?.closePlanStore(), service?.closeReplanStore(), (await import("../lib/evidence-service")).closeEvidenceStore(), db?.$disconnect()]); database?.cleanup(); });
 async function fixture(destination = "大同 / 应县", conditional = false) {
   const trip = await trips.createTrip({ originalRequest: "M5 明确标注的合成服务与天气保存场景" });
   const request = await requests.saveRequestDraft(trip.id, { expectedRequestRevision: 1, request: requestFixture(2, { destination, startDate: "2026-11-07", endDate: "2026-11-08",
