@@ -5,9 +5,16 @@ import { Buffer } from "node:buffer";
 import { randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import { spawn } from "node:child_process";
 import { setTimeout as delay } from "node:timers/promises";
-import { acquireLock, checkFiles, choosePort, friendlyError, readConfig, readJson, saveJson, serviceEnvironment } from "./desktop-runtime.mjs";
+import { acquireLock, buildDistDirectory, checkFiles, choosePort, friendlyError, readConfig, readJson, saveJson, serviceEnvironment } from "./desktop-runtime.mjs";
 
-const config = readConfig(process.argv[3]);
+let config = readConfig(process.argv[3]);
+const serviceOptions = process.argv.slice(4);
+if (serviceOptions.length) {
+  if (serviceOptions.length !== 2 || serviceOptions[0] !== "--build-root" || !path.isAbsolute(serviceOptions[1])) throw new Error("后台服务构建目录参数无效。");
+  const buildRoot = path.resolve(serviceOptions[1]);
+  buildDistDirectory({ ...config, buildRoot });
+  config = { ...config, buildRoot };
+}
 const stateFile = path.join(config.runtimeDirectory, "service.json");
 const instanceId = randomUUID();
 const token = randomBytes(32).toString("hex");
@@ -57,7 +64,7 @@ try {
   const port = await choosePort(config.preferredPort);
   await new Promise((resolve, reject) => { controlServer.once("error", reject); controlServer.listen(0, "127.0.0.1", resolve); });
   state = { version: 1, instanceId, token, pid: process.pid, port, url: `http://127.0.0.1:${port}`, controlPort: controlServer.address().port,
-    startedAt: new Date().toISOString(), projectRoot: config.projectRoot, dataDirectory: config.dataDirectory, buildDirectory: config.buildDirectory };
+    startedAt: new Date().toISOString(), projectRoot: config.projectRoot, buildRoot: config.buildRoot ?? config.projectRoot, dataDirectory: config.dataDirectory, buildDirectory: config.buildDirectory };
   saveJson(stateFile, state);
   Object.assign(process.env, serviceEnvironment(config, { SERENDIPITY_LOCAL_PORT: String(port), SERENDIPITY_INSTANCE_ID: instanceId,
     SERENDIPITY_STARTED_AT: state.startedAt }));

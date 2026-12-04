@@ -9,7 +9,7 @@ import { exportFixture, PRIVATE_ADDRESS } from "./helpers/export-fixtures";
 const options = mobileExportOptionsSchema.parse({});
 const readable = (text: string) => text.replace(/\\([\\`*_{}[\]<>()#+.!|~&-])/g, "$1");
 describe.each<TextExportFormat>(["plain-text", "markdown"])("%s snapshot export", (format) => {
-  it.each([2, 4])("preserves %i days, sources, cross-day redlines, unknown prices and the webpage budget basis", async (days) => {
+  it.each([2, 4])("preserves %i days, travel facts, cross-day redlines, unknown prices and the webpage budget basis", async (days) => {
     const s = await exportFixture(days); s.requirementUpToDate = false; s.latestRequestRevision = 3;
     s.plan.costs[0].unitAmountCents = null;
     s.plan.costs[1].unitAmountCents = 12345; s.plan.costs[1].unitAmountMaxCents = 15678;
@@ -19,12 +19,12 @@ describe.each<TextExportFormat>(["plain-text", "markdown"])("%s snapshot export"
     const budget = calculateBudgetSummary(s.plan.costs, s.plan.requestSnapshot), money = formatMoneyRange(budget.totalMinCents, budget.totalMaxCents);
     expect(text).toContain(money); expect(renderMobileHtml(s, options)).toContain(money);
     expect(text).toContain("1 项金额待确认，未知不等于零");
-    for (const field of ["4 人", "1500 元", "计划待更新", "前一天", "22:55", "停止检票", "合成场馆公告", "周一闭馆", "获取", "适用", "车票待确认", "下一步"]) expect(text).toContain(field);
+    for (const field of ["4 人", "1500 元", "计划待更新", "前一天", "22:55", "停止检票", "周一闭馆", "车票待确认", "下一步"]) expect(text).toContain(field);
     expect(text).not.toContain("计划 V");
     expect(text).not.toContain("需求修订");
     expect(text).not.toContain("清单修订");
     expect(text).not.toContain("执行修订");
-    expect(text).not.toContain("充裕");
+    for (const engineering of ["不能据此认定时间充裕", "导出时资料已核验", "私人起点路线细节已省略", "来源与核验", "静态文件不保证实时可行", "合成场馆公告"]) expect(text).not.toContain(engineering);
     for (let d = 1; d <= days; d++) expect(text).toContain(`第 ${d} 天`);
     expect(JSON.stringify(s)).toBe(before); expect(renderTextExport(s, options, format)).toBe(raw);
     expect(new TextDecoder("utf-8", { fatal: true }).decode(Buffer.from(raw, "utf8"))).toBe(raw);
@@ -59,4 +59,18 @@ it("Markdown escapes active markup and multiline source text without corrupting 
   expect(markdown).toContain('中文“旅行” 🧳 \\& \\<img src=x\\>'); expect(markdown).not.toContain("\n# 伪造标题");
   expect(markdown).not.toContain("![图](file:test)"); expect(plain).toContain('中文“旅行” 🧳 & <img src=x>');
   expect(markdown).not.toContain(String.fromCharCode(0)); expect(markdown).not.toContain("\u202e");
+});
+
+it("Markdown preserves dates and decimals while neutralizing source list markers", async () => {
+  const snapshot = await exportFixture();
+  const activity = snapshot.plan.events.find(event => event.id === "d1-activity")!;
+  activity.note = "出行 2026-11-07，步行 3.5 千米，路线 a-b。";
+  const markdown = renderTextExport(snapshot, options, "markdown");
+  expect(markdown).toContain(activity.note);
+  expect(markdown).not.toContain("2026\\-11\\-07");
+  expect(markdown).not.toContain("3\\.5");
+  for (const [note, expected] of [["- 附加条目", "\\- 附加条目"], ["3. 附加条目", "3\\. 附加条目"], ["+ 附加条目", "\\+ 附加条目"]]) {
+    activity.note = note;
+    expect(renderTextExport(snapshot, options, "markdown")).toContain(expected);
+  }
 });

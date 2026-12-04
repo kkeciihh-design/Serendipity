@@ -1,26 +1,18 @@
-"use client";
-
-import { AlertCircle, ArrowRight, LoaderCircle, X } from "lucide-react";
+import { ArrowRight, Compass, LoaderCircle, X } from "lucide-react";
+import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
 import { businessFetch } from "@/lib/business-fetch";
 import { AUTO_PLANNING_STAGES, AutoPlanningError, autoPlanningRecoveryUrl, createTripWithPlan, type AutoPlanningStage } from "@/lib/trip-auto-planning";
 import styles from "./trip-draft-form.module.css";
+import homeStyles from "./home-redesign.module.css";
 
 const MAX_DRAFT_LENGTH = 3000;
-const exampleRequest = `我想在 11 月中旬去杭州玩两天，从上海出发。
-两个人预算 1500 元，喜欢自然风景和老街，不想每天赶太多景点。
-第二天下午要返程，最好留出买特产和走到车站的时间。`;
-const quickPrompts = [
-  "12 月初去成都玩三天，两个人，预算 3000 元",
-  "周末去杭州住一晚，想绕西湖安静走走",
-  "青岛三天两晚看海，喜欢老建筑和海鲜",
-];
-
+const exampleRequest = `想在 12 月去杭州慢住三天，从上海出发。两个人同行，喜欢湖边散步、江南园林和本地茶馆，希望每天留些空白，不要赶景点。`;
 export type TripDraftFormHandle = { fillInspiration: (text: string) => void };
 
-export function TripDraftForm({ ref }: { ref?: Ref<TripDraftFormHandle> }) {
+export function TripDraftForm({ ref, featuredPrompt = exampleRequest }: { ref?: Ref<TripDraftFormHandle>; featuredPrompt?: string }) {
   const router = useRouter();
   const [requestText, setRequestText] = useState("");
   const [previousDraft, setPreviousDraft] = useState<string | null>(null);
@@ -28,9 +20,15 @@ export function TripDraftForm({ ref }: { ref?: Ref<TripDraftFormHandle> }) {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [planningStage, setPlanningStage] = useState<AutoPlanningStage>("saving");
   const [savedTripId, setSavedTripId] = useState<string | null>(null);
+  const [imagePreview, setImagePreview] = useState<string | null>(null);
+  const [imageNotice, setImageNotice] = useState("");
+  const [imageBusy, setImageBusy] = useState(false);
+  const [linkDraft, setLinkDraft] = useState("");
+  const [showLink, setShowLink] = useState(false);
   const savedOriginalRef = useRef<string | null>(null);
   const formRef = useRef<HTMLFormElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const isSavingRef = useRef(false);
   const isComposingRef = useRef(false);
   const characterCount = Array.from(requestText).length;
@@ -44,62 +42,6 @@ export function TripDraftForm({ ref }: { ref?: Ref<TripDraftFormHandle> }) {
     input.style.height = input.scrollHeight + "px";
   }, [requestText]);
 
-  const submitDraft = async (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    if (isSavingRef.current) return;
-    if (!requestText.trim()) {
-      setErrorMessage("先写一句想去哪儿，再开始规划。");
-      textareaRef.current?.focus();
-      return;
-    }
-    if (isOverLength) {
-      setErrorMessage(
-        `写得有点长：现在 ${characterCount} 字，最多 ${MAX_DRAFT_LENGTH} 字。删减一些再开始规划，已写的内容不会丢。`,
-      );
-      textareaRef.current?.focus();
-      return;
-    }
-
-    isSavingRef.current = true;
-    setIsSaving(true);
-    setErrorMessage(null);
-    try {
-      const tripId = await createTripWithPlan({
-        originalRequest: requestText,
-        fetcher: businessFetch,
-        onStage: setPlanningStage,
-        existingTripId: savedOriginalRef.current === requestText ? savedTripId ?? undefined : undefined,
-      });
-      // Keep the submission locked until navigation completes.
-      router.push(`/trips/${tripId}`);
-    } catch (error) {
-      if (error instanceof AutoPlanningError && error.tripId) {
-        setSavedTripId(error.tripId);
-        savedOriginalRef.current = requestText;
-        if (error.recoverInWorkspace) {
-          router.push(autoPlanningRecoveryUrl(error.tripId, error.message));
-          return;
-        }
-      }
-      setErrorMessage(
-        error instanceof Error
-          ? error.message
-          : "没能开始规划，你写的内容还在。稍后再试一次。",
-      );
-      isSavingRef.current = false;
-      setIsSaving(false);
-      textareaRef.current?.focus();
-    }
-  };
-
-  const handleKeyDown = (event: React.KeyboardEvent<HTMLTextAreaElement>) => {
-    if (event.key !== "Enter" || event.shiftKey) return;
-    // Some IMEs clear isComposing on the final Enter but still report 229.
-    if (isComposingRef.current || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
-    event.preventDefault();
-    formRef.current?.requestSubmit();
-  };
-
   const fillInspiration = (text: string) => {
     if (isSavingRef.current) return;
     if (requestText !== text) setPreviousDraft(requestText);
@@ -107,79 +49,96 @@ export function TripDraftForm({ ref }: { ref?: Ref<TripDraftFormHandle> }) {
     setErrorMessage(null);
     textareaRef.current?.focus();
   };
-
-  // Gallery prompts share the same validation reset and save lock as the
-  // existing inspiration buttons. Changing scenery never remounts this form.
   useImperativeHandle(ref, () => ({ fillInspiration }));
 
-  return (
-    <div id="trip-input" className={styles.studio}>
-      <form ref={formRef} onSubmit={submitDraft} className={styles.card} data-testid="hero-composer" aria-label="新建旅行" aria-busy={isSaving}>
-        <div className={styles.inner}>
-          <div className={styles.header}>
-            <label htmlFor="trip-request" className={styles.label}>
-              开始一段新旅程
-            </label>
-            <button type="button" onClick={() => fillInspiration(exampleRequest)} disabled={isSaving} className={styles.exampleButton}>
-              填入灵感示例
-            </button>
-          </div>
-          <textarea
-            ref={textareaRef}
-            id="trip-request"
-            name="trip-request"
-            data-testid="trip-request-input"
-            value={requestText}
-            onChange={(event) => { setRequestText(event.target.value); setErrorMessage(null); setPreviousDraft(null); }}
-            onKeyDown={handleKeyDown}
-            onCompositionStart={() => { isComposingRef.current = true; }}
-            onCompositionEnd={() => { isComposingRef.current = false; }}
-            readOnly={isSaving}
-            rows={2}
-            aria-describedby={`trip-request-hint${isSaving ? " trip-planning-progress" : ""}${errorMessage ? " trip-request-feedback" : ""}`}
-            aria-invalid={isOverLength || (!requestText.trim() && Boolean(errorMessage))}
-            className={styles.textarea}
-            placeholder="想去哪儿、玩几天、和谁去、预算多少，写一句就行。"
-          />
-          {previousDraft !== null && <p role="status" className={styles.restoreNote}>
-            已填入灵感
-            <button type="button" disabled={isSaving} onClick={() => { setRequestText(previousDraft); setPreviousDraft(null); textareaRef.current?.focus(); }}>还原</button>
-          </p>}
-          <div className={styles.actions}>
-            <p id="trip-request-hint" className={styles.keyboardHint}>
-              <span>按 Enter 开始规划，Shift + Enter 换行</span><span>行程只存在这台电脑上，规划时会用你在设置里选的 AI 服务。</span>
-            </p>
-            <span className={`${styles.counter} ${isOverLength ? styles.overLength : ""}`} data-testid="trip-character-count" aria-label={`已输入 ${characterCount} 字，最多 ${MAX_DRAFT_LENGTH} 字`}>
-              {characterCount} / {MAX_DRAFT_LENGTH}
-            </span>
-            <button type="submit" disabled={isSaving} aria-busy={isSaving} className={`${styles.saveButton} app-primary-cta`} data-testid="create-trip-submit">
-              {isSaving ? <><LoaderCircle aria-hidden="true" size={16} className="animate-spin" />正在规划…</> : <>{savedTripId && savedOriginalRef.current === requestText ? "继续规划" : "开始规划"}<ArrowRight aria-hidden="true" size={16} /></>}
-            </button>
-          </div>
-          {isSaving ? (
-            <div id="trip-planning-progress" className={styles.planningProgress} role="status" aria-live="polite" data-testid="trip-planning-progress" data-stage={planningStage}>
-              <div><span>{AUTO_PLANNING_STAGES[stageIndex].label}</span><span>{stageIndex + 1} / {AUTO_PLANNING_STAGES.length}</span></div>
-              <div className={styles.progressTrack} aria-hidden="true">{AUTO_PLANNING_STAGES.map((stage, index) => <span key={stage.id} data-active={index <= stageIndex} />)}</div>
-              <p>会排出逐日行程，日期和偏好之后都能改。</p>
-            </div>
-          ) : null}
-          {errorMessage ? (
-            <div id="trip-request-feedback" role="alert" data-testid="trip-request-feedback" className={styles.feedback}>
-              <AlertCircle aria-hidden="true" size={18} />
-              <p>{errorMessage}{savedTripId ? <> <Link href={`/trips/${savedTripId}`}>打开刚保存的行程</Link></> : null}</p>
-              <button type="button" aria-label="关闭" onClick={() => setErrorMessage(null)}><X aria-hidden="true" size={16} /></button>
-            </div>
-          ) : null}
-        </div>
-      </form>
+  const readImage = async (file: File) => {
+    if (!file.type.startsWith("image/")) { setImageNotice("请选择图片文件。"); return; }
+    if (file.size > 10 * 1024 * 1024) { setImageNotice("图片不能超过 10MB。"); return; }
+    const dataUrl = await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => typeof reader.result === "string" ? resolve(reader.result) : reject(new Error("读取失败"));
+      reader.onerror = () => reject(new Error("图片无法读取。"));
+      reader.readAsDataURL(file);
+    }).catch(() => null);
+    if (!dataUrl) { setImageNotice("图片无法读取，请重新选择。"); return; }
+    setImagePreview(dataUrl);
+    setImageNotice("图片只在本机临时预览。可提取车票中的行程信息，确认后再加入文字。");
+    setImageBusy(true);
+    try {
+      const response = await businessFetch("/api/ticket-import", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ image: dataUrl }) });
+      const payload = await response.json() as { draft?: { segments?: Array<{ fields?: Record<string, string | number | null> }> }; error?: string };
+      if (!response.ok) throw new Error(payload.error ?? "票面识别暂不可用。");
+      const summaries = (payload.draft?.segments ?? []).map(({ fields }) => {
+        if (!fields) return "";
+        const parts = [fields.fromName && `从${fields.fromName}`, fields.toName && `到${fields.toName}`, fields.date && `日期 ${fields.date}`, fields.departureTime && `出发 ${fields.departureTime}`, fields.arrivalTime && `到达 ${fields.arrivalTime}`, fields.serviceNumber && `车次 ${fields.serviceNumber}`].filter(Boolean);
+        return parts.join("，");
+      }).filter(Boolean);
+      if (!summaries.length) throw new Error("没有识别到明确的车次、站点或时刻。图片仍保留在预览中，你可以自行把想法写在下面。");
+      setRequestText((current) => `${current}${current.trim() ? "\n" : ""}车票参考（请按实际情况核对）：${summaries.join("；")}`);
+      setImageNotice("已提取票面中的行程线索；座位号、姓名和票价不会加入旅行描述。请核对文字后再显影。");
+    } catch (error) { setImageNotice(error instanceof Error ? error.message : "图片识别暂不可用。你仍可以继续手动描述旅程。"); }
+    finally { setImageBusy(false); }
+  };
+  const acceptFiles = (files: FileList | null) => { const file = files?.[0]; if (file) void readImage(file); };
 
-      <div className={styles.quickPrompts} role="group" aria-label="灵感示例">
-        {quickPrompts.map((prompt) => (
-          <button key={prompt} type="button" disabled={isSaving} onClick={() => fillInspiration(prompt)} className={styles.prompt} data-testid="quick-prompt">
-            {prompt}
-          </button>
-        ))}
+  const submitDraft = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (isSavingRef.current) return;
+    if (!requestText.trim()) { setErrorMessage("先写一句想去哪儿，再开始规划。"); textareaRef.current?.focus(); return; }
+    if (isOverLength) { setErrorMessage(`写得有点长：现在 ${characterCount} 字，最多 ${MAX_DRAFT_LENGTH} 字。删减一些再开始规划，已写的内容不会丢。`); textareaRef.current?.focus(); return; }
+    isSavingRef.current = true; setIsSaving(true); setErrorMessage(null);
+    try {
+      const tripId = await createTripWithPlan({ originalRequest: requestText, fetcher: businessFetch, onStage: setPlanningStage, existingTripId: savedOriginalRef.current === requestText ? savedTripId ?? undefined : undefined });
+      router.push(`/trips/${tripId}`);
+    } catch (error) {
+      if (error instanceof AutoPlanningError && error.tripId) {
+        setSavedTripId(error.tripId); savedOriginalRef.current = requestText;
+        if (error.recoverInWorkspace) { router.push(autoPlanningRecoveryUrl(error.tripId, error.message)); return; }
+      }
+      setErrorMessage(error instanceof Error ? error.message : "没能开始规划，你写的内容还在。稍后再试一次。");
+      isSavingRef.current = false; setIsSaving(false); textareaRef.current?.focus();
+    }
+  };
+  const handleKeyDown = (event: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if (event.key !== "Enter" || event.shiftKey) return;
+    if (isComposingRef.current || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
+    event.preventDefault(); formRef.current?.requestSubmit();
+  };
+  const addLink = (event: React.FormEvent) => {
+    event.preventDefault();
+    const url = linkDraft.trim();
+    try { const parsed = new URL(url); if (!/^https?:$/.test(parsed.protocol)) throw new Error(); }
+    catch { setImageNotice("请粘贴以 http:// 或 https:// 开头的链接。"); return; }
+    setRequestText((current) => `${current}${current.trim() ? "\n" : ""}参考链接（请规划时参考）：${url}`);
+    setLinkDraft(""); setShowLink(false); setImageNotice("链接已加入描述。现有规划接口只接收文字，不会自动抓取网页内容，请补充你想参考的信息。");
+    textareaRef.current?.focus();
+  };
+  const presets = ["慢慢走，不赶景点", "自然风景和在地小店", "留出午休与自由时间"];
+
+  return <div className={`${styles.studio} ${homeStyles.cabin}`}>
+    <form ref={formRef} onSubmit={submitDraft} className={`${styles.card} ${homeStyles.cabinCard}`} data-testid="hero-composer" aria-label="新建旅行" aria-busy={isSaving} onPaste={(event) => { const pasted = Array.from(event.clipboardData.items).map(item => item.kind === "file" ? item.getAsFile() : null).find((file): file is File => Boolean(file?.type.startsWith("image/"))); if (pasted) { event.preventDefault(); void readImage(pasted); } }} onDragOver={(event) => event.preventDefault()} onDrop={(event) => { event.preventDefault(); acceptFiles(event.dataTransfer.files); }}>
+      <span className={homeStyles.focusCornerTopLeft} aria-hidden="true"/><span className={homeStyles.focusCornerTopRight} aria-hidden="true"/><span className={homeStyles.focusCornerBottomLeft} aria-hidden="true"/><span className={homeStyles.focusCornerBottomRight} aria-hidden="true"/>
+      <div className={homeStyles.cabinMeta}><span><i/>AI JOURNEY VIEWFINDER</span><button type="button" className={homeStyles.cabinReady} aria-label="随手遇一处" onClick={() => fillInspiration(featuredPrompt)}><Compass size={13} aria-hidden="true"/>随手遇一处</button></div>
+      <label className="sr-only" htmlFor="trip-request">开始一段新旅程</label>
+      <textarea ref={textareaRef} id="trip-request" name="trip-request" data-testid="trip-request-input" value={requestText} onChange={(event) => { setRequestText(event.target.value); setErrorMessage(null); setPreviousDraft(null); }} onKeyDown={handleKeyDown} onCompositionStart={() => { isComposingRef.current = true; }} onCompositionEnd={() => { isComposingRef.current = false; }} readOnly={isSaving} rows={3} aria-describedby={`trip-request-hint trip-request-keyboard-hint${isSaving ? " trip-planning-progress" : ""}${errorMessage ? " trip-request-feedback" : ""}`} aria-invalid={isOverLength || (!requestText.trim() && Boolean(errorMessage))} className={`${styles.textarea} ${homeStyles.cabinTextarea}`} placeholder="说说想去哪里，想和谁一起，再留一句想要的旅行节奏。"/>
+      {previousDraft !== null && <p role="status" className={styles.restoreNote}>已填入灵感 <button type="button" disabled={isSaving} onClick={() => { setRequestText(previousDraft); setPreviousDraft(null); textareaRef.current?.focus(); }}>还原</button></p>}
+      {imagePreview && <div className={homeStyles.imagePreview}><Image src={imagePreview} alt="待确认的本地图片预览" width={56} height={56} unoptimized/><div><p>{imageBusy ? "正在本机提取票面线索…" : "图片预览"}</p><button type="button" onClick={() => { setImagePreview(null); setImageNotice(""); }}>移除图片</button></div></div>}
+      {imageNotice && <p className={homeStyles.imageNotice} role="status">{imageNotice}</p>}
+      <input ref={fileInputRef} type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" aria-label="选择图片" onChange={(event) => { acceptFiles(event.target.files); event.currentTarget.value = ""; }}/>
+      <div className={homeStyles.actions}>
+        <p id="trip-request-hint" className={`${styles.keyboardHint} ${homeStyles.hiddenHint}`}>使用设置中选择的 AI 服务规划；保存后可在已存旅程继续查看。</p>
+        <span data-testid="trip-character-count" hidden aria-hidden="true">{characterCount} / {MAX_DRAFT_LENGTH}</span>
+        <div className={homeStyles.cabinTools}>
+          <button type="button" aria-label="添加或粘贴图片" onClick={() => fileInputRef.current?.click()}>＋ 图片 / Ctrl+V</button>
+          <button type="button" onClick={() => setShowLink(value => !value)}>＋ 链接</button>
+          <span id="trip-request-keyboard-hint">按 Enter 显影</span>
+        </div>
+        <button type="submit" disabled={isSaving} aria-busy={isSaving} className={`${styles.saveButton} ${homeStyles.developButton} app-primary-cta`} data-testid="create-trip-submit">{isSaving ? <><LoaderCircle aria-hidden="true" size={16} className={homeStyles.sweepIcon}/>正在显影…</> : <>显影旅程 <ArrowRight aria-hidden="true" size={17}/></>}</button>
       </div>
-    </div>
-  );
+      {isSaving ? <div id="trip-planning-progress" className={`${styles.planningProgress} ${homeStyles.developing}`} role="status" aria-live="polite" data-testid="trip-planning-progress" data-stage={planningStage}><div><span className={homeStyles.developingSweep}/><strong>{AUTO_PLANNING_STAGES[stageIndex].label}</strong><span>{stageIndex + 1} / {AUTO_PLANNING_STAGES.length}</span></div><div className={styles.progressTrack} aria-hidden="true">{AUTO_PLANNING_STAGES.map((stage, index) => <span key={stage.id} data-active={index <= stageIndex}/>)}</div><p>正在把风景、节奏与每日路线整理成一趟旅程。</p></div> : null}
+      {errorMessage ? <div id="trip-request-feedback" role="alert" data-testid="trip-request-feedback" className={styles.feedback}><p>{errorMessage}{savedTripId ? <> <Link href={`/trips/${savedTripId}`}>打开刚保存的行程</Link></> : null}</p><button type="button" aria-label="关闭" onClick={() => setErrorMessage(null)}><X aria-hidden="true" size={16}/></button></div> : null}
+    </form>
+    {showLink && <form onSubmit={addLink} className={homeStyles.linkForm}><label htmlFor="trip-reference-url">参考链接</label><input id="trip-reference-url" type="url" value={linkDraft} onChange={(event) => setLinkDraft(event.target.value)} placeholder="https://…"/><button type="submit">加入描述</button><button type="button" aria-label="取消添加链接" onClick={() => setShowLink(false)}><X size={15}/></button></form>}
+    <div className={homeStyles.promptRail} role="group" aria-label="轻量旅程灵感">{presets.map((prompt) => <button data-testid="quick-prompt" key={prompt} type="button" disabled={isSaving} onClick={() => fillInspiration(prompt)}>{prompt}</button>)}</div>
+  </div>;
 }

@@ -7,7 +7,7 @@ import { projectExportDays, projectionRoleLabel, stayDepartureSummary, type Expo
 import { exportMapDayCapability } from "./export-capability";
 import { calculateBudgetSummary, costCategoryLabels, eventCostSummary, formatMoneyRange } from "./budget";
 import { evidenceFieldLabels, evidenceStatusLabels } from "./evidence";
-import { formatPlanDate, planEventEnd, sortPlanEvents, type PlanEvent } from "./plan";
+import { formatPlanDate, sortPlanEvents } from "./plan";
 import { formatBudgetTarget, formatRequestDateRange, formatTravelerCount } from "./plan-overview";
 import { formatRedlineTime } from "./redlines";
 import { routeModeLabels } from "./routes";

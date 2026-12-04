@@ -23,6 +23,7 @@ import { getTripHardTimeConstraints } from "@/lib/trip-hard-constraints";
 import type { GalleryPhoto } from "@/lib/destination-gallery";
 import type { PlanVersionSummaryClient } from "@/lib/plan-history";
 import styles from "./trip-editor.module.css";
+import { TopoMapCanvas } from "./topo-map-canvas";
 import {
   PlanOverview,
   type PlanRequestState,
@@ -90,6 +91,7 @@ export function TripEditor({
   const [savedTrip, setSavedTrip] = useState(trip);
   const [title, setTitle] = useState(trip.title);
   const [titleBase, setTitleBase] = useState(trip.title);
+  const savedTitleRef = useRef(trip.title);
   const titleInputRef = useRef<HTMLInputElement>(null);
   const titleButtonRef = useRef<HTMLButtonElement>(null);
   const requirementsPanelRef = useRef<HTMLDivElement>(null);
@@ -105,8 +107,38 @@ export function TripEditor({
       request.confirmedRequest !== null,
     hasUnsavedEdits: false,
   });
+  const [requestRegeneration, setRequestRegeneration] = useState<{ revision: number; traceId: string } | null>(null);
   const handleRequestStateChange = useCallback(
-    (state: PlanRequestState) => setRequestState(state),
+    (state: PlanRequestState) => setRequestState(previous => state.requestRevision < previous.requestRevision ? previous : state),
+    [],
+  );
+  const handleRequestChange = useCallback((next: TripRequestClient) => {
+    setCurrentRequest(previous => next.requestRevision < previous.requestRevision ||
+      next.requestRevision === previous.requestRevision && next.updatedAt < previous.updatedAt ? previous : next);
+    setRequestState(previous => next.requestRevision < previous.requestRevision ? previous : {
+      ...previous, requestRevision: next.requestRevision,
+      confirmed: next.confirmedRevision === next.requestRevision && next.confirmedRequest !== null,
+    });
+  }, []);
+  const handleTripChange = useCallback((next: TripEditorTrip) => {
+    setSavedTrip(previous => next.updatedAt < previous.updatedAt ? previous : next);
+  }, []);
+  useEffect(() => { handleRequestChange(request); }, [request, handleRequestChange]);
+  useEffect(() => { handleTripChange(trip); }, [trip, handleTripChange]);
+  useEffect(() => {
+    if (savedTitleRef.current === savedTrip.title) return;
+    savedTitleRef.current = savedTrip.title;
+    setTitle(current => current === titleBase ? savedTrip.title : current);
+    setTitleBase(savedTrip.title);
+  }, [savedTrip.title, titleBase]);
+  const handleRequestRegenerate = useCallback((revision: number, confirmedRequest: TripRequestClient, traceId: string) => {
+    setCurrentRequest(confirmedRequest);
+    setRequestState({ requestRevision: revision, confirmed: true, hasUnsavedEdits: false });
+    setRequestRegeneration({ revision, traceId });
+    setRequirementsOpen(false);
+  }, []);
+  const handleRequestRegenerationHandled = useCallback(
+    () => setRequestRegeneration(null),
     [],
   );
 
@@ -122,7 +154,7 @@ export function TripEditor({
   const currentPlan = plans.find((plan) => plan.isCurrent) ?? plans[0];
   const confirmedSnapshot = currentRequest.confirmedRevision === currentRequest.requestRevision
     ? currentRequest.confirmedRequest : null;
-  const summarySnapshot = confirmedSnapshot ?? currentPlan?.requestSnapshot ?? currentRequest.extractedRequest;
+  const summarySnapshot = confirmedSnapshot ?? currentRequest.extractedRequest ?? currentPlan?.requestSnapshot;
   const summaryDays = tripSummaryDays(summarySnapshot);
   const summaryTravelers = tripSummaryTravelers(summarySnapshot, confirmedSnapshot || !currentPlan ? currentRequest.originalRequest : undefined);
   const summaryBudget = tripSummaryBudget(summarySnapshot);
@@ -199,7 +231,7 @@ export function TripEditor({
 
   return (
     <>
-      <header className={styles.compactHeader} data-testid="compact-trip-header" data-surface="stage">
+      <header className={`${styles.compactHeader} ${styles.editorialHeader}`} data-testid="compact-trip-header" data-surface="stage">
         {coverPhoto ? (
           <div className={styles.compactCoverMedia} aria-hidden="true">
             <Image fill preload sizes="100vw" src={coverPhoto.src} alt="" className="object-cover" style={{ objectPosition: coverPhoto.position }} />
@@ -225,21 +257,21 @@ export function TripEditor({
               {summaryBudget ? <span><Wallet aria-hidden="true" size={14} className="shrink-0" />{summaryBudget}</span> : null}
               {getTripHardTimeConstraints(summarySnapshot).map((constraint) => <span className={styles.compactHardTime} key={`${constraint.kind}-${constraint.date}-${constraint.time}`}><Clock3 aria-hidden="true" size={14} className="shrink-0" />{constraint.label}</span>)}
             </span>
+            {coverPhoto?.identity ? <p className={styles.coverCredit}>照片：<a href={coverPhoto.source} target="_blank" rel="noreferrer" className="underline">{coverPhoto.author}</a>，<a href={coverPhoto.licenseUrl} target="_blank" rel="noreferrer" className="underline">{coverPhoto.license}</a>，已裁切</p> : null}
           </div>
 
           <div className={styles.compactActionPanel}>
             <button ref={requirementsToggleRef} type="button" onClick={() => requirementsOpen ? setRequirementsOpen(false) : openRequirements()} aria-expanded={requirementsOpen} aria-controls="trip-requirements-panel" className={styles.compactAction}>
-              <SlidersHorizontal aria-hidden="true" size={14} />调整需求
+              <SlidersHorizontal aria-hidden="true" size={14} />修改需求
               <ChevronDown aria-hidden="true" size={14} className={`transition-transform duration-(--dur-fast) ${requirementsOpen ? "rotate-180" : ""}`} />
             </button>
           </div>
         </div>
         {isDirty || requestState.hasUnsavedEdits ? <p className={styles.unsavedNote} role="status">{isDirty ? "标题有修改未保存" : "需求有修改未保存"}{isDirty && requestState.hasUnsavedEdits ? "，需求也有修改未保存" : ""}</p> : null}
         </div>
-            {coverPhoto?.identity ? <p className="absolute bottom-(--space-2) right-(--gutter) text-caption text-stage-fg-tertiary">照片：<a href={coverPhoto.source} target="_blank" rel="noreferrer" className="underline">{coverPhoto.author}</a>，<a href={coverPhoto.licenseUrl} target="_blank" rel="noreferrer" className="underline">{coverPhoto.license}</a>，已裁切</p> : coverPhoto?.src.endsWith("/neutral-cover.svg") ? <p className="absolute bottom-(--space-2) right-(--gutter) text-caption text-stage-fg-tertiary">示意图</p> : null}
       </header>
 
-      <div className={styles.editorShell}>
+      <div className={`${styles.editorShell} ${styles.editorialShell}`}><TopoMapCanvas compact />
       <form
         onSubmit={saveTitle}
         hidden={!isEditingTitle}
@@ -293,15 +325,15 @@ export function TripEditor({
       <div ref={requirementsPanelRef} id="trip-requirements-panel" hidden={!requirementsOpen} className={styles.requirementsPanel}>
       <div className="flex justify-end"><button type="button" onClick={() => { setRequirementsOpen(false); requirementsToggleRef.current?.focus(); }} className={styles.closeButton} aria-label="收起需求编辑"><X aria-hidden="true" size={18} /></button></div>
       <TripRequestWorkspace
-        initialRequest={request}
+        initialRequest={currentRequest}
         onStateChange={handleRequestStateChange}
-        onRecordChange={setCurrentRequest}
+        onRecordChange={handleRequestChange}
+        onRegenerate={handleRequestRegenerate}
       />
       </div>
 
       <PlanOverview
         tripId={trip.id}
-        tripTitle={displayTitle}
         originalRequest={currentRequest.originalRequest}
         initialSearch={initialSearch}
         planningNotice={planningNoticeDismissed ? null : planningNotice}
@@ -309,7 +341,11 @@ export function TripEditor({
         planHistory={planHistory}
         selectedVersionNumber={selectedVersionNumber}
         requestState={requestState}
+        onRequestChange={handleRequestChange}
+        onTripChange={handleTripChange}
         onOpenRequirements={openRequirements}
+        requestRegeneration={requestRegeneration}
+        onRequestRegenerationHandled={handleRequestRegenerationHandled}
         onPlanGenerated={() => {
           setPlanningNoticeDismissed(true);
           if (!requestState.hasUnsavedEdits) setRequirementsOpen(false);

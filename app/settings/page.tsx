@@ -1,4 +1,4 @@
-export const metadata = { title: "设置 · Serendipity" };
+export const metadata = { title: "偏好设置" };
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { cookies, headers } from "next/headers";
@@ -10,8 +10,6 @@ import { SettingsLoginForm } from "./components/settings-login-form";
 import { SettingsTabs } from "./components/settings-tabs";
 import { SettingsWorkspace } from "./components/settings-workspace";
 import { SettingsGallery } from "@/app/components/gallery-studio";
-import { pageCoverPhoto } from "@/lib/cover-destination";
-import { EditorialCover } from "@/app/components/editorial-cover";
 
 export const dynamic = "force-dynamic";
 
@@ -47,17 +45,11 @@ export default async function SettingsPage({ searchParams }: {
 
   return (
     <main className="settings-page">
-      <EditorialCover
-        photo={pageCoverPhoto("settings")}
-        nav={
-          <Link className="editorial-cover-chip" href="/">
-            <ArrowLeft aria-hidden="true" className="size-(--icon-sm)" />
-            返回首页
-          </Link>
-        }
-        title="设置"
-        note="AI 服务、地图和备份，都在这里设置。"
-      />
+      <header className="settings-header page-container">
+        <Link className="settings-back" href="/"><ArrowLeft aria-hidden="true" size={14} />返回首页</Link>
+        <h1>偏好设置</h1>
+        <p>让每一次出发，都更贴近你的习惯。</p>
+      </header>
       <div className="settings-container page-container">
         {authenticated ? pageContent : (
           <SettingsTabs
@@ -68,6 +60,7 @@ export default async function SettingsPage({ searchParams }: {
               sources: <div className="settings-auth">{pageContent}</div>,
               gallery: isLocal ? <SettingsGallery /> : <div className="settings-auth">{pageContent}</div>,
               "data-management": <div className="settings-auth">{pageContent}</div>,
+              "runtime-logs": <div className="settings-auth">{pageContent}</div>,
             }}
           />
         )}

@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { MapPin } from "lucide-react";
+import Link from "next/link";
 import { isGeographicMapMarker, type MapMarker, type MapRoute } from "@/lib/map-link";
 import { RouteDiagram } from "./route-diagram";
 
@@ -115,7 +116,7 @@ export function MapCanvas({ markers, routes = [], focusEventId, highlightedEvent
             {activated && <iframe ref={frame} key={attempt} title={title ?? (preview ? "地图预览" : "行程地点地图")} src={frameUrl} className="absolute inset-0 size-full" referrerPolicy="strict-origin-when-cross-origin" />}
             {!ready && !error && <div aria-hidden data-review-loading={activated || undefined} className="absolute inset-0 grid place-items-center bg-sunken transition-opacity duration-(--dur-base) delay-(--delay-loading) starting:opacity-0 motion-reduce:transition-none"><MapPin className="size-(--icon-lg) text-ink-disabled" /></div>}
             {error && markers.length > 0 && <div className="absolute inset-0">{diagram}</div>}
-            {error && <div role="alert" className="absolute inset-x-(--space-3) bottom-(--space-3) z-(--z-raised) flex flex-wrap items-center justify-between gap-(--space-2) rounded-lg border border-danger-line bg-danger-bg px-(--space-3) py-(--space-2) text-small text-danger"><span>{error}</span><button type="button" className="btn-secondary" onClick={retry}>重试地图</button></div>}
+            {error && <div role="alert" className="absolute inset-x-(--space-3) bottom-(--space-3) z-(--z-raised) flex flex-wrap items-center justify-between gap-(--space-2) rounded-lg border border-danger-line bg-danger-bg px-(--space-3) py-(--space-2) text-small text-danger"><span>{error}</span><div className="flex flex-wrap items-center gap-(--space-2)"><Link href="/settings#map-settings" className="btn-secondary">切换高德地图</Link><button type="button" className="btn-secondary" onClick={retry}>重试地图</button></div></div>}
           </>}
     </div>
     {unlocatedCount > 0 && <p className="mt-(--space-2) text-caption text-ink-tertiary">{unlocatedCount} 个地方还没定位，没画在地图上。</p>}

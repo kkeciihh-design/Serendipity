@@ -3,6 +3,7 @@ import path from "node:path";
 import { database as db } from "./database";
 import type { APIRequestContext, Page } from "@playwright/test";
 import { test, expect } from "./fixtures";
+import { selectPlanView } from "./workspace-helpers";
 import { derivePlanCosts } from "../../lib/budget";
 import { preparePlanForStorage, validatePlan } from "../../lib/plan";
 import { getAttractionCatalogEntry } from "../../lib/attraction-catalog";
@@ -48,7 +49,7 @@ async function timeline(page: Page, id: string) {
   await page.goto(`/trips/${id}`);
   // The server-rendered trigger can be visible before the card hydrates.
   await loaded;
-  await page.getByRole("tab", { name: "每日行程", exact: true }).click();
+  await selectPlanView(page, "timeline");
 }
 const endpoint = (id: string, version = 1) => `/api/trips/${id}/plans/${version}/attractions`;
 
@@ -75,10 +76,38 @@ test("real local photographs and trip reasons remain usable at three widths; a r
   await page.screenshot({ path: path.join(evidence, "attraction-facts.png"), fullPage: false });
   await dialog.getByRole("button", { name: /查看其他候选/ }).click();
   await dialog.getByRole("button", { name: /^岳麓书院/ }).click();
-  await dialog.getByRole("button", { name: "预览替换这项安排", exact: true }).click();
-  await expect(dialog.getByRole("button", { name: "应用这项替换", exact: true })).toBeEnabled();
-  await page.screenshot({ path: path.join(evidence, "replacement-preview.png"), fullPage: false });
-  await dialog.getByRole("button", { name: "应用这项替换", exact: true }).click();
+  const actions: string[] = [];
+  let releaseApply!: () => void;
+  const applyGate = new Promise<void>((resolve) => { releaseApply = resolve; });
+  const started = page.waitForRequest((request) => request.method() === "POST" && new URL(request.url()).pathname === endpoint(trip.id) && request.postDataJSON().action === "apply", { timeout: 30_000 });
+  await page.route(`**${endpoint(trip.id)}`, async (route) => {
+    const body = route.request().postDataJSON();
+    actions.push(body.action);
+    expect(body.expectedEditRevision).toBe(0);
+    if (body.action === "preview") {
+      expect(body.candidateId).toBe("yuelu-academy");
+    }
+    if (body.action === "apply") {
+      expect(body.candidateId).toBe("yuelu-academy");
+      expect(body.previewToken).toEqual(expect.any(String));
+      await applyGate;
+    }
+    await route.continue();
+  });
+  await dialog.getByRole("button", { name: "换成这个", exact: true }).click();
+  try {
+    await started;
+    expect(await db.planVersion.count({ where: { tripId: trip.id } })).toBe(1);
+    await expect(dialog.getByRole("button", { name: "关闭景点详情", exact: true })).toBeDisabled();
+    await page.screenshot({ path: path.join(evidence, "replacement-in-progress.png"), fullPage: false });
+    const applied = page.waitForResponse((response) => response.request().method() === "POST" && new URL(response.url()).pathname === endpoint(trip.id) && response.request().postDataJSON().action === "apply", { timeout: 30_000 });
+    releaseApply();
+    const response = await applied;
+    const result = await response.json();
+    expect(response.status(), result.error ?? response.statusText()).toBe(200);
+    expect(result.error).toBeUndefined();
+    expect(result.plan.versionNumber).toBe(2);
+  } finally { releaseApply(); }
   await expect(page.getByTestId("plan-version-select")).toHaveText("第 2 版");
   const saved = await db.planVersion.findUniqueOrThrow({ where: { tripId_versionNumber: { tripId: trip.id, versionNumber: 2 } } });
   const events = JSON.parse(saved.events);
@@ -87,11 +116,13 @@ test("real local photographs and trip reasons remain usable at three widths; a r
   expect(changed.placeId).not.toBe(JSON.parse(trip.data.events).find((event: { id: string }) => event.id === "d1-activity").placeId);
   expect(JSON.parse(saved.places).some((place: { id: string }) => place.id === changed.placeId)).toBe(true);
   expect(await db.planVersion.count({ where: { tripId: trip.id } })).toBe(2);
+  expect(actions).toEqual(["preview", "apply"]);
+  expect((await db.planVersion.findUniqueOrThrow({ where: { id: trip.planId } })).events).toBe(trip.data.events);
   await page.reload();
-  await page.getByRole("tab", { name: "每日行程", exact: true }).click();
+  await selectPlanView(page, "timeline");
   await expect(page.getByRole("button", { name: /景点详情.*岳麓书院/ })).toBeVisible();
   await page.goto(`/trips/${trip.id}?planVersion=1`);
-  await page.getByRole("tab", { name: "每日行程", exact: true }).click();
+  await selectPlanView(page, "timeline");
   await page.getByRole("button", { name: /景点详情.*湖南博物院/ }).click();
   await expect(page.getByRole("dialog").getByText(/历史版本/).first()).toBeVisible();
   await fs.writeFile(path.join(evidence, "replacement-result.json"), JSON.stringify({ tripId: trip.id, version: saved.versionNumber, event: changed, costs: JSON.parse(saved.costs), places: JSON.parse(saved.places) }, null, 2));
@@ -120,6 +151,12 @@ test("keep is persisted without inventing a reservation and stale or untrusted m
   const trip = await seed(request);
   const foreign = await request.post(endpoint(trip.id), { headers: { Origin: "https://foreign.example" }, data: { action: "keep", eventId: "d1-activity" } });
   expect(foreign.status()).toBe(403);
+  for (const token of [{}, { selectionToken: "forged" }]) {
+    const untrusted = await request.post(endpoint(trip.id), { data: { action: "preview", expectedEditRevision: 0, eventId: "d1-activity", candidateId: "source:forged", ...token } });
+    expect(untrusted.status()).toBe(409);
+    expect((await untrusted.json()).error).toContain("来源候选已过期或不属于当前安排");
+  }
+  expect(await db.planVersion.count({ where: { tripId: trip.id } })).toBe(1);
   const malformed = await request.post(endpoint(trip.id), { data: { action: "apply", eventId: "d1-activity", candidateId: "yuelu-academy", previewToken: "forged" } });
   expect([400, 409]).toContain(malformed.status());
   const kept = await request.post(endpoint(trip.id), { data: { action: "keep", eventId: "d1-activity", candidateId: "hunan-museum" } });
@@ -175,7 +212,7 @@ test("read and save failures expose retry without losing the current choice", as
   expect(await db.planVersion.count({ where: { tripId: trip.id } })).toBe(2);
 });
 
-test("a stalled preview times out and a closed preview cannot apply a late response", async ({ page, request }) => {
+test("a replacement timeout restores controls and its late preview cannot apply", async ({ page, request }) => {
   const trip = await seed(request);
   await timeline(page, trip.id);
   await page.getByRole("button", { name: /景点详情.*湖南博物院/ }).click();
@@ -183,23 +220,30 @@ test("a stalled preview times out and a closed preview cannot apply a late respo
   await dialog.getByRole("button", { name: /查看其他候选/ }).click();
   await dialog.getByRole("button", { name: /^岳麓书院/ }).click();
   await page.clock.install();
-  let release: (() => void) | undefined;
+  let release!: () => void;
   const held = new Promise<void>((resolve) => { release = resolve; });
+  const started = page.waitForRequest((request) => request.method() === "POST" && new URL(request.url()).pathname === endpoint(trip.id) && request.postDataJSON().action === "preview", { timeout: 30_000 });
+  const actions: string[] = [];
   await page.route(`**${endpoint(trip.id)}`, async (route) => {
+    actions.push(route.request().postDataJSON().action);
     await held;
     await route.fulfill({ status: 503, json: { error: "隔离测试：迟到响应" } }).catch(() => {});
   });
-  await dialog.getByRole("button", { name: "预览替换这项安排", exact: true }).click();
-  await page.clock.fastForward(61_000);
-  await expect(dialog.getByRole("alert")).toContainText("替换预览超时");
-  const preview = dialog.getByRole("button", { name: "预览替换这项安排", exact: true });
-  await expect(preview).toBeEnabled();
-  await preview.click();
-  await dialog.getByRole("button", { name: "关闭景点详情", exact: true }).click();
-  release!();
+  await dialog.getByRole("button", { name: "换成这个", exact: true }).click();
+  try {
+    await started;
+    await expect(dialog.getByRole("button", { name: "关闭景点详情", exact: true })).toBeDisabled();
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeVisible();
+    await page.clock.fastForward(121_000);
+    await expect(dialog.getByRole("alert")).toContainText("更换流程超时了");
+    await expect(dialog.getByRole("button", { name: "换成这个", exact: true })).toBeEnabled();
+    await dialog.getByRole("button", { name: "关闭景点详情", exact: true }).click();
+  } finally { release(); }
   await expect(dialog).not.toBeVisible();
   await page.getByRole("button", { name: /景点详情.*湖南博物院/ }).click();
   await expect(page.getByRole("dialog").getByRole("button", { name: "保留当前景点", exact: true })).toBeEnabled();
-  await expect(page.getByRole("dialog").getByRole("button", { name: "应用这项替换", exact: true })).toHaveCount(0);
+  expect(actions).toEqual(["preview"]);
   expect(await db.planVersion.count({ where: { tripId: trip.id } })).toBe(1);
+  expect((await db.trip.findUniqueOrThrow({ where: { id: trip.id } })).currentPlanVersionId).toBe(trip.planId);
 });

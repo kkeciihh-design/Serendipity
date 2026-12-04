@@ -1,5 +1,5 @@
 import { formatPlanDate, planEventStart, type PlanEvent } from "./plan";
-import { PlanConflictError, preparePlanRouteChange, type PlanVersionRecord } from "./plan-service";
+import { preparePlanRouteChange, type PlanVersionRecord } from "./plan-service";
 import { candidateSearchContext, candidateKindMatches, candidateCatalogConflict, sourceCandidateId, type CandidateKind } from "./candidate-source";
 import { candidateMatchesEventContext } from "./destination-context";
 import { placeCandidateSchema } from "./places";

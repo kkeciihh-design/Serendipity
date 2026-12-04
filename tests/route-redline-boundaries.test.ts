@@ -229,11 +229,11 @@ describe("city route origin service and legacy snapshots", () => {
     const saved = await plans.savePlanEventEdit({ tripId: current.tripId, expectedPlanVersion: current.versionNumber,
       edit: { eventId: "d1-breakfast", timeEdit: "preserve", note: "核对早餐", status: "suggested", locked: false, remove: false } });
     const savedRaw = await db.planVersion.findUniqueOrThrow({ where: { id: saved.id } });
-    expect((JSON.parse(savedRaw.costs) as PlanCostItem[]).find((cost) => cost.id.startsWith("route-"))?.unitAmountCents).toBeNull();
+    expect((JSON.parse(savedRaw.costs) as PlanCostItem[]).find((cost) => cost.id.startsWith("route-"))?.unitAmountCents).toBe(600);
     const history = await plans.getPlanVersion(current.tripId, current.versionNumber);
-    expect(history.costs).toEqual(original.costs);
+    expect(history.costs.find((cost) => cost.id.startsWith("route-"))).toMatchObject({ unitAmountCents: null, unitAmountMaxCents: null, note: expect.stringContaining("原路线使用了主交通的出发站") });
     expect(history.routeLegs[0].polyline).toEqual([]);
-    expect(history.validationResults.warnings.join()).toContain("历史路线起点不适用");
+    expect(history.validationResults.warnings.join()).toContain("原路线起点不适用");
     expect(await db.planVersion.findUniqueOrThrow({ where: { id: current.id } })).toEqual(original.raw);
   });
   it.each([

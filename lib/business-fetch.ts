@@ -1,6 +1,6 @@
 "use client";
 
-import { PLANNING_REQUEST_TIMEOUT_MS } from "./planning-timeouts";
+import { PLAN_GENERATION_REQUEST_TIMEOUT_MS, PLANNING_REQUEST_TIMEOUT_MS } from "./planning-timeouts";
 
 let pageGeneration: string | null = null;
 export function documentGeneration() {
@@ -11,9 +11,10 @@ export async function businessFetch(input: RequestInfo | URL, init?: RequestInit
   const headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined));
   headers.set("x-data-generation", documentGeneration());
   const url = input instanceof Request ? input.url : String(input);
-  const isPlanningRequest = /\/api\/trips\/[^/?]+\/(?:request\/extract|plans\/generate)(?:\?|$)/.test(url);
+  const planningEndpoint = url.match(/\/api\/trips\/[^/?]+\/(request\/extract|plans\/generate)(?:\?|$)/)?.[1];
   const callerSignal = init?.signal ?? (input instanceof Request ? input.signal : undefined);
-  const timeout = isPlanningRequest ? AbortSignal.timeout(PLANNING_REQUEST_TIMEOUT_MS) : undefined;
+  const timeout = planningEndpoint ? AbortSignal.timeout(planningEndpoint === "plans/generate"
+    ? PLAN_GENERATION_REQUEST_TIMEOUT_MS : PLANNING_REQUEST_TIMEOUT_MS) : undefined;
   const signal = timeout ? (callerSignal ? AbortSignal.any([callerSignal, timeout]) : timeout) : callerSignal;
   const response = await fetch(input, { ...init, headers, ...(signal ? { signal } : {}) });
   if (response.status === 409 || response.status === 423) {

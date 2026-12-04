@@ -1,13 +1,17 @@
+import path from "node:path";
 import type { NextConfig } from "next";
 
-const buildDirectory = process.env.SERENDIPITY_BUILD_DIR && /^\.next-[a-z0-9-]+$/.test(process.env.SERENDIPITY_BUILD_DIR)
-  ? process.env.SERENDIPITY_BUILD_DIR : ".next";
+const requestedBuildDirectory = process.env.SERENDIPITY_BUILD_DIR;
+const resolvedBuildDirectory = requestedBuildDirectory ? path.resolve(process.cwd(), requestedBuildDirectory) : "";
+const relativeBuildDirectory = resolvedBuildDirectory ? path.relative(process.cwd(), resolvedBuildDirectory) : "";
+const buildDirectory = relativeBuildDirectory && relativeBuildDirectory !== ".." && !relativeBuildDirectory.startsWith(".." + path.sep) && !path.isAbsolute(relativeBuildDirectory)
+  ? relativeBuildDirectory.split(path.sep).join("/") : ".next";
 
 const nextConfig: NextConfig = {
   // Isolated verification must not replace a running instance's build files.
   distDir: buildDirectory,
   typescript: process.env.SERENDIPITY_DESKTOP_BUILD === "1"
-    ? { tsconfigPath: `${buildDirectory}/cache/tsconfig.json` } : {},
+    ? { tsconfigPath: path.join(buildDirectory, "cache/tsconfig.json") } : {},
   reactStrictMode: true,
   // Travel JSON is capped at 64 MiB; its guarded API also enforces a stream limit.
   experimental: { proxyClientMaxBodySize: "65mb" },

@@ -2,10 +2,14 @@ import { businessOperation } from "./business-guard";
 import { completeText, type AICompletionResult } from "./ai-adapter";
 import {
   normalizePlanOutput,
-  parseAIPlanOutput,
+  normalizeAIPlanJSON,
+  validateAIPlanDraft,
+  PlanDraftValidationError,
+  type PlanValidationDiagnostic,
   tripDates,
   validateGeneratedPlan,
   type PlanContent,
+  type PlanCapture,
 } from "./plan";
 import {
   getPlanGenerationContext,
@@ -14,11 +18,15 @@ import {
 } from "./plan-service";
 import { storedAIConfiguration } from "./settings";
 import type { RequestSnapshot } from "./trip-request";
-import { PLANNING_COMPLETION_TIMEOUT_MS } from "./planning-timeouts";
+import { getPlanGenerationTimeoutMs, PLANNING_COMPLETION_TIMEOUT_MS } from "./planning-timeouts";
+import { createAIRequestScope } from "./ai-transport";
+import { generateStagedPlan } from "./plan-generation-staged";
+import { PlanningStageError } from "./plan-generation-contract";
 import { getTripHardTimeConstraints } from "./trip-hard-constraints";
 import { normalizeGeneratedQuality } from "./planning-quality";
 import { calibrateSuggestedCoordinates } from "./place-reference";
 import { MAX_PLAN_EVENTS } from "./trip-range";
+import { logAIError, logRuntimeEvent, newAIDiagnostics, recordCompletion, startRuntimeStep, stepDiagnostics, updateOperation, validationDiagnostics, withRuntimeOperation, type AIValidationDiagnostic } from "./ai-diagnostics";
 
 // A multi-day guide includes transfers, booking advice, meals and coordinates.
 // 3,500 tokens routinely truncated that JSON before the last day's events.
@@ -27,10 +35,52 @@ const PLAN_TOKENS_PER_DAY = 6000;
 type ActiveGenerations = Map<string, true>;
 const activeGenerations: ActiveGenerations = new Map();
 
+export function selectedPlanEngine(): "staged" | "legacy" {
+  const engine = process.env.SERENDIPITY_PLAN_ENGINE?.trim() || "staged";
+  if (engine !== "staged" && engine !== "legacy") throw new PlanGenerationError("configuration", "SERENDIPITY_PLAN_ENGINE 只能是 staged 或 legacy。");
+  return engine;
+}
+
 type PlanCompletionInput = Parameters<typeof completeText>[0];
 type PlanCompletion = (
   input: PlanCompletionInput,
 ) => Promise<AICompletionResult>;
+
+class GeneratedPlanValidationError extends Error {
+  constructor(errors: string[], readonly validationIssues: PlanValidationDiagnostic[]) {
+    super(errors.join("；"));
+    this.name = "GeneratedPlanValidationError";
+  }
+}
+
+function validationField(message: string) {
+  if (/费用|预算/.test(message)) return "generatedCosts";
+  if (/重叠|时段|时刻|开始|结束|离店/.test(message)) return "startTime.endTime";
+  if (/地点/.test(message)) return "locationName";
+  if (/日期|第\s*\d+\s*天/.test(message)) return "date.dayNumber";
+  if (/名称|标题/.test(message)) return "title";
+  return "events";
+}
+
+function validationReason(message: string) {
+  if (/重叠/.test(message)) return "schedule_overlap";
+  if (/预算/.test(message)) return "budget_limit_exceeded";
+  if (/费用.*覆盖|空费用数组/.test(message)) return "cost_coverage_invalid";
+  if (/费用/.test(message)) return "cost_validation_failed";
+  if (/地点/.test(message)) return "location_missing";
+  if (/时段|时刻|开始|结束|离店/.test(message)) return "time_validation_failed";
+  if (/日期/.test(message)) return "date_range_mismatch";
+  return "business_rule_failed";
+}
+
+function structuredPlanValidationIssues(errors: string[], plan: PlanContent): PlanValidationDiagnostic[] {
+  return errors.map((message) => {
+    const event = [...plan.events].sort((left, right) => right.id.length - left.id.length)
+      .find((item) => message.includes(item.id) || Boolean(item.title && message.includes(item.title)));
+    return { eventId: event?.id ?? null, field: validationField(message), reason: validationReason(message) };
+  });
+}
+
 
 export class PlanGenerationInProgressError extends PlanConflictError {
   constructor() {
@@ -52,7 +102,8 @@ export class PlanGenerationError extends Error {
     | "invalid_response"
     | "invalid_output";
 
-  constructor(category: PlanGenerationError["category"], message: string) {
+  constructor(category: PlanGenerationError["category"], message: string,
+    public code?: string, public validationIssues?: readonly AIValidationDiagnostic[]) {
     super(message);
     this.name = "PlanGenerationError";
     this.category = category;
@@ -135,7 +186,7 @@ export function planPrompt(input: {
     "住宿节点：说明推荐片区/商圈名称、距车站或景区入口的便利性、交通或步行方式、选房建议（如隔音、地暖、家庭房、行李寄存）和每间每晚参考价格区间。高海拔地区还需说明保暖、供氧服务核对与休息建议。",
     "每晚只用一个 accommodation 节点计当晚住宿费，在住宿或当日最后一项游览说明中写清如何返回住宿片区休息。下午入住后再外出时，可在正文说明晚间返回；仅在确有单独安排的必要时添加免费 rest 节点，沿用当天住宿地点与坐标，不重复计住宿费。住宿及休息时段不得覆盖白天景点或与其他节点重叠。",
     `所有新费用必须放在 generatedCosts 版本 1 中，人民币整数分，amount.kind=unit 明确单价、total 明确合计；区间保留 minCents/maxCents，未知两者均为 null，免费明确为 0。per_person 按已确认 ${input.requestSnapshot.travelerCount ?? 1} 人，per_room_per_night 按已确认房数或暂估 ${Math.ceil((input.requestSnapshot.travelerCount ?? 1) / 2)} 房与入住覆盖晚数计算，one_time 是整组一次。quantity 仅供交叉核对，不能再乘已经合计的金额。住宿覆盖必须给 checkIn/checkOut。basis 写估算依据，不能称已支付或已核验。costDraftCents 仅兼容旧显示，不能取区间中值代替上界预算检查；正文变化不应改变结构化价格。`,
-    "每笔费用必须有独立稳定 id，coverage.id 标识一次消费，coverage.eventIds 包含关联活动ID；同一接驳在正文与独立交通节点中出现时复用同一 coverage.segmentId 和相同价格，另一次接驳使用不同身份。已有费用覆盖的其他活动可写 generatedCosts: []，但必须在该费用的 eventIds 内；免费用金额0，未知用null，不能用空数组漏记。transportLegId 使用需求事实中的逻辑航段ID；没有对应事实时使用本次明确的独立航段ID。可选字段缺失时省略，不输出 undefined。",
+    "每笔费用必须有独立稳定 id，coverage.id 标识一次消费，coverage.eventIds 包含关联活动ID；同一接驳在正文与独立交通节点中出现时复用同一 coverage.segmentId 和相同价格，另一次接驳使用不同身份。缓冲、机动、休息、自由活动、散步、返程准备和整理行李等无强制消费节点必须明确记录金额0；无法判断消费与否时 minCents/maxCents 均写 null；只有被另一笔费用的 coverage.eventIds 明确覆盖时才可使用空数组，不能用空数组表示免费或未知。transportLegId 使用需求事实中的逻辑航段ID；没有对应事实时使用本次明确的独立航段ID。可选字段缺失时省略，不输出 undefined。",
     "为每个地点提供接近真实位置的 latitude/longitude（十进制度 WGS84），景区内部站点按实际空间分布；车站使用车站坐标、用餐和住宿可用所推荐片区中心点。坐标用于每日动线示意，不代表人工定位或导航验证。不要把同一天所有地点都复制成同一个城市中心坐标。",
     "多城或县域旅行为活动填写 destinationContext：city 是该活动所在城市或区县，targetName 保留具体名称、分店和入口，segmentId 在同一游览段保持稳定；交通事件沿用 transportLegId。无法确定行政归属时省略，不拿全程展示标签当单个城市。该字段和经纬度都是检索建议，不得生成 provider POI ID、地点确认字段、营业核验或用户付款事实。",
     "正文的住宿价格区间写为如‘320-450元/晚’，预算按区间上限仍须满足用户硬上限。车站到酒店、去站等打车接驳应单独列交通节点并计费，不能只写正文而漏记费用；同一接驳不得在两个节点重复计价。",
@@ -154,22 +205,31 @@ export function planPrompt(input: {
     .join("\n");
 }
 
-export const generatePlanVersion = businessOperation(async function generatePlanVersion(
-  input: {
-    tripId: string;
-    expectedRequestRevision: number;
-    expectedPlanVersion: number | null;
-    expectedEditRevision?: number;
-    abortSignal?: AbortSignal;
-    completion?: PlanCompletion;
-  },
-) {
+type GenerationInput = {
+  tripId: string;
+  expectedRequestRevision: number;
+  expectedPlanVersion: number | null;
+  expectedEditRevision?: number;
+  abortSignal?: AbortSignal;
+  completion?: PlanCompletion;
+  operationId?: string;
+};
+
+export const generatePlanVersion = businessOperation((input: GenerationInput) =>
+  withRuntimeOperation(() => generate(input), { operationId: input.operationId }));
+
+async function generate(input: GenerationInput) {
+  // Select once, before any model call. Failure never triggers the other engine.
+  const engine = selectedPlanEngine();
+  updateOperation({ tripId: input.tripId, requestRevision: input.expectedRequestRevision, targetPlanVersion: (input.expectedPlanVersion ?? 0) + 1 });
   if (activeGenerations.has(input.tripId)) {
     throw new PlanGenerationInProgressError();
   }
 
   activeGenerations.set(input.tripId, true);
+  const operationId = input.operationId ?? newAIDiagnostics().operationId;
   try {
+    input.abortSignal?.throwIfAborted();
     const capture = await getPlanGenerationContext(
       input.tripId,
       input.expectedRequestRevision,
@@ -187,6 +247,39 @@ export const generatePlanVersion = businessOperation(async function generatePlan
       );
     }
 
+    updateOperation({ provider: configuration.provider, model: configuration.model }, configuration.apiKey);
+    const dates = tripDates(capture.requestSnapshot);
+    const timeoutMs = getPlanGenerationTimeoutMs(dates.length);
+    const deadlineAt = Date.now() + timeoutMs;
+    const scope = createAIRequestScope(timeoutMs, input.abortSignal, undefined, "route_total");
+    try {
+      return await scope.run(async () => {
+        const scopedInput = { ...input, abortSignal: scope.signal };
+        if (engine === "legacy") return generateLegacyPlan(capture, configuration, scopedInput, operationId);
+        let generated: Awaited<ReturnType<typeof generateStagedPlan>>;
+        try {
+          generated = await generateStagedPlan({ requestSnapshot: capture.requestSnapshot,
+            originalRequest: capture.originalRequest, targetVersion: (capture.expectedPlanVersion ?? 0) + 1,
+            requestRevision: capture.expectedRequestRevision, modelConfiguration: configuration,
+            completion: input.completion, signal: scope.signal, traceContext: { operationId, deadlineAt },
+          });
+        } catch (error) {
+          scope.signal.throwIfAborted();
+          throw new PlanGenerationError(error instanceof PlanningStageError ? error.category : "invalid_output",
+            error instanceof Error ? error.message : "分阶段行程无法校验。",
+            error instanceof PlanningStageError ? error.code : "PLANNING_INVALID_OUTPUT", validationDiagnostics(error));
+        }
+        scope.signal.throwIfAborted();
+        if (Date.now() >= deadlineAt) throw new DOMException("规划总预算已耗尽。", "TimeoutError");
+        return savePlanVersion({ capture, plan: generated.plan, validationResults: generated.validation, abortSignal: scope.signal });
+      });
+    } finally { scope.dispose(); }
+  } finally {
+    activeGenerations.delete(input.tripId);
+  }
+}
+
+async function generateLegacyPlan(capture: PlanCapture, configuration: NonNullable<Awaited<ReturnType<typeof storedAIConfiguration>>>, input: GenerationInput, operationId: string) {
     const dates = tripDates(capture.requestSnapshot);
     const destination = capture.requestSnapshot.destination ?? "待确认目的地";
     const completion = input.completion ?? completeText;
@@ -195,6 +288,7 @@ export const generatePlanVersion = businessOperation(async function generatePlan
     let validationWarnings: string[] = [];
 
     for (let attempt = 1; attempt <= 2; attempt += 1) {
+      input.abortSignal?.throwIfAborted();
       const result = await completion({
         provider: configuration.provider,
         baseUrl: configuration.baseUrl,
@@ -211,23 +305,43 @@ export const generatePlanVersion = businessOperation(async function generatePlan
         maxTokens: PLAN_TOKENS_PER_DAY * dates.length,
         timeoutMs: PLANNING_COMPLETION_TIMEOUT_MS,
         signal: input.abortSignal,
+        operationId,
+        stage: attempt === 1 ? "plan.generate" : "plan.repair",
       });
 
+      if (input.completion && result.diagnostics) recordCompletion(result.diagnostics);
       if (!result.ok) {
         throw new PlanGenerationError(result.category, result.message);
       }
+      if (input.abortSignal?.aborted) {
+        if (input.abortSignal.reason instanceof Error && input.abortSignal.reason.name === "TimeoutError") throw input.abortSignal.reason;
+        throw new PlanConflictError("本次 AI 请求已取消，结果不会保存。");
+      }
 
+      let stage = "plan.normalize";
+      let startedAt = startRuntimeStep(stage);
       try {
-        const output = normalizePlanOutput(normalizeGeneratedQuality(parseAIPlanOutput(result.content, capture.requestSnapshot), capture.requestSnapshot));
+        const normalized = normalizeAIPlanJSON(result.content, capture.requestSnapshot);
+        const repaired = normalized.repairs.length > 0;
+        void logRuntimeEvent(stepDiagnostics(stage, startedAt), repaired ? "warn" : "success",
+          repaired ? { reason: "fallback", category: "deterministic_plan_normalization", repairs: normalized.repairs } : {});
+        stage = attempt === 1 ? "plan.validate" : "plan.repair.validate";
+        startedAt = startRuntimeStep(stage);
+        const parsed = validateAIPlanDraft(normalized);
+        const output = normalizePlanOutput(normalizeGeneratedQuality(parsed.output, capture.requestSnapshot));
         output.events = calibrateSuggestedCoordinates(output.events, capture.requestSnapshot.destination);
         const validation = validateGeneratedPlan(output, capture.requestSnapshot);
         if (validation.errors.length > 0) {
-          throw new Error(validation.errors.join("；"));
+          throw new GeneratedPlanValidationError(validation.errors, structuredPlanValidationIssues(validation.errors, output));
         }
         plan = output;
         validationWarnings = validation.warnings;
+        void logRuntimeEvent(stepDiagnostics(stage, startedAt), "success");
         break;
       } catch (error) {
+        const validationIssues = error instanceof PlanDraftValidationError ? error.validationIssues
+          : error instanceof GeneratedPlanValidationError ? error.validationIssues : [];
+        await logAIError(stepDiagnostics(stage, startedAt), error, "invalid_output", attempt === 1, [configuration.apiKey], validationIssues);
         const message =
           error instanceof Error ? error.message : "模型输出无法校验。";
         if (attempt === 2) {
@@ -254,7 +368,4 @@ export const generatePlanVersion = businessOperation(async function generatePlan
       },
       abortSignal: input.abortSignal,
     });
-  } finally {
-    activeGenerations.delete(input.tripId);
-  }
-});
+}

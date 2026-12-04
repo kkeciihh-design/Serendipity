@@ -3,6 +3,7 @@
 @import "./settings/settings.css" layer(components);
 @import "./cover-header.css" layer(components);
 @import "./home.css" layer(components);
+@import "./porcelain.css" layer(components);
 
 :root {
   color-scheme: light;
@@ -471,6 +472,17 @@
   @apply block h-(--input-h) w-full rounded-lg border border-line bg-surface px-3 text-body text-ink placeholder:text-ink-tertiary hover:border-line-strong focus-visible:border-accent disabled:bg-sunken disabled:text-ink-disabled;
 }
 
+select.field-control {
+  appearance: none;
+  height: var(--input-h);
+  padding-right: calc(var(--space-3) * 2 + 1rem);
+  line-height: 1.4;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16' fill='none'%3E%3Cpath d='m4 6 4 4 4-4' stroke='%236B7A70' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right var(--space-3) center;
+  background-size: 1rem;
+}
+
 span.budget-category-swatch[data-category="transport"] { background: var(--cat-transit); }
 span.budget-category-swatch[data-category="accommodation"] { background: var(--cat-stay); }
 span.budget-category-swatch[data-category="meal"] { background: var(--cat-food); }
@@ -479,15 +491,11 @@ span.budget-category-swatch[data-category="local_transport"] { background: var(-
 span.budget-category-swatch[data-category="other"] { background: var(--cat-other); }
 
 @layer components {
-/* The transport desk reads as a connected set of tickets and route notes. */
-.transport-atlas { min-width: 0; }
-.transport-chain-step { position: relative; }
-.transport-chain-rail { position: relative; align-self: stretch; }
-.transport-chain-rail::after { position: absolute; top: 34px; bottom: -8px; left: 50%; border-left: 1px dashed var(--line-default); content: ""; }
-.transport-chain-step:last-child .transport-chain-rail::after { display: none; }
-.transport-chain-seal { font-family: var(--ff-sans); font-size: var(--fs-label); box-shadow: 0 0 0 4px var(--bg-surface); }
-
 .app-primary-cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
   border: 0;
   border-radius: var(--radius-lg);
   background-color: var(--accent);

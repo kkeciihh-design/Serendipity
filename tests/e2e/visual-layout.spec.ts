@@ -12,32 +12,28 @@ function aligned(a: { left: number; right: number }, b: { left: number; right: n
   expect(Math.abs(a.right - b.right)).toBeLessThanOrEqual(1);
 }
 
-test("bright mountain covers keep the complete two-line fieldnote and a balanced control dock", async ({ page }) => {
-  await page.setViewportSize({ width: 1440, height: 960 });
+test("homepage composer and four floating captions fit the 1440×900 first screen", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/?gallery=sanqingshan&rotation=off");
   await expect(page.getByTestId("home-gallery")).toHaveAttribute("data-destination", "sanqingshan");
   await page.evaluate(() => document.fonts.ready);
-  for (const mode of ["photo", "sketch"] as const) {
-    await page.getByRole("button", { name: mode === "photo" ? "实景" : "素描", exact: true }).click();
-    const nameplate = page.getByTestId("destination-nameplate"), dock = page.locator(".home-gallery-dock");
-    await expect(nameplate).toHaveCSS("border-width", "0px");
-    await expect(nameplate).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
-    const [a, b] = await Promise.all([edges(nameplate), edges(dock)]);
-    expect(a.height).toBeLessThanOrEqual(90);
-    expect(Math.abs((a.top + a.bottom) / 2 - (b.top + b.bottom) / 2)).toBeLessThanOrEqual(1);
-    await expect(nameplate).toHaveCSS("backdrop-filter", "none");
-    const note = page.locator(".home-place-note");
-    await expect(note).toHaveText("巨蟒出山守望着云海，女神峰把暮色留在岩壁。沿高空栈道缓缓走过，看三清山在松影间展开。");
-    await expect(note).toHaveCSS("-webkit-line-clamp", "2");
-    const noteSize = await note.evaluate(element => ({ height: element.getBoundingClientRect().height, lineHeight: parseFloat(getComputedStyle(element).lineHeight) }));
-    expect(noteSize.height).toBeGreaterThan(noteSize.lineHeight);
-    expect(noteSize.height).toBeLessThanOrEqual(noteSize.lineHeight * 2 + 1);
-    await expect(page.locator(".home-browse-link")).toHaveCount(0);
+  const composer = page.getByTestId("hero-composer");
+  const submit = page.getByTestId("create-trip-submit");
+  await expect(composer).toBeInViewport({ ratio: 1 });
+  await expect(submit).toBeInViewport({ ratio: 1 });
+  await expect(page.locator('[data-testid="home-gallery"] article')).toHaveCount(4);
+  await expect(page.locator(".home-gallery-dock, .destination-nameplate, .home-place-note, footer")).toHaveCount(0);
+  for (const label of await page.getByTestId("home-slice-caption").all()) {
+    await expect(label).toHaveCSS("display", "flex");
+    await expect(label).toHaveCSS("white-space", "nowrap");
+    await expect(label.locator("strong")).toHaveCSS("white-space", "nowrap");
+    await expect(label.locator("span")).toHaveCSS("white-space", "nowrap");
   }
-  await page.getByRole("button", { name: "实景", exact: true }).click();
-  await expect(page.getByTestId("sample-trip-card").first().locator("img")).toHaveAttribute("src", /west-lake-panorama/);
+  const layout = await page.evaluate(() => ({ width: document.documentElement.clientWidth, scrollWidth: document.documentElement.scrollWidth, height: document.documentElement.clientHeight, scrollHeight: document.documentElement.scrollHeight, y: window.scrollY }));
+  expect(layout.scrollWidth).toBeLessThanOrEqual(layout.width);
+  expect(layout.scrollHeight).toBeLessThanOrEqual(layout.height);
+  expect(layout.y).toBe(0);
 });
-
 test("390px trip navigation keeps every action on one line without overlap or page overflow", async ({ page, request }) => {
   const response = await request.post("/api/trips", { data: { originalRequest: "去杭州西湖散步，核验手机导航布局。" } });
   expect(response.ok()).toBeTruthy();
@@ -48,7 +44,7 @@ test("390px trip navigation keeps every action on one line without overlap or pa
     await page.evaluate(() => document.fonts.ready);
     const navigation = page.getByRole("navigation", { name: "旅行导航", exact: true });
     await expect(navigation.getByText("Serendipity", { exact: true })).toBeHidden();
-    const actions = [navigation.getByRole("link", { name: "← 我的旅行", exact: true }), navigation.getByRole("link", { name: "返回首页", exact: true }), navigation.getByTestId("trip-detail-delete")];
+    const actions = [navigation.getByRole("link", { name: "← 已存旅程", exact: true }), navigation.getByRole("link", { name: "返回首页", exact: true }), navigation.getByTestId("trip-detail-delete")];
     const boxes = [];
     for (const action of actions) {
       await expect(action).toBeVisible();
@@ -150,14 +146,15 @@ test("all four inner pages share the same desktop and mobile content edges", asy
         await page.evaluate(() => document.fonts.ready);
         const head = await edges(cover), body = await edges(page.locator(content));
         if (url === "/settings") {
-          const { viewport, gutter, pageWidth } = await page.evaluate(() => {
+          const { layoutLeft, layoutWidth, gutter, pageWidth } = await page.evaluate(() => {
             const css = getComputedStyle(document.documentElement);
-            return { viewport: document.documentElement.clientWidth, gutter: parseFloat(css.getPropertyValue("--gutter")), pageWidth: parseFloat(css.getPropertyValue("--w-page")) };
+            const layout = document.body.getBoundingClientRect();
+            return { layoutLeft: layout.left, layoutWidth: layout.width, gutter: parseFloat(css.getPropertyValue("--gutter")), pageWidth: parseFloat(css.getPropertyValue("--w-page")) };
           });
-          const expectedWidth = Math.min(viewport - 2 * gutter, pageWidth);
+          const expectedWidth = Math.min(layoutWidth - 2 * gutter, pageWidth);
           expect(body.width).toBe(expectedWidth);
-          expect(body.left).toBe((viewport - expectedWidth) / 2);
-          expect(body.right).toBe((viewport + expectedWidth) / 2);
+          expect(body.left).toBe(layoutLeft + (layoutWidth - expectedWidth) / 2);
+          expect(body.right).toBe(layoutLeft + (layoutWidth + expectedWidth) / 2);
         }
         aligned(head, body);
         expect(body.left).toBe(home.left);
@@ -197,7 +194,13 @@ test("settings cards stack, model input remains usable, and primary actions alig
     expect(Math.abs(fieldBoxes[index].left - fieldBoxes[0].left)).toBeLessThanOrEqual(1);
   }
   const modelInput = ai.locator("#ai-model");
-  const modelRow = connectionFields.locator(".settings-field-row").filter({ has: modelInput });
+  const modelRow = modelInput.locator("..");
+  await expect(modelRow).toHaveClass(/settings-field-row/);
+  await expect(modelInput).toBeEditable();
+  const originalModel = await modelInput.inputValue();
+  await modelInput.fill("layout-readability-model");
+  await expect(modelInput).toHaveValue("layout-readability-model");
+  await modelInput.fill(originalModel);
   const fetchModels = modelRow.getByRole("button", { name: "获取模型列表", exact: true });
   const [modelBox, fetchBox, modelRowBox] = await Promise.all([
     edges(modelInput, true), edges(fetchModels, true), edges(modelRow, true),
@@ -234,7 +237,13 @@ test("settings cards stack, model input remains usable, and primary actions alig
     const fields = await edges(card.locator(".settings-connection-fields, .settings-prompt-fields"), true);
     const actionMargin = await actions.evaluate(element => parseFloat(getComputedStyle(element).marginTop));
     expect(actionMargin).toBe(24);
-    expect(Math.abs(actionBox.top - fields.bottom - actionMargin)).toBeLessThanOrEqual(1);
+    expect(actionBox.top - fields.bottom).toBeGreaterThanOrEqual(actionMargin - 1);
+    const connectionHint = card.locator("#ai-connection-hint");
+    if (await connectionHint.count()) {
+      const hintBox = await edges(connectionHint, true);
+      expect(hintBox.top).toBeGreaterThanOrEqual(fields.bottom);
+      expect(hintBox.bottom).toBeLessThanOrEqual(actionBox.top);
+    }
     const cardInset = await card.evaluate(element => {
       const css = getComputedStyle(element);
       return parseFloat(css.paddingBottom) + parseFloat(css.borderBottomWidth);
@@ -248,18 +257,51 @@ test("settings cards stack, model input remains usable, and primary actions alig
   await expect(prompts.locator(".settings-card-actions button").first()).toHaveText("恢复默认");
 });
 
-test("settings source cards align at the top and weather ends after its content", async ({ page }) => {
+test("map settings and expanded diagnostics stack with readable groups and usable controls", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto("/settings#sources");
-  const map = page.getByRole("region", { name: "地图服务设置", exact: true });
-  const weather = page.getByRole("region", { name: "天气服务设置", exact: true });
-  await expect(weather).toBeVisible();
-  await page.evaluate(() => document.fonts.ready);
-  const [mapBox, weatherBox, weatherEnd] = await Promise.all([edges(map, true), edges(weather, true), edges(weather.locator(".source-details"), true)]);
-  expect(Math.abs(mapBox.top - weatherBox.top)).toBeLessThanOrEqual(1);
-  expect(weatherBox.bottom - weatherEnd.bottom).toBeLessThanOrEqual(30);
-  const modules = await edges(page.locator(".settings-panel-sources"), true);
-  aligned(modules, await edges(page.locator(".settings-search"), true));
+  const modules = page.locator("#panel-sources .settings-sources");
+  const map = modules.locator("#map-settings");
+  const diagnostics = modules.locator("details.settings-diagnostics");
+  await diagnostics.locator(":scope > summary").click();
+  await expect(diagnostics).toHaveAttribute("open", "");
+  const stack = diagnostics.locator(":scope > .settings-source-stack");
+  const groups = stack.locator(":scope > .builtin-source, :scope > #weather-settings, :scope > #search-settings");
+  await expect(groups).toHaveCount(6);
+  await expect(diagnostics.locator(".builtin-source")).toHaveCount(5);
+  await expect(stack.locator("#weather-settings")).toBeVisible();
+  await expect(stack.locator("#search-settings")).toBeVisible();
+  for (const button of await diagnostics.getByRole("button", { name: "连通检测", exact: true }).all()) {
+    await expect(button).toBeEnabled();
+  }
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 1000 });
+    await page.evaluate(() => document.fonts.ready);
+    const [moduleBox, mapBox, diagnosticsBox, stackBox] = await Promise.all([
+      edges(modules, true), edges(map, true), edges(diagnostics, true), edges(stack, true),
+    ]);
+    aligned(moduleBox, mapBox);
+    aligned(moduleBox, diagnosticsBox);
+    expect(diagnosticsBox.top).toBeGreaterThan(mapBox.bottom);
+    expect(stackBox.left).toBeGreaterThanOrEqual(diagnosticsBox.left);
+    expect(stackBox.right).toBeLessThanOrEqual(diagnosticsBox.right);
+    let previousBottom = stackBox.top;
+    for (const group of await groups.all()) {
+      const box = await edges(group, true);
+      aligned(stackBox, box);
+      expect(box.top).toBeGreaterThanOrEqual(previousBottom);
+      expect(box.bottom).toBeLessThanOrEqual(stackBox.bottom);
+      previousBottom = box.bottom;
+    }
+    for (const control of await modules.locator("button:visible, input:visible, select:visible").all()) {
+      const box = await edges(control, true);
+      expect(box.width).toBeGreaterThan(0);
+      expect(box.height).toBeGreaterThan(0);
+      expect(box.left).toBeGreaterThanOrEqual(moduleBox.left);
+      expect(box.right).toBeLessThanOrEqual(moduleBox.right);
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+  }
 });
 
 test("runtime cards stretch to equal row heights with visible storage status pills", async ({ page }) => {
@@ -270,8 +312,18 @@ test("runtime cards stretch to equal row heights with visible storage status pil
     expect(Math.abs(a.top - b.top)).toBeLessThanOrEqual(1);
     expect(Math.abs(a.bottom - b.bottom)).toBeLessThanOrEqual(1);
   }
-  await expect(page.getByLabel("数据与备份状态").locator("li")).toHaveCount(2);
-  await expect(page.getByLabel("数据与备份状态")).toContainText("JSON 完整快照");
+  const storage = page.getByRole("region", { name: "数据存储路径与备份", exact: true });
+  const status = storage.getByRole("list", { name: "数据与备份状态", exact: true });
+  await expect(status.getByRole("listitem")).toHaveCount(1);
+  await expect(status).toContainText("数据状态");
+  await expect(status.locator("strong")).toHaveText("正常挂载");
+  await expect(status.getByRole("listitem")).toHaveAttribute("data-tone", "ok");
+  await expect(storage.getByRole("link", { name: "备份与恢复 ↗", exact: true })).toHaveAttribute("href", "/settings#data-management");
+  const cardBox = await edges(storage);
+  const statusBox = await edges(status, true);
+  expect(statusBox.left).toBeGreaterThanOrEqual(cardBox.left);
+  expect(statusBox.right).toBeLessThanOrEqual(cardBox.right);
+  expect(statusBox.height).toBeGreaterThan(0);
 });
 
 test("West Lake tuning preview, randomize button and verified candidates share both edges", async ({ page }) => {

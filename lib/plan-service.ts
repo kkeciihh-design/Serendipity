@@ -1,3 +1,7 @@
+import { planValidationStatus } from "./plan-review-level";
+import { normalizeGeneratedChineseText } from "./ai-normalizer";
+import { isScheduleReviewWarning } from "./plan-schedule-review";
+import { observeRuntimeStep, timedRuntimeStep, updateOperation, withRuntimeOperation } from "./ai-diagnostics";
 import { businessOperation, businessTransaction, capturedGeneration, assertCapturedGeneration } from "./business-guard";
 import crypto from "node:crypto";
 import { deriveGeneratedPlanCosts } from "./generated-costs";
@@ -209,7 +213,7 @@ function validationWithTickets(
     ...validation,
     errors,
     warnings,
-    status: errors.length > 0 ? "invalid" : warnings.length > 0 ? "needs_review" : "valid",
+    status: planValidationStatus(errors, warnings),
   };
 }
 
@@ -230,7 +234,11 @@ export function serializePlan(original: PlanVersionRow, selectedEditRevision?: n
     const isCurrent = record.trip.currentPlanVersionId === record.id && (selectedEditRevision === undefined || selectedEditRevision === (currentEditRevision ?? latestRevision));
     const storedCosts = parseStoredCosts(record.costs, events).filter((cost) =>
       !isCurrent || !cost.eventRemoved || hasProtectedCostFact(cost),
-    );
+    ).map(cost => cost.source !== "ai_draft" || hasProtectedCostFact(cost) ? cost : {
+      ...cost, note: cost.note == null ? cost.note : normalizeGeneratedChineseText(cost.note),
+      ...(cost.generation ? { generation: { ...cost.generation, input: { ...cost.generation.input,
+        basis: normalizeGeneratedChineseText(cost.generation.input.basis) || "具体费用请按现场或官方信息确认。" } } } : {}),
+    });
     const coverageProjection = safeStoredRouteCoverage(storedRoutes, events, places, storedCosts, isCurrent);
     const { routeLegs, costs, routeWarnings } = safeCityRouteOrigins(coverageProjection.routeLegs, events, coverageProjection.costs, isCurrent);
     const requestSnapshot = parseSnapshot(record.requestSnapshot);
@@ -242,7 +250,7 @@ export function serializePlan(original: PlanVersionRow, selectedEditRevision?: n
     // Derived display metadata may be refreshed without rewriting historical
     // snapshots. Preserve any non-budget findings from the stored validation.
     const warnings = [...new Set([
-      ...storedValidation.warnings.filter((warning) => !/^(当前费用(?:草稿合计|合计|区间)|确认预算非常低)/.test(warning)),
+      ...storedValidation.warnings.filter((warning) => !isScheduleReviewWarning(warning) && !/^(当前费用(?:草稿合计|合计|区间)|确认预算非常低)/.test(warning)),
       ...currentValidation.warnings,
       ...routeWarnings,
       ...coverageProjection.warnings,
@@ -252,7 +260,7 @@ export function serializePlan(original: PlanVersionRow, selectedEditRevision?: n
       ...storedValidation,
       errors,
       warnings,
-      status: errors.length > 0 ? "invalid" : warnings.length > 0 ? "needs_review" : "valid",
+      status: planValidationStatus(errors, warnings),
     };
     validatePlaceReferences(events, places);
     return {
@@ -464,12 +472,20 @@ function assertRegenerationPreservesFacts(current: { events: string; costs: stri
   }
 }
 
-export const savePlanVersion = businessOperation(async function savePlanVersion(input: {
+type SavePlanInput = {
   capture: PlanCapture;
   plan: PlanContent;
   validationResults: PlanValidationResults;
   abortSignal?: AbortSignal;
-}) {
+};
+
+export const savePlanVersion = businessOperation((input: SavePlanInput) =>
+  withRuntimeOperation(() => saveGeneratedPlan(input)));
+
+async function saveGeneratedPlan(input: SavePlanInput) {
+  const { capture } = input;
+  updateOperation({ tripId: capture.tripId, requestRevision: capture.expectedRequestRevision,
+    targetPlanVersion: (capture.expectedPlanVersion ?? 0) + 1 });
   if (input.abortSignal?.aborted) {
     throw new PlanConflictError("本次生成已取消，结果不会保存。");
   }
@@ -477,22 +493,29 @@ export const savePlanVersion = businessOperation(async function savePlanVersion(
     throw new PlanValidationError(input.validationResults.errors[0]);
   }
 
-  const { capture } = input;
   assertCapturedGeneration(capture.dataGeneration);
   // Generations cross the model boundary; human edits use separate entry points.
   // Keep model titles, detailed notes, estimates and illustration coordinates for
   // every destination. Catalog matches and manual place confirmation are separate
   // enhancements, never prerequisites for saving a useful generated itinerary.
-  const plan = normalizePlanOutput(input.plan);
-  const validation = validateGeneratedPlan(plan, capture.requestSnapshot);
-  if (validation.errors.length) throw new PlanValidationError(validation.errors[0]);
-  const costs = deriveGeneratedPlanCosts(plan.events, capture.requestSnapshot);
-  const costErrors = validatePlanCosts(costs, plan.events);
-  if (costErrors.length > 0) {
-    throw new PlanValidationError(costErrors[0]);
-  }
+  const { plan, validation } = observeRuntimeStep("plan.persist.validate", () => {
+    const plan = normalizePlanOutput(input.plan);
+    const validation = validateGeneratedPlan(plan, capture.requestSnapshot);
+    if (validation.errors.length) throw new PlanValidationError(validation.errors[0]);
+    validation.warnings = [...new Set([...input.validationResults.warnings, ...validation.warnings])];
+    validation.status = planValidationStatus(validation.errors, validation.warnings);
+    return { plan, validation };
+  });
+  const costs = observeRuntimeStep("plan.costs.normalize", () => {
+    const costs = deriveGeneratedPlanCosts(plan.events, capture.requestSnapshot);
+    const errors = validatePlanCosts(costs, plan.events);
+    if (errors.length) throw new PlanValidationError(errors[0]);
+    return costs;
+  });
+  validation.warnings = [...new Set([...validation.warnings, ...costs.flatMap(cost => cost.generation?.diagnostics ?? [])])];
+  validation.status = planValidationStatus(validation.errors, validation.warnings);
   try {
-    return await businessTransaction(prisma, async (transaction) => {
+    return await timedRuntimeStep("plan.persist", () => businessTransaction(prisma, async (transaction) => {
       if (input.abortSignal?.aborted) {
         throw new PlanConflictError("本次生成已取消，结果不会保存。");
       }
@@ -555,7 +578,7 @@ export const savePlanVersion = businessOperation(async function savePlanVersion(
         data: {
           currentPlanVersionId: created.id,
           status:
-            validationWithTickets(validation, inheritedTickets, plan.events).warnings.length > 0
+            validationWithTickets(validation, inheritedTickets, plan.events).status !== "valid"
               ? "plan_needs_review"
               : "planned",
         },
@@ -574,7 +597,7 @@ export const savePlanVersion = businessOperation(async function savePlanVersion(
       // synchronization. Throw before the transaction exits to roll everything back.
       if (input.abortSignal?.aborted) throw new PlanConflictError("本次生成已取消，结果不会保存。");
       return result;
-    });
+    }), saved => ({ savedPlanVersion: saved.versionNumber }), input.abortSignal);
   } catch (error) {
     if (
       error instanceof Prisma.PrismaClientKnownRequestError &&
@@ -586,7 +609,7 @@ export const savePlanVersion = businessOperation(async function savePlanVersion(
     }
     throw error;
   }
-});
+}
 
 export async function copyEvidenceFacts(
   transaction: Prisma.TransactionClient,
@@ -694,7 +717,7 @@ export const repairPlanEveningReturns = businessOperation(async function repairP
         ...validation,
         warnings: [...new Set([...current.validationResults.warnings, ...validation.warnings])],
       };
-      validationResults.status = validationResults.warnings.length ? "needs_review" : "valid";
+      validationResults.status = planValidationStatus(validationResults.errors, validationResults.warnings);
       if (input.dryRun) return { outcome: "preview" as const, plan: current, addedEvents };
       const created = await transaction.planVersion.create({ data: {
         tripId: trip.id, versionNumber: row.versionNumber + 1,
@@ -799,7 +822,7 @@ export const savePlanEventEdit = businessOperation(async function savePlanEventE
         throw new PlanValidationError(validationResults.errors[0]);
       }
       validationResults.warnings = [...new Set([...validationResults.warnings, ...prepared.routeImpact.warnings])];
-      validationResults.status = validationResults.warnings.length ? "needs_review" : "valid";
+      validationResults.status = planValidationStatus(validationResults.errors, validationResults.warnings);
       if (input.edit.releaseProtection) {
         const released = currentPlan.events.find(event => event.id === input.edit.eventId)!;
         validationResults.protectionReleases = [{ eventId: released.id, sourceContentVersionId: currentPlan.id,
@@ -863,7 +886,7 @@ export const savePlanEventEdit = businessOperation(async function savePlanEventE
           currentPlanVersionId: created.id,
           status: !row.requirementUpToDate
             ? "plan_needs_update"
-            : validationResults.warnings.length > 0
+            : planValidationStatus(validationResults.errors, validationResults.warnings) !== "valid"
               ? "plan_needs_review"
               : "planned",
         },
@@ -990,7 +1013,7 @@ export const savePlanCostEdit = businessOperation(async function savePlanCostEdi
           currentPlanVersionId: created.id,
           status: !row.requirementUpToDate
             ? "plan_needs_update"
-            : validationResults.errors.length > 0 || validationResults.warnings.length > 0
+            : planValidationStatus(validationResults.errors, validationResults.warnings) !== "valid"
               ? "plan_needs_review"
               : "planned",
         },
@@ -1097,7 +1120,7 @@ export const savePlanPlaceEdit = businessOperation(async function savePlanPlaceE
       );
       if (validationResults.errors.length > 0) throw new PlanValidationError(validationResults.errors[0]);
       validationResults.warnings = [...new Set([...validationResults.warnings, ...prepared.routeImpact.warnings])];
-      validationResults.status = validationResults.warnings.length ? "needs_review" : "valid";
+      validationResults.status = planValidationStatus(validationResults.errors, validationResults.warnings);
       assertPlanMutationActive(input.abortSignal);
       const created = await transaction.planVersion.create({ data: {
         tripId: row.tripId, versionNumber: row.versionNumber + 1,
@@ -1112,7 +1135,7 @@ export const savePlanPlaceEdit = businessOperation(async function savePlanPlaceE
       if (input.abortSignal?.aborted) throw new PlanConflictError("本次定位已取消。");
       await transaction.trip.update({ where: { id: row.tripId }, data: {
         currentPlanVersionId: created.id,
-        status: !row.requirementUpToDate ? "plan_needs_update" : validationResults.warnings.length > 0 ? "plan_needs_review" : "planned",
+        status: !row.requirementUpToDate ? "plan_needs_update" : planValidationStatus(validationResults.errors, validationResults.warnings) !== "valid" ? "plan_needs_review" : "planned",
       } });
       const saved = await transaction.planVersion.findUnique({ where: { id: created.id }, include: { ...planEditInclude, trip: { select: { currentPlanVersionId: true } } } });
       if (!saved) throw new PlanConflictError();
@@ -1403,7 +1426,7 @@ export const savePlanRouteEdit = businessOperation(async function savePlanRouteE
       await copyEvidenceFacts(transaction, row.id, created.id, current, { events: current.events, costs });
       await transaction.trip.update({ where: { id: row.tripId }, data: {
         currentPlanVersionId: created.id,
-        status: !row.requirementUpToDate ? "plan_needs_update" : validationResults.warnings.length > 0 ? "plan_needs_review" : "planned",
+        status: !row.requirementUpToDate ? "plan_needs_update" : planValidationStatus(validationResults.errors, validationResults.warnings) !== "valid" ? "plan_needs_review" : "planned",
       } });
       const saved = await transaction.planVersion.findUnique({ where: { id: created.id }, include: { ...planEditInclude, trip: { select: { currentPlanVersionId: true } } } });
       if (!saved) throw new PlanConflictError();
@@ -1487,7 +1510,7 @@ export const savePlanRecommendationEdit = businessOperation(async function saveP
       const validationResults = validationWithTickets(validatePlan({ events, pendingItems }, current.requestSnapshot, costs, current.validationResults.scope), current.tickets, events);
       if (input.action !== "keep" && validationResults.errors.length) throw new PlanValidationError(validationResults.errors[0]);
       validationResults.warnings = [...new Set([...validationResults.warnings, ...input.warnings])];
-      validationResults.status = validationResults.errors.length ? "invalid" : validationResults.warnings.length ? "needs_review" : "valid";
+      validationResults.status = planValidationStatus(validationResults.errors, validationResults.warnings);
       assertActive();
       const created = await transaction.planVersion.create({ data: {
         tripId: row.tripId, versionNumber: row.versionNumber + 1, requestRevision: row.requestRevision, requestSnapshot: row.requestSnapshot,
@@ -1854,7 +1877,7 @@ export const savePlanTicketEdit = businessOperation(async function savePlanTicke
       );
 
       validationResults.warnings = [...new Set([...validationResults.warnings, ...prepared.routeImpact.warnings])];
-      if (validationResults.warnings.length && !validationResults.errors.length) validationResults.status = "needs_review";
+      validationResults.status = planValidationStatus(validationResults.errors, validationResults.warnings);
       assertPlanMutationActive(input.abortSignal);
       const created = await transaction.planVersion.create({
         data: {
@@ -1883,7 +1906,7 @@ export const savePlanTicketEdit = businessOperation(async function savePlanTicke
         where: { id: row.tripId },
         data: {
           currentPlanVersionId: created.id,
-          status: !row.requirementUpToDate || validationResults.errors.length > 0 || validationResults.warnings.length > 0
+          status: !row.requirementUpToDate || planValidationStatus(validationResults.errors, validationResults.warnings) !== "valid"
             ? (!row.requirementUpToDate ? "plan_needs_update" : "plan_needs_review")
             : "planned",
         },

@@ -1,7 +1,7 @@
 @layer components {
 .editorial-cover {
   position: relative;
-  min-height: var(--cover-min-h);
+  min-height: 176px;
   isolation: isolate;
   overflow: hidden;
   background: var(--stage-bg);
@@ -19,7 +19,7 @@
   z-index: var(--z-raised);
   display: grid;
   gap: var(--space-6);
-  padding-block: var(--space-6) var(--space-10);
+  padding-block: var(--space-4) var(--space-6);
 }
 
 .editorial-cover-masthead {
@@ -31,7 +31,12 @@
 }
 
 .editorial-cover-kicker {
-  color: var(--stage-fg-tertiary);
+  width: fit-content;
+  max-width: 100%;
+  padding: 2px 8px;
+  border-radius: var(--radius-sm);
+  background: rgb(10 22 17 / 0.72);
+  color: var(--stage-fg);
   font-family: var(--ff-sans);
   font-size: var(--fs-label);
   font-weight: var(--fw-medium);

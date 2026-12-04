@@ -5,7 +5,7 @@ import { assertTestDataPath, verifiedGoldenRoot } from "../../scripts/test-data-
 const goldenRoot = verifiedGoldenRoot();
 const directory = assertTestDataPath(goldenRoot
   ? process.env.SERENDIPITY_DATA_DIR ?? path.join(goldenRoot, "app")
-  : path.resolve("test-data/e2e"));
+  : path.resolve(process.env.SERENDIPITY_DATA_DIR ?? "test-data/e2e"));
 process.env.SERENDIPITY_DATA_DIR = directory;
 
 // One client per Playwright worker. Suite cleanup must delete its own records;

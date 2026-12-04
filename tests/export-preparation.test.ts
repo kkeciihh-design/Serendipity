@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { checklistItemSchema } from "../lib/checklist";
+import { advisoryItemSchema } from "../lib/advisories";
 import { projectPreparation } from "../lib/export-preparation";
 import { renderMobileHtml } from "../lib/mobile-export";
 import { mobileExportOptionsSchema } from "../lib/export-snapshot";
@@ -93,6 +94,25 @@ describe("preparation reminder coverage", () => {
     snapshot.plan.pendingItems.find((item) => item.id === "train")!.reason = "12306 候补车票需开启同车次不同席别组合。";
     const departure = projectPreparation(snapshot, dates, selected, dates).find((entry) => entry.title === "去程车票核对")!;
     expect(departure.note.join(" ")).toContain("同车次不同席别组合");
+  });
+  it("keeps saved source title, retrieval time and applicability window with an advisory", async () => {
+    const { snapshot, dates, selected } = await quanzhouPreparation();
+    const date = dates[0];
+    snapshot.advisories = { revision: 1, items: [advisoryItemSchema.parse({
+      id: "opening:flower", category: "opening_hours", severity: "action", status: "known", validity: "valid",
+      date, title: "开放安排需复核", targetName: "合成场馆", reason: "来源指出本次到访时段关闭：闭馆",
+      recommendation: "建议按场馆实际开放情况调整行程（标记“已知”仅作备忘）。", aiExplanation: null,
+      eventId: "flower", eventIds: ["flower"], checklistItemId: null,
+      sourceLabel: "合成测试场馆闭馆公告", sourceUrl: "https://example.invalid/synthetic-closure",
+      retrievedAt: "2026-10-16T08:00:00.000Z", applicableFrom: new Date(`${date}T00:00:00+08:00`).toISOString(), applicableUntil: new Date(`${date}T23:59:59+08:00`).toISOString(),
+      signature: "a".repeat(64), acknowledged: true, acknowledgedAt: "2026-10-16T08:05:00.000Z",
+    })] };
+    const entry = projectPreparation(snapshot, dates, selected, dates).find((row) => row.title === "蟳埔村预约核对")!;
+    const note = entry.note.join(" ");
+    expect(note).toContain("合成测试场馆闭馆公告");
+    expect(note).toContain("00:00");
+    expect(note).toContain("23:59");
+    expect(note).not.toContain("example.invalid");
   });
   it("combines overlapping hotel checks without repeating luggage storage", async () => {
     const { snapshot, dates, selected } = await quanzhouPreparation();

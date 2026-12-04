@@ -4,6 +4,7 @@ import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import ts from "typescript";
 import { prepareDesktopBuild, type DesktopBuildConfig, type DesktopBuildRequest } from "../scripts/desktop-build.mjs";
+import { checkFiles, readConfig, serviceEnvironment } from "../scripts/desktop-runtime.mjs";
 
 const temporaryRoots: string[] = [];
 const noLock = async () => async () => {};
@@ -50,6 +51,56 @@ describe("desktop build preparation", () => {
     expect(result.config).toBe(config);
     expect(executor).not.toHaveBeenCalled();
     expect(acquireBuildLock).not.toHaveBeenCalled();
+  });
+
+  it("defaults legacy auto-build launchers to the existing shortcut folder", () => {
+    const config = fixture();
+    const shortcutDirectory = path.join(config.projectRoot, "Serendipity 日常使用");
+    fs.mkdirSync(shortcutDirectory);
+    const configFile = path.join(config.projectRoot, "launcher-test.json");
+    write(config.projectRoot, "launcher-test.json", JSON.stringify({ version: 1, projectRoot: config.projectRoot, dataDirectory: config.dataDirectory,
+      nodePath: config.nodePath, buildDirectory: config.buildDirectory, autoBuild: true, preferredPort: 3003 }));
+    const loaded = readConfig(configFile);
+    expect(loaded.buildRoot).toBe(shortcutDirectory);
+    expect(serviceEnvironment(loaded).SERENDIPITY_BUILD_DIR).toBe(path.posix.join("Serendipity 日常使用", config.buildDirectory));
+    write(config.projectRoot, "node_modules/next/dist/server/lib/start-server.js", "fixture");
+    expect(() => checkFiles(loaded)).not.toThrow();
+  });
+
+  it("rejects a cache root outside the application workspace", () => {
+    const config = fixture();
+    write(config.projectRoot, "launcher-outside.json", JSON.stringify({ version: 1, projectRoot: config.projectRoot, buildRoot: path.dirname(config.projectRoot),
+      dataDirectory: config.dataDirectory, nodePath: config.nodePath, buildDirectory: config.buildDirectory, autoBuild: true, preferredPort: 3003 }));
+    expect(() => readConfig(path.join(config.projectRoot, "launcher-outside.json"))).toThrow("必须位于应用目录内");
+  });
+
+  it("writes new build output and the Next cache beside the shortcut", async () => {
+    const config = fixture();
+    config.buildRoot = path.join(config.projectRoot, "Serendipity 日常使用");
+    const executor = builder();
+    const result = await prepareDesktopBuild(config, { executor, acquireBuildLock: noLock });
+    const directory = result.config.buildDirectory;
+    expect(directory).toMatch(/^\.next-auto-[a-f0-9]{12}-[a-f0-9]{8}$/);
+    expect(executor.mock.calls[0][0].env.SERENDIPITY_BUILD_DIR).toBe(path.posix.join("Serendipity 日常使用", directory));
+    expect(fs.existsSync(path.join(config.buildRoot, directory, "BUILD_ID"))).toBe(true);
+    expect(fs.existsSync(path.join(config.projectRoot, directory, "BUILD_ID"))).toBe(false);
+    const generatedConfig = JSON.parse(fs.readFileSync(path.join(config.buildRoot, directory, "cache/tsconfig.json"), "utf8"));
+    expect(generatedConfig.extends).toBe("../../../tsconfig.json");
+    expect(generatedConfig.include).toContain("../../../**/*.ts");
+    expect(generatedConfig.include).toContain("../types/**/*.ts");
+  });
+
+  it("ignores generated route references under the nested shortcut build root", async () => {
+    const config = fixture();
+    config.buildRoot = path.join(config.projectRoot, "Serendipity 日常使用");
+    const executor = builder((request) => {
+      completeBuild(request);
+      write(request.cwd, "next-env.d.ts", '/// <reference path="./Serendipity 日常使用/' + request.env.SERENDIPITY_BUILD_DIR!.split("/").at(-1) + '/types/routes.d.ts" />');
+    });
+    const first = await prepareDesktopBuild(config, { executor, acquireBuildLock: noLock });
+    const second = await prepareDesktopBuild(first.config, { executor, acquireBuildLock: noLock });
+    expect(second.changed).toBe(false);
+    expect(executor).toHaveBeenCalledTimes(1);
   });
 
   it("reuses a verified current artifact or finds it from a stale configured directory", async () => {

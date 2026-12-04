@@ -4,13 +4,16 @@ import Image from "next/image";
 import Link from "next/link";
 import dynamic from "next/dynamic";
 import { useEffect, useRef, useState } from "react";
-import { Camera, ExternalLink, Feather, MapPin, MoreHorizontal, Plus, Settings, Shuffle } from "lucide-react";
-import { destinationGallery, mergeGallery, nextGalleryDestination, samplePhotography, type GalleryDestination, type GalleryOverride } from "@/lib/destination-gallery";
+import { Compass, Settings } from "lucide-react";
+import { destinationGallery, mergeGallery, type GalleryDestination, type GalleryOverride } from "@/lib/destination-gallery";
 import { GALLERY_EVENT } from "@/lib/gallery-events";
 import { sampleTrips } from "@/lib/home-samples";
 import { SampleTripCard } from "./sample-trip-card";
 import { TripDraftForm, type TripDraftFormHandle } from "./trip-draft-form";
 import { LandscapeSketch } from "./landscape-sketch";
+import { TopoMapCanvas } from "./topo-map-canvas";
+import { SavedTripsDrawer } from "./saved-trips-drawer";
+import styles from "./home-redesign.module.css";
 
 const GalleryStudio = dynamic(() => import("./gallery-studio").then(module => module.GalleryStudio), { loading: () => <span role="status" className="sr-only">正在打开风景库…</span> });
 
@@ -19,35 +22,30 @@ const STORAGE_KEY = "serendipity:home-gallery:v1";
 type GalleryPreference = { mode: HomeAesthetic; destinationId: string };
 type GalleryResponse = { places?: GalleryDestination[]; overrides?: Record<string, GalleryOverride> };
 const defaultPreference: GalleryPreference = { mode: "photo", destinationId: "jiuzhaigou" };
-const ROTATION_KEY = "serendipity:gallery-rotation:v1";
-const ROTATION_INTERVALS = [30000, 60000, 300000] as const;
+
+function sliceCoordinates(coordinates: string) {
+  // Saved fieldnotes can append labels such as “参考” or a season after the pair.
+  const pair = coordinates.match(/(\d+(?:\.\d+)?°\s*[NS])\s*[·,，\s]+(\d+(?:\.\d+)?°\s*[EW])/i);
+  return pair ? `${pair[1]} ${pair[2]}`.replace(/°\s+/g, "°") : "";
+}
 
 export function HomeGallery() {
   // SSR and the first client render must match, even with saved preferences.
   const [preference, setPreference] = useState(defaultPreference);
   const [places, setPlaces] = useState<readonly GalleryDestination[]>(destinationGallery);
-  const [rotation, setRotation] = useState({ enabled: false, interval: 30000 });
-  const [deterministic, setDeterministic] = useState(true);
   const [studioOpen, setStudioOpen] = useState(false);
-  const [previous, setPrevious] = useState<{ place: GalleryDestination; mode: HomeAesthetic } | null>(null);
+  const [hoveredPlace, setHoveredPlace] = useState<string | null>(null);
   const interacted = useRef(false);
-  const paused = useRef({ pointer: false, focus: false });
   const formRef = useRef<TripDraftFormHandle>(null);
   const { mode } = preference;
-  const destinationIndex = Math.max(0, places.findIndex((place) => place.id === preference.destinationId && (mode !== "photo" || place.photoKind !== "atmosphere")));
+  const destinationIndex = Math.max(0, places.findIndex(place => place.id === preference.destinationId && (mode !== "photo" || place.photoKind !== "atmosphere")));
   const destination = places[destinationIndex];
-  const fieldNote = destination.note;
+  const featuredPlaces = [destination, ...places.filter(place => place.id !== destination.id && place.photoKind !== "atmosphere")].slice(0, 4);
 
   useEffect(() => {
     const query = new URLSearchParams(window.location.search);
-    const fixed = navigator.webdriver || query.has("gallery") || query.get("rotation") === "off" || query.has("test");
-    setDeterministic(fixed);
     let selected = defaultPreference;
-    let auto = { enabled: false, interval: 30000 };
     try {
-      const savedRotation = JSON.parse(localStorage.getItem(ROTATION_KEY) ?? "null");
-      if (savedRotation) auto = { enabled: savedRotation.enabled !== false, interval: ROTATION_INTERVALS.includes(savedRotation.interval) ? savedRotation.interval : 30000 };
-      setRotation(auto);
       const saved: unknown = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "null");
       const candidate = saved && typeof saved === "object" && !Array.isArray(saved) ? saved as Record<string, unknown> : {};
       selected = {
@@ -60,161 +58,86 @@ export function HomeGallery() {
     let active = true;
     const restore = (data: GalleryResponse | null) => {
       if (!active) return;
-      const all = mergeGallery(data?.places ?? [], data?.overrides); setPlaces(all);
+      const all = mergeGallery(data?.places ?? [], data?.overrides);
+      setPlaces(all);
       if (interacted.current) return;
       const queryMode = query.get("mode");
       const mode = queryMode === "sketch" || queryMode === "photo" ? queryMode : selected.mode;
       const initialId = query.get("gallery") ?? selected.destinationId;
       const index = Math.max(0, all.findIndex(place => place.id === initialId && (mode !== "photo" || place.photoKind !== "atmosphere")));
-      const next = { ...selected, mode, destinationId: all[index].id }; setPreference(next);
+      const next = { ...selected, mode, destinationId: all[index].id };
+      setPreference(next);
       try { localStorage.setItem(STORAGE_KEY, JSON.stringify(next)); } catch { /* Preference remains available in memory. */ }
     };
-    void fetch("/api/gallery").then(r=>r.ok ? r.json() : null).then(restore).catch(()=>restore(null));
-    return ()=>{ active = false; };
+    void fetch("/api/gallery").then(response => response.ok ? response.json() : null).then(restore).catch(() => restore(null));
+    return () => { active = false; };
   }, []);
 
-  const refreshGallery = () => { void fetch("/api/gallery").then(r=>r.ok ? r.json() : null).then((data: GalleryResponse | null)=>{ if(data) setPlaces(mergeGallery(data.places ?? [], data.overrides)); }).catch(()=>{}); };
-  useEffect(()=>{ window.addEventListener(GALLERY_EVENT, refreshGallery); return ()=>window.removeEventListener(GALLERY_EVENT, refreshGallery); }, []);
+  const refreshGallery = () => {
+    void fetch("/api/gallery").then(response => response.ok ? response.json() : null)
+      .then((data: GalleryResponse | null) => { if (data) setPlaces(mergeGallery(data.places ?? [], data.overrides)); })
+      .catch(() => {});
+  };
+  useEffect(() => {
+    window.addEventListener(GALLERY_EVENT, refreshGallery);
+    return () => window.removeEventListener(GALLERY_EVENT, refreshGallery);
+  }, []);
 
   const choose = (next: GalleryPreference) => {
     interacted.current = true;
-    if (next.mode === "photo" && places.find(place => place.id === next.destinationId)?.photoKind === "atmosphere") next = { ...next, destinationId: defaultPreference.destinationId };
-    if (next.mode !== mode || next.destinationId !== destination.id) setPrevious({ place: destination, mode });
+    if (next.mode === "photo" && places.find(place => place.id === next.destinationId)?.photoKind === "atmosphere") {
+      next = { ...next, destinationId: defaultPreference.destinationId };
+    }
     setPreference(next);
     try { localStorage.setItem(STORAGE_KEY, JSON.stringify(next)); } catch { /* Memory-only mode is still fully usable. */ }
   };
-  useEffect(() => {
-    if (!rotation.enabled || deterministic || studioOpen || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    const timer = setInterval(() => {
-      if (paused.current.pointer || paused.current.focus || document.hidden || document.querySelector("dialog[open]") || document.activeElement?.matches("input, textarea, select")) return;
-      const index = Math.max(0, places.findIndex(place=>place.id === preference.destinationId));
-      setPrevious({ place: places[index], mode });
-      const next = { ...preference, destinationId: nextGalleryDestination(places, preference.destinationId, mode === "photo").id };
-      setPreference(next);
-      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(next)); } catch { /* Preference remains available in memory. */ }
-    }, rotation.interval);
-    return ()=>clearInterval(timer);
-  }, [rotation, deterministic, studioOpen, places, preference, mode]);
-  const updateRotation = (next: typeof rotation) => { setRotation(next); try { localStorage.setItem(ROTATION_KEY, JSON.stringify(next)); } catch { /* Preference remains available in memory. */ } };
-  const rotationInterval = ROTATION_INTERVALS.includes(rotation.interval as typeof ROTATION_INTERVALS[number])
-    ? rotation.interval
-    : 30000;
 
   return (
-    <main className="editorial-home" data-testid="home-gallery" data-aesthetic={mode} data-destination={destination.id}>
-      <section className="home-cover" aria-labelledby="home-title" data-surface="stage"
-        onPointerEnter={() => { paused.current.pointer = true; }} onPointerLeave={() => { paused.current.pointer = false; }}
-        onFocusCapture={() => { paused.current.focus = true; }} onBlurCapture={e => { paused.current.focus = e.currentTarget.contains(e.relatedTarget); }}>
-        {previous && <div className="home-landscape home-landscape-previous" data-aesthetic={previous.mode} aria-hidden="true" onAnimationEnd={() => setPrevious(null)}>{previous.mode === "photo" ? <Image fill unoptimized={previous.place.custom || previous.place.photo.src.startsWith("/api/gallery/")} src={previous.place.photo.src} alt="" sizes="100vw" className="home-cover-image" style={{ objectPosition: previous.place.photo.position }} onError={e => { e.currentTarget.dataset.failed = ""; }}/> : <LandscapeSketch scene={previous.place.id} parameters={previous.place.visual} name={previous.place.name} className="home-cover-sketch"/>}</div>}
-        <div className="home-landscape" data-testid="hero-landscape" data-aesthetic={mode} data-destination={destination.id}>
-          {mode === "photo" ? (
-            <Image key={destination.id} preload fill unoptimized={destination.custom || destination.photo.src.startsWith("/api/gallery/")} src={destination.photo.src} alt={destination.photo.alt}
-              sizes="100vw" className="home-cover-image" style={{ objectPosition: destination.photo.position }} onError={e => { e.currentTarget.dataset.failed = ""; }} />
-          ) : (
-            <LandscapeSketch key={destination.id} scene={destination.id} parameters={destination.visual} name={destination.name} className="home-cover-sketch" />
-          )}
-        </div>
-        <div aria-hidden="true" className="home-cover-shade" />
-        <div className="home-cover-content">
-          <header className="home-navigation page-container">
-            <div className="home-brand">
-              <p className="home-wordmark">Serendipity</p>
-              <p className="home-brand-caption">私人旅行手账</p>
-            </div>
-            <nav className="home-navigation-actions" aria-label="主导航">
-              <Link href="/trips" className="home-navigation-link">
-                我的旅行
-              </Link>
-              <Link href="/settings" title="个人设置" aria-label="个人设置" className="home-settings-link">
-                <Settings aria-hidden="true" size={16} strokeWidth={1.5} />
-              </Link>
-            </nav>
-          </header>
-
-          <div className="home-cover-story page-container">
-            <div className="home-cover-introduction">
-            <h1 id="home-title" className="home-cover-title">
-              <span>从一句向往出发</span>
-              <span>写成一趟笃定的旅程</span>
-            </h1>
-            <p className="home-cover-description">
-              写下想去的地方、同行的人和喜欢的节奏，排成每天能照着走的行程。
-            </p>
-            </div>
-            <TripDraftForm ref={formRef} />
+    <main className={`editorial-home ${styles.home}`} data-testid="home-gallery" data-aesthetic={mode} data-destination={destination.id}>
+      <TopoMapCanvas active={Boolean(hoveredPlace)} destinationId={hoveredPlace ?? destination.id} sliceDestinationIds={featuredPlaces.map(place => place.id)} />
+      <section className={styles.stage} aria-labelledby="home-title" data-surface="stage" onPointerLeave={() => setHoveredPlace(null)}>
+        <header className={styles.topNav}>
+          <Link href="/" className={styles.brand} aria-label="迹遇 TraceMe 首页"><strong>迹遇</strong><span>TraceMe</span></Link>
+          <nav className={styles.navActions} aria-label="主导航">
+            <SavedTripsDrawer triggerClassName={styles.navSummary} />
+            <Link href="/settings" className={styles.navLink} aria-label="偏好设置"><Settings size={14} aria-hidden="true"/>偏好设置</Link>
+            <button type="button" data-review="open-studio" aria-haspopup="dialog" className={`${styles.navLink} ${styles.studioButton}`} onClick={() => setStudioOpen(true)}><Compass size={14} aria-hidden="true"/>造景</button>
+          </nav>
+        </header>
+        <div className={styles.stageContent}>
+          <p className={styles.eyebrow}><i aria-hidden="true"/> TRACE YOUR NEXT JOURNEY</p>
+          <h1 id="home-title" className={styles.headline}><span>从一句向往出发，</span><span>显影一趟笃定的旅程。</span></h1>
+          <p className={`${styles.lede} home-cover-description`}>山海、街巷与自在的节奏，都可以从一句话开始。</p>
+          <TripDraftForm ref={formRef} featuredPrompt={destination.prompt}/>
+          <div className={styles.sampleLinks} aria-label="示范旅程">
+            <span className={styles.sampleLinksLead}>或先翻看示范旅程：</span>
+            {sampleTrips.map((trip, index) => <span className={styles.sampleLinkItem} key={trip.destination}>
+              {index > 0 && <span className={styles.sampleLinkSeparator} aria-hidden="true">·</span>}
+              <SampleTripCard trip={trip} mode={mode} onStartPlanning={() => formRef.current?.fillInspiration(trip.planningRequest)}/>
+            </span>)}
           </div>
-
-          <div className="home-gallery-colophon page-container">
-            <aside className="home-nameplate" data-testid="destination-nameplate" aria-label="当前风景介绍">
-              <div className="home-place-heading" aria-live={rotation.enabled ? "off" : "polite"}>
-                <div className="home-place-title"><h2><MapPin aria-hidden="true" size={14} strokeWidth={1.4} />{destination.name}</h2><span className="home-place-region">{destination.region.replaceAll(" · ", "")} · {destination.season.split(" · ")[0]}</span><button type="button" onClick={() => formRef.current?.fillInspiration(destination.prompt)}>想去这里</button></div>
-                <p className="home-place-note max-sm:hidden">{fieldNote}</p>
-              </div>
-            </aside>
-            {/* One compact horizontal row pinned to the bottom-right edge. Every
-                label is a short word so the dock stays narrow and the bamboo
-                raft in the middle of the sketch is never covered. */}
-            <div className="home-gallery-dock">
-              <div className="home-aesthetic-switch" role="group" aria-label="风景样式">
-                <button type="button" aria-label="实景" aria-pressed={mode === "photo"} onClick={() => choose({ ...preference, mode: "photo" })}><Camera aria-hidden="true" size={13} strokeWidth={1.5} />实景</button>
-                <button type="button" aria-label="素描" aria-pressed={mode === "sketch"} onClick={() => choose({ ...preference, mode: "sketch" })}><Feather aria-hidden="true" size={13} strokeWidth={1.5} />素描</button>
-              </div>
-              <button className="home-next-landscape" type="button" aria-label="换一处风景" onClick={() => choose({ ...preference, destinationId: nextGalleryDestination(places, destination.id, mode === "photo").id })}>
-                <Shuffle aria-hidden="true" size={13} strokeWidth={1.5} />换一处
+          <div className={styles.sliceLayer} aria-label="灵感风景切片">
+            {featuredPlaces.map((place, index) => <article key={place.id} className={styles.slice} onPointerEnter={() => setHoveredPlace(place.id)} onPointerLeave={() => setHoveredPlace(null)}>
+              <button type="button" onClick={() => formRef.current?.fillInspiration(place.prompt)} data-destination={place.id} aria-label={`把${place.name}的灵感带入取景框`}>
+                {mode === "photo" ? (
+                  <div data-testid={index === 0 ? "hero-landscape" : undefined} data-aesthetic={mode} data-destination={place.id}>
+                    <Image src={place.photo.src} alt={index === 0 ? place.photo.alt : ""} width={index === 0 ? 1920 : 480} height={index === 0 ? 1100 : 250} sizes={index === 0 ? "100vw" : "(max-width: 1100px) 150px, 246px"} preload={index === 0} unoptimized={place.custom || place.photo.src.startsWith("/api/gallery/")} onError={event => { event.currentTarget.dataset.failed = ""; }}/>
+                  </div>
+                ) : (
+                  <div data-testid={index === 0 ? "hero-landscape" : undefined} data-aesthetic={mode} data-destination={place.id}>
+                    <LandscapeSketch scene={place.id} parameters={place.visual} name={place.name} className={styles.sliceSketch}/>
+                  </div>
+                )}
+                <span className={styles.sliceLabel} data-testid="home-slice-caption"><strong>{place.name} · {place.region.split(" · ")[0]}</strong><span>{sliceCoordinates(place.coordinates)}</span></span>
               </button>
-              <details className="home-rotation">
-                <summary aria-label="更多风景选项"><MoreHorizontal aria-hidden="true" size={16} /></summary>
-                <div className="home-rotation-panel">
-                  <button type="button" role="switch" aria-label="自动换景" aria-checked={rotation.enabled} onClick={()=>updateRotation({ ...rotation, enabled: !rotation.enabled })} className="home-rotation-switch">自动换景</button>
-                  <label>换景间隔<select aria-label="换景间隔" value={rotationInterval} onChange={e=>updateRotation({ ...rotation, interval: Number(e.target.value) })} onClick={e=>e.stopPropagation()}>
-                    <option value={30000}>30 秒</option>
-                    <option value={60000}>1 分钟</option>
-                    <option value={300000}>5 分钟</option>
-                  </select></label>
-                  <button type="button" data-review="open-studio" aria-haspopup="dialog" className="home-studio-trigger" onClick={() => setStudioOpen(true)}><Plus aria-hidden="true" size={16} />新建风景</button>
-                </div>
-              </details>
-            </div>
+            </article>)}
           </div>
         </div>
-        {studioOpen && <GalleryStudio places={places} dialogOnly onOpenChange={setStudioOpen} onApply={(place, mode)=>{ setPlaces(current=>current.some(p=>p.id===place.id) ? current : [...current, place]); choose({ ...preference, mode, destinationId: place.id }); }}/>}
+        {studioOpen && <GalleryStudio places={places} dialogOnly onOpenChange={setStudioOpen} onApply={(place, nextMode) => {
+          setPlaces(current => current.some(item => item.id === place.id) ? current : [...current, place]);
+          choose({ ...preference, mode: nextMode, destinationId: place.id });
+        }}/>}
       </section>
-
-      <section id="sample-trips" className="home-showcase" aria-labelledby="lookbook-title">
-        <div className="page-container">
-          <div className="home-section-heading">
-            <h2 id="lookbook-title" className="home-section-title">三份示范行程</h2>
-            <p className="home-section-note">
-              每份都排好了每天几点去哪、怎么过去、花多少钱，点开看看完整的样子。
-            </p>
-          </div>
-          <div className="home-sample-grid">
-            {sampleTrips.map((trip) => (
-              <SampleTripCard key={trip.destination} trip={trip} mode={mode} onStartPlanning={() => formRef.current?.fillInspiration(trip.planningRequest)} />
-            ))}
-          </div>
-        </div>
-      </section>
-
-      <footer className="home-footer">
-        <div className="page-container">
-          <div className="home-footer-colophon">
-            <p>{mode === "photo" ? `首页照片：${destination.name}，${destination.photo.author} 摄，${destination.photo.license}` : `首页素描：${destination.name}，原创插画`}</p>
-            {mode === "photo" && <a href={destination.photo.source} className="home-license-link" target="_blank" rel="noreferrer">
-              查看图片许可<ExternalLink aria-hidden="true" size={12} />
-            </a>}
-          </div>
-          <details className="home-gallery-credits">
-            <summary>图片来源</summary>
-            <p>照片经过缩放和调暗，原图和修改版都遵循下面列出的许可。素描是原创插画，不代表实景。</p>
-            <ul>
-              {[...places.map((place) => ({ name: place.name, photo: place.photo })), ...Object.entries(samplePhotography).map(([name, photo]) => ({ name, photo }))].map(({ name, photo }, index) => (
-                <li key={`${name}-${index}`}><span>{name}，{photo.author}</span><a href={photo.source} target="_blank" rel="noreferrer">原图</a><a href={photo.licenseUrl} target="_blank" rel="noreferrer">{photo.license}</a></li>
-              ))}
-            </ul>
-          </details>
-        </div>
-      </footer>
     </main>
   );
 }

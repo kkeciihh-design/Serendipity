@@ -43,13 +43,17 @@ async function screenshotAtHeight(html: string, prefix: string, renderHeight: nu
       if (!document.body.textContent?.includes("关键时间红线") || !document.querySelector(".event")) throw new Error("EMPTY_DOCUMENT");
     });
     const metadata = await page.evaluate(({ height, parts }) => {
+      const header = document.querySelector<HTMLElement>("body>header")!;
+      // Historical exports may still include an internal revision paragraph.
+      // Drop it before measuring sheets and checking retained itinerary content.
+      for (const paragraph of header.querySelectorAll("p")) {
+        if (/^计划\s*V\s*\d+/i.test(paragraph.textContent?.trim() ?? "")) paragraph.remove();
+      }
       const originalText = document.body.textContent!.replace(/\s/g, "");
       const originalEvents = [...document.querySelectorAll<HTMLElement>("[data-event]")].map((e) => e.dataset.event!);
       const days = [...document.querySelectorAll<HTMLElement>(".day")];
       const sheets: HTMLElement[] = [];
       const units: { node: HTMLElement; day: string; newDay?: boolean }[] = [];
-      const header = document.querySelector<HTMLElement>("body>header")!;
-      const versionLabel = [...header.querySelectorAll("p")].find((p) => p.textContent?.startsWith("计划 V"))?.textContent ?? "";
       const footer = document.querySelector<HTMLElement>("body>footer")!;
       // Preserve the entire document for short trips when it fits the verified cap.
       const fullHeight = document.documentElement.scrollHeight;
@@ -117,7 +121,7 @@ async function screenshotAtHeight(html: string, prefix: string, renderHeight: nu
       if (sheets.map((sheet) => sheet.textContent).join("").replace(/\s/g, "") !== originalText) throw new Error("MISSING_CONTENT");
       const result = sheets.map((sheet, i) => {
         const dates = [...new Set([...sheet.querySelectorAll<HTMLElement>("[data-day],.day")].map((e) => e.dataset.day ?? e.id.slice(4)))];
-        const label = document.createElement("div"); label.className = "part-label"; label.textContent = `SERENDIPITY · 旅行长图 · 第 ${i + 1} / ${sheets.length} 张 · ${dates.join(" / ") || "总览"} · ${versionLabel}`;
+        const label = document.createElement("div"); label.className = "part-label"; label.textContent = `SERENDIPITY · 旅行长图 · 第 ${i + 1} / ${sheets.length} 张 · ${dates.join(" / ") || "总览"}`;
         const end = document.createElement("div"); end.className = "part-end"; end.textContent = i + 1 < sheets.length ? `本张结束 · 请继续第 ${i + 2} 张` : "全部资料结束 · 保存全部图片，随时翻阅";
         sheet.prepend(label); sheet.append(end); sheet.dataset.part = String(i + 1);
         const h = Math.ceil(sheet.getBoundingClientRect().height);

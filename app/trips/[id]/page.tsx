@@ -70,12 +70,12 @@ export default async function TripDetailPage({
         <TripEditor
           coverPhoto={coverPhoto}
           navigation={
-            <nav className="flex items-center justify-between gap-3 border-b border-stage-line pb-3" aria-label="旅行导航">
+            <nav className="flex flex-wrap items-center justify-between gap-3 border-b border-stage-line pb-3" aria-label="旅行导航">
               <div className="flex min-w-0 items-center gap-4">
                 <Link className="relative inline-flex h-(--control-h-sm) shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-stage-line bg-stage-fill px-3 text-small text-stage-fg hover:bg-stage-fill-hover before:absolute before:-inset-1.5" href="/trips">
-                  ← 我的旅行
+                  ← 已存旅程
                 </Link>
-                <span className="hidden truncate text-caption text-stage-fg-tertiary lg:inline">Serendipity</span>
+                <span className="hidden truncate text-caption text-stage-fg-tertiary lg:inline">迹遇 · TraceMe</span>
               </div>
               <div className="flex shrink-0 items-center gap-1.5 sm:gap-2.5">
                 <Link href="/" className="relative inline-flex h-(--control-h-sm) items-center whitespace-nowrap px-2 text-small text-stage-fg-secondary hover:text-stage-fg before:absolute before:-inset-1.5">返回首页</Link>

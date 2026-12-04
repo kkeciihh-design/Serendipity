@@ -1,4 +1,4 @@
-export const metadata = { title: "开始旅行 · Serendipity" };
+export const metadata = { title: "开始旅行" };
 import { requirePageAppAccess } from "@/lib/page-access";
 import { HomeGallery } from "./components/home-gallery";
 

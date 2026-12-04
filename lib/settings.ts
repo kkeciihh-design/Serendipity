@@ -13,6 +13,7 @@ import { getDatabaseUrl } from "./data-directory";
 import {
   DEFAULT_BASE_PROMPT,
   DEFAULT_SYSTEM_PROMPT,
+  LEGACY_DEFAULT_BASE_PROMPT,
 } from "./prompt-defaults";
 
 const SINGLETON_ID = "singleton";
@@ -71,7 +72,6 @@ const promptSchema = z.object({
   basePrompt: z
     .string()
     .trim()
-    .min(1, "基础 Prompt 不能为空。")
     .max(PROMPT_MAX_LENGTH, `基础 Prompt 最多 ${PROMPT_MAX_LENGTH} 字。`),
   systemPrompt: z
     .string()
@@ -273,7 +273,7 @@ export async function getSafeSettings(): Promise<SafeSettings> {
     },
     prompts: {
       version: record.promptVersion,
-      basePrompt: record.basePrompt,
+      basePrompt: record.basePrompt === LEGACY_DEFAULT_BASE_PROMPT ? DEFAULT_BASE_PROMPT : record.basePrompt,
       systemPrompt: record.systemPrompt,
     },
     search: {

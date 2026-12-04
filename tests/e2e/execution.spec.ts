@@ -55,10 +55,11 @@ test("T20: denied geolocation, manual arrival/completion, refresh/reopen and mob
   const reopened = await browser.newPage(); await open(reopened, trip.id); await expect(reopened.getByText(/已完成 1 \//)).toBeVisible(); await reopened.close();
   await page.setViewportSize({ width: 390, height: 844 });
   await page.getByRole("navigation", { name: "行程视图" }).getByRole("link", { name: "地图", exact: true }).click();
-  await expect(page.getByRole("tabpanel", { name: "地图", exact: true })).toBeVisible();
+  await expect(page.locator("#plan-panel-map")).toBeVisible();
   const nav = page.getByRole("navigation", { name: "行程视图" });
-  for (const [label, name] of [["清单", "出发前清单"], ["预算", "预算"], ["更多", "更多"], ["行程", "每日行程"]]) {
-    await nav.getByRole("button", { name: label, exact: true }).click(); await expect(page.getByRole(label === "更多" ? "region" : "tabpanel", { name, exact: true })).toBeVisible();
+  for (const [label, view] of [["准备", "checklist"], ["预算", "budget"], ["行程", "timeline"]]) {
+    await nav.getByRole("button", { name: label, exact: true }).click();
+    await expect(page.locator(`#plan-panel-${view}`)).toBeVisible();
   }
   const row = await db.trip.findUniqueOrThrow({ where: { id: trip.id }, include: { request: true, currentPlanVersion: true } });
   await fs.writeFile(path.join(evidence, "synthetic-demo.json"), JSON.stringify(row, null, 2));

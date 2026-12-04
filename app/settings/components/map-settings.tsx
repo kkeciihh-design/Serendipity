@@ -1,6 +1,5 @@
 "use client";
 import { useEffect, useState } from "react";
-import { SourceCheck } from "./source-check";
 import type { SafeMapSettings } from "@/lib/map-settings";
 import { MapCanvas } from "@/app/components/map-canvas";
 
@@ -39,8 +38,8 @@ export function MapSettings({ csrfToken }: { csrfToken: string }) {
     finally { setBusy(false); }
   };
   return <section id="map-settings" className="dashboard-card" aria-label="地图服务设置">
-    <div className="settings-card-head"><h2>地图</h2><span className="settings-chip" data-tone="success">{settings?.provider === "amap" ? "高德地图" : "OpenStreetMap"}</span></div>
-    <SourceCheck source="osm" name="OpenStreetMap · 地图" csrfToken={csrfToken}/><SourceCheck source="nominatim" name="Nominatim · 地理编码" csrfToken={csrfToken}/>
+    <div className="settings-card-head"><h2>地图服务</h2><span className="settings-chip" data-tone="success">{settings?.provider === "amap" ? "高德地图" : "OpenStreetMap"}</span></div>
+    <p className="settings-help">默认使用免费地图，无需 Key；也可按需配置高德地图。</p>
     <details className="source-details settings-advanced"><summary>使用范围与许可</summary><p>适合本机个人旅行规划。公共地点搜索由 Nominatim 提供，手动提交、每秒最多一次，缓存 24 小时。请使用公共地标；不提供批量离线下载。</p><div className="settings-links"><a href="https://operations.osmfoundation.org/policies/nominatim/" target="_blank" rel="noreferrer">搜索使用规则</a><a href="https://operations.osmfoundation.org/policies/tiles/" target="_blank" rel="noreferrer">地图使用规则</a><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">署名与许可</a></div></details>
     <div className="settings-actions">
       {settings?.provider === "amap" ? <button disabled={busy} onClick={() => void save(true)} className="settings-btn" data-variant="secondary">切回免费地图</button> : <button disabled={busy || !settings} className="settings-btn" data-variant="secondary" onClick={() => { setTestToken(""); setReady(false); setFreePreview(true); setPreviewId((value) => value + 1); }}>测试免费地图加载</button>}

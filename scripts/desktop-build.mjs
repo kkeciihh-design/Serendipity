@@ -6,11 +6,12 @@ import { createHash, randomUUID } from "node:crypto";
 import { execFile, spawn } from "node:child_process";
 import { createRequire } from "node:module";
 import { promisify } from "node:util";
-import { acquireLock, saveJson } from "./desktop-runtime.mjs";
+import { acquireLock, buildDistDirectory, saveJson } from "./desktop-runtime.mjs";
 
 const execFileAsync = promisify(execFile);
 const require = createRequire(import.meta.url);
 const metadataName = "desktop-build.json";
+const artifactRoot = (config) => config.buildRoot ?? config.projectRoot;
 const sourceDirectories = new Set(["app", "lib", "scripts", "prisma", "public", "types", "src"]);
 const excludedDirectories = new Set(["node_modules", "tests", "__tests__", "docs", "data", "logs", "test-data", "test-results", ".git"]);
 const rootInputs = /^(?:package\.json|package-lock\.json|npm-shrinkwrap\.json|yarn\.lock|pnpm-lock\.yaml|bun\.lockb?|\.npmrc|\.nvmrc|\.node-version|\.env(?:\..*)?|(?:next|postcss|tailwind|babel|eslint)\.config\.[^/]+|\.babelrc(?:\.[^/]+)?|tsconfig(?:\.[^/]+)?\.json|jsconfig\.json|(?:proxy|middleware|instrumentation|instrumentation-client)\.[cm]?[jt]sx?)$/;
@@ -18,7 +19,7 @@ const compileEnvironmentKeys = ["NODE_ENV", "NODE_PATH", "BROWSERSLIST", "BROWSE
 // These tools run separately; none is part of the application or its launcher.
 // Unknown scripts remain inputs so new runtime workers are not silently missed.
 const auxiliaryScript = /^scripts\/(?:windows\/|(?:capture-|verify-|collect-phase|create-phase|profile-|probe-|measure-|prepare-gallery-additions\.|repair-evening-returns\.|export-for-review\.|export-review-core\.|final-acceptance\.|clean-test-data\.|run-isolated-tests\.|start-test-server\.|retired-verification\.))/;
-const generatedTypes = /^(?:\.\/)?\.next(?:-[^/]+)?\/(?:dev\/)?types(?:\/|$)/;
+const generatedTypes = /^(?:\.\/)?(?:[^/]+\/)*\.next(?:-[^/]+)?\/(?:dev\/)?types(?:\/|$)/;
 
 function readTsconfig(filename) {
   const parsed = require("typescript").parseConfigFileTextToJson(filename, fs.readFileSync(filename, "utf8").replace(/^\uFEFF/, ""));
@@ -111,25 +112,27 @@ function writeBuildTsconfig(config, buildDirectory) {
   const rootConfig = readTsconfig(path.join(config.projectRoot, "tsconfig.json"));
   // Keep source paths relative to the root config; only this build's generated
   // route validators are included. Next never rewrites the developer's config.
+  const cacheDirectory = path.join(artifactRoot(config), buildDirectory, "cache");
+  const relativeProjectRoot = path.relative(cacheDirectory, config.projectRoot).split(path.sep).join("/");
   const include = (rootConfig.include ?? ["**/*"]).filter((entry) => !generatedTypes.test(entry.replaceAll("\\", "/")))
-    .map((entry) => path.isAbsolute(entry) ? entry : `../../${entry}`);
+    .map((entry) => path.isAbsolute(entry) ? entry : relativeProjectRoot + "/" + entry);
   // Next preserves cache/ while cleaning distDir at the start of a build.
-  fs.mkdirSync(path.join(config.projectRoot, buildDirectory, "cache"), { recursive: true });
-  saveJson(path.join(config.projectRoot, buildDirectory, "cache/tsconfig.json"), {
-    extends: "../../tsconfig.json", include: [...include, "../types/**/*.ts"],
+  fs.mkdirSync(cacheDirectory, { recursive: true });
+  saveJson(path.join(cacheDirectory, "tsconfig.json"), {
+    extends: relativeProjectRoot + "/tsconfig.json", include: [...include, "../types/**/*.ts"],
   });
 }
 
 function seedCompileCache(config, buildDirectory, candidates, nodeVersion, log, completedDirectory) {
   for (const directory of new Set(candidates)) {
     if (directory === buildDirectory || !/^\.next-[a-z0-9-]+$/.test(directory)) continue;
-    const source = path.join(config.projectRoot, directory);
+    const source = path.join(artifactRoot(config), directory);
     try {
       if (directory !== completedDirectory) {
         const metadata = JSON.parse(fs.readFileSync(path.join(source, metadataName), "utf8"));
         if (metadata.nodeVersion !== nodeVersion || !verifiedBuild(config, directory, metadata.fingerprint, nodeVersion)) continue;
       }
-      fs.mkdirSync(path.join(config.projectRoot, buildDirectory, "cache"), { recursive: true });
+      fs.mkdirSync(path.join(artifactRoot(config), buildDirectory, "cache"), { recursive: true });
       const copied = [];
       // Never inherit runtime/fetch caches, server bundles or business data.
       // .rscinfo keeps Next's compilation salt stable, otherwise webpack would
@@ -137,7 +140,7 @@ function seedCompileCache(config, buildDirectory, candidates, nodeVersion, log, 
       for (const name of ["webpack", "swc", ".tsbuildinfo", ".rscinfo"]) {
         const from = path.join(source, "cache", name);
         if (!fs.existsSync(from) || fs.lstatSync(from).isSymbolicLink()) continue;
-        fs.cpSync(from, path.join(config.projectRoot, buildDirectory, "cache", name), {
+        fs.cpSync(from, path.join(artifactRoot(config), buildDirectory, "cache", name), {
           recursive: true, filter: (filename) => !fs.lstatSync(filename).isSymbolicLink(),
         });
         copied.push(name);
@@ -172,7 +175,7 @@ async function runtimeVersion(config, env) {
 
 function verifiedBuild(config, directory, fingerprint, nodeVersion) {
   if (typeof directory !== "string" || !/^\.next-[a-z0-9-]+$/.test(directory)) return false;
-  const buildPath = path.join(config.projectRoot, directory);
+  const buildPath = path.join(artifactRoot(config), directory);
   try {
     if (!fs.lstatSync(buildPath).isDirectory()) return false;
     const metadata = JSON.parse(fs.readFileSync(path.join(buildPath, metadataName), "utf8"));
@@ -185,7 +188,7 @@ function verifiedBuild(config, directory, fingerprint, nodeVersion) {
 }
 
 function rememberBuildUse(config, directory, configFile) {
-  const filename = path.join(config.projectRoot, directory, metadataName);
+  const filename = path.join(artifactRoot(config), directory, metadataName);
   let metadata;
   try { metadata = JSON.parse(fs.readFileSync(filename, "utf8")); }
   catch (error) { if (error.code === "ENOENT" || error instanceof SyntaxError) return; throw error; }
@@ -249,7 +252,8 @@ export async function prepareDesktopBuild(config, options = {}) {
     const nodeVersion = await runtimeVersion(config, env);
     rememberBuildUse(config, config.buildDirectory, options.configFile);
     let snapshot = sourceSnapshot(config, nodeVersion, env);
-    const candidates = [config.buildDirectory, ...fs.readdirSync(config.projectRoot).filter((name) => /^\.next-auto-[a-z0-9-]+$/.test(name)).sort()];
+    fs.mkdirSync(artifactRoot(config), { recursive: true });
+    const candidates = [config.buildDirectory, ...fs.readdirSync(artifactRoot(config)).filter((name) => /^\.next-auto-[a-z0-9-]+$/.test(name)).sort()];
     for (const directory of new Set(candidates)) {
       if (verifiedBuild(config, directory, snapshot.fingerprint, nodeVersion)) {
         rememberBuildUse(config, directory, options.configFile);
@@ -274,7 +278,7 @@ export async function prepareDesktopBuild(config, options = {}) {
     async function compile(fingerprint, sourceAttempt) {
       while (true) {
         const buildDirectory = `.next-auto-${fingerprint.slice(0, 12)}-${randomUUID().slice(0, 8)}`;
-        const buildPath = path.join(config.projectRoot, buildDirectory);
+        const buildPath = path.join(artifactRoot(config), buildDirectory);
         // Reserve a new directory. A failed build never edits an older artifact.
         fs.mkdirSync(buildPath);
         saveJson(path.join(buildPath, "desktop-build-pending.json"), { version: 1, projectRoot: fs.realpathSync(config.projectRoot), createdAt: new Date().toISOString() });
@@ -292,7 +296,7 @@ export async function prepareDesktopBuild(config, options = {}) {
             command: config.nodePath,
             args: [path.join(config.projectRoot, "node_modules/next/dist/bin/next"), "build", "--webpack"],
             cwd: config.projectRoot,
-            env: { ...env, SERENDIPITY_BUILD_DIR: buildDirectory, SERENDIPITY_DESKTOP_BUILD: "1", SERENDIPITY_DATA_DIR: guard, DATABASE_URL: `file:${databasePath.replaceAll("\\", "/")}` },
+            env: { ...env, SERENDIPITY_BUILD_DIR: buildDistDirectory(config, buildDirectory), SERENDIPITY_DESKTOP_BUILD: "1", SERENDIPITY_DATA_DIR: guard, DATABASE_URL: `file:${databasePath.replaceAll("\\", "/")}` },
             windowsHide: true, stdio: ["ignore", log, log], logPath, onProgress: options.onProgress,
           };
           try {

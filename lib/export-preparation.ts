@@ -2,6 +2,7 @@ import { checklistGroups } from "./checklist";
 import type { ChecklistItem } from "./checklist";
 import type { ExportSnapshot } from "./export-snapshot";
 import { sanitizeTravelerText } from "./content-sanitizer";
+import { projectExportAdvisorySource } from "./export-advisories";
 import { projectExportDays, stayDepartureSummary } from "./export-projection";
 
 export type PreparationEntry = {
@@ -192,6 +193,7 @@ export function projectPreparation(
 
   for (const advisory of snapshot.advisories?.items ?? []) {
     if (!dates.includes(advisory.date)) continue;
+    const source = projectExportAdvisorySource(advisory);
     const target = advisory.checklistItemId ? byId.get(advisory.checklistItemId) :
       advisory.eventIds.map((id) => byEventId.get(id)).find(Boolean);
     const entry = target ? entryBySource.get(target.id) : undefined;
@@ -201,11 +203,13 @@ export function projectPreparation(
       const generic = /^(?:建议提前在官方渠道核对预约要求与本人预约结果|建议提前联系酒店确认入住与寄存时段)[。；]?$/.test(cleanPreparationText(advisory.recommendation));
       if (!generic || !entry.note.length) appendUnique(entry.note, advisory.recommendation);
       if (advisory.severity === "action") appendUnique(entry.note, advisory.reason);
+      if (source) appendUnique(entry.note, source);
       continue;
     }
     const notes: string[] = [];
     appendUnique(notes, advisory.recommendation || advisory.reason);
     if (advisory.severity === "action") appendUnique(notes, advisory.reason);
+    if (source) appendUnique(notes, source);
     entries.push({
       checkbox: false,
       completed: false,

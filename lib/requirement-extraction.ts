@@ -3,6 +3,7 @@ import { deriveRequestContingencies } from "./activity-conditions";
 import { completeText } from "./ai-adapter";
 import { storedAIConfiguration } from "./settings";
 import { PLANNING_COMPLETION_TIMEOUT_MS } from "./planning-timeouts";
+import { logAIError, logRuntimeEvent, newAIDiagnostics, startRuntimeStep, stepDiagnostics, timedRuntimeStep, updateOperation, withRuntimeOperation } from "./ai-diagnostics";
 import { preserveExplicitTransportTimes } from "./trip-hard-constraints";
 import { preserveExplicitBudgetCap } from "./budget-limit";
 import { explicitTravelerCount, type RequestFactDiagnostic } from "./request-time-facts";
@@ -174,11 +175,12 @@ function normalizeAndValidate(
   return { snapshot, questions, assumptions, errors };
 }
 
-export const extractTripRequest = businessOperation(async function extractTripRequest(
-  tripId: string,
-  expectedRequestRevision: number,
-  options: { signal?: AbortSignal } = {},
-) {
+type ExtractionOptions = { signal?: AbortSignal; operationId?: string };
+export const extractTripRequest = businessOperation((tripId: string, expectedRequestRevision: number, options: ExtractionOptions = {}) =>
+  withRuntimeOperation(() => extract(tripId, expectedRequestRevision, options), { operationId: options.operationId }));
+
+async function extract(tripId: string, expectedRequestRevision: number, options: ExtractionOptions) {
+  updateOperation({ tripId, requestRevision: expectedRequestRevision });
   options.signal?.throwIfAborted();
   const record = await getTripRequestRecord(tripId);
   if (record.requestRevision !== expectedRequestRevision) {
@@ -196,7 +198,9 @@ export const extractTripRequest = businessOperation(async function extractTripRe
     );
   }
 
+  updateOperation({ provider: configuration.provider, model: configuration.model }, configuration.apiKey);
   const today = new Date();
+  const operationId = options.operationId ?? newAIDiagnostics().operationId;
   let repair: { rawOutput: string; errors: string[] } | undefined;
   let snapshot: RequestSnapshot | null = null;
   let questions: Awaited<ReturnType<typeof parseAIRequirementOutput>>["openQuestions"] = [];
@@ -215,10 +219,12 @@ export const extractTripRequest = businessOperation(async function extractTripRe
         today: requestToday(today),
         repair,
       }),
+      maxTokens: 2048,
       timeoutMs: PLANNING_COMPLETION_TIMEOUT_MS,
       signal: options.signal,
+      operationId,
+      stage: attempt === 1 ? "request.extract" : "request.repair",
     });
-    options.signal?.throwIfAborted();
 
     if (!completion.ok) {
       throw new TripRequestExtractionError(
@@ -226,7 +232,10 @@ export const extractTripRequest = businessOperation(async function extractTripRe
         completion.message,
       );
     }
+    options.signal?.throwIfAborted();
 
+    const validationStage = attempt === 1 ? "request.validate" : "request.repair.validate";
+    const validationStartedAt = startRuntimeStep(validationStage);
     try {
       const output = parseAIRequirementOutput(completion.content);
       const result = normalizeAndValidate(
@@ -240,8 +249,10 @@ export const extractTripRequest = businessOperation(async function extractTripRe
       snapshot = result.snapshot;
       questions = result.questions;
       assumptions = result.assumptions;
+      void logRuntimeEvent(stepDiagnostics(validationStage, validationStartedAt), "success");
       break;
     } catch (error) {
+      await logAIError(stepDiagnostics(validationStage, validationStartedAt), error, "invalid_output", attempt === 1, [configuration.apiKey]);
       const message =
         error instanceof Error ? error.message : "模型输出无法校验。";
       if (attempt === 2) {
@@ -258,21 +269,22 @@ export const extractTripRequest = businessOperation(async function extractTripRe
     );
   }
 
+  const validatedSnapshot = snapshot;
   try {
     options.signal?.throwIfAborted();
-    return await saveExtractionResult({
+    return await timedRuntimeStep("request.extract.save", () => saveExtractionResult({
       tripId,
       expectedRequestRevision,
       expectedOriginalRequest: record.originalRequest,
-      snapshot,
+      snapshot: validatedSnapshot,
       questions,
       assumptions,
       signal: options.signal,
-    });
+    }), saved => ({ requestRevision: saved.requestRevision }), options.signal);
   } catch (error) {
     if (error instanceof TripRequestValidationError) {
       throw new TripRequestExtractionError("invalid_output", error.message);
     }
     throw error;
   }
-});
+}

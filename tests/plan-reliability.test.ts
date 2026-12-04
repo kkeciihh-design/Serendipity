@@ -23,6 +23,7 @@ const capturedPrompts: string[] = [];
 const syntheticKey = randomUUID();
 
 beforeAll(async () => {
+  vi.stubEnv("SERENDIPITY_PLAN_ENGINE", "legacy"); // Retain coverage of the configurable monolithic engine.
   database = isolatedDatabase("phase10r-plans");
   prisma = new PrismaClient({ datasources: { db: { url: database.databaseUrl } } });
   trips = await import("../lib/trips");
@@ -51,6 +52,7 @@ afterAll(async () => {
   await new Promise<void>((resolve) => server.close(() => resolve()));
   await Promise.all([prisma.$disconnect(), trips.closeTripStore(), requests.closeTripRequestStore(), plans.closePlanStore(), settings.closeSettingsStore()]);
   database.cleanup();
+  vi.unstubAllEnvs();
 });
 
 async function confirm(tripId: string, revision: number, request: RequestSnapshot) {

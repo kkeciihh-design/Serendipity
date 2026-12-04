@@ -26,7 +26,7 @@ export default async function ExecutePage({ params }: { params: Promise<{ id: st
   return (
     <main className="bg-canvas pb-16 max-sm:pb-28">
       <EditorialCover photo={photo} nav={<TripWorkshopNav tripId={id} execution />} kicker={displayTitle} title="旅途中" note="一步一步走，下一站和返程时间都在这里。" />
-      <div className="mx-auto max-w-narrow space-y-6 px-(--gutter) py-6 md:py-8">
+      <div className="mx-auto max-w-page space-y-6 px-(--gutter) py-6 md:py-8">
         {trip.currentPlanVersionId ? <ExecutionPanel tripId={id} /> : <div className="rounded-lg bg-sunken px-4 py-6 text-center"><p className="text-small text-ink-secondary">这趟旅行还没有计划。先回到行程生成计划，再来这里。</p><Link className="app-primary-cta mt-4 inline-flex h-(--control-h-md) items-center justify-center gap-2 px-4 text-label max-md:h-(--touch-min)" href={`/trips/${id}`}>回到行程</Link></div>}
       </div>
     </main>

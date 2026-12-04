@@ -8,9 +8,8 @@ import { verificationEvidenceDirectory } from "./helpers/evidence-directory";
 import { planFixture, requestFixture } from "./helpers/plan-fixtures";
 import { completeAutoPlanningRequest } from "../lib/trip-auto-planning";
 import { calculateBudgetSummary, budgetFactorsFromSnapshot, costItemLineTotals } from "../lib/budget";
-import { validatePlan, type PlanContent } from "../lib/plan";
+import type { PlanContent } from "../lib/plan";
 import { dateAtDay, MAX_PLAN_EVENTS } from "../lib/trip-range";
-import type { RequestSnapshot } from "../lib/trip-request";
 import type { GeneratedCostDTO } from "../lib/generated-cost-contract";
 import type { StayInput } from "../lib/accommodations";
 
@@ -20,6 +19,7 @@ let database: ReturnType<typeof isolatedDatabase>, db: PrismaClient;
 let trips: typeof import("../lib/trips"), requests: typeof import("../lib/trip-request-service"), plans: typeof import("../lib/plan-service"), generation: typeof import("../lib/plan-generation"), extraction: typeof import("../lib/requirement-extraction"), settings: typeof import("../lib/settings"), stays: typeof import("../lib/accommodation-service"), exports: typeof import("../lib/export-service");
 const fixedNow = new Date("2026-11-05T04:00:00Z");
 beforeAll(async () => {
+  vi.stubEnv("SERENDIPITY_PLAN_ENGINE", "legacy"); // Existing full-plan DTO regression fixtures.
   database = isolatedDatabase("m1-services");
   db = new PrismaClient({ datasources: { db: { url: database.databaseUrl } } });
   vi.useFakeTimers({ toFake: ["Date"] }); vi.setSystemTime(fixedNow);
@@ -31,7 +31,7 @@ beforeAll(async () => {
 });
 afterAll(async () => {
   await Promise.all([trips?.closeTripStore(), requests?.closeTripRequestStore(), plans?.closePlanStore(), settings?.closeSettingsStore(), exports?.closeExportStore(), db?.$disconnect()]);
-  vi.useRealTimers(); vi.restoreAllMocks(); database?.cleanup();
+  vi.useRealTimers(); vi.restoreAllMocks(); vi.unstubAllEnvs(); database?.cleanup();
 });
 const snapshot = (days: number) => requestFixture(days, { destination: "大同", startDate: "2026-11-07", endDate: dateAtDay("2026-11-07", days), travelerCount: 3, budgetAmountCents: 2000000 });
 function evidence(name: string, value: unknown) {

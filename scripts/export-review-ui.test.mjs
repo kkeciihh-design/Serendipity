@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { chromium } from "playwright";
-import { review, clickReviewControl, selectReviewTab, visitReviewSample, openReviewCandidates, openReviewTransitDraft, openReviewTransferOrigin, openReviewBudgetAdoption, openReviewBudgetPolicy, openReviewActivityConditions, openReviewEvidence, openReviewRequestContingencies, openReviewWeatherGoals, reviewMobileExportOptions } from "./export-review-ui.mjs";
+import { review, clickReviewControl, selectReviewTab, openReviewStudio, openReviewSample, openReviewSavedTrips, reviewSampleFooter, visitReviewSample, visitReviewTimeline, openReviewCandidates, planReviewViews, reviewMobileExportOptions, reviewPreparationAdvisories, settingsReviewViews, reviewRuntimeLogs } from "./export-review-ui.mjs";
 
 let browser;
 before(async () => {
@@ -16,62 +16,122 @@ async function fixture(html, check) {
   finally { await page.close(); }
 }
 
-test("M6手机离线导出等待读取完成，按稳定标记收录且不生成文件", async () => {
+test("运行日志属于设置收录范围，等待只读面板加载结束", async () => {
+  assert.deepEqual(settingsReviewViews, ["ai-service", "sources", "gallery", "data-management", "runtime-logs"]);
+  await fixture(`<button id="tab-runtime-logs" role="tab" aria-selected="false" aria-controls="panel-runtime-logs" onclick="this.setAttribute('aria-selected','true');document.querySelector('section').hidden=false;setTimeout(()=>document.querySelector('[data-review]').removeAttribute('data-review-loading'),100)">运行日志</button><section id="panel-runtime-logs" hidden><div data-review="runtime-logs" data-review-loading="runtime-logs">暂无运行日志</div></section>`, async page => {
+    const panel = await reviewRuntimeLogs(page);
+    assert.equal(await panel.isVisible(), true);
+    assert.equal(await panel.locator("[data-review-loading]").count(), 0);
+  });
+});
+
+test("首页造景弹窗按稳定入口打开", async () => {
+  await fixture(`<button data-review="open-studio" onclick="document.querySelector('dialog').showModal()">灵感造景</button><dialog data-review="studio-dialog">造景</dialog>`, async page => {
+    assert.equal(await (await openReviewStudio(page)).isVisible(), true);
+  });
+});
+
+test("已存旅程抽屉保留打开关系与原生 Esc 关闭", async () => {
+  await fixture(`<button data-review="open-saved-trips" aria-controls="saved" aria-expanded="false" onclick="this.setAttribute('aria-expanded','true');document.querySelector('dialog').showModal()">收藏</button><dialog id="saved" data-review="saved-trips-dialog" onclose="document.querySelector('button').setAttribute('aria-expanded','false')">旅程</dialog>`, async page => {
+    const dialog = await openReviewSavedTrips(page);
+    assert.equal(await dialog.isVisible(), true);
+    await page.keyboard.press("Escape");
+    await dialog.waitFor({ state: "hidden" });
+  });
+});
+
+for (const clipped of [false, true]) test(`样本底部${clipped ? "遮挡须失败" : "留白可完整阅读"}`, async () => {
+  await fixture(`<dialog open data-testid="sample-trip-dialog" style="position:relative;width:500px;height:300px;padding:0"><div data-review="sample-scroll" style="height:240px;overflow:auto"><div data-testid="sample-trip-details" style="padding-bottom:24px"><div style="height:500px">预算与准备</div><p style="margin:0;height:30px">最后一段说明</p></div></div><footer data-review="sample-planning-footer" style="height:60px;${clipped ? "position:absolute;bottom:50px;width:100%" : ""}">规划类似旅程</footer></dialog>`, async page => {
+    if (clipped) await assert.rejects(reviewSampleFooter(page), /裁切/);
+    else await reviewSampleFooter(page);
+  });
+});
+
+test("旅行详情日期逐日访问且保持当前日期状态", async () => {
+  await fixture(`<div data-review="plan-days">
+    <button aria-pressed="true" onclick="document.querySelectorAll('[data-review=plan-days] button').forEach(button=>button.setAttribute('aria-pressed','false'));this.setAttribute('aria-pressed','true')">第一天</button>
+    <button aria-pressed="false" onclick="document.querySelectorAll('[data-review=plan-days] button').forEach(button=>button.setAttribute('aria-pressed','false'));this.setAttribute('aria-pressed','true')">第二天</button>
+  </div><div data-review="plan-day-content">日期内容</div>`, async page => {
+    const visited = [];
+    assert.deepEqual(await visitReviewTimeline(page, async () => {
+      visited.push(await page.locator('[data-review="plan-days"] button[aria-pressed="true"]').innerText());
+    }), { dayCount: 2 });
+    assert.deepEqual(visited, ["第一天", "第二天"]);
+  });
+});
+
+test("计划强校验只保留预算、地图和出发前清单", () => {
+  assert.deepEqual(planReviewViews, ["budget", "map", "checklist"]);
+});
+
+test("行前准备收录合并后的天气提示卡片，包括无提醒空态", async () => {
+  await fixture(`<section id="plan-panel-checklist"><section data-review="preparation-advisories" aria-label="天气与行前提示"><h4>天气与行前提示</h4><p>暂无需要特别留意的提醒。</p></section></section>`, async page => {
+    const card = await reviewPreparationAdvisories(page.locator("#plan-panel-checklist"));
+    assert.equal(await card.isVisible(), true);
+  });
+});
+
+for (const count of [0, 2]) test(`行前提示卡片数量为 ${count} 时明确失败`, async () => {
+  await fixture(`<section id="plan-panel-checklist">${'<section data-review="preparation-advisories">天气与提示</section>'.repeat(count)}</section>`, async page => {
+    await assert.rejects(reviewPreparationAdvisories(page.locator("#plan-panel-checklist")), /缺少唯一的天气与行前提示/);
+  });
+});
+
+test("设置页签按稳定面板关系打开设置面板", async () => {
+  await fixture(`<button id="settings-tab-sources" aria-selected="false" aria-controls="panel-sources" onclick="this.setAttribute('aria-selected','true');document.getElementById('panel-sources').hidden=false">地图与联网服务</button><section id="panel-sources" hidden>设置面板</section>`, async page => {
+    assert.equal(await (await selectReviewTab(page.locator("#settings-tab-sources"), "设置来源面板")).textContent(), "设置面板");
+  });
+});
+
+for (const checked of [true, false]) test(`M6手机导出等待读取完成，只读日期与${checked ? "默认勾选" : "已有未勾选"}的隐私状态且不生成`, async () => {
   await fixture(`<section data-review="mobile-export-options" data-review-loading="mobile-export">
-    <fieldset disabled><select aria-label="导出日期"><option>全部日期</option></select>
-    <label>改名后的地图开关<input data-review="mobile-export-map" type="checkbox" checked onchange="document.body.dataset.changed='yes'"></label>
+    <fieldset disabled><select data-review="mobile-export-date" aria-label="改名后的日期" onchange="document.body.dataset.changed='yes'"><option value="all">全部日期</option><option value="day-2" selected>第二天</option></select>
+    <label>隐藏住址与座位号<input data-review="mobile-export-privacy" type="checkbox" ${checked ? "checked" : ""} onchange="document.body.dataset.changed='yes'"></label>
     <button data-review="mobile-export-generate" onclick="document.body.dataset.generated='yes'">改名后的生成入口</button></fieldset></section>
     <script>setTimeout(() => { document.querySelector('fieldset').disabled=false; document.querySelector('section').removeAttribute('data-review-loading'); }, 100)</script>`, async page => {
     const panel = await reviewMobileExportOptions(page);
     assert.equal(await panel.isVisible(), true);
-    assert.equal(await review(panel, "mobile-export-map").isChecked(), true);
+    assert.equal(await review(panel, "mobile-export-date").inputValue(), "day-2");
+    assert.equal(await review(panel, "mobile-export-privacy").isChecked(), checked);
+    assert.equal(await panel.locator('input[type="checkbox"]').count(), 1);
     assert.equal(await page.locator("body").getAttribute("data-changed"), null);
     assert.equal(await page.locator("body").getAttribute("data-generated"), null);
   });
 });
 
-for (const state of ["missing", "duplicate", "disabled"]) test(`M6手机导出 ${state} 地图开关明确失败`, async () => {
-  const map = '<input data-review="mobile-export-map" type="checkbox">';
-  await fixture(`<section data-review="mobile-export-options"><fieldset ${state === "disabled" ? "disabled" : ""}>
-    <select aria-label="导出日期"><option>全部日期</option></select>
-    ${state === "missing" ? "" : state === "duplicate" ? map + map : map}
-    <button data-review="mobile-export-generate">生成</button></fieldset></section>`, async page => {
-    await assert.rejects(reviewMobileExportOptions(page), /离线地图选项或生成入口/);
+const mobileExportControls = {
+  date: '<select data-review="mobile-export-date"><option>全部日期</option></select>',
+  privacy: '<input data-review="mobile-export-privacy" type="checkbox" checked>',
+  generate: '<button data-review="mobile-export-generate">生成</button>',
+};
+
+for (const control of Object.keys(mobileExportControls)) for (const state of ["missing", "duplicate", "disabled"]) test(`M6手机导出 ${state} ${control} 控件明确失败`, async () => {
+  const controls = Object.entries(mobileExportControls).map(([name, html]) => name !== control ? html
+    : state === "missing" ? "" : state === "duplicate" ? html + html : html.replace(" data-review", " disabled data-review")).join("");
+  await fixture(`<section data-review="mobile-export-options">${controls}</section>`, async page => {
+    await assert.rejects(reviewMobileExportOptions(page), /缺少.*日期、隐私开关或生成入口/);
   });
 });
 
-test("M5活动环境与来源链按稳定入口收录，不确认或读取外网", async () => {
-  await fixture(`<button id="plan-tab-timeline" aria-selected="true" aria-controls="plan-panel-timeline">每日安排</button>
-    <section id="plan-panel-timeline"><div data-review="plan-days"><button aria-pressed="true">日期</button></div>
-    <div data-review="plan-day-content"><button data-review="open-activity-conditions" onclick="document.querySelector('#editor').hidden=false">活动资料</button></div>
-    <form id="editor" hidden onsubmit="event.preventDefault();document.body.dataset.saved='yes'"><fieldset data-review="activity-conditions"><legend>具体活动环境</legend><input type="checkbox"><input aria-label="台阶数"></fieldset>
-    <button data-review="open-evidence" type="button" onclick="document.querySelector('aside').hidden=false">来源</button><button>保存</button></form></section>
-    <aside data-review="evidence-drawer" hidden><label data-review="evidence-domain-choice">用户已选域名<input value="synthetic.example.org"></label>
-    <details data-review="evidence-source-chain"><summary>候选链</summary><p>尚未查询</p></details><button onclick="document.body.dataset.queried='yes'">读取并核验</button></aside>`, async page => {
-    const drawer = await openReviewEvidence(page);
-    assert.equal(await drawer.isVisible(), true);
-    assert.equal(await review(drawer, "evidence-source-chain").getAttribute("open"), "");
-    assert.equal(await page.locator('input[type="checkbox"]').isChecked(), false);
-    assert.equal(await page.locator("body").getAttribute("data-saved"), null);
-    assert.equal(await page.locator("body").getAttribute("data-queried"), null);
+for (const [control, replacement] of [
+  ["date", '<input data-review="mobile-export-date" value="全部日期">'],
+  ["privacy", '<input data-review="mobile-export-privacy" type="text">'],
+]) test(`M6手机导出 ${control} 控件类型错误时明确失败`, async () => {
+  const controls = Object.entries(mobileExportControls).map(([name, html]) => name === control ? replacement : html).join("");
+  await fixture(`<section data-review="mobile-export-options">${controls}</section>`, async page => {
+    await assert.rejects(reviewMobileExportOptions(page), /日期、隐私开关或生成入口/);
   });
 });
 
-test("M5条件和目标空态仍收录，不点击天气刷新或生成", async () => {
-  await fixture(`<button aria-expanded="false" aria-controls="trip-requirements-panel" onclick="this.setAttribute('aria-expanded','true');document.getElementById('trip-requirements-panel').hidden=false">需求</button>
-    <section id="trip-requirements-panel" hidden><div data-review="request-contingencies">尚无条件</div></section>
-    <button id="plan-tab-advisories" aria-selected="true" aria-controls="plan-panel-advisories">提醒</button><section id="plan-panel-advisories"><div data-review="advisory-conditions">条件待确定</div><button onclick="document.body.dataset.queried='yes'">刷新天气</button></section>
-    <button id="plan-tab-replan" aria-selected="true" aria-controls="plan-panel-replan">替换</button><section id="plan-panel-replan"><div data-review="replan-goal">目标尚未选择</div><button onclick="document.body.dataset.generated='yes'">生成预览</button></section>`, async page => {
-    assert.equal(await (await openReviewRequestContingencies(page)).isVisible(), true);
-    assert.equal(await (await openReviewWeatherGoals(page)).isVisible(), true);
-    assert.equal(await page.locator("body").getAttribute("data-queried"), null);
-    assert.equal(await page.locator("body").getAttribute("data-generated"), null);
+test("M6手机导出只允许一个隐私复选框，不再接受额外地图开关", async () => {
+  await fixture(`<section data-review="mobile-export-options">${Object.values(mobileExportControls).join("")}<input type="checkbox" aria-label="离线地图"></section>`, async page => {
+    await assert.rejects(reviewMobileExportOptions(page), /设置区只允许一个复选框/);
   });
 });
 
-test("M5没有活动入口时明确失败，不省略环境资料截图", async () => {
-  await fixture('<button id="plan-tab-timeline" aria-selected="true" aria-controls="plan-panel-timeline">时间轴</button><section id="plan-panel-timeline"><div data-review="plan-days"><button aria-pressed="true">第一天</button></div><div data-review="plan-day-content"></div></section>', async page => {
-    await assert.rejects(openReviewActivityConditions(page), /缺少可查看活动环境的入口/);
+for (const options of ["", '<option disabled selected>不可用日期</option>']) test(`M6手机导出日期${options ? "选中项禁用" : "无可选项"}时明确失败`, async () => {
+  await fixture(`<section data-review="mobile-export-options"><select data-review="mobile-export-date">${options}</select>${mobileExportControls.privacy}${mobileExportControls.generate}</section>`, async page => {
+    await assert.rejects(reviewMobileExportOptions(page), /导出日期没有可用的当前选项/);
   });
 });
 
@@ -87,38 +147,6 @@ for (const kind of ["attraction", "restaurant"]) test(`${kind} 候选表单按�
 test("缺少候选入口明确失败，不静默遗漏", async () => {
   await fixture('<div data-review="plan-days"><button aria-pressed="true">第一天</button></div><div data-review="plan-day-content"></div>', async page => {
     await assert.rejects(openReviewCandidates(page, "attraction"), /缺少 attraction/);
-  });
-});
-
-test("公交草稿按稳定入口解析但不确认或提交，保留手工回退", async () => {
-  await fixture(`<button id="plan-tab-map" aria-selected="true" aria-controls="plan-panel-map">改名后的地图</button>
-    <section id="plan-panel-map"><select data-review="map-days"><option value="1">第一天</option><option value="2">第二天</option></select>
-    <article><select data-review="route-mode"><option value="walking">步行</option><option value="public_transit">公交</option></select>
-    <form data-review="manual-transit-form" onsubmit="event.preventDefault();document.body.dataset.submitted='true'">
-    <textarea data-review="transit-share-text"></textarea><button type="button" data-review="parse-transit-draft" onclick="document.querySelector('[data-review=transit-draft-result]').hidden=false">解析</button>
-    <div data-review="transit-draft-result" hidden>草稿</div><textarea aria-label="手工步骤"></textarea><input type="checkbox"><button>保存</button></form></article></section>`, async page => {
-    const form = await openReviewTransitDraft(page);
-    assert.equal(await review(form, "transit-draft-result").isVisible(), true);
-    assert.match(await review(form, "transit-share-text").inputValue(), /非真实线路/);
-    assert.equal(await form.locator('input[type="checkbox"]').isChecked(), false);
-    assert.equal(await page.locator("body").getAttribute("data-submitted"), null);
-  });
-});
-
-test("缺少公交分享入口明确失败，不跳过该截图", async () => {
-  await fixture('<button id="plan-tab-map" aria-selected="true" aria-controls="plan-panel-map">地图</button><section id="plan-panel-map"><select data-review="map-days"><option value="1">第一天</option></select></section>', async page => {
-    await assert.rejects(openReviewTransitDraft(page), /缺少可编辑公交分享草稿入口/);
-  });
-});
-
-for (const entry of ["open-ticket-edit", "open-ticket-create"]) test(`接驳起点关联从 ${entry} 打开并展开原生details，不保存`, async () => {
-  await fixture(`<button id="plan-tab-transport" aria-selected="true" aria-controls="plan-panel-transport">交通</button>
-    <section id="plan-panel-transport"><div data-review="transport-directions"><button>去程</button></div>
-    <button data-review="${entry}" onclick="document.querySelector('[data-review=ticket-editor]').hidden=false">填写资料</button>
-    <section data-review="ticket-editor" hidden><form onsubmit="event.preventDefault();document.body.dataset.submitted='true'"><details><summary>改名后的接驳资料</summary><select data-review="transfer-origin-binding"><option>独立集合点</option><option>跟随活动</option></select></details><button>保存</button></form></section></section>`, async page => {
-    const editor = await openReviewTransferOrigin(page);
-    assert.equal(await review(editor, "transfer-origin-binding").isVisible(), true);
-    assert.equal(await page.locator("body").getAttribute("data-submitted"), null);
   });
 });
 
@@ -151,33 +179,6 @@ test("页签改文案、内容增加包装层，仍按 aria-controls 找到正�
   });
 });
 
-test("预算策略与独立采纳保留稳定入口，不自动提交或同步上限", async () => {
-  await fixture(`<button id="plan-tab-budget" aria-selected="false" aria-controls="plan-panel-budget" onclick="this.setAttribute('aria-selected','true');document.getElementById('plan-panel-budget').hidden=false">改名后的预算</button>
-    <section id="plan-panel-budget" hidden>
-      <section data-review="budget-policy"><p>目标与不可超过上限</p><button type="button" data-action="keep-separate">保留独立上限</button></section>
-      <section data-review="budget-adoption"><p>当前预算口径</p><button type="button" data-review="budget-check" onclick="document.body.dataset.checked='yes'">改名后的预算检查</button><button type="button" disabled>只采纳预算，保留行程</button></section>
-    </section>`, async page => {
-    const panel = await openReviewBudgetAdoption(page);
-    assert.equal(await review(panel, "budget-policy").count(), 0);
-    assert.equal(await panel.isVisible(), true);
-    assert.equal(await page.locator("[data-action=keep-separate]").getAttribute("data-clicked"), null);
-    assert.equal(await page.locator("body").getAttribute("data-checked"), null);
-  });
-});
-
-test("需求折叠区内的预算策略可按 aria-controls 打开", async () => {
-  await fixture(`<button aria-expanded="false" aria-controls="trip-requirements-panel" onclick="this.setAttribute('aria-expanded','true');document.getElementById('trip-requirements-panel').hidden=false">修改需求</button><section id="trip-requirements-panel" hidden><section data-review="budget-policy">预算目标和不可超过上限</section></section>`, async page => {
-    const policy = await openReviewBudgetPolicy(page);
-    assert.equal(await policy.isVisible(), true);
-  });
-});
-
-test("缺少预算独立采纳入口明确失败，不静默跳过该覆盖", async () => {
-  await fixture(`<button id="plan-tab-budget" aria-selected="false" aria-controls="plan-panel-budget" onclick="this.setAttribute('aria-selected','true');document.getElementById('plan-panel-budget').hidden=false">预算</button><section id="plan-panel-budget" hidden><p>预算内容</p></section>`, async page => {
-    await assert.rejects(openReviewBudgetAdoption(page), /budget-adoption|预算独立采纳/);
-  });
-});
-
 test("原生 details 与 ARIA 菜单混合嵌套时按可见的外层入口依次展开", async () => {
   await fixture(`<button aria-expanded="false" aria-controls="outer" onclick="this.setAttribute('aria-expanded','true');document.getElementById('outer').hidden=false">外层</button>
     <section id="outer" hidden><details><summary>中层</summary>
@@ -193,7 +194,9 @@ test("样本新增分栏、调换日期栏顺序和更改日期数，逐项覆�
   const sections = Array.from({ length: 4 }, (_, index) => `<button role="tab" aria-selected="false" aria-controls="section-${index}" onclick="document.querySelectorAll('[data-review=sample-sections] button').forEach(e=>e.setAttribute('aria-selected','false'));this.setAttribute('aria-selected','true');document.querySelectorAll('[data-section]').forEach(e=>e.hidden=true);document.getElementById('section-${index}').hidden=false">新分栏${index}</button>`).join("");
   const days = Array.from({ length: 2 }, (_, index) => `<button role="tab" aria-selected="false" aria-controls="day-${index}" onclick="document.querySelectorAll('[data-review=sample-days] button').forEach(e=>e.setAttribute('aria-selected','false'));this.setAttribute('aria-selected','true');document.querySelectorAll('[data-day]').forEach(e=>e.hidden=true);document.getElementById('day-${index}').hidden=false">日期${index}</button>`).join("");
   const panels = Array.from({ length: 4 }, (_, index) => `<section id="section-${index}" data-section role="tabpanel" hidden>${index === 2 ? `<div data-review="sample-days">${days}</div><div id="day-0" data-day role="tabpanel" hidden>A</div><div id="day-1" data-day role="tabpanel" hidden>B</div>` : `内容${index}`}</section>`).join("");
-  await fixture(`<div data-testid="sample-trip-dialog"><div data-review="sample-sections">${sections}</div><div>${panels}</div></div>`, async page => {
+  await fixture(`<button data-review="open-sample" onclick="document.querySelector('[data-testid=sample-trip-dialog]').hidden=false">打开样本</button><div data-testid="sample-trip-dialog" hidden><div data-review="sample-sections">${sections}</div><div>${panels}</div></div>`, async page => {
+    const dialog = await openReviewSample(page);
+    assert.equal(await dialog.isVisible(), true);
     const visited = [];
     const result = await visitReviewSample(page, async panel => visited.push(await panel.getAttribute("id")));
     assert.deepEqual(result, { sectionCount: 4, dayCount: 2, renderedSections: 5 });

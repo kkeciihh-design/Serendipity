@@ -7,8 +7,6 @@ import {
   BriefcaseBusiness,
   CircleAlert,
   ChevronDown,
-  ChevronRight,
-  BookOpenCheck,
   Leaf,
   Lock,
   MapPin,
@@ -33,14 +31,10 @@ import {
   planEventDurationSeconds,
   sortPlanEvents,
   type PlanEvent,
-  type PlanEventStatus,
 } from "@/lib/plan";
 import type { PlanVersionClient } from "./plan-overview";
-import type { EvidenceEffectiveStatus, EvidenceFactClient, EvidenceField } from "@/lib/evidence";
-import { effectiveEvidenceStatus, evidenceFieldLabels, evidenceStatusLabels } from "@/lib/evidence";
 import { numberPlanEvents } from "@/lib/map-link";
 import { RouteSummary, routeModeLabels } from "./route-summary";
-import { EvidenceDrawer } from "./evidence-drawer";
 import type { AdvisoryItem } from "@/lib/advisories";
 import { AttractionTimelineCard } from "./attraction-card";
 import { RestaurantTimelineCard } from "./restaurant-card";
@@ -48,28 +42,13 @@ import type { MapLinkTarget } from "./plan-map";
 import { useVersionedDraft } from "./use-versioned-draft";
 import { predepartureBriefingIds, timelinePresentation } from "@/lib/timeline-presentation";
 import { sanitizeTravelerText } from "@/lib/content-sanitizer";
-import { projectActivityExposure, exposureLabels, activitySourceLabels, type ActivityExposure } from "@/lib/activity-conditions";
 import styles from "./plan-timeline.module.css";
-
-const eventStatusLabels: Record<PlanEventStatus, string> = {
-  suggested: "AI 建议",
-  confirmed: "已确认",
-};
 
 type Draft = {
   startTime: string;
   durationMinutes: number;
   note: string;
   locked: boolean;
-  status: PlanEventStatus;
-  exposure: ActivityExposure;
-  effortSteps: string;
-  effortWalkingMeters: string;
-  effortWalkingMinutes: string;
-  effortAscentMeters: string;
-  effortCableCar: "unknown" | "yes" | "no";
-  conditionsQuote: string;
-  confirmConditions: boolean;
 };
 
 type Feedback = {
@@ -80,33 +59,18 @@ type Feedback = {
 function createDraft(event: PlanEvent): Draft {
   return {
     startTime: event.startTime,
-    durationMinutes: Math.max(
-      1,
-      Math.round(planEventDurationSeconds(event) / 60),
-    ),
+    durationMinutes: Math.max(1, Math.round(planEventDurationSeconds(event) / 60)),
     note: event.note ?? "",
     locked: event.locked ?? false,
-    status: event.status ?? "suggested",
-    exposure: event.exposure ?? "unknown",
-    effortSteps: event.effort?.steps == null ? "" : String(event.effort.steps),
-    effortWalkingMeters: event.effort?.walkingDistanceMeters == null ? "" : String(event.effort.walkingDistanceMeters),
-    effortWalkingMinutes: event.effort?.walkingDurationMinutes == null ? "" : String(event.effort.walkingDurationMinutes),
-    effortAscentMeters: event.effort?.ascentMeters == null ? "" : String(event.effort.ascentMeters),
-    effortCableCar: event.effort?.requiresCableCar == null ? "unknown" : event.effort.requiresCableCar ? "yes" : "no",
-    conditionsQuote: event.exposureSource?.quote ?? event.effort?.source.quote ?? "",
-    confirmConditions: false,
   };
 }
 
 const draftFieldLabels: Record<keyof Draft, string> = {
-  startTime: "开始时间", durationMinutes: "时长", note: "备注", locked: "锁定", status: "确认情况",
-  exposure: "室内还是户外", effortSteps: "台阶数", effortWalkingMeters: "步行距离", effortAscentMeters: "爬升", conditionsQuote: "环境与体力说明", confirmConditions: "确认勾选",
-  effortWalkingMinutes: "步行时长", effortCableCar: "要不要坐索道",
+  startTime: "开始时间", durationMinutes: "时长", note: "备注", locked: "锁定",
 };
 const equalDraftField = (field: keyof Draft, left: Draft[keyof Draft], right: Draft[keyof Draft]) =>
   field === "note" ? String(left).trim() === String(right).trim() : Object.is(left, right);
 const incomingDraftValue = (field: keyof Draft, value: Draft[keyof Draft]) => {
-  if (field === "status") return eventStatusLabels[value as PlanEventStatus];
   if (field === "locked") return value ? "已锁定" : "未锁定";
   return String(value) || "（没填）";
 };
@@ -215,20 +179,15 @@ export function PlanTimeline({
 }) {
   const selectedEvent = plan.events.find((event) => event.id === selectedEventId);
   const sourceDraft = useMemo(() => selectedEvent ? createDraft(selectedEvent) : null, [selectedEvent]);
-  const { draft, setDraft, resetDraft, acknowledgeSaved, conflicts } = useVersionedDraft({
+  const { draft, setDraft, acknowledgeSaved, conflicts } = useVersionedDraft({
     scope: tripId, version: `${plan.id}/${plan.editRevision ?? 0}`, itemId: selectedEventId, source: sourceDraft, equal: equalDraftField,
   });
   const [isSaving, setIsSaving] = useState(false);
-  const [removeRequested, setRemoveRequested] = useState(false);
+  const [savingAction, setSavingAction] = useState<"save" | "remove" | null>(null);
   const [feedback, setFeedback] = useState<Feedback | null>(null);
   useEffect(() => { if (feedback?.tone !== "success") return; const timer = window.setTimeout(() => setFeedback(null), 3000); return () => window.clearTimeout(timer); }, [feedback]);
-  const [evidenceFacts, setEvidenceFacts] = useState<EvidenceFactClient[]>(
-    plan.evidenceFacts ?? [],
-  );
-  const [drawerField, setDrawerField] = useState<EvidenceField | null>(null);
   const [closedEditorEventId, setClosedEditorEventId] = useState<string | null>(null);
   const editorRef = useRef<HTMLElement>(null);
-  const conditionsRef = useRef<HTMLDetailsElement>(null);
   const visibleEditorEventId = selectedEvent && draft && selectedEvent.dayNumber === day.dayNumber && selectedEvent.id !== closedEditorEventId
     ? selectedEvent.id : null;
   const scope = `${tripId}/${plan.id}/${plan.editRevision ?? 0}`;
@@ -237,8 +196,6 @@ export function PlanTimeline({
     activeScope.current = scope;
     return () => { activeScope.current = null; };
   }, [scope]);
-  const currentFacts = evidenceFacts.filter((fact) => fact.planVersionId === plan.id)
-    .map((fact) => ({ ...fact, effectiveStatus: effectiveEvidenceStatus(fact) }));
   const numberedEvents = useMemo(() => numberPlanEvents(day.events), [day.events]);
   const briefingIds = useMemo(() => predepartureBriefingIds(day.events), [day.events]);
 
@@ -248,10 +205,6 @@ export function PlanTimeline({
     );
     return sortPlanEvents(nextDayEvents)[0];
   }, [plan.events, day.dayNumber]);
-
-  useEffect(() => {
-    setRemoveRequested(false);
-  }, [plan.id, selectedEventId]);
 
   useEffect(() => {
     setClosedEditorEventId(null);
@@ -274,14 +227,9 @@ export function PlanTimeline({
     if (!selectedEventId) return;
     const triggerId = `timeline-event-trigger-${selectedEventId}`;
     setClosedEditorEventId(selectedEventId);
-    setDrawerField(null);
     onEventClose?.();
     window.requestAnimationFrame(() => document.getElementById(triggerId)?.focus());
   };
-
-  useEffect(() => {
-    setEvidenceFacts(plan.evidenceFacts ?? []);
-  }, [plan.id, plan.editRevision, plan.evidenceFacts]);
 
   const canEdit = plan.isCurrent;
   const originalLocked = selectedEvent?.locked ?? false;
@@ -290,31 +238,23 @@ export function PlanTimeline({
     selectedEvent?.type === "departure_transport" ||
     selectedEvent?.type === "return_transport";
   const fieldsDisabled = !canEdit || isSaving || (originalLocked && draft?.locked !== false) || ticketManaged;
-  const selectedFact = (field: EvidenceField) =>
-    currentFacts.find(
-      (fact) => fact.targetId === selectedEvent?.id && fact.field === field,
-    ) ?? null;
-
   const saveEdit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    const submitter = (event.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null;
+    const removeRequested = submitter?.value === "remove";
     if (!canEdit || !selectedEvent || !draft || ticketManaged) {
       return;
     }
 
     setIsSaving(true);
-    setFeedback({ tone: "info", message: "正在保存修改…" });
+    setSavingAction(removeRequested ? "remove" : "save");
+    setFeedback({ tone: "info", message: removeRequested ? "正在移除安排…" : "正在保存修改…" });
     const submitted = draft;
     const editableChanged = sourceDraft && (draft.startTime !== sourceDraft.startTime || draft.durationMinutes !== sourceDraft.durationMinutes ||
-      draft.note !== sourceDraft.note || draft.status !== sourceDraft.status || draft.confirmConditions || removeRequested);
+      draft.note !== sourceDraft.note || draft.locked !== sourceDraft.locked || removeRequested);
     const releaseProtection = !draft.locked && Boolean(editableChanged) &&
-      (originalLocked || selectedEvent.status === "confirmed" && draft.status === "suggested");
+      (originalLocked || removeRequested && selectedEvent.status === "confirmed");
     try {
-      const conditionFields = ["exposure", "effortSteps", "effortWalkingMeters", "effortWalkingMinutes", "effortAscentMeters", "effortCableCar", "conditionsQuote"] as const;
-      if (!removeRequested && sourceDraft && conditionFields.some(key => draft[key] !== sourceDraft[key]) && !draft.confirmConditions) {
-        if (conditionsRef.current) conditionsRef.current.open = true;
-        throw new Error("环境或体力改过了，勾选下面的确认后再保存。");
-      }
-      const numericCondition = (value: string) => value.trim() === "" ? null : Number(value);
       const response = await businessFetch(
         `/api/trips/${tripId}/plans/${plan.versionNumber}`,
         {
@@ -330,15 +270,8 @@ export function PlanTimeline({
             timeEdit: submitted.startTime !== sourceDraft?.startTime || submitted.durationMinutes !== sourceDraft?.durationMinutes ? "start_duration" : "preserve",
             note: submitted.note.trim() ? submitted.note : null,
             locked: submitted.locked,
-            status: submitted.status,
+            status: removeRequested && selectedEvent.status === "confirmed" ? "suggested" : selectedEvent.status ?? "suggested",
             remove: removeRequested,
-            activityConditions: submitted.confirmConditions && !removeRequested ? {
-              exposure: submitted.exposure,
-              effort: { version: 1, level: selectedEvent.effort?.level ?? "unknown", walkingDurationMinutes: numericCondition(submitted.effortWalkingMinutes),
-                requiresCableCar: submitted.effortCableCar === "unknown" ? null : submitted.effortCableCar === "yes", steps: numericCondition(submitted.effortSteps),
-                walkingDistanceMeters: numericCondition(submitted.effortWalkingMeters), ascentMeters: numericCondition(submitted.effortAscentMeters) },
-              quote: submitted.conditionsQuote,
-            } : undefined,
           }),
         },
       );
@@ -365,33 +298,12 @@ export function PlanTimeline({
       });
     } finally {
       setIsSaving(false);
+      setSavingAction(null);
     }
   };
 
-  const exposure = selectedEvent && projectActivityExposure(selectedEvent);
-  const costCertainty = selectedEvent && plan.costs.find((cost) => cost.linkedEventId === selectedEvent.id)?.certainty;
-  const evidenceTone: Partial<Record<EvidenceEffectiveStatus, string>> = { verified: "bg-success-bg text-success", conflict: "bg-danger-bg text-danger", stale: "bg-warning-bg text-warning" };
-  const evidenceSection = selectedEvent ? (
-    <section aria-labelledby="event-evidence-title" className="space-y-2 sm:col-span-2">
-      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-        <h4 id="event-evidence-title" className="flex items-center gap-2 text-title text-ink"><BookOpenCheck aria-hidden="true" className="size-5 text-accent" />来源与可靠性</h4>
-        <p className="text-small text-ink-tertiary">费用：{costCertainty === "user_confirmed" ? "你已确认" : costCertainty === "estimated" ? "AI 估算" : "待确认"}</p>
-      </div>
-      <ul className="grid gap-1 sm:grid-cols-2">{(Object.keys(evidenceFieldLabels) as EvidenceField[]).map((field) => {
-        const fact = currentFacts.find((item) => item.targetId === selectedEvent.id && item.field === field);
-        const status = fact?.effectiveStatus ?? "pending";
-        return <li key={field}>
-          <button type="button" data-review="open-evidence" aria-haspopup="dialog" onClick={() => setDrawerField(field)} className="flex h-(--control-h-md) w-full items-center justify-between gap-3 rounded-md px-3 text-left text-body text-ink transition-colors duration-(--dur-fast) hover:bg-hover active:bg-pressed max-md:h-(--touch-min)">
-            <span className="font-medium">{evidenceFieldLabels[field]}</span>
-            <span className="flex items-center gap-1"><span data-testid="evidence-field-status" data-status={status} className={`inline-flex h-6 shrink-0 items-center rounded-full px-2 text-caption font-medium ${evidenceTone[status] ?? "bg-sunken text-ink-secondary"}`}>{fact ? evidenceStatusLabels[fact.effectiveStatus] : "待确认"}</span>
-              <ChevronRight aria-hidden="true" className="size-4 text-ink-tertiary" /></span>
-          </button>
-        </li>;
-      })}</ul>
-    </section>
-  ) : null;
   const feedbackTone = { error: "bg-danger-bg text-danger", success: "bg-success-bg text-success", info: "text-ink-secondary" };
-  const eventEditor = selectedEvent && draft && exposure ? (
+  const eventEditor = selectedEvent && draft ? (
     <section
       id={`plan-event-editor-${selectedEvent.id}`}
       ref={editorRef}
@@ -410,15 +322,11 @@ export function PlanTimeline({
           <button type="button" onClick={closeEditor} className={styles.closeEditor} disabled={isSaving} aria-label="收起编辑"><X aria-hidden="true" className="size-4" />收起编辑</button>
         </div>
       </div>
-      {ticketManaged ? <div className="mt-3 rounded-lg border border-info-line bg-info-bg p-3 text-small text-ink-secondary">
-        <p>这段交通已有车票，时间不能在这里改。退票或改签后，到「门到门交通」里记一下。</p>
-        <button type="button" onClick={() => onEventSelect(selectedEvent.id, "transport", selectedEvent.dayNumber)} className="mt-2 inline-flex h-(--control-h-sm) items-center rounded-md border border-line bg-surface px-3 text-small font-medium text-ink transition-colors duration-(--dur-fast) hover:border-line-strong hover:bg-hover active:bg-pressed">管理车票</button>
-      </div> : null}
       {conflicts.length > 0 ? <div role="alert" className="rounded-lg border border-warning-line bg-warning-bg p-3 text-small text-ink-secondary">
-        <p className="font-medium text-warning">{conflicts.map((field) => draftFieldLabels[field]).join("、")}在别处也改过。你刚填的还在，核对后再保存；点「取消修改」就用新的内容。</p>
+        <p className="font-medium text-warning">{conflicts.map((field) => draftFieldLabels[field]).join("、")}在别处也改过。你刚填的还在，核对后再保存。</p>
         <ul className="mt-2">{conflicts.map((field) => <li key={field}>新的{draftFieldLabels[field]}：{sourceDraft ? incomingDraftValue(field, sourceDraft[field]) : "（没有记录）"}</li>)}</ul>
       </div> : null}
-      {ticketManaged ? evidenceSection : <form onSubmit={saveEdit} className="mt-5 grid gap-5 sm:grid-cols-2">
+      <form onSubmit={saveEdit} className="mt-5 grid gap-5 sm:grid-cols-2">
         <label className="grid gap-2">
           <span className="text-label text-ink-secondary">开始时间</span>
           <input type="time" value={draft.startTime} disabled={fieldsDisabled} onChange={(event) => setDraft({ ...draft, startTime: event.target.value })} />
@@ -431,44 +339,19 @@ export function PlanTimeline({
           <span className="text-label text-ink-secondary">备注</span>
           <textarea value={draft.note} disabled={fieldsDisabled} maxLength={6000} rows={4} onChange={(event) => setDraft({ ...draft, note: event.target.value })} />
         </label>
-        <fieldset disabled={fieldsDisabled} className="min-w-0 self-end">
-          <legend className="mb-2 text-label text-ink-secondary">确认情况</legend>
-          <div className="flex gap-4">
-            {(["suggested", "confirmed"] as const).map((status) => <label key={status} className="inline-flex min-h-(--touch-min) items-center gap-2">
-              <input type="radio" name="event-status" value={status} checked={draft.status === status} onChange={() => setDraft({ ...draft, status })} />
-              {eventStatusLabels[status]}{status === "suggested" && selectedEvent.status === "confirmed" ? "（取消确认）" : ""}
-            </label>)}
-          </div>
-        </fieldset>
         <label className="inline-flex min-h-(--touch-min) items-center gap-2 self-end">
           <input type="checkbox" checked={draft.locked} disabled={!canEdit || isSaving || ticketManaged} onChange={(event) => setDraft({ ...draft, locked: event.target.checked })} />
           {originalLocked ? "保持锁定（取消勾选才能修改）" : "锁定这项安排"}
         </label>
-        <details ref={conditionsRef} open={exposure.status === "conflict" || undefined} className={`${styles.editorFold} sm:col-span-2`}>
-          <summary><ChevronRight aria-hidden="true" className="size-4" />环境与体力<span className="ml-auto text-small font-normal text-ink-tertiary">{exposure.value === "unknown" ? "还没填" : exposureLabels[exposure.value]}</span></summary>
-          <fieldset data-review="activity-conditions" disabled={fieldsDisabled} className="mt-2 grid min-w-0 gap-5 sm:grid-cols-3">
-            <legend className="sr-only">环境与体力</legend>
-            {exposure.status === "conflict" ? <p className="text-small text-warning sm:col-span-3">{exposure.reason}</p> : exposure.source.kind !== "unknown" ? <p className="text-small text-ink-tertiary sm:col-span-3">来源：{activitySourceLabels[exposure.source.kind]}</p> : null}
-            <label className="grid gap-2"><span className="text-label text-ink-secondary">室内还是户外</span><select value={draft.exposure} onChange={event => setDraft({ ...draft, exposure: event.target.value as ActivityExposure })}>{Object.entries(exposureLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
-            {([["effortSteps", "台阶数"], ["effortWalkingMeters", "步行距离（米）"], ["effortWalkingMinutes", "步行时长（分钟）"], ["effortAscentMeters", "爬升（米）"]] as const).map(([key, label]) => <label key={key} className="grid gap-2"><span className="text-label text-ink-secondary">{label}</span><input type="number" min={0} value={draft[key]} onChange={event => setDraft({ ...draft, [key]: event.target.value })} /></label>)}
-            <label className="grid gap-2"><span className="text-label text-ink-secondary">要不要坐索道</span><select value={draft.effortCableCar} onChange={event => setDraft({ ...draft, effortCableCar: event.target.value as Draft["effortCableCar"] })}><option value="unknown">不清楚</option><option value="yes">要坐</option><option value="no">不用坐</option></select></label>
-            <label className="grid gap-2 sm:col-span-3"><span className="text-label text-ink-secondary">说明</span><input maxLength={1200} value={draft.conditionsQuote} onChange={event => setDraft({ ...draft, conditionsQuote: event.target.value })} placeholder="比如哪段要爬坡、哪里有台阶" /></label>
-            <label className="flex items-center gap-2 text-small sm:col-span-3"><input type="checkbox" checked={draft.confirmConditions} onChange={event => setDraft({ ...draft, confirmConditions: event.target.checked })} />确认保存这些标注，不清楚的留空</label>
-          </fieldset>
-        </details>
-        {evidenceSection}
-        {removeRequested && <p role="status" className="rounded-lg border border-danger-line bg-danger-bg p-3 text-small text-danger sm:col-span-2">要移除这项安排吗？点「确认移除安排」后才生效。</p>}
         <div className="mt-3 flex flex-col gap-2 sm:col-span-2 sm:flex-row sm:items-center">
-          <button type="submit" disabled={!canEdit || isSaving || ticketManaged} aria-busy={isSaving} className={`inline-flex h-(--control-h-lg) items-center justify-center gap-2 rounded-lg px-6 text-body-lg font-medium transition-colors duration-(--dur-fast) disabled:cursor-not-allowed disabled:bg-sunken disabled:text-ink-disabled ${removeRequested ? "bg-danger-solid text-ink-inverse hover:bg-danger-solid-hover active:bg-(--danger-solid-active)" : "bg-accent text-accent-fg hover:bg-accent-hover active:bg-accent-active"}`}>
-            {isSaving ? <RefreshCw aria-hidden="true" className="size-4 animate-spin" /> : <Save aria-hidden="true" className="size-4" />}
-            {isSaving ? "正在保存…" : removeRequested ? "确认移除安排" : "保存修改"}
+          <button type="submit" disabled={!canEdit || isSaving || ticketManaged} aria-busy={isSaving && savingAction === "save"} className="inline-flex h-(--control-h-lg) items-center justify-center gap-2 rounded-lg bg-accent px-6 text-body-lg font-medium text-accent-fg transition-colors duration-(--dur-fast) hover:bg-accent-hover active:bg-accent-active disabled:cursor-not-allowed disabled:bg-sunken disabled:text-ink-disabled">
+            {isSaving && savingAction === "save" ? <RefreshCw aria-hidden="true" className="size-4 animate-spin" /> : <Save aria-hidden="true" className="size-4" />}
+            {isSaving && savingAction === "save" ? "正在保存…" : "保存修改"}
           </button>
-          <button type="button" onClick={() => { resetDraft(); setRemoveRequested(false); setFeedback(null); }} disabled={isSaving} className="inline-flex h-(--control-h-md) items-center justify-center gap-2 rounded-lg border border-line bg-surface px-4 text-body font-medium text-ink transition-colors duration-(--dur-fast) hover:border-line-strong hover:bg-hover active:bg-pressed disabled:cursor-not-allowed disabled:border-transparent disabled:bg-sunken disabled:text-ink-disabled"><X aria-hidden="true" className="size-5" />取消修改</button>
-          {!fixedEvent ? <button type="button" onClick={() => setRemoveRequested((pending) => !pending)} disabled={!canEdit || isSaving || draft.locked || ticketManaged || selectedEvent.status === "confirmed" && draft.status !== "suggested"} className="inline-flex h-(--control-h-md) items-center justify-center gap-2 rounded-lg px-4 text-body font-medium text-danger transition-colors duration-(--dur-fast) hover:bg-danger-bg active:bg-pressed disabled:cursor-not-allowed disabled:text-ink-disabled sm:ml-auto"><Trash2 aria-hidden="true" className="size-5" />{removeRequested ? "撤销移除" : "移除安排"}</button> : null}
+          {!fixedEvent ? <button type="submit" name="intent" value="remove" disabled={!canEdit || isSaving || draft.locked || ticketManaged} aria-busy={isSaving && savingAction === "remove"} className="inline-flex h-(--control-h-md) items-center justify-center gap-2 rounded-lg px-4 text-body font-medium text-danger transition-colors duration-(--dur-fast) hover:bg-danger-bg active:bg-pressed disabled:cursor-not-allowed disabled:text-ink-disabled sm:ml-auto">{isSaving && savingAction === "remove" ? <RefreshCw aria-hidden="true" className="size-5 animate-spin" /> : <Trash2 aria-hidden="true" className="size-5" />}{isSaving && savingAction === "remove" ? "正在移除…" : "移除安排"}</button> : null}
         </div>
-      </form>}
+      </form>
       <p aria-live="polite" className={feedback ? `mt-3 rounded-lg px-3 py-2 text-small ${feedbackTone[feedback.tone]}` : undefined}>{feedback?.message}</p>
-      {!feedback && !ticketManaged ? <p className="mt-3 text-small text-ink-tertiary">{canEdit ? "每次保存都会另存一版，可以随时回看。" : "这是旧版本，只能查看。"}</p> : null}
     </section>
   ) : null;
 
@@ -518,7 +401,7 @@ export function PlanTimeline({
                     element: map linkage and layout checks rely on that structure. */}
                 <button
                   type="button"
-                  data-review={event.type === "activity" ? "open-activity-conditions" : undefined}
+                  data-review={event.type === "activity" ? "open-activity-editor" : undefined}
                   id={`timeline-event-trigger-${event.id}`}
                   onClick={() => { if (visibleEditorEventId === event.id) closeEditor(); else { setClosedEditorEventId(null); onEventSelect(event.id, "timeline", day.dayNumber); } }}
                   aria-expanded={visibleEditorEventId === event.id}
@@ -552,7 +435,6 @@ export function PlanTimeline({
                     {event.type === "activity" ? <AttractionTimelineCard key={`${scope}/${event.id}`} tripId={tripId} plan={plan} event={event} visitLabel={visitLabel} onMap={() => onEventSelect(event.id, "map", day.dayNumber)} onSaved={(savedPlan) => { if (activeScope.current === scope && plan.isCurrent) onSaved(savedPlan); }} /> : null}
                     {event.type === "meal" ? <RestaurantTimelineCard key={`${scope}/${event.id}`} tripId={tripId} plan={plan} event={event} visitLabel={visitLabel} onMap={() => onEventSelect(event.id, "map", day.dayNumber)} onSaved={(savedPlan) => { if (activeScope.current === scope && plan.isCurrent) onSaved(savedPlan); }} /> : null}
                     {event.type !== "activity" && event.type !== "meal" ? <>
-                      {event.type === "departure_transport" || event.type === "return_transport" ? <button type="button" onClick={() => onEventSelect(event.id, "transport", event.dayNumber)} className={styles.mapLink}><TrainFront aria-hidden="true" className="size-3.5" />查看交通票面</button> : null}
                       <button type="button" onClick={() => onEventSelect(event.id, "map", day.dayNumber)} aria-label={`在地图上看：${visitLabel}${event.title}`} className={styles.mapLink}><MapPin aria-hidden="true" className="size-4" />在地图上看</button>
                     </> : null}
                   </span>
@@ -571,49 +453,6 @@ export function PlanTimeline({
         })}
       </ol>
 
-      {drawerField && selectedEvent ? (
-        <EvidenceDrawer
-          key={`${scope}/${selectedEvent.id}/${drawerField}`}
-          tripId={tripId}
-          plan={plan}
-          event={selectedEvent}
-          field={drawerField}
-          fact={selectedFact(drawerField)}
-          relatedFacts={currentFacts}
-          onClose={() => setDrawerField(null)}
-          onRefreshState={(status) => {
-            if (activeScope.current !== scope || !plan.isCurrent) return;
-            setEvidenceFacts((facts) => {
-              const existing = facts.find((fact) => fact.planVersionId === plan.id && fact.targetId === selectedEvent.id && fact.field === drawerField);
-              const pending: EvidenceFactClient = existing ?? {
-                id: `pending-${selectedEvent.id}-${drawerField}`, planVersionId: plan.id,
-                targetType: "event", targetId: selectedEvent.id, field: drawerField,
-                status: "unverified", effectiveStatus: "stale", sourceTitle: "", sourceUrl: "",
-                sourcePublisher: "", sourcePublishedAt: null, sourceDateStatus: "not_read",
-                extractedValue: "", searchProvider: "", searchQuery: "", retrievedAt: new Date().toISOString(),
-                applicableFrom: null, applicableUntil: null, lastRefreshAt: null, lastRefreshStatus: null,
-                lastRefreshError: null, contentQuote: "", conflictReason: null,
-              };
-              return [...facts.filter((fact) => fact !== existing), { ...pending, lastRefreshStatus: status }];
-            });
-          }}
-          onSaved={(fact) => {
-            window.dispatchEvent(new Event("serendipity:advisories-changed"));
-            if (activeScope.current !== scope || fact.planVersionId !== plan.id ||
-              fact.targetId !== selectedEvent.id || fact.field !== drawerField || !plan.isCurrent) return;
-            setEvidenceFacts((facts) => [
-              ...facts.filter(
-                (item) =>
-                  !(
-                    item.targetId === fact.targetId &&
-                    item.field === fact.field
-                  ),
-              ),
-              fact,
-            ]);
-          }}
-        />
-      ) : null}
     </>
   );
 }

@@ -2,12 +2,16 @@
   [Parameter(Mandatory = $true)][string]$BuildDirectory,
   [string]$DataDirectory = (Join-Path ([Environment]::GetFolderPath('UserProfile')) 'SerendipityData'),
   [int]$PreferredPort = 3003,
-  [string]$ShortcutDirectory = (Join-Path ([Environment]::GetFolderPath('Desktop')) 'Serendipity 日常使用'),
+  [string]$ShortcutDirectory = "",
   [switch]$PinnedBuild
 )
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'resolve-physical-path.ps1')
 $projectRoot = Resolve-PhysicalPath (Join-Path $PSScriptRoot '..\..')
+if ([string]::IsNullOrWhiteSpace($ShortcutDirectory)) { $ShortcutDirectory = Join-Path $projectRoot 'Serendipity 日常使用' }
+$shortcutPath = [IO.Path]::GetFullPath($ShortcutDirectory)
+$projectPrefix = $projectRoot.TrimEnd([IO.Path]::DirectorySeparatorChar, [IO.Path]::AltDirectorySeparatorChar) + [IO.Path]::DirectorySeparatorChar
+if (-not $shortcutPath.StartsWith($projectPrefix, [StringComparison]::OrdinalIgnoreCase)) { throw '快捷方式目录必须位于应用目录内，Next.js 构建产物才能保存在快捷方式旁。' }
 $dataRoot = [IO.Path]::GetFullPath($DataDirectory)
 $nodePath = Resolve-PhysicalPath (Get-Command node.exe -ErrorAction Stop).Source
 if ($BuildDirectory -notmatch '^\.next-[a-z0-9-]+$' -or -not (Test-Path -LiteralPath (Join-Path $projectRoot "$BuildDirectory\BUILD_ID"))) { throw '请先完成并验证所选生产构建。' }
@@ -24,12 +28,15 @@ $configPath = Join-Path $runtimeDirectory 'launcher.json'
 # Updating an installed release is explicit; never redirect a running instance.
 $statePath = Join-Path $runtimeDirectory 'service.json'
 if (Test-Path -LiteralPath $statePath) { throw '请先停止当前桌面实例，再安装或更新入口。' }
-$config = @{ version = 1; projectRoot = $projectRoot; dataDirectory = $dataRoot; nodePath = $nodePath; buildDirectory = $BuildDirectory; autoBuild = -not $PinnedBuild; preferredPort = $PreferredPort; databaseRequired = (Test-Path -LiteralPath (Join-Path $dataRoot 'data\serendipity.db')) }
+New-Item -ItemType Directory -Path $shortcutPath -Force | Out-Null
+$shortcutRoot = Resolve-PhysicalPath $shortcutPath
+if (-not $shortcutRoot.StartsWith($projectPrefix, [StringComparison]::OrdinalIgnoreCase)) { throw '快捷方式目录的实际位置超出应用目录；未改动旅行数据。' }
+$buildRoot = if ($PinnedBuild) { $projectRoot } else { $shortcutRoot }
+$config = @{ version = 1; projectRoot = $projectRoot; buildRoot = $buildRoot; dataDirectory = $dataRoot; nodePath = $nodePath; buildDirectory = $BuildDirectory; autoBuild = -not $PinnedBuild; preferredPort = $PreferredPort; databaseRequired = (Test-Path -LiteralPath (Join-Path $dataRoot 'data\serendipity.db')) }
 [IO.File]::WriteAllText($configPath, ($config | ConvertTo-Json), [Text.UTF8Encoding]::new($false))
-New-Item -ItemType Directory -Path $ShortcutDirectory -Force | Out-Null
 $shell = New-Object -ComObject WScript.Shell
 foreach ($entry in @(@('启动旅行助手', 'start'), @('停止旅行助手', 'stop'), @('运行状态', 'status'))) {
-  $shortcut = $shell.CreateShortcut((Join-Path $ShortcutDirectory ($entry[0] + '.lnk')))
+  $shortcut = $shell.CreateShortcut((Join-Path $shortcutRoot ($entry[0] + '.lnk')))
   $shortcut.TargetPath = Join-Path $env:SystemRoot 'System32\wscript.exe'
   $shortcut.Arguments = '"' + (Join-Path $projectRoot 'scripts\windows\launch.vbs') + '" "' + $configPath + '" "' + $entry[1] + '"'
   $shortcut.WorkingDirectory = $projectRoot
@@ -45,6 +52,8 @@ $startupGuide = if ($PinnedBuild) {
 }
 $guide = @"
 Serendipity 日常使用
+
+启动快捷方式与自动构建缓存均保存在本目录；应用源码与旅行数据仍各自保留在原位置。
 
 1. 双击“启动旅行助手”，等待启动窗口完成检查，网页会自动打开。$startupGuide
 2. 先保存编辑内容，再双击“停止旅行助手”。只关闭浏览器不会停止后台应用。
@@ -62,5 +71,5 @@ Serendipity 日常使用
 
 遇到权限、文件缺失或启动失败，入口会说明原因。请把运行状态告知维护者，不要删除数据来修复。
 "@
-[IO.File]::WriteAllText((Join-Path $ShortcutDirectory '使用说明.txt'), $guide, [Text.UTF8Encoding]::new($true))
-[PSCustomObject]@{ configPath = $configPath; shortcutDirectory = [IO.Path]::GetFullPath($ShortcutDirectory); nodePath = $nodePath } | ConvertTo-Json
+[IO.File]::WriteAllText((Join-Path $shortcutRoot '使用说明.txt'), $guide, [Text.UTF8Encoding]::new($true))
+[PSCustomObject]@{ configPath = $configPath; shortcutDirectory = $shortcutRoot; nodePath = $nodePath } | ConvertTo-Json

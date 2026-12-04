@@ -20,7 +20,19 @@ async function stopManaged(state) {
   throw new Error("应用仍在结束正在进行的操作，请稍后查看运行状态。数据目录保持不变。");
 }
 
-async function startManaged(config, filename) {
+function withLegacyBuildFallback(config) {
+  const configuredRoot = config.buildRoot ?? config.projectRoot;
+  const configuredBuild = path.join(configuredRoot, config.buildDirectory, "BUILD_ID");
+  if (config.autoBuild !== true || fs.existsSync(configuredBuild) || configuredRoot === config.projectRoot) return config;
+  const legacyBuildRoot = path.join(config.projectRoot, config.buildDirectory);
+  const manifest = readJson(path.join(legacyBuildRoot, "required-server-files.json"));
+  if (manifest?.config?.distDir !== config.buildDirectory || typeof manifest?.appDir !== "string" ||
+      path.resolve(manifest.appDir).toLowerCase() !== path.resolve(config.projectRoot).toLowerCase() || !fs.existsSync(path.join(legacyBuildRoot, "BUILD_ID"))) return config;
+  return { ...config, buildRoot: config.projectRoot };
+}
+
+async function startManaged(requestedConfig, filename) {
+  const config = withLegacyBuildFallback(requestedConfig);
   checkFiles(config);
   const logPath = path.join(config.runtimeDirectory, "service.log");
   if (fs.existsSync(logPath) && fs.statSync(logPath).size > 2 * 1024 * 1024) {
@@ -30,7 +42,10 @@ async function startManaged(config, filename) {
   const log = fs.openSync(logPath, "a");
   let child;
   try {
-    child = spawn(config.nodePath, [path.join(config.projectRoot, "scripts/desktop-service.mjs"), "--config", filename], {
+    const args = [path.join(config.projectRoot, "scripts/desktop-service.mjs"), "--config", filename];
+    const configuredBuildRoot = readConfig(filename).buildRoot ?? config.projectRoot;
+    if ((config.buildRoot ?? config.projectRoot) !== configuredBuildRoot) args.push("--build-root", config.buildRoot ?? config.projectRoot);
+    child = spawn(config.nodePath, args, {
       cwd: config.projectRoot, env: serviceEnvironment(config), detached: true, windowsHide: true, stdio: ["ignore", log, log],
     });
     await new Promise((resolve, reject) => { child.once("spawn", resolve); child.once("error", reject); });

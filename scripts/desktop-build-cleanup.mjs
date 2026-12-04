@@ -37,7 +37,7 @@ function safeDirectory(root, name) {
   }
 }
 
-function inspectArtifact(root, name, previouslyFailed) {
+function inspectArtifact(projectRoot, root, name, previouslyFailed) {
   const safe = safeDirectory(root, name);
   if (!safe) return null;
   const metadata = readJson(path.join(safe.target, "desktop-build.json"));
@@ -48,14 +48,15 @@ function inspectArtifact(root, name, previouslyFailed) {
   const required = readJson(path.join(safe.target, "required-server-files.json"));
   const pending = readJson(path.join(safe.target, "cache/desktop-build-pending.json")) ?? readJson(path.join(safe.target, "desktop-build-pending.json"));
   const legacyConfig = managedName.test(name) ? readJson(path.join(safe.target, "cache/tsconfig.json")) : null;
-  const legacyBuild = legacyConfig?.extends === "../../tsconfig.json" && Array.isArray(legacyConfig.include) && legacyConfig.include.includes("../types/**/*.ts") &&
+  const legacyBuild = typeof legacyConfig?.extends === "string" && legacyConfig.extends.endsWith("/tsconfig.json") && Array.isArray(legacyConfig.include) && legacyConfig.include.includes("../types/**/*.ts") &&
     readJson(path.join(safe.target, "package.json"))?.type === "commonjs" && fs.existsSync(path.join(safe.target, "trace"));
-  const ownedManifest = required?.config?.distDir === name && typeof required.appDir === "string" && samePath(path.resolve(required.appDir), root);
+  const expectedDistDir = path.relative(projectRoot, safe.target).split(path.sep).join("/");
+  const ownedManifest = (required?.config?.distDir === expectedDistDir || expectedDistDir === name) && typeof required?.appDir === "string" && samePath(path.resolve(required.appDir), projectRoot);
   const devBuild = readJson(path.join(safe.target, "dev/package.json"))?.type === "commonjs" &&
     ["dev/build-manifest.json", "dev/routes-manifest.json", "dev/server/app-paths-manifest.json", "dev/types/routes.d.ts"].every((file) => fs.existsSync(path.join(safe.target, file)));
   // A matching name alone is insufficient evidence to remove an arbitrary
   // directory. Accept Next's manifest, our build marker, or a prior failed rm.
-  if (!verified && !ownedManifest && !legacyBuild && !devBuild && !(pending?.version === 1 && samePath(pending.projectRoot ?? "", root)) && !previouslyFailed.has(name)) return null;
+  if (!verified && !ownedManifest && !legacyBuild && !devBuild && !(pending?.version === 1 && samePath(pending.projectRoot ?? "", projectRoot)) && !previouslyFailed.has(name)) return null;
   return {
     name, verified, metadata,
     time: Date.parse(metadata?.lastUsedAt ?? metadata?.builtAt ?? pending?.createdAt) || safe.stat.mtimeMs,
@@ -91,7 +92,8 @@ function directoryBytes(directory) {
 
 /** Keep the current release, two rollback releases and one failed build. */
 export async function pruneDesktopBuilds(config, options = {}) {
-  const root = fs.realpathSync(config.projectRoot);
+  const projectRoot = fs.realpathSync(config.projectRoot);
+  const root = fs.realpathSync(config.buildRoot ?? config.projectRoot);
   const runtime = config.runtimeDirectory ?? path.join(config.dataDirectory, "runtime");
   fs.mkdirSync(runtime, { recursive: true });
   const reportFile = path.join(runtime, "build-cleanup.json");
@@ -100,7 +102,7 @@ export async function pruneDesktopBuilds(config, options = {}) {
   try {
     // A busy compiler takes priority over housekeeping. The next launch retries.
     try {
-      release = await (options.acquireBuildLock ?? ((selected) => acquireLock({ ...selected, dataDirectory: root }, "build", 0)))({ ...config, runtimeDirectory: runtime });
+      release = await (options.acquireBuildLock ?? ((selected) => acquireLock({ ...selected, dataDirectory: projectRoot }, "build", 0)))({ ...config, runtimeDirectory: runtime });
     } catch {
       return { ...report, skipped: true, reason: "另一项构建正在进行，稍后自动清理" };
     }
@@ -108,19 +110,22 @@ export async function pruneDesktopBuilds(config, options = {}) {
     const previouslyFailed = new Set((previous?.failed ?? []).map((item) => item.directory).filter((name) => artifactName.test(name)));
     const extra = new Set((options.extraDirectories ?? []).filter((name) => artifactName.test(name)));
     const names = fs.readdirSync(root).filter((name) => artifactName.test(name) || extra.has(name));
-    const artifacts = names.map((name) => inspectArtifact(root, name, previouslyFailed)).filter(Boolean);
+    const artifacts = names.map((name) => inspectArtifact(projectRoot, root, name, previouslyFailed)).filter(Boolean);
     const protectedNames = new Set([config.buildDirectory, ...(options.protectedDirectories ?? [])]);
 
     function protectConfig(filename, fallback) {
       try {
         const owner = readJson(filename);
-        if (!owner || !samePath(fs.realpathSync(owner.projectRoot), root)) {
+        if (!owner || !samePath(fs.realpathSync(owner.projectRoot), projectRoot)) {
           if (fallback) protectedNames.add(fallback);
           return;
         }
-        if (artifactName.test(owner.buildDirectory)) protectedNames.add(owner.buildDirectory);
+        const defaultBuildRoot = owner.autoBuild === true ? path.join(owner.projectRoot, "Serendipity 日常使用") : owner.projectRoot;
+        const ownerBuildRoot = path.resolve(owner.buildRoot ?? defaultBuildRoot);
+        if (samePath(ownerBuildRoot, root) && artifactName.test(owner.buildDirectory)) protectedNames.add(owner.buildDirectory);
         const state = readJson(path.join(owner.dataDirectory, "runtime/service.json"));
-        if (state && samePath(state.projectRoot ?? "", root) && artifactName.test(state.buildDirectory)) protectedNames.add(state.buildDirectory);
+        const stateBuildRoot = state?.buildRoot ? path.resolve(state.buildRoot) : path.resolve(state?.projectRoot ?? "");
+        if (state && samePath(state.projectRoot ?? "", projectRoot) && samePath(stateBuildRoot, root) && artifactName.test(state.buildDirectory)) protectedNames.add(state.buildDirectory);
       } catch { if (fallback) protectedNames.add(fallback); }
     }
 
@@ -138,9 +143,12 @@ export async function pruneDesktopBuilds(config, options = {}) {
     }
     // Standalone typecheck/editor references must remain valid after pruning.
     let declarations = "";
-    try { declarations = fs.readFileSync(path.join(root, "next-env.d.ts"), "utf8"); }
+    try { declarations = fs.readFileSync(path.join(projectRoot, "next-env.d.ts"), "utf8"); }
     catch (error) { if (error.code !== "ENOENT") throw error; }
-    for (const match of declarations.matchAll(/["']\.\/(\.next-[a-z0-9-]+)\/(?:dev\/)?types\//g)) protectedNames.add(match[1]);
+    for (const match of declarations.matchAll(/["']\.\/([^"']*?\.next-[a-z0-9-]+)\/(?:dev\/)?types\//g)) {
+      const referenced = path.resolve(projectRoot, match[1]);
+      if (samePath(path.dirname(referenced), root)) protectedNames.add(path.basename(referenced));
+    }
 
     const byRecent = (a, b) => b.time - a.time || a.name.localeCompare(b.name);
     const verified = artifacts.filter((item) => item.verified && !protectedNames.has(item.name)).sort(byRecent);

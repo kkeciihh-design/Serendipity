@@ -2,18 +2,19 @@
 import { exportDraftMatches, appendExportFile, describeExportOptions, isExportOutdated } from "@/lib/export-client-state";
 import { readJson, useExportRequest } from "./use-export-request";
 import { businessFetch } from "@/lib/business-fetch";
+import { ExportSettings } from "./export-settings";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
-import { exportFormatLabels, type ExportFileSummary, type TextExportFormat } from "@/lib/export-snapshot";
+import { exportFormatLabels, type ExportFileSummary } from "@/lib/export-snapshot";
 import { formatRedlineTime } from "@/lib/redlines";
-import { formatDayDate, formatMoment } from "@/lib/trip-format";
-import { Check, LoaderCircle, RotateCw } from "lucide-react";
+import { formatMoment } from "@/lib/trip-format";
+import { Check, RotateCw } from "lucide-react";
 
 type PanelData = { plan: { versionNumber: number; editRevision: number; requestRevision: number; dates: string[] } | null; files: ExportFileSummary[] };
 export function TextExportPanel({ tripId }: { tripId: string }) {
   const id = useId();
   const [data, setData] = useState<PanelData | null>(null);
-  const [format, setFormat] = useState<TextExportFormat>("plain-text"), [date, setDate] = useState("all");
-  const [includePrivateAddress, setPrivate] = useState(false), [includeSeats, setSeats] = useState(false), [publicLandmark, setLandmark] = useState("");
+  const [date, setDate] = useState("all"), [hidePrivate, setHidePrivate] = useState(true);
+  const format = "plain-text", includePrivateAddress = !hidePrivate, includeSeats = !hidePrivate, publicLandmark = "";
   const [preview, setPreview] = useState<{ file: ExportFileSummary; text: string } | null>(null);
   const [copyStatus, setCopyStatus] = useState(""), [copying, setCopying] = useState(false);
   const { pending, busy, error, run, cancel } = useExportRequest();
@@ -100,23 +101,10 @@ export function TextExportPanel({ tripId }: { tripId: string }) {
   }
   return <div className="mt-6 grid grid-cols-1 items-start gap-6 lg:grid-cols-[var(--w-aside)_minmax(0,1fr)] lg:grid-rows-[auto_1fr]">
     <section aria-labelledby={`${id}-settings`} aria-busy={reading} className="rounded-xl bg-surface p-5 shadow-elev-1 sm:p-6 lg:col-start-1 lg:row-start-1">
-      <div className="flex flex-wrap items-center justify-between gap-2"><h2 id={`${id}-settings`} className="font-serif text-h3">导出设置</h2><button onClick={read} disabled={busy || copying} className="inline-flex min-h-11 items-center gap-1 text-label text-accent underline-offset-4 hover:underline disabled:cursor-not-allowed disabled:text-ink-disabled disabled:no-underline"><RotateCw className="size-4" aria-hidden="true" />刷新</button></div>
+      <h2 id={`${id}-settings`} className="font-serif text-h3">导出设置</h2>
       {reading ? <div aria-hidden="true" className="mt-4 space-y-4"><div className="h-11 rounded-lg bg-sunken" /><div className="h-11 rounded-lg bg-sunken" /><div className="h-11 rounded-lg bg-sunken" /></div> : error && error.kind === "read" ? <div role="alert" className="mt-3 rounded-lg border border-danger-line bg-danger-bg p-3 text-small text-danger"><p>{error.message}</p><button disabled={busy} onClick={read} className="btn-secondary mt-2"><RotateCw className="size-4" aria-hidden="true" />刷新</button></div> : <p className="mt-1 text-small text-ink-tertiary">{plan ? `基于第 ${plan.versionNumber} 版行程` : data ? "这趟旅行还没有可导出的行程，先回到行程页生成一版。" : "正在载入…"}</p>}
-      <div hidden={reading} className="mt-4 space-y-6">
-        <fieldset disabled={!plan || pending === "generate"} className="space-y-4">
-          <legend className="text-label text-ink-secondary">内容</legend>
-          <label className="grid gap-2 text-label text-ink-secondary">格式<select value={format} onChange={(e) => setFormat(e.target.value as TextExportFormat)} className="field-control font-normal"><option value="plain-text">纯文字（适合备忘录和聊天）</option><option value="markdown">Markdown（保留标题和清单格式）</option></select></label>
-          <label className="grid gap-2 text-label text-ink-secondary">导出日期<select value={date} onChange={(e) => setDate(e.target.value)} className="field-control font-normal"><option value="all">全部日期</option>{plan && plan.dates.map((d, i) => <option key={d} value={d}>第 {i + 1} 天 · {formatDayDate(d)}</option>)}</select></label>
-        </fieldset>
-        <fieldset disabled={!plan || pending === "generate"} className="space-y-4">
-          <legend className="text-label text-ink-secondary">隐私</legend>
-          <label className="flex min-h-11 items-center gap-3 text-body text-ink"><input type="checkbox" className="size-5 shrink-0 accent-accent" checked={includePrivateAddress} onChange={(e) => setPrivate(e.target.checked)} />显示家和住处等私人地址</label>
-          {!includePrivateAddress && <label className="grid gap-2 text-label text-ink-secondary">用附近地标代替（选填）<input maxLength={100} value={publicLandmark} onChange={(e) => setLandmark(e.target.value)} placeholder="例如：市民中心南门" className="field-control font-normal" /><span className="text-small text-ink-tertiary">只用来帮你认路，出发时间仍按原出发地计算。</span></label>}
-          <label className="flex min-h-11 items-center gap-3 text-body text-ink"><input type="checkbox" className="size-5 shrink-0 accent-accent" checked={includeSeats} onChange={(e) => setSeats(e.target.checked)} />显示座位号</label>
-        </fieldset>
-        <button disabled={busy || copying || !plan} aria-busy={pending === "generate"} onClick={generate} className="app-primary-cta inline-flex h-12 w-full items-center justify-center gap-2 text-label">{pending === "generate" && <LoaderCircle className="size-4 motion-safe:animate-spin" aria-hidden="true" />}{pending === "generate" ? "正在生成…" : "生成文字"}</button>
-      </div>
-      <p role="status" aria-live="polite" className="mt-3 flex min-h-6 flex-wrap items-center justify-between gap-2 text-small text-ink-secondary"><span>{stopped && "已停止等待。文件可能仍在生成，稍后点「刷新」看看。"}</span>{!stopped && <span>{pending === "generate" ? "正在生成…" : !pending && !error ? generatedMessage : ""}</span>}{pending === "generate" && <button onClick={() => { cancel(); setStopped(true); }} className="inline-flex min-h-11 items-center gap-1 text-label text-accent underline-offset-4 hover:underline">停止等待</button>}</p>
+      {!(reading) && <ExportSettings dates={plan?.dates ?? []} date={date} onDateChange={setDate} hidePrivate={hidePrivate} onHidePrivateChange={setHidePrivate} disabled={busy || copying || !plan} generating={pending === "generate"} generateLabel="生成文字" onGenerate={generate} />}
+      <p role="status" aria-live="polite" className="mt-3 flex min-h-6 flex-wrap items-center justify-between gap-2 text-small text-ink-secondary"><span>{stopped && <>已停止等待。文件可能仍在生成。<button onClick={read} disabled={busy} className="ml-2 min-h-11 text-accent hover:underline">重新载入</button></>}</span>{!stopped && <span>{pending === "generate" ? "正在生成…" : !pending && !error ? generatedMessage : ""}</span>}{pending === "generate" && <button onClick={() => { cancel(); setStopped(true); }} className="inline-flex min-h-11 items-center gap-1 text-label text-accent underline-offset-4 hover:underline">停止等待</button>}</p>
       {error && error.kind === "generate" && <p role="alert" className="mt-3 rounded-lg border border-danger-line bg-danger-bg p-3 text-small text-danger">{error.message}</p>}
     </section>
     <section ref={previewRegion} aria-labelledby={`${id}-preview`} aria-busy={previewLoading} className="min-w-0 scroll-mt-6 rounded-xl bg-surface p-5 shadow-elev-1 sm:p-6 lg:sticky lg:top-6 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:self-start">
@@ -124,12 +112,12 @@ export function TextExportPanel({ tripId }: { tripId: string }) {
       {previewLoading ? <div aria-hidden="true" className="mt-4 aspect-[3/4] rounded-lg bg-sunken" /> : data && !data.plan ? <div className="my-20 text-center leading-8 text-ink-secondary"><p>这趟旅行还没有可导出的行程，先回到行程页生成一版。</p><a href={`/trips/${tripId}`} className="btn-secondary mt-4">回到行程</a></div> : preview && file ? <>
         <p className="mt-3 text-sm leading-6 text-graphite">{exportFormatLabels[file.format]}，{formatRedlineTime(file.generatedAt)} 生成</p>
         <p className="mt-1 text-sm text-graphite">{describeExportOptions(file)}</p>
-        {(changed || outdated) && <div role="status" className="mt-3 rounded-lg border border-warning-line bg-warning-bg p-3 text-small text-warning">{changed && <p>设置改过了，下面还是旧的文字。点「生成文字」更新。</p>}{outdated && <p>行程在这之后改过，这份文字可能不是最新的。</p>}<button disabled={busy || copying || !plan} onClick={generate} className="inline-flex min-h-11 items-center gap-1 text-label text-accent underline-offset-4 hover:underline disabled:cursor-not-allowed disabled:text-ink-disabled disabled:no-underline">重新生成</button></div>}
+        {(changed || outdated) && <div role="status" className="mt-3 rounded-lg border border-warning-line bg-warning-bg p-3 text-small text-warning">{changed && <p>设置改过了，下面还是旧的文字。点「重新生成」更新。</p>}{outdated && <p>行程在这之后改过，这份文字可能不是最新的。</p>}<button disabled={busy || copying || !plan} onClick={generate} className="inline-flex min-h-11 items-center gap-1 text-label text-accent underline-offset-4 hover:underline disabled:cursor-not-allowed disabled:text-ink-disabled disabled:no-underline">重新生成</button></div>}
         <div className="mt-4 flex flex-wrap gap-2"><button disabled={busy || copying} onClick={copy} className="btn-secondary disabled:cursor-not-allowed">{copying ? "正在复制…" : "复制全文"}</button><button onClick={selectAll} className="btn-secondary disabled:cursor-not-allowed">全选文字</button><a href={`${endpoint}/${file.id}?download=1`} download={file.filename} className="app-primary-cta inline-flex h-10 items-center justify-center gap-2 px-4 text-label">下载文件</a></div>
         <p role="status" aria-live="polite" className="mt-3 min-h-6 text-sm leading-6 text-sage">{copyStatus}</p>
         <textarea ref={textarea} aria-label="行程文字" readOnly spellCheck={false} value={preview.text} className="mt-3 h-[70dvh] min-h-[480px] w-full resize-y rounded-xl border border-sand bg-white p-4 text-base leading-8 text-charcoal focus:outline-2 focus:outline-sage" />
-      </> : plan ? <p className="my-20 text-center leading-8 text-graphite">选好格式和隐私设置，点「生成文字」，内容会出现在这里。</p> : null}
+      </> : plan ? <p className="my-20 text-center leading-8 text-graphite">选好日期和隐私设置，点「生成文字」，内容会出现在这里。</p> : null}
     </section>
-    {!!data?.files.length && <section aria-labelledby={`${id}-history`} aria-busy={pending === "file"} className="rounded-xl bg-surface p-5 shadow-elev-1 sm:p-6 lg:col-start-1 lg:row-start-2"><h2 id={`${id}-history`} className="text-title text-ink">最近生成</h2><p className="mt-2 text-small text-ink-tertiary">保留最近 20 份，每份都是生成时的内容。</p><ul className="mt-3 space-y-1">{data.files.slice(0, 5).map(renderHistoryFile)}</ul>{data.files.length > 5 && <details className="mt-3"><summary className="min-h-11 cursor-pointer py-3 text-label text-accent hover:underline">更早的 {data.files.length - 5} 份</summary><ul className="mt-3 space-y-1">{data.files.slice(5).map(renderHistoryFile)}</ul></details>}</section>}
+    {!!data?.files.length && <section aria-labelledby={`${id}-history`} aria-busy={pending === "file"} className="rounded-xl bg-surface p-5 shadow-elev-1 sm:p-6 lg:col-start-1 lg:row-start-2"><h2 id={`${id}-history`} className="text-title text-ink">最近生成</h2><ul className="mt-3 space-y-1">{data.files.slice(0, 3).map(renderHistoryFile)}</ul></section>}
   </div>;
 }

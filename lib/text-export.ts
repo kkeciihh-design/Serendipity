@@ -16,7 +16,10 @@ const minutes = (seconds: number | null) => seconds === null ? "耗时待确认"
 const mode = (value: string | null) => value === "walking" ? "步行" : value === "driving" ? "驾车 / 打车" : value === "public_transit" ? "公共交通" : "方式待确认";
 // Escape user/source Markdown, including raw HTML. Only the formatter supplies
 // structural markup, so pasted notes cannot become images, links or headings.
-const markdownText = (value: string) => value.replace(/([\\`*_{}[\]<>()#+.!|~&-])/g, "\\$1");
+const markdownText = (value: string) => value
+  .replace(/([\\`*_[\]<>#!|~&])/g, "\\$1")
+  .replace(/^( {0,3})([-+])(?=\s|$|-)/, "$1\\$2")
+  .replace(/^( {0,3}\d{1,9})([.)])(?=\s|$)/, "$1\\$2");
 
 /** Pure, deterministic snapshot projection: no IO, model calls or live clock. */
 export function renderTextExport(snapshot: ExportSnapshot, rawOptions: MobileExportOptions, format: TextExportFormat): string {
@@ -40,8 +43,8 @@ export function renderTextExport(snapshot: ExportSnapshot, rawOptions: MobileExp
   heading(snapshot.tripTitle ?? `${plan.requestSnapshot.destination ?? "旅行"} · 随身行程`, 1);
   paragraph(`${formatRequestDateRange(plan.requestSnapshot)} · ${formatTravelerCount(plan.requestSnapshot)}`);
   paragraph(`资料生成于 ${formatRedlineTime(snapshot.generatedAt)}（北京时间） · 所有时刻均为北京时间`);
-  paragraph(`导出日期：${dates.join("、")}。静态资料，不会自动更新；天气、班次与营业情况请出发前复核。`);
-  if (!snapshot.requirementUpToDate) paragraph("计划待更新：最新需求尚未应用。本文件日期、人数和预算仍使用这份计划自己的需求依据。");
+  paragraph(`行程日期：${dates.join("、")}`);
+  if (!snapshot.requirementUpToDate) paragraph("计划待更新：最新需求尚未应用。");
   if (hasPrivateAddress) paragraph(options.includePrivateAddress ? "本文件包含私人地址，请妥善保存。" : "私人起终点已隐藏；红线仍按原起点计算，出发前请核对自己的位置。");
   if (!options.includePrivateAddress && hasPrivateAddress && options.publicLandmark) paragraph(`附近公共地标：${options.publicLandmark}。仅供辨认，未按它重新计算接驳或红线。`);
   if (hasSeats) paragraph(options.includeSeats ? "已选择带出座位。" : "座位已隐藏。");
@@ -59,15 +62,15 @@ export function renderTextExport(snapshot: ExportSnapshot, rawOptions: MobileExp
   heading("关键时间红线");
   for (const constraint of getTripHardTimeConstraints(plan.requestSnapshot).filter((value) => dates.includes(value.date))) paragraph(`硬时间红线：${constraint.date} ${constraint.label}；须严格遵守。`);
   const redlines = snapshot.redlines.filter((r) => selectedIds.has(r.input.eventId) || r.suggestedAt && dates.includes(formatPlanDate(new Date(r.suggestedAt))));
-  if (!redlines.length) paragraph("所选日期没有可计算的有效票据红线。请核对票面、出发接驳与截止时刻，不能据此认定时间充裕。");
+  if (!redlines.length) item("暂无票据时间红线，请补充发车、接驳与检票截止时间。");
   for (const r of redlines) {
     const date = events.find((e) => e.id === r.input.eventId)?.date, route = r.suggestedCheck?.route ?? r.input.route;
     heading(`${r.input.direction === "departure" ? "去程出门红线" : "返程出发红线"} · ${formatRedlineTime(r.suggestedAt, date)}`, 3);
-    paragraph(`前往 ${r.input.destination}；${r.precision === "verified" ? "导出时资料已核验" : r.precision === "estimated" ? "估算，出发前复核" : "待确认，不保证可行"}。${r.reason}`);
-    paragraph(`原起点：${r.input.origin}；接驳 ${minutes(route.durationSeconds)}；办理 ${minutes(r.input.steps.reduce((sum, s) => sum + s.seconds, 0))}；额外缓冲 ${minutes(r.bufferSeconds)}。`);
+    item(`前往 ${r.input.destination}${r.precision === "verified" ? "" : r.precision === "estimated" ? "（接驳耗时为估算）" : "（接驳时间待确认）"}。${r.reason}`);
+    item(`原起点：${r.input.origin}；接驳 ${minutes(route.durationSeconds)}；办理 ${minutes(r.input.steps.reduce((sum, s) => sum + s.seconds, 0))}；额外缓冲 ${minutes(r.bufferSeconds)}。`);
     for (const deadline of r.input.deadlines) item(`${deadline.label}：${formatRedlineTime(deadline.at, date)} · ${deadline.source}`);
     for (const note of [...r.conflicts, ...r.input.blockers, ...r.input.assumptions]) item(note);
-    paragraph(`路线依据：${!options.includePrivateAddress && r.input.direction === "departure" ? "原起点接驳参考，私人路线细节已省略" : route.source}；${route.kind === "timed" ? "班次与路况依赖时刻，离线不能重新查询。" : "固定耗时参考。"}`);
+    if (route.kind === "timed") item("接驳耗时随出发时刻变化，请确认当日班次与路况。");
   }
 
   const progress = snapshot.execution;
@@ -91,15 +94,14 @@ export function renderTextExport(snapshot: ExportSnapshot, rawOptions: MobileExp
       for (const r of routes) {
         const origin = events.find((e) => e.id === r.fromEventId), hidden = !options.includePrivateAddress && (privateIds.has(event.id) || !!origin && privateIds.has(origin.id));
         item(`到这里：${hidden ? "私人路线起终点已隐藏" : `${origin?.locationName ?? "起点待确认"} → ${event.locationName ?? "地点待确认"}`}；${routeModeLabels[r.mode]}，${minutes(r.durationSeconds)}。`);
-        item(`路线${r.status === "verified" ? "导出时已核验" : "待复核 / 估算"}；参考出发 ${r.date} ${r.departureTime}；${hidden ? "私人路线说明已省略，耗时保留原参考" : r.scheduleBasis}`);
+        item(`参考出发 ${r.date} ${r.departureTime}${r.status === "verified" ? "" : "（路线待确认）"}${!hidden && r.scheduleBasis ? `；${r.scheduleBasis}` : ""}`);
         if (!hidden) for (const step of r.steps) item(step.instruction);
-        item(`来源：${hidden ? "原计划接驳资料" : r.source} · 获取 ${formatRedlineTime(r.retrievedAt)}`);
       }
       for (const t of tickets) {
-        item(`${t.mode === "train" ? "高铁 / 火车" : "航班"} ${t.serviceNumber ?? "班次待补"} · ${t.fromName ?? "出发站待补"} → ${t.toName ?? "到达站待补"} · 用户已确认票面`);
+        item(`${t.mode === "train" ? "高铁 / 火车" : "航班"} ${t.serviceNumber ?? "班次待补"} · ${t.fromName ?? "出发站待补"} → ${t.toName ?? "到达站待补"}`);
         item(`发车 / 起飞 ${t.date ?? "日期待补"} ${t.departureTime ?? "时刻待补"}；到达 ${t.arrivalDate ?? "日期待补"} ${t.arrivalTime ?? "时刻待补"}`);
-        item(`出发接驳：${t.chainOriginName ?? "起点待补"} → ${t.fromName ?? "车站 / 机场"}；${mode(t.accessMode)}，${minutes(t.accessDurationMinutes === null ? null : t.accessDurationMinutes * 60)}，人工参考待核实。`);
-        item(`到达接驳：${t.toName ?? "车站 / 机场"} → ${t.chainDestinationName ?? "终点待补"}；${mode(t.egressMode)}，${minutes(t.egressDurationMinutes === null ? null : t.egressDurationMinutes * 60)}，人工参考待核实。`);
+        item(`出发接驳：${t.chainOriginName ?? "起点待补"} → ${t.fromName ?? "车站 / 机场"}；${mode(t.accessMode)}，${minutes(t.accessDurationMinutes === null ? null : t.accessDurationMinutes * 60)}（估算）。`);
+        item(`到达接驳：${t.toName ?? "车站 / 机场"} → ${t.chainDestinationName ?? "终点待补"}；${mode(t.egressMode)}，${minutes(t.egressDurationMinutes === null ? null : t.egressDurationMinutes * 60)}（估算）。`);
         if (t.baggageNote) item(`行李：${t.baggageNote}`);
         if (options.includeSeats && t.seat) item(`座位：${t.seat}`);
       }
@@ -107,7 +109,11 @@ export function renderTextExport(snapshot: ExportSnapshot, rawOptions: MobileExp
       if (stay) item(`住宿 ${stay.checkIn} 至 ${stay.checkOut}，${stay.roomCount} 间 / ${stay.nightCount} 晚；入住 ${stay.checkInFrom ?? "待确认"}，退房 ${stay.checkOutBy ?? "待确认"}；寄存${stay.luggageStorage === "available" ? "用户记录可用" : stay.luggageStorage === "unavailable" ? "不可用" : "待确认"}。${stay.conditionNote}`);
       if (event.type === "accommodation" && (role === "end" || role === "checkout")) item(stayDepartureSummary(event));
       const facts = snapshot.evidence.filter((f) => f.eventId === event.id);
-      for (const f of facts) item(`来源与核验：${evidenceFieldLabels[f.field]} · ${evidenceStatusLabels[f.status]}：${f.value}。${f.source}；获取 ${formatRedlineTime(f.retrievedAt)}；适用 ${formatRedlineTime(f.applicableFrom)} 至 ${formatRedlineTime(f.applicableUntil)}。`);
+      for (const f of facts) {
+        const validity = f.applicableFrom && f.applicableUntil ? `；适用 ${formatRedlineTime(f.applicableFrom)} 至 ${formatRedlineTime(f.applicableUntil)}`
+          : f.applicableFrom ? `；自 ${formatRedlineTime(f.applicableFrom)} 起适用` : f.applicableUntil ? `；适用至 ${formatRedlineTime(f.applicableUntil)}` : "";
+        item(`${evidenceFieldLabels[f.field]}：${f.value}${f.status === "verified" ? "" : `（${evidenceStatusLabels[f.status]}）`}${validity}`);
+      }
       const next = events[events.findIndex((e) => e.id === event.id) + 1];
       paragraph(next ? `下一步：${next.date === date ? "" : `${next.date} `}${next.startTime} ${next.title}${dates.includes(next.date) ? "" : "（该日未选入本文件）"}` : "下一步：本次行程结束，核对返家安排。");
     });
@@ -120,8 +126,6 @@ export function renderTextExport(snapshot: ExportSnapshot, rawOptions: MobileExp
     lines.push(`- ${text(label)}`);
   }
   if (!preparation.length) paragraph("所选日期没有行前核对事项。");
-  paragraph("勾选仅代表导出时的人工确认记录；文字中的改动不会同步回应用。天气、班次、预约与营业情况请以官方渠道和本人票面复核。");
-  lines.push("");
-  paragraph("开放、预约、价格与交通请出发前以官方渠道和本人票面复核；静态文件不保证实时可行。");
+  paragraph("勾选仅代表导出时的人工确认记录；文字中的改动不会同步回应用。");
   return `${lines.join("\n").trimEnd()}\n`;
 }

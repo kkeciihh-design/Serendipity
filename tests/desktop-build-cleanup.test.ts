@@ -23,7 +23,7 @@ function fixture() {
   const dataDirectory = path.join(root, "travel-data");
   fs.mkdirSync(projectRoot);
   write(dataDirectory, "data/serendipity.db", "original travel data");
-  return { projectRoot, dataDirectory, runtimeDirectory: path.join(dataDirectory, "runtime"), nodePath: process.execPath, buildDirectory: name(1), autoBuild: true };
+  return { projectRoot, buildRoot: projectRoot, dataDirectory, runtimeDirectory: path.join(dataDirectory, "runtime"), nodePath: process.execPath, buildDirectory: name(1), autoBuild: true };
 }
 
 function artifact(root: string, index: number, usedMinutesAgo: number, extra: Record<string, unknown> = {}) {
@@ -49,6 +49,19 @@ afterEach(() => {
 });
 
 describe("desktop build retention", () => {
+  it("prunes artifacts only in the configured shortcut directory", async () => {
+    const config = fixture();
+    config.buildRoot = path.join(config.projectRoot, "Serendipity 日常使用");
+    fs.mkdirSync(config.buildRoot);
+    for (let index = 1; index <= 5; index++) artifact(config.buildRoot, index, 100 - index);
+    write(config.projectRoot, name(6) + "/personal-folder.txt", "leave existing project files alone");
+    const result = await pruneDesktopBuilds(config, options);
+    expect(result.retained.sort()).toEqual([name(1), name(4), name(5)].sort());
+    expect(result.removed.map((item) => item.directory).sort()).toEqual([name(2), name(3)].sort());
+    expect(fs.existsSync(path.join(config.buildRoot, name(2)))).toBe(false);
+    expect(fs.existsSync(path.join(config.projectRoot, name(6), "personal-folder.txt"))).toBe(true);
+  });
+
   it("retains the current release, two recent rollback releases and the latest failed build", async () => {
     const config = fixture();
     for (let index = 1; index <= 7; index++) artifact(config.projectRoot, index, 100 - index);
@@ -66,6 +79,18 @@ describe("desktop build retention", () => {
     expect(fs.existsSync(path.join(config.projectRoot, ".next-auto-visual2/dev/lock"))).toBe(true);
     expect(fs.existsSync(path.join(config.projectRoot, name(10), "personal-notes.txt"))).toBe(true);
     expect(fs.readFileSync(path.join(config.dataDirectory, "data/serendipity.db"), "utf8")).toBe("original travel data");
+  });
+
+  it("infers the shortcut build root for older auto-build launcher configs", async () => {
+    const config = fixture();
+    config.buildRoot = path.join(config.projectRoot, "Serendipity 日常使用");
+    fs.mkdirSync(config.buildRoot);
+    for (let index = 1; index <= 7; index++) artifact(config.buildRoot, index, 100 - index, index === 2 ? { owners: [path.join(config.dataDirectory, "older-launcher.json")] } : {});
+    write(config.dataDirectory, "older-launcher.json", JSON.stringify({ projectRoot: config.projectRoot, dataDirectory: path.join(config.dataDirectory, "older"),
+      autoBuild: true, buildDirectory: name(2) }));
+    const result = await pruneDesktopBuilds(config, options);
+    expect(result.retained).toContain(name(2));
+    expect(fs.existsSync(path.join(config.buildRoot, name(2)))).toBe(true);
   });
 
   it("skips housekeeping while another build holds the project lock", async () => {

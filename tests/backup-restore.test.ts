@@ -20,6 +20,7 @@ vi.mock("../lib/settings", () => ({ storedAIConfiguration: async () => ({ provid
 let database: ReturnType<typeof isolatedDatabase>, db: PrismaClient, filename: string;
 let trips: typeof import("../lib/trips"), requests: typeof import("../lib/trip-request-service"), plans: typeof import("../lib/plan-service"), replan: typeof import("../lib/replan-service"), checklist: typeof import("../lib/checklist-service"), execution: typeof import("../lib/execution-service"), exports: typeof import("../lib/export-service");
 beforeAll(async () => {
+  vi.stubEnv("SERENDIPITY_PLAN_ENGINE", "legacy"); // Delayed full-plan fixture exercises restore guards.
   database = isolatedDatabase("unit-backup-restore"); filename = path.join(database.directory, "data/serendipity.db");
   db = new PrismaClient({ datasources: { db: { url: database.databaseUrl } } });
   trips = await import("../lib/trips"); requests = await import("../lib/trip-request-service"); plans = await import("../lib/plan-service");
@@ -30,7 +31,7 @@ beforeEach(async () => {
   vi.restoreAllMocks(); resumeInterruptedRestore(filename);
   await db.trip.updateMany({ data: { currentPlanVersionId: null } }); await db.trip.deleteMany();
 });
-afterAll(async () => { await Promise.all([trips?.closeTripStore(), requests?.closeTripRequestStore(), plans?.closePlanStore(), replan?.closeReplanStore(), checklist?.closeChecklistStore(), execution?.closeExecutionStore(), exports?.closeExportStore(), db?.$disconnect()]); database?.cleanup(); });
+afterAll(async () => { await Promise.all([trips?.closeTripStore(), requests?.closeTripRequestStore(), plans?.closePlanStore(), replan?.closeReplanStore(), checklist?.closeChecklistStore(), execution?.closeExecutionStore(), exports?.closeExportStore(), db?.$disconnect()]); vi.unstubAllEnvs(); database?.cleanup(); });
 function current() { return readInstanceState(filename); }
 function snapshot() { return validateTravelBackup(readTravelBackup(filename)); }
 function restore(backup: TravelBackup, hooks?: Parameters<typeof restoreTravelBackup>[3]) { return restoreTravelBackup(filename, backup, previewRestore(filename, backup), hooks); }

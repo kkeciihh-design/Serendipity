@@ -5,6 +5,7 @@ import {
   completeAutoPlanningRequest,
   createTripWithPlan,
   generatePlanWithRetry,
+  readPlanningState,
 } from "../lib/trip-auto-planning";
 import { emptyRequestSnapshot, validateRequestSnapshot, type RequestSnapshot } from "../lib/trip-request";
 import type { TripRequestRecord } from "../lib/trip-request-service";
@@ -21,7 +22,7 @@ const record = (revision: number, snapshot: RequestSnapshot | null, confirmed = 
 });
 const ok = (payload: unknown) => Response.json(payload);
 const creation = () => ok({ trip: { id: "trip-1", request: { requestRevision: 1 } } });
-const requestRecord = (revision: number, snapshot = complete(), confirmed = false) => ok({ request: record(revision, snapshot, confirmed) });
+const requestRecord = (revision: number, snapshot: RequestSnapshot | null = complete(), confirmed = false) => ok({ request: record(revision, snapshot, confirmed) });
 
 function pipelineFetch(responses: (Response | Error)[]) {
   const calls: { url: string; method?: string; body: unknown }[] = [];
@@ -95,11 +96,21 @@ describe("one-click pipeline revision boundaries", () => {
       creation(), requestRecord(3, extracted()), requestRecord(7), requestRecord(7, complete(), true), ok({ plan: { versionNumber: 1 } }),
     ]);
     const onStage = vi.fn();
-    expect(await createTripWithPlan({ originalRequest, fetcher, onStage, now })).toBe("trip-1");
+    const onRequest = vi.fn();
+    const onPlan = vi.fn();
+    expect(await createTripWithPlan({ originalRequest, fetcher, onStage, onRequest, onPlan, now })).toBe("trip-1");
+    expect(onRequest.mock.calls.map(([request]) => [request.requestRevision, request.confirmedRevision])).toEqual([[3, null], [7, null], [7, 7]]);
+    expect(onRequest.mock.invocationCallOrder.at(-1)).toBeLessThan(onStage.mock.invocationCallOrder.at(-1)!);
+    expect(onPlan).toHaveBeenCalledWith({ versionNumber: 1 });
     expect(calls.map(({ url, method }) => [method, url])).toEqual([
       ["POST", "/api/trips"], ["POST", "/api/trips/trip-1/request/extract"], ["PATCH", "/api/trips/trip-1/request"],
       ["POST", "/api/trips/trip-1/request/confirm"], ["POST", "/api/trips/trip-1/plans/generate"],
     ]);
+    const headers = fetcher.mock.calls.map(([, init]) => new Headers(init?.headers));
+    const traceId = headers[0].get("x-trace-id");
+    expect(traceId).toMatch(/^[\da-f-]{36}$/i);
+    expect(headers.every(h => h.get("x-trace-id") === traceId)).toBe(true);
+    expect(headers.map(h => h.get("x-planning-actor"))).toEqual(["user", "system", "system", "system", "system"]);
     expect(calls[0].body).toEqual({ originalRequest });
     expect(calls[1].body).toEqual({ expectedRequestRevision: 1 });
     expect(calls[2].body).toMatchObject({ expectedRequestRevision: 3, request: { startDate: "2026-10-19", endDate: "2026-10-21" } });
@@ -127,10 +138,10 @@ describe("one-click pipeline revision boundaries", () => {
 
   it("keeps the confirmed request available when plan generation fails", async () => {
     const timeout = () => Response.json({ error: "AI timeout", category: "timeout" }, { status: 502 });
-    const { fetcher, calls } = pipelineFetch([creation(), requestRecord(2), requestRecord(2), requestRecord(2, complete(), true), timeout(), ok({ plans: [] }), timeout(), ok({ plans: [] })]);
-    await expect(createTripWithPlan({ originalRequest, fetcher, now })).rejects.toMatchObject({ tripId: "trip-1", recoverInWorkspace: true, message: expect.stringContaining("AI timeout") });
+    const { fetcher, calls } = pipelineFetch([creation(), requestRecord(2), requestRecord(2), requestRecord(2, complete(), true), timeout(), ok({ plans: [] })]);
+    await expect(createTripWithPlan({ originalRequest, fetcher, now })).rejects.toMatchObject({ tripId: "trip-1", recoverInWorkspace: true, message: expect.stringContaining("本次生成超时") });
     expect(calls.filter((call) => call.url.endsWith("/generate")).map((call) => call.body)).toEqual([
-      { expectedRequestRevision: 2, expectedPlanVersion: null, expectedEditRevision: 0 }, { expectedRequestRevision: 2, expectedPlanVersion: null, expectedEditRevision: 0 },
+      { expectedRequestRevision: 2, expectedPlanVersion: null, expectedEditRevision: 0 },
     ]);
   });
 
@@ -146,6 +157,28 @@ describe("one-click pipeline revision boundaries", () => {
     const { fetcher, calls } = pipelineFetch([creation(), requestRecord(2), requestRecord(3), requestRecord(3)]);
     await expect(createTripWithPlan({ originalRequest, fetcher, now })).rejects.toBeInstanceOf(AutoPlanningError);
     expect(calls).toHaveLength(4);
+  });
+
+  it("re-extracts an unconfirmed saved draft before confirming and generating", async () => {
+    const { fetcher, calls } = pipelineFetch([
+      requestRecord(9, null),
+      requestRecord(9, extracted()),
+      requestRecord(10, complete()),
+      requestRecord(10, complete(), true),
+      ok({ plan: {} }),
+    ]);
+    await createTripWithPlan({ originalRequest, existingTripId: "trip-1", fetcher, now });
+    expect(calls.map(({ method, url }) => `${method} ${url}`)).toEqual([
+      "GET /api/trips/trip-1/request",
+      "POST /api/trips/trip-1/request/extract",
+      "PATCH /api/trips/trip-1/request",
+      "POST /api/trips/trip-1/request/confirm",
+      "POST /api/trips/trip-1/plans/generate",
+    ]);
+    expect(calls[1].body).toEqual({ expectedRequestRevision: 9 });
+    expect(calls[2].body).toMatchObject({ expectedRequestRevision: 9, request: { destination: "杭州" } });
+    expect(calls[3].body).toEqual({ expectedRequestRevision: 10 });
+    expect(calls[4].body).toMatchObject({ expectedRequestRevision: 10, expectedPlanVersion: null });
   });
 
   it("resumes a saved draft after an interrupted write without creating a second trip", async () => {
@@ -184,62 +217,109 @@ describe("generation retry and ambiguous network outcomes", () => {
   const generate = (fetcher: Parameters<typeof generatePlanWithRetry>[0]["fetcher"], signal?: AbortSignal) =>
     generatePlanWithRetry({ tripId: "trip-1", expectedRequestRevision: 7, expectedPlanVersion: null, fetcher, signal });
 
+  const failures = [
+    ["network", () => new TypeError("Failed to fetch")],
+    ["timeout signal", () => new DOMException("The operation timed out", "TimeoutError")],
+    ["transport abort", () => new DOMException("The connection aborted", "AbortError")],
+    ["300s timeout", () => Response.json({ category: "timeout", error: "AI timeout after 300s" }, { status: 502 })],
+    ["network category", () => Response.json({ category: "network", error: "connection lost" }, { status: 500 })],
+    ...[408, 502, 503, 504].map(status => [String(status), () => Response.json({ error: "upstream failed" }, { status })] as const),
+    ["truncated success", () => new Response('{"plan":')],
+    ["unreadable failure", () => new Response("unreadable", { status: 500 })],
+  ] as const;
+
+  for (const [label, failure] of failures) {
+    it(label + " stops after one POST and one read when no new plan was committed", async () => {
+      const { fetcher, calls } = pipelineFetch([failure(), ok({ plans: [] })]);
+      await expect(generate(fetcher)).rejects.toBeInstanceOf(AutoPlanningError);
+      expect(calls.map(({ method, url }) => [method, url])).toEqual([
+        ["POST", "/api/trips/trip-1/plans/generate"], ["GET", "/api/trips/trip-1/plans"],
+      ]);
+      const headers = fetcher.mock.calls.map(([, init]) => new Headers(init?.headers));
+      expect(new Set(headers.map(h => h.get("x-trace-id"))).size).toBe(1);
+      expect(headers.map(h => h.get("x-frontend-attempt"))).toEqual(["1", "1"]);
+      expect(headers.map(h => h.get("x-planning-actor"))).toEqual(["user", "system"]);
+      expect(fetcher.mock.calls[1][1]?.cache).toBe("no-store");
+    });
+    it(label + " reuses the expected committed version with one read and no second POST", async () => {
+      const { fetcher, calls } = pipelineFetch([failure(), ok({ plans: [savedPlan] })]);
+      expect(await generate(fetcher)).toEqual({ plan: savedPlan });
+      expect(calls.map(call => call.method)).toEqual(["POST", "GET"]);
+    });
+  }
+
   it.each([
-    new TypeError("Failed to fetch"),
-    new DOMException("The operation timed out", "TimeoutError"),
-    Response.json({ category: "timeout", error: "AI timeout" }, { status: 502 }),
-    new Response("upstream timeout", { status: 504 }),
-  ])("silently retries a transient generation failure once with the original revision guard", async (failure) => {
-    const { fetcher, calls } = pipelineFetch([failure, ok({ plans: [] }), ok({ plan: savedPlan })]);
+    { requestRevision: 6 }, { versionNumber: 2 }, { isCurrent: false }, { requirementUpToDate: false },
+  ])("rejects a saved plan that does not match every guard: %j", async (mismatch) => {
+    const { fetcher, calls } = pipelineFetch([new TypeError("lost"), ok({ plans: [{ ...savedPlan, ...mismatch }] })]);
+    await expect(generate(fetcher)).rejects.toThrow("连接中断");
+    expect(calls.map(call => call.method)).toEqual(["POST", "GET"]);
+  });
+
+  it("reconciles exactly the next version of an existing plan", async () => {
+    const next = { ...savedPlan, versionNumber: 4 };
+    const { fetcher, calls } = pipelineFetch([new TypeError("lost"), ok({ plans: [next] })]);
+    expect(await generatePlanWithRetry({ tripId: "trip-1", expectedRequestRevision: 7, expectedPlanVersion: 3, expectedEditRevision: 2, fetcher })).toEqual({ plan: next });
+    expect(calls[0].body).toEqual({ expectedRequestRevision: 7, expectedPlanVersion: 3, expectedEditRevision: 2 });
+  });
+
+  it("a later manual retry has a fresh trace and starts at attempt one", async () => {
+    const { fetcher, calls } = pipelineFetch([new TypeError("lost"), ok({ plans: [] }), ok({ plan: savedPlan })]);
+    await expect(generate(fetcher)).rejects.toThrow("连接中断");
     expect(await generate(fetcher)).toEqual({ plan: savedPlan });
-    expect(calls.map(({ method, url }) => [method, url])).toEqual([
-      ["POST", "/api/trips/trip-1/plans/generate"], ["GET", "/api/trips/trip-1/plans"], ["POST", "/api/trips/trip-1/plans/generate"],
-    ]);
-    expect(calls[0].body).toEqual(calls[2].body);
+    expect(calls.map(call => call.method)).toEqual(["POST", "GET", "POST"]);
+    const first = new Headers(fetcher.mock.calls[0][1]?.headers);
+    const manual = new Headers(fetcher.mock.calls[2][1]?.headers);
+    expect(manual.get("x-trace-id")).not.toBe(first.get("x-trace-id"));
+    expect(manual.get("x-planning-actor")).toBe("user");
+    expect(manual.get("x-frontend-attempt")).toBe("1");
   });
 
-  it("recognizes a committed plan after a lost response without generating a second version", async () => {
-    const { fetcher, calls } = pipelineFetch([new TypeError("connection lost after commit"), ok({ plans: [savedPlan] })]);
-    expect(await generate(fetcher)).toEqual({ plan: savedPlan });
-    expect(calls.filter((call) => call.method === "POST")).toHaveLength(1);
+  it("a failed reconciliation never triggers a second write", async () => {
+    const { fetcher, calls } = pipelineFetch([new TypeError("lost"), new TypeError("read lost")]);
+    await expect(generate(fetcher)).rejects.toThrow("连接中断");
+    expect(calls.map(call => call.method)).toEqual(["POST", "GET"]);
   });
 
-  it("recognizes a commit that won the race with the guarded retry", async () => {
-    const { fetcher, calls } = pipelineFetch([
-      new TypeError("connection lost"), ok({ plans: [] }),
-      Response.json({ error: "当前版本已变化" }, { status: 409 }), ok({ plans: [savedPlan] }),
-    ]);
-    expect(await generate(fetcher)).toEqual({ plan: savedPlan });
-    expect(calls.filter((call) => call.method === "POST")).toHaveLength(2);
-  });
-
-  it.each([
-    { category: "generation_in_progress", reloadRequired: false, recoverInWorkspace: true, reads: 2 },
-    { category: undefined, reloadRequired: false, recoverInWorkspace: false, reads: 2 },
-    { category: "generation_in_progress", reloadRequired: true, recoverInWorkspace: false, reads: 1 },
-  ])("recovers only an in-progress generation conflict after timeout: $category / reload=$reloadRequired", async ({ category, reloadRequired, recoverInWorkspace, reads }) => {
-    const { fetcher, calls } = pipelineFetch([
-      new TypeError("connection lost"), ok({ plans: [] }),
-      Response.json({ category, reloadRequired, error: "生成状态发生变化" }, { status: 409 }), ok({ plans: [] }),
-    ]);
-    await expect(generate(fetcher)).rejects.toMatchObject({ recoverInWorkspace });
-    expect(calls.filter((call) => call.method === "POST")).toHaveLength(2);
-    expect(calls.filter((call) => call.method === "GET")).toHaveLength(reads);
-  });
-
-  it("does not mistake an outdated request's plan for a successful retry", async () => {
-    const conflict = () => Response.json({ error: "当前版本已变化" }, { status: 409 });
-    const { fetcher } = pipelineFetch([
-      new TypeError("connection lost"), ok({ plans: [{ ...savedPlan, requestRevision: 6 }] }),
-      conflict(), ok({ plans: [{ ...savedPlan, requestRevision: 6 }] }),
-    ]);
-    await expect(generate(fetcher)).rejects.toMatchObject({ recoverInWorkspace: false, message: "当前版本已变化" });
+  it("stopping uses a separate uncanceled signal and reads each resource once", async () => {
+    const canceled = new AbortController();
+    canceled.abort();
+    const check = new AbortController();
+    const trip = { id: "trip-1", title: "最新标题" };
+    const { fetcher, calls } = pipelineFetch([ok({ trip }), requestRecord(7, complete(), true), ok({ plans: [savedPlan] })]);
+    const state = await readPlanningState({ tripId: "trip-1", fetcher, signal: check.signal, traceId: "11111111-1111-4111-8111-111111111111" });
+    expect(state).toMatchObject({ trip, request: { requestRevision: 7, confirmedRevision: 7 }, plans: [savedPlan] });
+    expect(calls.map(call => call.method)).toEqual(["GET", "GET", "GET"]);
+    expect(calls.map(call => call.url)).toEqual(["/api/trips/trip-1", "/api/trips/trip-1/request", "/api/trips/trip-1/plans"]);
+    for (const [, init] of fetcher.mock.calls) {
+      expect(init?.signal).toBe(check.signal);
+      expect(init?.signal?.aborted).toBe(false);
+      expect(init?.cache).toBe("no-store");
+    }
   });
 
   it.each(["configuration", "auth", "rate_limit", "invalid_output"])("does not retry %s errors", async (category) => {
     const { fetcher, calls } = pipelineFetch([Response.json({ error: "不可重试", category }, { status: 502 })]);
     await expect(generate(fetcher)).rejects.toBeInstanceOf(AutoPlanningError);
     expect(calls).toHaveLength(1);
+  });
+
+  it.each([409, 423])("does not reconcile or retry a revision/restore conflict (%s)", async status => {
+    const { fetcher, calls } = pipelineFetch([Response.json({ error: "需求或数据已变化", reloadRequired: true }, { status })]);
+    await expect(generate(fetcher)).rejects.toMatchObject({ recoverInWorkspace: false, message: "需求或数据已变化" });
+    expect(calls.map(call => call.method)).toEqual(["POST"]);
+  });
+
+  it("ignores a response body that finishes parsing after cancellation", async () => {
+    const controller = new AbortController();
+    const response = ok({ plan: savedPlan });
+    vi.spyOn(response, "json").mockImplementation(async () => {
+      controller.abort();
+      return { plan: savedPlan };
+    });
+    const { fetcher, calls } = pipelineFetch([response]);
+    await expect(generate(fetcher, controller.signal)).rejects.toMatchObject({ name: "AbortError" });
+    expect(calls.map(call => call.method)).toEqual(["POST"]);
   });
 
   it("stops immediately when restore interrupts the reconciliation read", async () => {

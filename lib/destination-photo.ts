@@ -14,7 +14,7 @@ export type DestinationPhotoIdentity = {
   basis: "source_metadata";
 };
 
-const compact = (value: string) => value.normalize("NFKC").toLowerCase().replace(/[\s_·（）()\-]/g, "");
+const compact = (value: string) => value.normalize("NFKC").toLowerCase().replace(/[\s_·（）()-]/g, "");
 
 /** Raw source text must name the whole target, not merely a substring in a
  * different district, branch or entrance. This is conservative metadata

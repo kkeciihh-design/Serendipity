@@ -97,6 +97,31 @@ export async function openReviewSample(page) {
   return dialog;
 }
 
+export async function openReviewSavedTrips(page) {
+  return reviewStep("首页 → 已存旅程抽屉", async () => {
+    const trigger = review(page, "open-saved-trips");
+    await clickReviewControl(trigger, "已存旅程入口");
+    const dialog = review(page, "saved-trips-dialog");
+    await dialog.waitFor({ state: "visible", timeout });
+    if (await trigger.getAttribute("aria-controls") !== await dialog.getAttribute("id")) throw new Error("抽屉缺少对应的 aria-controls 关系。");
+    await waitReviewAttribute(trigger, "aria-expanded", "true", "已存旅程展开状态");
+    await dialog.locator("[data-review-loading]").waitFor({ state: "hidden", timeout: 30_000 });
+    if (await dialog.getByRole("alert").count()) throw new Error("已存旅程读取失败。");
+    return dialog;
+  });
+}
+
+export async function reviewSampleFooter(page) {
+  return reviewStep("样本滚动区末尾无遮挡", async () => {
+    const dialog = page.getByTestId("sample-trip-dialog");
+    const scroll = review(dialog, "sample-scroll");
+    await scroll.evaluate(element => { element.scrollTop = element.scrollHeight; });
+    const note = dialog.getByTestId("sample-trip-details").locator(":scope > p").last();
+    const [text, area, footer] = await Promise.all([note.boundingBox(), scroll.boundingBox(), review(dialog, "sample-planning-footer").boundingBox()]);
+    if (!text || !area || !footer || text.y < area.y - 1 || text.y + text.height > Math.min(area.y + area.height, footer.y) + 1) throw new Error("最后一段说明被滚动区或底部操作栏裁切。");
+  });
+}
+
 export async function visitReviewSample(page, visit = async () => {}) {
   return reviewStep("精选样本分栏和日期", async () => {
     const dialog = page.getByTestId("sample-trip-dialog");
@@ -139,98 +164,47 @@ export async function visitReviewTimeline(page, visit = async () => {}) {
   });
 }
 
-export const planReviewViews = ["budget", "transport", "accommodation", "replan", "map", "checklist", "advisories"];
-export const settingsReviewViews = ["ai-service", "sources", "gallery", "data-management"];
+export const planReviewViews = ["budget", "map", "checklist"];
+export const settingsReviewViews = ["ai-service", "sources", "gallery", "data-management", "runtime-logs"];
+
+export async function reviewRuntimeLogs(page) {
+  return reviewStep("设置运行日志", async () => {
+    const panel = await selectReviewTab(page.locator("#tab-runtime-logs"), "运行日志标签页");
+    const board = review(panel, "runtime-logs");
+    await board.waitFor({ state: "visible", timeout });
+    await panel.locator('[data-review="runtime-logs"][data-review-loading]').waitFor({ state: "hidden", timeout: 20_000 });
+    return panel;
+  });
+}
+
+export async function reviewPreparationAdvisories(panel) {
+  return reviewStep("行前天气与提示", async () => {
+    const card = review(panel, "preparation-advisories");
+    if (await card.count() !== 1) throw new Error("缺少唯一的天气与行前提示卡片。");
+    await card.waitFor({ state: "visible", timeout });
+    return card;
+  });
+}
 
 export async function reviewMobileExportOptions(page) {
   return reviewStep("手机离线导出选项", async () => {
     const panel = review(page, "mobile-export-options");
     await revealReviewControl(panel, "手机离线导出选项");
     await page.locator('[data-review="mobile-export-options"][data-review-loading]').waitFor({ state: "hidden", timeout: 20_000 });
-    const dates = panel.getByRole("combobox", { name: "导出日期", exact: true });
-    const map = review(panel, "mobile-export-map");
+    const dates = review(panel, "mobile-export-date");
+    const privacy = review(panel, "mobile-export-privacy");
     const generate = review(panel, "mobile-export-generate");
-    if (await dates.count() !== 1 || await map.count() !== 1 || await generate.count() !== 1) throw new Error("缺少唯一的日期、离线地图选项或生成入口。");
+    if (await dates.count() !== 1 || await privacy.count() !== 1 || await generate.count() !== 1 || await panel.locator('input[type="checkbox"]').count() !== 1) throw new Error("缺少唯一的日期、隐私开关或生成入口；设置区只允许一个复选框。");
     await dates.waitFor({ state: "visible", timeout });
-    await map.waitFor({ state: "visible", timeout });
+    await privacy.waitFor({ state: "visible", timeout });
     await generate.waitFor({ state: "visible", timeout });
-    if (await map.getAttribute("type") !== "checkbox" || !await dates.isEnabled() || !await map.isEnabled() || !await generate.isEnabled()) throw new Error("缺少可用的离线地图选项或生成入口。");
-    // Inspect existing choices only; review must not generate or register a file.
+    if (!await dates.evaluate(element => element.tagName === "SELECT") || await privacy.getAttribute("type") !== "checkbox" || !await dates.isEnabled() || !await privacy.isEnabled() || !await generate.isEnabled()) throw new Error("缺少可用的日期、隐私开关或生成入口。");
+    const selectedDate = dates.locator("option:checked");
+    if (await selectedDate.count() !== 1 || !await selectedDate.isEnabled()) throw new Error("导出日期没有可用的当前选项。");
+    // Inspect the current date and privacy state only; never change choices or generate/register a file.
+    await dates.inputValue();
+    await privacy.isChecked();
     return panel;
-  });
-}
-
-export async function openReviewBudgetAdoption(page) {
-  return reviewStep("预算策略与独立采纳", async () => {
-    const panel = await selectReviewTab(page.locator("#plan-tab-budget"), "计划预算");
-    await revealReviewControl(review(panel, "budget-adoption"), "预算独立采纳");
-    const check = review(review(panel, "budget-adoption"), "budget-check");
-    await check.waitFor({ state: "visible", timeout });
-    if (!(await check.isEnabled())) throw new Error("预算检查入口被禁用，不能判断采纳功能已收录。");
-    return review(panel, "budget-adoption");
-  });
-}
-
-export async function openReviewBudgetPolicy(page) {
-  return reviewStep("需求预算目标与不可超过上限", async () => {
-    const panel = page.locator("#trip-requirements-panel");
-    const toggle = page.locator('[aria-controls="trip-requirements-panel"]');
-    if (!(await panel.count()) || !(await panel.isVisible())) await clickReviewControl(toggle, "打开需求预算策略");
-    await revealReviewControl(review(panel, "budget-policy"), "预算目标与不可超过上限");
-    return review(panel, "budget-policy");
-  });
-}
-
-export async function openReviewActivityConditions(page) {
-  return reviewStep("活动环境与体力资料", async () => {
-    await selectReviewTab(page.locator("#plan-tab-timeline"), "每日时间轴");
-    const days = review(page, "plan-days").locator("button");
-    await days.first().waitFor({ state: "attached", timeout });
-    for (let index = 0; index < await days.count(); index++) {
-      await clickReviewControl(days.nth(index), "活动所在日期");
-      await waitReviewAttribute(days.nth(index), "aria-pressed", "true", "活动日期");
-      const entry = review(review(page, "plan-day-content"), "open-activity-conditions").first();
-      if (!await entry.count()) continue;
-      await clickReviewControl(entry, "活动资料编辑入口");
-      const fields = review(page, "activity-conditions");
-      await revealReviewControl(fields, "活动环境与体力字段");
-      return fields;
-    }
-    throw new Error("全部日期中缺少可查看活动环境的入口，请提供包含参观活动的审阅计划。");
-  });
-}
-
-export async function openReviewEvidence(page) {
-  return reviewStep("来源域名选择与候选链", async () => {
-    await openReviewActivityConditions(page);
-    await clickReviewControl(review(page, "open-evidence").first(), "活动来源");
-    const drawer = review(page, "evidence-drawer");
-    await drawer.waitFor({ state: "visible", timeout });
-    await revealReviewControl(review(drawer, "evidence-domain-choice"), "对象绑定域名选择");
-    const chain = review(drawer, "evidence-source-chain");
-    await revealReviewControl(chain, "来源候选链与未查询状态");
-    if (await chain.getAttribute("open") === null) await clickReviewControl(chain.locator("xpath=./summary"), "展开来源候选链");
-    return drawer;
-  });
-}
-
-export async function openReviewRequestContingencies(page) {
-  return reviewStep("需求条件安排", async () => {
-    const panel = page.locator("#trip-requirements-panel");
-    if (!(await panel.count()) || !(await panel.isVisible())) await clickReviewControl(page.locator('[aria-controls="trip-requirements-panel"]'), "打开需求条件安排");
-    await revealReviewControl(review(panel, "request-contingencies"), "条件日期与原话");
-    return review(panel, "request-contingencies");
-  });
-}
-
-export async function openReviewWeatherGoals(page) {
-  return reviewStep("天气条件与替换目标", async () => {
-    const advisoryPanel = await selectReviewTab(page.locator("#plan-tab-advisories"), "行程提醒");
-    await revealReviewControl(review(advisoryPanel, "advisory-conditions"), "天气条件状态");
-    const replanPanel = await selectReviewTab(page.locator("#plan-tab-replan"), "重规划目标");
-    await revealReviewControl(review(replanPanel, "replan-goal"), "结构化替换目标");
-    // Reading the form must never query weather, generate a candidate or apply it.
-    return review(replanPanel, "replan-goal");
   });
 }
 
@@ -252,57 +226,6 @@ export async function openReviewCandidates(page, kind) {
       return dialog;
     }
     throw new Error(`全部日期中缺少 ${kind} 来源候选入口。`);
-  });
-}
-
-export async function openReviewTransitDraft(page) {
-  return reviewStep("公交分享文字与人工回退", async () => {
-    const panel = await selectReviewTab(page.locator("#plan-tab-map"), "计划地图");
-    const days = review(panel, "map-days");
-    await days.waitFor({ state: "visible", timeout });
-    const values = await days.locator("option").evaluateAll(options => options.map(option => option.value));
-    for (const value of values) {
-      await days.selectOption(value, { timeout });
-      const modes = review(panel, "route-mode");
-      for (let index = 0; index < await modes.count(); index++) {
-        const mode = modes.nth(index);
-        if (!await mode.isEnabled()) continue;
-        await mode.selectOption("public_transit", { timeout });
-        const form = review(mode.locator("xpath=ancestor::article[1]"), "manual-transit-form");
-        await form.waitFor({ state: "visible", timeout });
-        const share = review(form, "transit-share-text");
-        await share.waitFor({ state: "visible", timeout });
-        if (!await share.isEnabled()) continue;
-        // This is an explicit local parser action. Never submit the form, fetch
-        // the pasted URL, or turn the fixture into a confirmed route.
-        await share.fill("审阅示例，非真实线路：地铁2号线，约45分钟，票价6元", { timeout });
-        await clickReviewControl(review(form, "parse-transit-draft"), "解析公交草稿");
-        await review(form, "transit-draft-result").waitFor({ state: "visible", timeout });
-        if (await form.locator('input[type="checkbox"]').isChecked()) throw new Error("解析草稿不应自动勾选确认。");
-        return form;
-      }
-    }
-    throw new Error("全部日期中缺少可编辑公交分享草稿入口；请提供含合法邻边的审阅计划。");
-  });
-}
-
-export async function openReviewTransferOrigin(page) {
-  return reviewStep("人工接驳起点关联", async () => {
-    const panel = await selectReviewTab(page.locator("#plan-tab-transport"), "门到门交通");
-    const directions = review(panel, "transport-directions").locator("button");
-    await directions.first().waitFor({ state: "visible", timeout });
-    for (let index = 0; index < await directions.count(); index++) {
-      await clickReviewControl(directions.nth(index), "交通方向");
-      const edit = review(panel, "open-ticket-edit").filter({ visible: true }).first();
-      const create = review(panel, "open-ticket-create").filter({ visible: true }).first();
-      const entry = await edit.count() ? edit : create;
-      if (!await entry.count() || !await entry.isEnabled()) continue;
-      await clickReviewControl(entry, "票据接驳资料");
-      const editor = review(panel, "ticket-editor").filter({ visible: true });
-      await revealReviewControl(review(editor, "transfer-origin-binding"), "接驳起点关联");
-      return editor;
-    }
-    throw new Error("缺少可编辑的人工接驳起点关联入口。");
   });
 }
 
@@ -328,7 +251,14 @@ export async function checkReviewUI(browser, baseURL, selection, log = () => {})
     for (const width of [1440, 390]) {
       await page.setViewportSize({ width, height: 960 });
       await check(`${width}px 首页与灵感造景`, async () => { await open("/?mode=sketch&rotation=off"); await openReviewStudio(page); });
-      await check(`${width}px 精选样本全部分栏与日期`, async () => { await open("/?mode=sketch&rotation=off"); await openReviewSample(page); await visitReviewSample(page); });
+      await check(`${width}px 精选样本全部分栏与日期`, async () => { await open("/?mode=sketch&rotation=off"); await openReviewSample(page); await visitReviewSample(page); await reviewSampleFooter(page); });
+      await check(`${width}px 已存旅程抽屉`, async () => {
+        await open("/?mode=sketch&rotation=off");
+        const dialog = await openReviewSavedTrips(page);
+        await page.keyboard.press("Escape");
+        await dialog.waitFor({ state: "hidden", timeout });
+        await waitReviewAttribute(review(page, "open-saved-trips"), "aria-expanded", "false", "抽屉关闭状态");
+      });
     }
     await page.setViewportSize({ width: 1440, height: 960 });
     for (const width of [1440, 390]) await check(`${width}px 手机离线导出选项`, async () => {
@@ -342,17 +272,13 @@ export async function checkReviewUI(browser, baseURL, selection, log = () => {})
     });
     for (const view of planReviewViews) await check(`旅行详情 / ${view}`, async () => {
       await open(detail);
-      await selectReviewTab(page.locator(`#plan-tab-${view}`), `计划视图 ${view}`);
+      const panel = await selectReviewTab(page.locator(`#plan-tab-${view}`), `计划视图 ${view}`);
+      if (view === "checklist") await reviewPreparationAdvisories(panel);
     });
-    await check("旅行详情 / 预算策略与独立采纳", async () => { await open(detail); await openReviewBudgetAdoption(page); await openReviewBudgetPolicy(page); });
-    await check("旅行详情 / 活动环境与体力", async () => { await open(detail); await openReviewActivityConditions(page); });
-    await check("旅行详情 / 来源域名与候选链", async () => { await open(detail); await openReviewEvidence(page); });
-    await check("旅行详情 / 条件安排与天气替换目标", async () => { await open(detail); await openReviewRequestContingencies(page); await openReviewWeatherGoals(page); });
-    await check("旅行详情 / 公交分享草稿与人工回退", async () => { await open(detail); await openReviewTransitDraft(page); });
-    await check("旅行详情 / 人工接驳起点关联", async () => { await open(detail); await openReviewTransferOrigin(page); });
     for (const view of settingsReviewViews) await check(`设置 / ${view}`, async () => {
       await open(`/settings#${view}`);
       await page.locator(`#panel-${view}`).waitFor({ state: "visible", timeout });
+      if (view === "runtime-logs") await reviewRuntimeLogs(page);
     });
     for (const route of ["/trips", "/runtime"]) await check(route, () => open(route));
   } finally { await context.close(); }

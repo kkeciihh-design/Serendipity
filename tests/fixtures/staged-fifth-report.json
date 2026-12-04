@@ -1,0 +1,2702 @@
+{
+  "provenance": {
+    "traceId": "ee2b32e7-777d-423f-bccc-656d16dc5bc5",
+    "reportDirectory": "C:/Users/11295/Desktop/serendipity-fifth-report-oTJU3Z",
+    "evidenceSha256": "aa1c800704d7587e8eeb8b7f5a52778ac9baa27e33c9f7a730a59994cf361380",
+    "rawPendingCount": 14,
+    "persistedPendingCount": 13
+  },
+  "requestSnapshot": {
+    "destination": "长沙",
+    "startDate": "2026-12-05",
+    "endDate": "2026-12-06",
+    "travelerCount": 1,
+    "budgetAmountCents": null,
+    "budgetScope": null,
+    "budgetPolicy": {
+      "version": 1,
+      "currency": "CNY",
+      "target": null,
+      "hardLimit": null
+    },
+    "pace": "balanced",
+    "interests": [],
+    "accommodation": null,
+    "constraints": [
+      "从深圳出发"
+    ],
+    "factVersion": 1,
+    "timeFacts": [],
+    "factDiagnostics": [],
+    "fieldSources": {
+      "destination": "ai_extracted",
+      "startDate": "program_derived",
+      "endDate": "program_derived",
+      "travelerCount": "program_derived",
+      "budgetAmountCents": "unspecified",
+      "budgetScope": "unspecified",
+      "pace": "default_assumption",
+      "interests": "unspecified",
+      "accommodation": "unspecified",
+      "constraints": "ai_extracted"
+    }
+  },
+  "savedPlan": {
+    "events": [
+      {
+        "id": "v1.r2.d01.a01",
+        "dayNumber": 1,
+        "date": "2026-12-05",
+        "endDate": "2026-12-05",
+        "startTime": "07:00",
+        "endTime": "10:30",
+        "type": "departure_transport",
+        "title": "深圳北至长沙南高铁，建议上午出发",
+        "locationName": "深圳北站",
+        "latitude": 22.6098,
+        "longitude": 114.0293,
+        "coordinateSystem": "WGS84",
+        "transportLegId": "t.v1.r2.d01.a01",
+        "destinationContext": {
+          "city": "深圳",
+          "province": "广东省",
+          "district": "龙华区",
+          "targetName": "深圳北站"
+        },
+        "exposure": "indoor",
+        "exposureSource": {
+          "kind": "model_suggested",
+          "quote": "主要为站内候车与车厢行程，抵达长沙后再安排户外游览。"
+        },
+        "effort": {
+          "version": 1,
+          "level": "light",
+          "requiresCableCar": false,
+          "source": {
+            "kind": "model_suggested",
+            "quote": "携带轻便行李即可；具体车次和时刻未确定。"
+          }
+        },
+        "generatedCosts": [
+          {
+            "version": 1,
+            "id": "c.v1.r2.d01.a01.01",
+            "category": "transport",
+            "currency": "CNY",
+            "unit": "one_time",
+            "amount": {
+              "kind": "total",
+              "minCents": 35000,
+              "maxCents": 65000
+            },
+            "coverage": {
+              "id": "cover.c.v1.r2.d01.a01.01",
+              "eventIds": [
+                "v1.r2.d01.a01"
+              ],
+              "segmentId": "segment.c.v1.r2.d01.a01.01"
+            },
+            "quantity": 1,
+            "basis": "深圳北至长沙南高铁单程估算，具体金额取决于车次与座席等级"
+          }
+        ],
+        "suggestedDurationSeconds": 12600,
+        "costDraftCents": 65000,
+        "costStatus": "estimated",
+        "note": "这是出发规划窗口，不代表已购票或已有余票。建议按抵达长沙后先寄存、14:30前完成午餐的节奏选车；到达长沙南后乘地铁或网约车前往五一广场，市内接驳另计。",
+        "status": "suggested",
+        "locked": false,
+        "order": 1,
+        "ticketManaged": false
+      },
+      {
+        "id": "v1.r2.d01.e01",
+        "dayNumber": 1,
+        "date": "2026-12-05",
+        "endDate": "2026-12-05",
+        "startTime": "10:30",
+        "endTime": "11:20",
+        "type": "local_transport",
+        "title": "长沙南站至五一广场方向",
+        "locationName": "长沙南站",
+        "latitude": 28.1467,
+        "longitude": 113.0431,
+        "coordinateSystem": "WGS84",
+        "transportLegId": "t.v1.r2.d01.e01",
+        "destinationContext": {
+          "city": "长沙",
+          "province": "湖南省",
+          "district": "雨花区",
+          "targetName": "长沙南站"
+        },
+        "exposure": "mixed",
+        "exposureSource": {
+          "kind": "model_suggested",
+          "quote": "地铁行程以室内为主，站口步行有少量户外暴露。"
+        },
+        "effort": {
+          "version": 1,
+          "level": "light",
+          "requiresCableCar": false,
+          "source": {
+            "kind": "model_suggested",
+            "quote": "按前往五一广场方向规划，实际乘车时间和换乘以当天线路安排为准。"
+          }
+        },
+        "generatedCosts": [
+          {
+            "version": 1,
+            "id": "c.v1.r2.d01.e01.01",
+            "category": "local_transport",
+            "currency": "CNY",
+            "unit": "one_time",
+            "amount": {
+              "kind": "total",
+              "minCents": 300,
+              "maxCents": 700
+            },
+            "coverage": {
+              "id": "cover.c.v1.r2.d01.e01.01",
+              "eventIds": [
+                "v1.r2.d01.e01"
+              ],
+              "segmentId": "segment.c.v1.r2.d01.e01.01"
+            },
+            "quantity": 1,
+            "basis": "长沙南站至五一广场方向地铁接驳估算"
+          }
+        ],
+        "suggestedDurationSeconds": 3000,
+        "costDraftCents": 700,
+        "costStatus": "estimated",
+        "note": "抵达长沙南后按站内指引前往地铁站，乘2号线至五一广场方向；出站后步行至住宿区先寄存行李。若携带较多行李或车站接驳不便，可考虑网约车，费用按需自理、未计入。",
+        "status": "suggested",
+        "locked": false,
+        "order": 2,
+        "ticketManaged": false
+      },
+      {
+        "id": "v1.r2.d01.e02",
+        "dayNumber": 1,
+        "date": "2026-12-05",
+        "endDate": "2026-12-05",
+        "startTime": "11:20",
+        "endTime": "11:50",
+        "type": "preparation",
+        "title": "住宿区寄存行李",
+        "locationName": "长沙五一广场地铁站周边住宿区",
+        "latitude": 28.1966,
+        "longitude": 112.9823,
+        "coordinateSystem": "WGS84",
+        "destinationContext": {
+          "city": "长沙",
+          "province": "湖南省",
+          "district": "芙蓉区",
+          "targetName": "五一广场"
+        },
+        "exposure": "indoor",
+        "exposureSource": {
+          "kind": "model_suggested",
+          "quote": "以住宿场所室内办理为主。"
+        },
+        "effort": {
+          "version": 1,
+          "level": "light",
+          "requiresCableCar": false,
+          "source": {
+            "kind": "model_suggested",
+            "quote": "携行李短距离步行，寄存时间按住宿场所安排。"
+          }
+        },
+        "generatedCosts": [
+          {
+            "version": 1,
+            "id": "auto:v1.r2.d01.e02",
+            "category": "other",
+            "currency": "CNY",
+            "unit": "one_time",
+            "amount": {
+              "kind": "total",
+              "minCents": null,
+              "maxCents": null
+            },
+            "coverage": {
+              "id": "auto-coverage:v1.r2.d01.e02",
+              "eventIds": [
+                "v1.r2.d01.e02"
+              ]
+            },
+            "basis": "系统自动归一化：该节点消费情况无法可靠判断，费用未知，按需现场确认。"
+          }
+        ],
+        "suggestedDurationSeconds": 1800,
+        "costDraftCents": 0,
+        "costStatus": "pending_confirmation",
+        "note": "先到五一广场地铁站周边住宿处询问提前寄存，再轻装出行；若暂不能寄存，可询问车站或正规寄存点，费用按需自理、未计入。留好取件凭证，并确认晚间返回时的入口位置。",
+        "status": "suggested",
+        "locked": false,
+        "order": 3,
+        "ticketManaged": false
+      },
+      {
+        "id": "v1.r2.d01.e03",
+        "dayNumber": 1,
+        "date": "2026-12-05",
+        "endDate": "2026-12-05",
+        "startTime": "11:50",
+        "endTime": "12:50",
+        "type": "meal",
+        "title": "五一广场附近午餐",
+        "locationName": "长沙五一广场",
+        "latitude": 28.1966,
+        "longitude": 112.9823,
+        "coordinateSystem": "WGS84",
+        "destinationContext": {
+          "city": "长沙",
+          "province": "湖南省",
+          "district": "芙蓉区",
+          "targetName": "五一广场"
+        },
+        "exposure": "indoor",
+        "exposureSource": {
+          "kind": "model_suggested",
+          "quote": "选择周边室内餐馆用餐。"
+        },
+        "effort": {
+          "version": 1,
+          "level": "light",
+          "requiresCableCar": false,
+          "source": {
+            "kind": "model_suggested",
+            "quote": "步行择店，午餐后留出休息时间。"
+          }
+        },
+        "generatedCosts": [
+          {
+            "version": 1,
+            "id": "c.v1.r2.d01.e03.01",
+            "category": "meal",
+            "currency": "CNY",
+            "unit": "per_person",
+            "amount": {
+              "kind": "unit",
+              "minCents": 3000,
+              "maxCents": 7000
+            },
+            "coverage": {
+              "id": "cover.c.v1.r2.d01.e03.01",
+              "eventIds": [
+                "v1.r2.d01.e03"
+              ]
+            },
+            "quantity": 1,
+            "basis": "单人简餐或本地菜午餐估算"
+          }
+        ],
+        "suggestedDurationSeconds": 3600,
+        "costDraftCents": 7000,
+        "costStatus": "estimated",
+        "note": "在五一广场周边先吃午餐，优先选有座位、上菜较快的简餐或湘菜馆；点餐时留意辣度，可按口味选择少辣。午餐安排在下午步行前，饭后稍作休息，再从广场一带开始游览。",
+        "status": "suggested",
+        "locked": false,
+        "order": 4,
+        "ticketManaged": false
+      },
+      {
+        "id": "v1.r2.d01.e04",
+        "dayNumber": 1,
+        "date": "2026-12-05",
+        "endDate": "2026-12-05",
+        "startTime": "14:00",
+        "endTime": "15:00",
+        "type": "activity",
+        "title": "五一广场一带散步",
+        "locationName": "五一广场",
+        "latitude": 28.1966,
+        "longitude": 112.9823,
+        "coordinateSystem": "WGS84",
+        "destinationContext": {
+          "city": "长沙",
+          "province": "湖南省",
+          "district": "芙蓉区",
+          "targetName": "五一广场"
+        },
+        "exposure": "outdoor",
+        "exposureSource": {
+          "kind": "model_suggested",
+          "quote": "以街区步行为主，主要在户外。"
+        },
+        "effort": {
+          "version": 1,
+          "level": "light",
+          "walkingDistanceMeters": 1200,
+          "walkingDurationMinutes": 30,
+          "requiresCableCar": false,
+          "source": {
+            "kind": "model_suggested",
+            "quote": "广场周边短距离步行，可按体力缩短停留。"
+          }
+        },
+        "generatedCosts": [
+          {
+            "version": 1,
+            "id": "c.v1.r2.d01.e04.01",
+            "category": "ticket",
+            "currency": "CNY",
+            "unit": "one_time",
+            "amount": {
+              "kind": "total",
+              "minCents": 0,
+              "maxCents": 0
+            },
+            "coverage": {
+              "id": "cover.c.v1.r2.d01.e04.01",
+              "eventIds": [
+                "v1.r2.d01.e04"
+              ]
+            },
+            "quantity": 1,
+            "basis": "五一广场公共区域步行游览，免费"
+          }
+        ],
+        "suggestedDurationSeconds": 3600,
+        "costDraftCents": 0,
+        "costStatus": "estimated",
+        "note": "从五一广场地铁站周边步行至广场公共区域，简单熟悉街区与回住宿方向，再沿步行路线朝太平街方向前进。广场周边人流较密，注意看管随身物品；口渴可自行购买饮水，费用未计入。",
+        "status": "suggested",
+        "locked": false,
+        "order": 5,
+        "ticketManaged": false
+      },
+      {
+        "id": "v1.r2.d01.e05",
+        "dayNumber": 1,
+        "date": "2026-12-05",
+        "endDate": "2026-12-05",
+        "startTime": "15:00",
+        "endTime": "17:30",
+        "type": "activity",
+        "title": "太平街步行游览",
+        "locationName": "太平街",
+        "latitude": 28.1957,
+        "longitude": 112.9718,
+        "coordinateSystem": "WGS84",
+        "destinationContext": {
+          "city": "长沙",
+          "province": "湖南省",
+          "district": "天心区",
+          "targetName": "太平街"
+        },
+        "exposure": "mixed",
+        "exposureSource": {
+          "kind": "model_suggested",
+          "quote": "街巷步行为主，商铺与室内休息点可供短暂避雨。"
+        },
+        "effort": {
+          "version": 1,
+          "level": "moderate",
+          "walkingDistanceMeters": 1800,
+          "walkingDurationMinutes": 50,
+          "requiresCableCar": false,
+          "source": {
+            "kind": "model_suggested",
+            "quote": "街巷人多时放慢步速，按兴趣选择停留点。"
+          }
+        },
+        "generatedCosts": [
+          {
+            "version": 1,
+            "id": "c.v1.r2.d01.e05.01",
+            "category": "ticket",
+            "currency": "CNY",
+            "unit": "one_time",
+            "amount": {
+              "kind": "total",
+              "minCents": 0,
+              "maxCents": 0
+            },
+            "coverage": {
+              "id": "cover.c.v1.r2.d01.e05.01",
+              "eventIds": [
+                "v1.r2.d01.e05"
+              ]
+            },
+            "quantity": 1,
+            "basis": "太平街公共街巷步行游览，免费"
+          }
+        ],
+        "suggestedDurationSeconds": 9000,
+        "costDraftCents": 0,
+        "costStatus": "estimated",
+        "note": "由五一广场步行进入太平街，沿街慢逛后再向坡子街方向离开，避免来回折返；小吃可少量尝试，留意排队与个人口味。若遇雨，可缩短户外步行并在沿街室内店铺休息，改去湖南博物院前需先确认开放安排。",
+        "status": "suggested",
+        "locked": false,
+        "order": 6,
+        "ticketManaged": false
+      },
+      {
+        "id": "v1.r2.d01.e06",
+        "dayNumber": 1,
+        "date": "2026-12-05",
+        "endDate": "2026-12-05",
+        "startTime": "17:30",
+        "endTime": "19:00",
+        "type": "meal",
+        "title": "坡子街晚餐",
+        "locationName": "坡子街",
+        "latitude": 28.1929,
+        "longitude": 112.9731,
+        "coordinateSystem": "WGS84",
+        "destinationContext": {
+          "city": "长沙",
+          "province": "湖南省",
+          "district": "天心区",
+          "targetName": "坡子街"
+        },
+        "exposure": "indoor",
+        "exposureSource": {
+          "kind": "model_suggested",
+          "quote": "建议选择街区室内餐馆用餐。"
+        },
+        "effort": {
+          "version": 1,
+          "level": "light",
+          "requiresCableCar": false,
+          "source": {
+            "kind": "model_suggested",
+            "quote": "步行择店，餐后可直接按住宿方向返程。"
+          }
+        },
+        "generatedCosts": [
+          {
+            "version": 1,
+            "id": "c.v1.r2.d01.e06.01",
+            "category": "meal",
+            "currency": "CNY",
+            "unit": "per_person",
+            "amount": {
+              "kind": "unit",
+              "minCents": 5000,
+              "maxCents": 12000
+            },
+            "coverage": {
+              "id": "cover.c.v1.r2.d01.e06.01",
+              "eventIds": [
+                "v1.r2.d01.e06"
+              ]
+            },
+            "quantity": 1,
+            "basis": "单人湘菜或街区小吃晚餐估算"
+          }
+        ],
+        "suggestedDurationSeconds": 5400,
+        "costDraftCents": 12000,
+        "costStatus": "estimated",
+        "note": "从太平街步行到坡子街，选择有座位的湘菜馆或小吃店用餐，点餐可先确认辣度与分量，避免过量。晚餐后按步行路线返回五一广场住宿区；如疲劳或天气不佳，可打车回住宿，费用按需自理、未计入。",
+        "status": "suggested",
+        "locked": false,
+        "order": 7,
+        "ticketManaged": false
+      },
+      {
+        "id": "v1.r2.d01.a02",
+        "dayNumber": 1,
+        "date": "2026-12-05",
+        "endDate": "2026-12-06",
+        "startTime": "21:30",
+        "endTime": "08:00",
+        "type": "accommodation",
+        "title": "住宿 · 长沙五一广场地铁站周边住宿区",
+        "locationName": "长沙五一广场地铁站周边住宿区",
+        "latitude": 28.1966,
+        "longitude": 112.9823,
+        "coordinateSystem": "WGS84",
+        "destinationContext": {
+          "city": "长沙",
+          "province": "湖南省",
+          "district": "芙蓉区",
+          "targetName": "五一广场"
+        },
+        "exposure": "unknown",
+        "exposureSource": {
+          "kind": "unknown",
+          "quote": null
+        },
+        "effort": {
+          "version": 1,
+          "source": {
+            "kind": "model_suggested",
+            "quote": null
+          }
+        },
+        "generatedCosts": [
+          {
+            "version": 1,
+            "id": "c.v1.r2.d01.a02.01",
+            "category": "accommodation",
+            "currency": "CNY",
+            "unit": "per_room_per_night",
+            "amount": {
+              "kind": "unit",
+              "minCents": 22000,
+              "maxCents": 45000
+            },
+            "coverage": {
+              "id": "cover.c.v1.r2.d01.a02.01",
+              "eventIds": [
+                "v1.r2.d01.a02"
+              ],
+              "checkIn": "2026-12-05",
+              "checkOut": "2026-12-06"
+            },
+            "quantity": 1,
+            "basis": "单人入住、经济型至中档住宿每晚估算"
+          }
+        ],
+        "suggestedDurationSeconds": 37800,
+        "costDraftCents": 45000,
+        "costStatus": "estimated",
+        "note": "以五一广场地铁站周边作为住宿基点，便于串联坡子街、太平街和橘子洲。建议选择距地铁步行约10分钟内的房源；首日抵达后先办理寄存或入住，次日按返程时间办理退房并寄存行李。",
+        "status": "suggested",
+        "locked": false,
+        "order": 8,
+        "ticketManaged": false
+      },
+      {
+        "id": "v1.r2.d02.e01",
+        "dayNumber": 2,
+        "date": "2026-12-06",
+        "endDate": "2026-12-06",
+        "startTime": "08:00",
+        "endTime": "08:15",
+        "type": "preparation",
+        "title": "退房并寄存行李",
+        "locationName": "长沙五一广场地铁站周边住宿区",
+        "latitude": 28.1966,
+        "longitude": 112.9823,
+        "coordinateSystem": "WGS84",
+        "destinationContext": {
+          "city": "长沙",
+          "province": "湖南省",
+          "district": "芙蓉区",
+          "targetName": "五一广场"
+        },
+        "exposure": "indoor",
+        "exposureSource": {
+          "kind": "model_suggested",
+          "quote": "室内办理退房与行李寄存。"
+        },
+        "effort": {
+          "version": 1,
+          "level": "light",
+          "requiresCableCar": false,
+          "source": {
+            "kind": "model_suggested",
+            "quote": "确认寄存方式并保留取件凭证；寄存费用未计入。"
+          }
+        },
+        "generatedCosts": [
+          {
+            "version": 1,
+            "id": "c.v1.r2.d02.e01.01",
+            "category": "other",
+            "currency": "CNY",
+            "unit": "one_time",
+            "amount": {
+              "kind": "total",
+              "minCents": null,
+              "maxCents": null
+            },
+            "coverage": {
+              "id": "cover.c.v1.r2.d02.e01.01",
+              "eventIds": [
+                "v1.r2.d02.e01"
+              ]
+            },
+            "quantity": 1,
+            "basis": "行李寄存费用未定，按需自理/未计入费用"
+          }
+        ],
+        "suggestedDurationSeconds": 900,
+        "costDraftCents": 0,
+        "costStatus": "pending_confirmation",
+        "note": "早餐可在退房前就近解决；退房时确认行李寄存与最晚取件时间，随身带好贵重物品和证件。寄存费用未定，按需自理/未计入费用。",
+        "status": "suggested",
+        "locked": false,
+        "order": 9,
+        "ticketManaged": false
+      },
+      {
+        "id": "v1.r2.d02.e02",
+        "dayNumber": 2,
+        "date": "2026-12-06",
+        "endDate": "2026-12-06",
+        "startTime": "08:15",
+        "endTime": "08:45",
+        "type": "meal",
+        "title": "五一广场附近早餐",
+        "locationName": "长沙五一广场地铁站周边",
+        "latitude": 28.1966,
+        "longitude": 112.9823,
+        "coordinateSystem": "WGS84",
+        "destinationContext": {
+          "city": "长沙",
+          "province": "湖南省",
+          "district": "芙蓉区",
+          "targetName": "五一广场"
+        },
+        "exposure": "indoor",
+        "exposureSource": {
+          "kind": "model_suggested",
+          "quote": "以室内餐饮为主。"
+        },
+        "effort": {
+          "version": 1,
+          "level": "light",
+          "requiresCableCar": false,
+          "source": {
+            "kind": "model_suggested",
+            "quote": "步行范围内择店即可，具体店铺与营业情况未核验。"
+          }
+        },
+        "generatedCosts": [
+          {
+            "version": 1,
+            "id": "c.v1.r2.d02.e02.01",
+            "category": "meal",
+            "currency": "CNY",
+            "unit": "per_person",
+            "amount": {
+              "kind": "unit",
+              "minCents": 1500,
+              "maxCents": 3500
+            },
+            "coverage": {
+              "id": "cover.c.v1.r2.d02.e02.01",
+              "eventIds": [
+                "v1.r2.d02.e02"
+              ]
+            },
+            "quantity": 1,
+            "basis": "早餐简餐估算，按1人计"
+          }
+        ],
+        "suggestedDurationSeconds": 1800,
+        "costDraftCents": 3500,
+        "costStatus": "estimated",
+        "note": "选择住宿周边营业的粉面或简餐店，尽量简便用餐后出发；店铺选择及营业情况出行前查看。",
+        "status": "suggested",
+        "locked": false,
+        "order": 10,
+        "ticketManaged": false
+      },
+      {
+        "id": "v1.r2.d02.e03",
+        "dayNumber": 2,
+        "date": "2026-12-06",
+        "endDate": "2026-12-06",
+        "startTime": "08:45",
+        "endTime": "09:15",
+        "type": "local_transport",
+        "title": "乘地铁前往橘子洲",
+        "locationName": "橘子洲站",
+        "latitude": 28.1854,
+        "longitude": 112.9707,
+        "coordinateSystem": "WGS84",
+        "transportLegId": "t.v1.r2.d02.e03",
+        "destinationContext": {
+          "city": "长沙",
+          "province": "湖南省",
+          "district": "岳麓区",
+          "targetName": "橘子洲站"
+        },
+        "exposure": "mixed",
+        "exposureSource": {
+          "kind": "model_suggested",
+          "quote": "地铁及站内步行，出站后转入户外游览。"
+        },
+        "effort": {
+          "version": 1,
+          "level": "light",
+          "requiresCableCar": false,
+          "source": {
+            "kind": "model_suggested",
+            "quote": "可从五一广场站乘地铁2号线至橘子洲站；实际候车与步行时间视当日情况而定。"
+          }
+        },
+        "generatedCosts": [
+          {
+            "version": 1,
+            "id": "c.v1.r2.d02.e03.01",
+            "category": "local_transport",
+            "currency": "CNY",
+            "unit": "per_person",
+            "amount": {
+              "kind": "unit",
+              "minCents": 200,
+              "maxCents": 500
+            },
+            "coverage": {
+              "id": "cover.c.v1.r2.d02.e03.01",
+              "eventIds": [
+                "v1.r2.d02.e03"
+              ],
+              "segmentId": "segment.c.v1.r2.d02.e03.01"
+            },
+            "quantity": 1,
+            "basis": "市内地铁单程接驳估算，按1人计"
+          }
+        ],
+        "suggestedDurationSeconds": 1800,
+        "costDraftCents": 500,
+        "costStatus": "estimated",
+        "note": "从五一广场站乘地铁2号线至橘子洲站，出站后按现场导向前往园区入口；留意返程方向站台指引。",
+        "status": "suggested",
+        "locked": false,
+        "order": 11,
+        "ticketManaged": false
+      },
+      {
+        "id": "v1.r2.d02.e04",
+        "dayNumber": 2,
+        "date": "2026-12-06",
+        "endDate": "2026-12-06",
+        "startTime": "09:15",
+        "endTime": "11:15",
+        "type": "activity",
+        "title": "橘子洲短线游览",
+        "locationName": "橘子洲景区",
+        "latitude": 28.1854,
+        "longitude": 112.9707,
+        "coordinateSystem": "WGS84",
+        "destinationContext": {
+          "city": "长沙",
+          "province": "湖南省",
+          "district": "岳麓区",
+          "targetName": "橘子洲"
+        },
+        "exposure": "outdoor",
+        "exposureSource": {
+          "kind": "model_suggested",
+          "quote": "主要为户外步行；天气与江边风力会影响体感。"
+        },
+        "effort": {
+          "version": 1,
+          "level": "moderate",
+          "requiresCableCar": false,
+          "source": {
+            "kind": "model_suggested",
+            "quote": "按体力安排短线步行，园区接驳如需使用另计；实际步行距离与接驳费用未定。"
+          }
+        },
+        "generatedCosts": [
+          {
+            "version": 1,
+            "id": "c.v1.r2.d02.e04.01",
+            "category": "ticket",
+            "currency": "CNY",
+            "unit": "one_time",
+            "amount": {
+              "kind": "total",
+              "minCents": null,
+              "maxCents": null
+            },
+            "coverage": {
+              "id": "cover.c.v1.r2.d02.e04.01",
+              "eventIds": [
+                "v1.r2.d02.e04"
+              ]
+            },
+            "quantity": 1,
+            "basis": "景区门票费用及购票要求未确认，按需自理/未计入费用"
+          },
+          {
+            "version": 1,
+            "id": "c.v1.r2.d02.e04.02",
+            "category": "local_transport",
+            "currency": "CNY",
+            "unit": "one_time",
+            "amount": {
+              "kind": "total",
+              "minCents": null,
+              "maxCents": null
+            },
+            "coverage": {
+              "id": "cover.c.v1.r2.d02.e04.02",
+              "eventIds": [
+                "v1.r2.d02.e04"
+              ]
+            },
+            "quantity": 1,
+            "basis": "园区观光接驳费用未定，按需自理/未计入费用"
+          }
+        ],
+        "suggestedDurationSeconds": 7200,
+        "costDraftCents": null,
+        "costStatus": "pending_confirmation",
+        "note": "入园后依现场导向安排短线步行，控制游览范围并预留回站时间；园区观光车按需选择，费用未定。遇雨或风大可缩短户外步行，转至站内及周边室内休息，打车费用未计入。",
+        "status": "suggested",
+        "locked": false,
+        "order": 12,
+        "ticketManaged": false
+      },
+      {
+        "id": "v1.r2.d02.e05",
+        "dayNumber": 2,
+        "date": "2026-12-06",
+        "endDate": "2026-12-06",
+        "startTime": "11:15",
+        "endTime": "12:00",
+        "type": "meal",
+        "title": "五一广场附近午餐",
+        "locationName": "长沙五一广场地铁站周边",
+        "latitude": 28.1966,
+        "longitude": 112.9823,
+        "coordinateSystem": "WGS84",
+        "destinationContext": {
+          "city": "长沙",
+          "province": "湖南省",
+          "district": "芙蓉区",
+          "targetName": "五一广场"
+        },
+        "exposure": "indoor",
+        "exposureSource": {
+          "kind": "model_suggested",
+          "quote": "以室内餐饮为主。"
+        },
+        "effort": {
+          "version": 1,
+          "level": "light",
+          "requiresCableCar": false,
+          "source": {
+            "kind": "model_suggested",
+            "quote": "从橘子洲站乘地铁2号线回五一广场方向，再就近用餐并取行李。"
+          }
+        },
+        "generatedCosts": [
+          {
+            "version": 1,
+            "id": "c.v1.r2.d02.e05.01",
+            "category": "meal",
+            "currency": "CNY",
+            "unit": "per_person",
+            "amount": {
+              "kind": "unit",
+              "minCents": 3000,
+              "maxCents": 6000
+            },
+            "coverage": {
+              "id": "cover.c.v1.r2.d02.e05.01",
+              "eventIds": [
+                "v1.r2.d02.e05"
+              ]
+            },
+            "quantity": 1,
+            "basis": "午餐简餐估算，按1人计"
+          }
+        ],
+        "suggestedDurationSeconds": 2700,
+        "costDraftCents": 6000,
+        "costStatus": "estimated",
+        "note": "乘地铁2号线返回五一广场附近用餐，优先选择出餐较快的简餐或湘菜；餐后回住宿处取行李，核对车票与随身物品。",
+        "status": "suggested",
+        "locked": false,
+        "order": 13,
+        "ticketManaged": false
+      },
+      {
+        "id": "v1.r2.d02.e06",
+        "dayNumber": 2,
+        "date": "2026-12-06",
+        "endDate": "2026-12-06",
+        "startTime": "12:00",
+        "endTime": "13:15",
+        "type": "local_transport",
+        "title": "取行李后前往长沙南站",
+        "locationName": "长沙南站",
+        "latitude": 28.1358,
+        "longitude": 113.0559,
+        "coordinateSystem": "WGS84",
+        "transportLegId": "t.v1.r2.d02.e06",
+        "destinationContext": {
+          "city": "长沙",
+          "province": "湖南省",
+          "district": "雨花区",
+          "targetName": "长沙南站"
+        },
+        "exposure": "mixed",
+        "exposureSource": {
+          "kind": "model_suggested",
+          "quote": "市内交通接驳及车站室内步行。"
+        },
+        "effort": {
+          "version": 1,
+          "level": "light",
+          "requiresCableCar": false,
+          "source": {
+            "kind": "model_suggested",
+            "quote": "可从五一广场地铁站乘2号线至长沙火车南站；具体出发时间按返程车票倒推，避免过早到站久候。"
+          }
+        },
+        "generatedCosts": [
+          {
+            "version": 1,
+            "id": "c.v1.r2.d02.e06.01",
+            "category": "local_transport",
+            "currency": "CNY",
+            "unit": "per_person",
+            "amount": {
+              "kind": "unit",
+              "minCents": 300,
+              "maxCents": 700
+            },
+            "coverage": {
+              "id": "cover.c.v1.r2.d02.e06.01",
+              "eventIds": [
+                "v1.r2.d02.e06"
+              ],
+              "segmentId": "segment.c.v1.r2.d02.e06.01"
+            },
+            "quantity": 1,
+            "basis": "市内地铁单程接驳估算，按1人计"
+          }
+        ],
+        "suggestedDurationSeconds": 4500,
+        "costDraftCents": 700,
+        "costStatus": "estimated",
+        "note": "取回寄存行李后，从五一广场站乘地铁2号线前往长沙火车南站；此处为提前抵达车站的接驳安排，具体出发时间应随车票调整。",
+        "status": "suggested",
+        "locked": false,
+        "order": 14,
+        "ticketManaged": false
+      },
+      {
+        "id": "v1.r2.d02.a01",
+        "dayNumber": 2,
+        "date": "2026-12-06",
+        "endDate": "2026-12-06",
+        "startTime": "18:30",
+        "endTime": "22:00",
+        "type": "return_transport",
+        "title": "长沙南至深圳北高铁，建议傍晚返程",
+        "locationName": "长沙南站",
+        "latitude": 28.1358,
+        "longitude": 113.0559,
+        "coordinateSystem": "WGS84",
+        "transportLegId": "t.v1.r2.d02.a01",
+        "destinationContext": {
+          "city": "长沙",
+          "province": "湖南省",
+          "district": "雨花区",
+          "targetName": "长沙南站"
+        },
+        "exposure": "indoor",
+        "exposureSource": {
+          "kind": "model_suggested",
+          "quote": "主要为站内候车与车厢行程；返程前安排简餐，避免上车后无餐可用。"
+        },
+        "effort": {
+          "version": 1,
+          "level": "light",
+          "requiresCableCar": false,
+          "source": {
+            "kind": "model_suggested",
+            "quote": "建议从市区出发时预留到站后45–75分钟安检和候车时间；具体车次未确定。"
+          }
+        },
+        "generatedCosts": [
+          {
+            "version": 1,
+            "id": "c.v1.r2.d02.a01.01",
+            "category": "transport",
+            "currency": "CNY",
+            "unit": "one_time",
+            "amount": {
+              "kind": "total",
+              "minCents": 35000,
+              "maxCents": 65000
+            },
+            "coverage": {
+              "id": "cover.c.v1.r2.d02.a01.01",
+              "eventIds": [
+                "v1.r2.d02.a01"
+              ],
+              "segmentId": "segment.c.v1.r2.d02.a01.01"
+            },
+            "quantity": 1,
+            "basis": "长沙南至深圳北高铁单程估算，具体金额取决于车次与座席等级"
+          }
+        ],
+        "suggestedDurationSeconds": 12600,
+        "costDraftCents": 65000,
+        "costStatus": "estimated",
+        "note": "建议在长沙南站候车期间提前购买简餐或外带晚餐，餐费约25–45元；预留45–75分钟安检候车。该高铁时刻为规划窗口，尚未确认具体车次。",
+        "status": "suggested",
+        "locked": false,
+        "order": 15,
+        "ticketManaged": false
+      }
+    ],
+    "pendingItems": [
+      {
+        "id": "v1.r2.p01",
+        "category": "transport_ticket",
+        "title": "确认深圳北至长沙南往返车次",
+        "reason": "当前没有已确认车票或硬时刻，需根据实际车次调整首日午餐、次日游览和进站时间。",
+        "requiredBefore": "2026-12-05"
+      },
+      {
+        "id": "v1.r2.p02",
+        "category": "transport_ticket",
+        "title": "深圳北至长沙南往返高铁车票",
+        "reason": "具体车次与时刻尚未提供；需选取满足首日抵达后寄存行李、午餐及游览安排的车次，并按实际返程时刻倒推第二日接驳。",
+        "requiredBefore": "2026-12-05"
+      },
+      {
+        "id": "v1.r2.p03",
+        "category": "accommodation",
+        "title": "确认五一广场周边住宿",
+        "reason": "住宿仅为区域建议，需确认房价、入住退房规则、寄存行李条件和具体位置。",
+        "requiredBefore": "2026-12-05"
+      },
+      {
+        "id": "v1.r2.p04",
+        "category": "opening_hours",
+        "title": "核对橘子洲开放与园区接驳安排",
+        "reason": "开放时段、园区交通和临时管理可能影响次日上午动线。",
+        "requiredBefore": "2026-12-06"
+      },
+      {
+        "id": "v1.r2.p05",
+        "category": "opening_hours",
+        "title": "核对雨天室内备选场馆开放安排",
+        "reason": "如选择湖南博物院等室内替代点，需提前确认开放日、入场方式及现场管理要求。",
+        "requiredBefore": "2026-12-05"
+      },
+      {
+        "id": "v1.r2.p06",
+        "category": "weather",
+        "title": "查看长沙出行前天气",
+        "reason": "橘子洲和老街步行占比较高，需据降雨和气温调整户外时长及衣物。；出发前查看降雨与风力，按天气缩短户外游览或选择室内休息；雨天打车费用未计入。",
+        "requiredBefore": "2026-12-04"
+      },
+      {
+        "id": "v1.r2.p07",
+        "category": "price",
+        "title": "复核住宿与交通预算",
+        "reason": "目前均为区间估算，实际费用受车次、座席、住宿等级和周末需求影响。",
+        "requiredBefore": "2026-12-04"
+      },
+      {
+        "id": "v1.r2.p08",
+        "category": "accommodation",
+        "title": "五一广场地铁站周边住宿与行李寄存",
+        "reason": "住宿尚未确定；预订前确认入住、退房时间及提前寄存行李的安排。",
+        "requiredBefore": "2026-12-05"
+      },
+      {
+        "id": "v1.r2.p09",
+        "category": "opening_hours",
+        "title": "雨天备选湖南博物院",
+        "reason": "仅作为室内备选；出发前确认开放安排及是否需要预约，再决定是否替换太平街步行段。",
+        "requiredBefore": "2026-12-05"
+      },
+      {
+        "id": "v1.r2.p10",
+        "category": "weather",
+        "title": "长沙首日天气",
+        "reason": "天气尚未确认；出发前查看降雨情况，准备雨具或调整太平街户外步行时长。",
+        "requiredBefore": "2026-12-05"
+      },
+      {
+        "id": "v1.r2.p11",
+        "category": "transport_ticket",
+        "title": "长沙南至深圳北返程车票",
+        "reason": "具体车次与票价未确定；按实际车票倒推离开市区时间，并预留到站后45–75分钟安检候车。",
+        "requiredBefore": "2026-12-06"
+      },
+      {
+        "id": "v1.r2.p12",
+        "category": "accommodation",
+        "title": "住宿退房与行李寄存",
+        "reason": "确认退房办理方式、寄存安排及最晚取件时间；寄存费用未定。",
+        "requiredBefore": "2026-12-06"
+      },
+      {
+        "id": "v1.r2.p13",
+        "category": "opening_hours",
+        "title": "橘子洲游览与入园安排",
+        "reason": "出行前确认景区开放、入园及园区接驳安排。",
+        "requiredBefore": "2026-12-06"
+      }
+    ],
+    "validationResults": {
+      "status": "needs_review",
+      "errors": [],
+      "warnings": [
+        "房间尚未确认，按 1 人暂估 1 间房。",
+        "「深圳北至长沙南高铁，建议上午出发」按当前主安排计费；寄存、饮食或备选交通等按需消费未完整计入。",
+        "「长沙南站至五一广场方向」按当前主安排计费；寄存、饮食或备选交通等按需消费未完整计入。",
+        "「住宿区寄存行李」费用未定，按需自理、未计入合计；请另留预算。",
+        "「坡子街晚餐」按当前主安排计费；寄存、饮食或备选交通等按需消费未完整计入。",
+        "「退房并寄存行李」费用未定，按需自理、未计入合计；请另留预算。",
+        "「橘子洲短线游览」费用未定，按需自理、未计入合计；请另留预算。"
+      ]
+    },
+    "costs": [
+      {
+        "id": "generated-c.v1.r2.d01.a01.01",
+        "linkedEventId": "v1.r2.d01.a01",
+        "category": "transport",
+        "currency": "CNY",
+        "unit": "one_time",
+        "unitAmountCents": 35000,
+        "unitAmountMaxCents": 65000,
+        "quantity": null,
+        "certainty": "estimated",
+        "paymentStatus": "not_paid",
+        "source": "ai_draft",
+        "eventRemoved": false,
+        "note": "深圳北至长沙南高铁单程估算，具体金额取决于车次与座席等级",
+        "estimateBasis": "structured_v1",
+        "generation": {
+          "version": 1,
+          "input": {
+            "version": 1,
+            "id": "c.v1.r2.d01.a01.01",
+            "category": "transport",
+            "currency": "CNY",
+            "unit": "one_time",
+            "amount": {
+              "kind": "total",
+              "minCents": 35000,
+              "maxCents": 65000
+            },
+            "coverage": {
+              "id": "cover.c.v1.r2.d01.a01.01",
+              "eventIds": [
+                "v1.r2.d01.a01"
+              ],
+              "segmentId": "segment.c.v1.r2.d01.a01.01"
+            },
+            "quantity": 1,
+            "basis": "深圳北至长沙南高铁单程估算，具体金额取决于车次与座席等级"
+          },
+          "derivedQuantity": 1,
+          "diagnostics": []
+        }
+      },
+      {
+        "id": "generated-c.v1.r2.d01.e01.01",
+        "linkedEventId": "v1.r2.d01.e01",
+        "category": "local_transport",
+        "currency": "CNY",
+        "unit": "one_time",
+        "unitAmountCents": 300,
+        "unitAmountMaxCents": 700,
+        "quantity": null,
+        "certainty": "estimated",
+        "paymentStatus": "not_paid",
+        "source": "ai_draft",
+        "eventRemoved": false,
+        "note": "长沙南站至五一广场方向地铁接驳估算",
+        "estimateBasis": "structured_v1",
+        "generation": {
+          "version": 1,
+          "input": {
+            "version": 1,
+            "id": "c.v1.r2.d01.e01.01",
+            "category": "local_transport",
+            "currency": "CNY",
+            "unit": "one_time",
+            "amount": {
+              "kind": "total",
+              "minCents": 300,
+              "maxCents": 700
+            },
+            "coverage": {
+              "id": "cover.c.v1.r2.d01.e01.01",
+              "eventIds": [
+                "v1.r2.d01.e01"
+              ],
+              "segmentId": "segment.c.v1.r2.d01.e01.01"
+            },
+            "quantity": 1,
+            "basis": "长沙南站至五一广场方向地铁接驳估算"
+          },
+          "derivedQuantity": 1,
+          "diagnostics": []
+        }
+      },
+      {
+        "id": "generated-auto:v1.r2.d01.e02",
+        "linkedEventId": "v1.r2.d01.e02",
+        "category": "other",
+        "currency": "CNY",
+        "unit": "one_time",
+        "unitAmountCents": null,
+        "unitAmountMaxCents": null,
+        "quantity": null,
+        "certainty": "pending_confirmation",
+        "paymentStatus": "not_paid",
+        "source": "ai_draft",
+        "eventRemoved": false,
+        "note": "系统自动归一化：该节点消费情况无法可靠判断，费用未知，按需现场确认。",
+        "estimateBasis": "structured_v1",
+        "generation": {
+          "version": 1,
+          "input": {
+            "version": 1,
+            "id": "auto:v1.r2.d01.e02",
+            "category": "other",
+            "currency": "CNY",
+            "unit": "one_time",
+            "amount": {
+              "kind": "total",
+              "minCents": null,
+              "maxCents": null
+            },
+            "coverage": {
+              "id": "auto-coverage:v1.r2.d01.e02",
+              "eventIds": [
+                "v1.r2.d01.e02"
+              ]
+            },
+            "basis": "系统自动归一化：该节点消费情况无法可靠判断，费用未知，按需现场确认。"
+          },
+          "derivedQuantity": 1,
+          "diagnostics": []
+        }
+      },
+      {
+        "id": "generated-c.v1.r2.d01.e03.01",
+        "linkedEventId": "v1.r2.d01.e03",
+        "category": "meal",
+        "currency": "CNY",
+        "unit": "per_person",
+        "unitAmountCents": 3000,
+        "unitAmountMaxCents": 7000,
+        "quantity": null,
+        "dinerCount": 1,
+        "certainty": "estimated",
+        "paymentStatus": "not_paid",
+        "source": "ai_draft",
+        "eventRemoved": false,
+        "note": "单人简餐或本地菜午餐估算",
+        "estimateBasis": "structured_v1",
+        "generation": {
+          "version": 1,
+          "input": {
+            "version": 1,
+            "id": "c.v1.r2.d01.e03.01",
+            "category": "meal",
+            "currency": "CNY",
+            "unit": "per_person",
+            "amount": {
+              "kind": "unit",
+              "minCents": 3000,
+              "maxCents": 7000
+            },
+            "coverage": {
+              "id": "cover.c.v1.r2.d01.e03.01",
+              "eventIds": [
+                "v1.r2.d01.e03"
+              ]
+            },
+            "quantity": 1,
+            "basis": "单人简餐或本地菜午餐估算"
+          },
+          "derivedQuantity": 1,
+          "diagnostics": []
+        }
+      },
+      {
+        "id": "generated-c.v1.r2.d01.e04.01",
+        "linkedEventId": "v1.r2.d01.e04",
+        "category": "ticket",
+        "currency": "CNY",
+        "unit": "one_time",
+        "unitAmountCents": 0,
+        "unitAmountMaxCents": 0,
+        "quantity": null,
+        "certainty": "estimated",
+        "paymentStatus": "not_paid",
+        "source": "ai_draft",
+        "eventRemoved": false,
+        "note": "五一广场公共区域步行游览，免费",
+        "estimateBasis": "structured_v1",
+        "generation": {
+          "version": 1,
+          "input": {
+            "version": 1,
+            "id": "c.v1.r2.d01.e04.01",
+            "category": "ticket",
+            "currency": "CNY",
+            "unit": "one_time",
+            "amount": {
+              "kind": "total",
+              "minCents": 0,
+              "maxCents": 0
+            },
+            "coverage": {
+              "id": "cover.c.v1.r2.d01.e04.01",
+              "eventIds": [
+                "v1.r2.d01.e04"
+              ]
+            },
+            "quantity": 1,
+            "basis": "五一广场公共区域步行游览，免费"
+          },
+          "derivedQuantity": 1,
+          "diagnostics": []
+        }
+      },
+      {
+        "id": "generated-c.v1.r2.d01.e05.01",
+        "linkedEventId": "v1.r2.d01.e05",
+        "category": "ticket",
+        "currency": "CNY",
+        "unit": "one_time",
+        "unitAmountCents": 0,
+        "unitAmountMaxCents": 0,
+        "quantity": null,
+        "certainty": "estimated",
+        "paymentStatus": "not_paid",
+        "source": "ai_draft",
+        "eventRemoved": false,
+        "note": "太平街公共街巷步行游览，免费",
+        "estimateBasis": "structured_v1",
+        "generation": {
+          "version": 1,
+          "input": {
+            "version": 1,
+            "id": "c.v1.r2.d01.e05.01",
+            "category": "ticket",
+            "currency": "CNY",
+            "unit": "one_time",
+            "amount": {
+              "kind": "total",
+              "minCents": 0,
+              "maxCents": 0
+            },
+            "coverage": {
+              "id": "cover.c.v1.r2.d01.e05.01",
+              "eventIds": [
+                "v1.r2.d01.e05"
+              ]
+            },
+            "quantity": 1,
+            "basis": "太平街公共街巷步行游览，免费"
+          },
+          "derivedQuantity": 1,
+          "diagnostics": []
+        }
+      },
+      {
+        "id": "generated-c.v1.r2.d01.e06.01",
+        "linkedEventId": "v1.r2.d01.e06",
+        "category": "meal",
+        "currency": "CNY",
+        "unit": "per_person",
+        "unitAmountCents": 5000,
+        "unitAmountMaxCents": 12000,
+        "quantity": null,
+        "dinerCount": 1,
+        "certainty": "estimated",
+        "paymentStatus": "not_paid",
+        "source": "ai_draft",
+        "eventRemoved": false,
+        "note": "单人湘菜或街区小吃晚餐估算",
+        "estimateBasis": "structured_v1",
+        "generation": {
+          "version": 1,
+          "input": {
+            "version": 1,
+            "id": "c.v1.r2.d01.e06.01",
+            "category": "meal",
+            "currency": "CNY",
+            "unit": "per_person",
+            "amount": {
+              "kind": "unit",
+              "minCents": 5000,
+              "maxCents": 12000
+            },
+            "coverage": {
+              "id": "cover.c.v1.r2.d01.e06.01",
+              "eventIds": [
+                "v1.r2.d01.e06"
+              ]
+            },
+            "quantity": 1,
+            "basis": "单人湘菜或街区小吃晚餐估算"
+          },
+          "derivedQuantity": 1,
+          "diagnostics": []
+        }
+      },
+      {
+        "id": "generated-c.v1.r2.d01.a02.01",
+        "linkedEventId": "v1.r2.d01.a02",
+        "category": "accommodation",
+        "currency": "CNY",
+        "unit": "per_room_per_night",
+        "unitAmountCents": 22000,
+        "unitAmountMaxCents": 45000,
+        "quantity": null,
+        "nightCount": 1,
+        "roomCount": 1,
+        "certainty": "estimated",
+        "paymentStatus": "not_paid",
+        "source": "ai_draft",
+        "eventRemoved": false,
+        "note": "单人入住、经济型至中档住宿每晚估算",
+        "estimateBasis": "structured_v1",
+        "generation": {
+          "version": 1,
+          "input": {
+            "version": 1,
+            "id": "c.v1.r2.d01.a02.01",
+            "category": "accommodation",
+            "currency": "CNY",
+            "unit": "per_room_per_night",
+            "amount": {
+              "kind": "unit",
+              "minCents": 22000,
+              "maxCents": 45000
+            },
+            "coverage": {
+              "id": "cover.c.v1.r2.d01.a02.01",
+              "eventIds": [
+                "v1.r2.d01.a02"
+              ],
+              "checkIn": "2026-12-05",
+              "checkOut": "2026-12-06"
+            },
+            "quantity": 1,
+            "basis": "单人入住、经济型至中档住宿每晚估算"
+          },
+          "derivedQuantity": 1,
+          "diagnostics": [
+            "房间尚未确认，按 1 人暂估 1 间房。"
+          ]
+        }
+      },
+      {
+        "id": "generated-c.v1.r2.d02.e01.01",
+        "linkedEventId": "v1.r2.d02.e01",
+        "category": "other",
+        "currency": "CNY",
+        "unit": "one_time",
+        "unitAmountCents": null,
+        "unitAmountMaxCents": null,
+        "quantity": null,
+        "certainty": "pending_confirmation",
+        "paymentStatus": "not_paid",
+        "source": "ai_draft",
+        "eventRemoved": false,
+        "note": "行李寄存费用未定，按需自理/未计入费用",
+        "estimateBasis": "structured_v1",
+        "generation": {
+          "version": 1,
+          "input": {
+            "version": 1,
+            "id": "c.v1.r2.d02.e01.01",
+            "category": "other",
+            "currency": "CNY",
+            "unit": "one_time",
+            "amount": {
+              "kind": "total",
+              "minCents": null,
+              "maxCents": null
+            },
+            "coverage": {
+              "id": "cover.c.v1.r2.d02.e01.01",
+              "eventIds": [
+                "v1.r2.d02.e01"
+              ]
+            },
+            "quantity": 1,
+            "basis": "行李寄存费用未定，按需自理/未计入费用"
+          },
+          "derivedQuantity": 1,
+          "diagnostics": []
+        }
+      },
+      {
+        "id": "generated-c.v1.r2.d02.e02.01",
+        "linkedEventId": "v1.r2.d02.e02",
+        "category": "meal",
+        "currency": "CNY",
+        "unit": "per_person",
+        "unitAmountCents": 1500,
+        "unitAmountMaxCents": 3500,
+        "quantity": null,
+        "dinerCount": 1,
+        "certainty": "estimated",
+        "paymentStatus": "not_paid",
+        "source": "ai_draft",
+        "eventRemoved": false,
+        "note": "早餐简餐估算，按1人计",
+        "estimateBasis": "structured_v1",
+        "generation": {
+          "version": 1,
+          "input": {
+            "version": 1,
+            "id": "c.v1.r2.d02.e02.01",
+            "category": "meal",
+            "currency": "CNY",
+            "unit": "per_person",
+            "amount": {
+              "kind": "unit",
+              "minCents": 1500,
+              "maxCents": 3500
+            },
+            "coverage": {
+              "id": "cover.c.v1.r2.d02.e02.01",
+              "eventIds": [
+                "v1.r2.d02.e02"
+              ]
+            },
+            "quantity": 1,
+            "basis": "早餐简餐估算，按1人计"
+          },
+          "derivedQuantity": 1,
+          "diagnostics": []
+        }
+      },
+      {
+        "id": "generated-c.v1.r2.d02.e03.01",
+        "linkedEventId": "v1.r2.d02.e03",
+        "category": "local_transport",
+        "currency": "CNY",
+        "unit": "per_person",
+        "unitAmountCents": 200,
+        "unitAmountMaxCents": 500,
+        "quantity": null,
+        "certainty": "estimated",
+        "paymentStatus": "not_paid",
+        "source": "ai_draft",
+        "eventRemoved": false,
+        "note": "市内地铁单程接驳估算，按1人计",
+        "estimateBasis": "structured_v1",
+        "generation": {
+          "version": 1,
+          "input": {
+            "version": 1,
+            "id": "c.v1.r2.d02.e03.01",
+            "category": "local_transport",
+            "currency": "CNY",
+            "unit": "per_person",
+            "amount": {
+              "kind": "unit",
+              "minCents": 200,
+              "maxCents": 500
+            },
+            "coverage": {
+              "id": "cover.c.v1.r2.d02.e03.01",
+              "eventIds": [
+                "v1.r2.d02.e03"
+              ],
+              "segmentId": "segment.c.v1.r2.d02.e03.01"
+            },
+            "quantity": 1,
+            "basis": "市内地铁单程接驳估算，按1人计"
+          },
+          "derivedQuantity": 1,
+          "diagnostics": []
+        }
+      },
+      {
+        "id": "generated-c.v1.r2.d02.e04.01",
+        "linkedEventId": "v1.r2.d02.e04",
+        "category": "ticket",
+        "currency": "CNY",
+        "unit": "one_time",
+        "unitAmountCents": null,
+        "unitAmountMaxCents": null,
+        "quantity": null,
+        "certainty": "pending_confirmation",
+        "paymentStatus": "not_paid",
+        "source": "ai_draft",
+        "eventRemoved": false,
+        "note": "景区门票费用及购票要求未确认，按需自理/未计入费用",
+        "estimateBasis": "structured_v1",
+        "generation": {
+          "version": 1,
+          "input": {
+            "version": 1,
+            "id": "c.v1.r2.d02.e04.01",
+            "category": "ticket",
+            "currency": "CNY",
+            "unit": "one_time",
+            "amount": {
+              "kind": "total",
+              "minCents": null,
+              "maxCents": null
+            },
+            "coverage": {
+              "id": "cover.c.v1.r2.d02.e04.01",
+              "eventIds": [
+                "v1.r2.d02.e04"
+              ]
+            },
+            "quantity": 1,
+            "basis": "景区门票费用及购票要求未确认，按需自理/未计入费用"
+          },
+          "derivedQuantity": 1,
+          "diagnostics": []
+        }
+      },
+      {
+        "id": "generated-c.v1.r2.d02.e04.02",
+        "linkedEventId": "v1.r2.d02.e04",
+        "category": "local_transport",
+        "currency": "CNY",
+        "unit": "one_time",
+        "unitAmountCents": null,
+        "unitAmountMaxCents": null,
+        "quantity": null,
+        "certainty": "pending_confirmation",
+        "paymentStatus": "not_paid",
+        "source": "ai_draft",
+        "eventRemoved": false,
+        "note": "园区观光接驳费用未定，按需自理/未计入费用",
+        "estimateBasis": "structured_v1",
+        "generation": {
+          "version": 1,
+          "input": {
+            "version": 1,
+            "id": "c.v1.r2.d02.e04.02",
+            "category": "local_transport",
+            "currency": "CNY",
+            "unit": "one_time",
+            "amount": {
+              "kind": "total",
+              "minCents": null,
+              "maxCents": null
+            },
+            "coverage": {
+              "id": "cover.c.v1.r2.d02.e04.02",
+              "eventIds": [
+                "v1.r2.d02.e04"
+              ]
+            },
+            "quantity": 1,
+            "basis": "园区观光接驳费用未定，按需自理/未计入费用"
+          },
+          "derivedQuantity": 1,
+          "diagnostics": []
+        }
+      },
+      {
+        "id": "generated-c.v1.r2.d02.e05.01",
+        "linkedEventId": "v1.r2.d02.e05",
+        "category": "meal",
+        "currency": "CNY",
+        "unit": "per_person",
+        "unitAmountCents": 3000,
+        "unitAmountMaxCents": 6000,
+        "quantity": null,
+        "dinerCount": 1,
+        "certainty": "estimated",
+        "paymentStatus": "not_paid",
+        "source": "ai_draft",
+        "eventRemoved": false,
+        "note": "午餐简餐估算，按1人计",
+        "estimateBasis": "structured_v1",
+        "generation": {
+          "version": 1,
+          "input": {
+            "version": 1,
+            "id": "c.v1.r2.d02.e05.01",
+            "category": "meal",
+            "currency": "CNY",
+            "unit": "per_person",
+            "amount": {
+              "kind": "unit",
+              "minCents": 3000,
+              "maxCents": 6000
+            },
+            "coverage": {
+              "id": "cover.c.v1.r2.d02.e05.01",
+              "eventIds": [
+                "v1.r2.d02.e05"
+              ]
+            },
+            "quantity": 1,
+            "basis": "午餐简餐估算，按1人计"
+          },
+          "derivedQuantity": 1,
+          "diagnostics": []
+        }
+      },
+      {
+        "id": "generated-c.v1.r2.d02.e06.01",
+        "linkedEventId": "v1.r2.d02.e06",
+        "category": "local_transport",
+        "currency": "CNY",
+        "unit": "per_person",
+        "unitAmountCents": 300,
+        "unitAmountMaxCents": 700,
+        "quantity": null,
+        "certainty": "estimated",
+        "paymentStatus": "not_paid",
+        "source": "ai_draft",
+        "eventRemoved": false,
+        "note": "市内地铁单程接驳估算，按1人计",
+        "estimateBasis": "structured_v1",
+        "generation": {
+          "version": 1,
+          "input": {
+            "version": 1,
+            "id": "c.v1.r2.d02.e06.01",
+            "category": "local_transport",
+            "currency": "CNY",
+            "unit": "per_person",
+            "amount": {
+              "kind": "unit",
+              "minCents": 300,
+              "maxCents": 700
+            },
+            "coverage": {
+              "id": "cover.c.v1.r2.d02.e06.01",
+              "eventIds": [
+                "v1.r2.d02.e06"
+              ],
+              "segmentId": "segment.c.v1.r2.d02.e06.01"
+            },
+            "quantity": 1,
+            "basis": "市内地铁单程接驳估算，按1人计"
+          },
+          "derivedQuantity": 1,
+          "diagnostics": []
+        }
+      },
+      {
+        "id": "generated-c.v1.r2.d02.a01.01",
+        "linkedEventId": "v1.r2.d02.a01",
+        "category": "transport",
+        "currency": "CNY",
+        "unit": "one_time",
+        "unitAmountCents": 35000,
+        "unitAmountMaxCents": 65000,
+        "quantity": null,
+        "certainty": "estimated",
+        "paymentStatus": "not_paid",
+        "source": "ai_draft",
+        "eventRemoved": false,
+        "note": "长沙南至深圳北高铁单程估算，具体金额取决于车次与座席等级",
+        "estimateBasis": "structured_v1",
+        "generation": {
+          "version": 1,
+          "input": {
+            "version": 1,
+            "id": "c.v1.r2.d02.a01.01",
+            "category": "transport",
+            "currency": "CNY",
+            "unit": "one_time",
+            "amount": {
+              "kind": "total",
+              "minCents": 35000,
+              "maxCents": 65000
+            },
+            "coverage": {
+              "id": "cover.c.v1.r2.d02.a01.01",
+              "eventIds": [
+                "v1.r2.d02.a01"
+              ],
+              "segmentId": "segment.c.v1.r2.d02.a01.01"
+            },
+            "quantity": 1,
+            "basis": "长沙南至深圳北高铁单程估算，具体金额取决于车次与座席等级"
+          },
+          "derivedQuantity": 1,
+          "diagnostics": []
+        }
+      }
+    ]
+  },
+  "rawSkeleton": {
+    "stays": [
+      {
+        "key": "stay_wuyi",
+        "locationName": "长沙五一广场地铁站周边住宿区",
+        "latitude": 28.1966,
+        "longitude": 112.9823,
+        "destinationContext": {
+          "city": "长沙",
+          "province": "湖南省",
+          "district": "芙蓉区",
+          "targetName": "五一广场"
+        },
+        "billing": "per_night",
+        "generatedCosts": [
+          {
+            "category": "accommodation",
+            "unit": "per_room_per_night",
+            "basis": "单人入住、经济型至中档住宿每晚估算",
+            "amount": {
+              "kind": "unit",
+              "minCents": 22000,
+              "maxCents": 45000
+            }
+          }
+        ],
+        "note": "以五一广场地铁站周边作为住宿基点，便于串联坡子街、太平街和橘子洲。建议选择距地铁步行约10分钟内的房源；首日抵达后先办理寄存或入住，次日按返程时间办理退房并寄存行李。"
+      }
+    ],
+    "transportAnchors": [
+      {
+        "key": "outbound_train",
+        "startTime": "07:00",
+        "endTime": "10:30",
+        "endsNextDay": false,
+        "type": "departure_transport",
+        "title": "深圳北至长沙南高铁，建议上午出发",
+        "locationName": "深圳北站",
+        "latitude": 22.6098,
+        "longitude": 114.0293,
+        "destinationContext": {
+          "city": "深圳",
+          "province": "广东省",
+          "district": "龙华区",
+          "targetName": "深圳北站"
+        },
+        "exposure": "indoor",
+        "exposureQuote": "主要为站内候车与车厢行程，抵达长沙后再安排户外游览。",
+        "effort": {
+          "level": "light",
+          "walkingDistanceMeters": null,
+          "walkingDurationMinutes": null,
+          "steps": null,
+          "ascentMeters": null,
+          "requiresCableCar": false,
+          "quote": "携带轻便行李即可；具体车次和时刻未确定。"
+        },
+        "generatedCosts": [
+          {
+            "category": "transport",
+            "unit": "one_time",
+            "basis": "深圳北至长沙南高铁单程估算，具体金额取决于车次与座席等级",
+            "amount": {
+              "kind": "total",
+              "minCents": 35000,
+              "maxCents": 65000
+            }
+          }
+        ],
+        "note": "这是出发规划窗口，不代表已购票或已有余票。建议按抵达长沙后先寄存、14:30前完成午餐的节奏选车；到达长沙南后乘地铁或网约车前往五一广场，市内接驳另计。",
+        "dayNumber": 1
+      },
+      {
+        "key": "return_train",
+        "startTime": "18:30",
+        "endTime": "22:00",
+        "endsNextDay": false,
+        "type": "return_transport",
+        "title": "长沙南至深圳北高铁，建议傍晚返程",
+        "locationName": "长沙南站",
+        "latitude": 28.1358,
+        "longitude": 113.0559,
+        "destinationContext": {
+          "city": "长沙",
+          "province": "湖南省",
+          "district": "雨花区",
+          "targetName": "长沙南站"
+        },
+        "exposure": "indoor",
+        "exposureQuote": "主要为站内候车与车厢行程；返程前安排简餐，避免上车后无餐可用。",
+        "effort": {
+          "level": "light",
+          "walkingDistanceMeters": null,
+          "walkingDurationMinutes": null,
+          "steps": null,
+          "ascentMeters": null,
+          "requiresCableCar": false,
+          "quote": "建议从市区出发时预留到站后45–75分钟安检和候车时间；具体车次未确定。"
+        },
+        "generatedCosts": [
+          {
+            "category": "transport",
+            "unit": "one_time",
+            "basis": "长沙南至深圳北高铁单程估算，具体金额取决于车次与座席等级",
+            "amount": {
+              "kind": "total",
+              "minCents": 35000,
+              "maxCents": 65000
+            }
+          }
+        ],
+        "note": "这是返程规划窗口，不代表已购票或已有余票。建议最迟在发车前约75分钟离开市中心，抵达车站后预留45–75分钟安检候车；发车前安排简餐或购买约25–45元外带晚餐。",
+        "dayNumber": 2
+      }
+    ],
+    "days": [
+      {
+        "region": "长沙五一广场—太平街—坡子街",
+        "route": "上午从深圳出发，抵达长沙南后乘地铁2号线至五一广场方向，先办理寄存并在14:30前午餐。下午沿五一广场、太平街步行至坡子街，傍晚安排湘菜或小吃；若下雨，可将太平街步行段替换为湖南博物院等室内项目，但需另行确认开放安排。",
+        "coreAnchors": [
+          "五一广场",
+          "太平街",
+          "坡子街"
+        ],
+        "startTime": "07:00",
+        "endTime": "21:30",
+        "budgetCents": 45000,
+        "eventLimit": 8,
+        "stay": {
+          "key": "stay_wuyi",
+          "startTime": "21:30",
+          "endTime": "08:00",
+          "endsNextDay": true
+        }
+      },
+      {
+        "region": "橘子洲—长沙南站",
+        "route": "早餐后退房并寄存行李，上午安排橘子洲短线游览，按体力选择步行或园区接驳；中午回五一广场附近用餐并取行李。根据返程车次倒推，建议发车前约75分钟离开市中心，抵达长沙南后预留45–75分钟安检候车；返程处于晚餐时段，提前购买外带餐。",
+        "coreAnchors": [
+          "橘子洲"
+        ],
+        "startTime": "08:00",
+        "endTime": "22:00",
+        "budgetCents": 40000,
+        "eventLimit": 6
+      }
+    ],
+    "pendingItems": [
+      {
+        "category": "transport_ticket",
+        "title": "确认深圳北至长沙南往返车次",
+        "reason": "当前没有已确认车票或硬时刻，需根据实际车次调整首日午餐、次日游览和进站时间。",
+        "requiredBefore": "2026-12-05"
+      },
+      {
+        "category": "accommodation",
+        "title": "确认五一广场周边住宿",
+        "reason": "住宿仅为区域建议，需确认房价、入住退房规则、寄存行李条件和具体位置。",
+        "requiredBefore": "2026-12-05"
+      },
+      {
+        "category": "opening_hours",
+        "title": "核对橘子洲开放与园区接驳安排",
+        "reason": "开放时段、园区交通和临时管理可能影响次日上午动线。",
+        "requiredBefore": "2026-12-06"
+      },
+      {
+        "category": "opening_hours",
+        "title": "核对雨天室内备选场馆开放安排",
+        "reason": "如选择湖南博物院等室内替代点，需提前确认开放日、入场方式及现场管理要求。",
+        "requiredBefore": "2026-12-05"
+      },
+      {
+        "category": "weather",
+        "title": "查看长沙出行前天气",
+        "reason": "橘子洲和老街步行占比较高，需据降雨和气温调整户外时长及衣物。",
+        "requiredBefore": "2026-12-04"
+      },
+      {
+        "category": "price",
+        "title": "复核住宿与交通预算",
+        "reason": "目前均为区间估算，实际费用受车次、座席、住宿等级和周末需求影响。",
+        "requiredBefore": "2026-12-04"
+      }
+    ]
+  },
+  "rawDays": [
+    {
+      "events": [
+        {
+          "key": "d1_metro",
+          "startTime": "10:30",
+          "endTime": "11:20",
+          "endsNextDay": false,
+          "type": "local_transport",
+          "title": "长沙南站至五一广场方向",
+          "locationName": "长沙南站",
+          "latitude": 28.1467,
+          "longitude": 113.0431,
+          "destinationContext": {
+            "city": "长沙",
+            "province": "湖南省",
+            "district": "雨花区",
+            "targetName": "长沙南站"
+          },
+          "exposure": "mixed",
+          "exposureQuote": "地铁行程以室内为主，站口步行有少量户外暴露。",
+          "effort": {
+            "level": "light",
+            "walkingDistanceMeters": null,
+            "walkingDurationMinutes": null,
+            "steps": null,
+            "ascentMeters": null,
+            "requiresCableCar": false,
+            "quote": "按前往五一广场方向规划，实际乘车时间和换乘以当天线路安排为准。"
+          },
+          "generatedCosts": [
+            {
+              "category": "local_transport",
+              "unit": "one_time",
+              "basis": "长沙南站至五一广场方向地铁接驳估算",
+              "amount": {
+                "kind": "total",
+                "minCents": 300,
+                "maxCents": 700
+              }
+            }
+          ],
+          "note": "抵达长沙南后按站内指引前往地铁站，乘2号线至五一广场方向；出站后步行至住宿区先寄存行李。若携带较多行李或车站接驳不便，可考虑网约车，费用按需自理、未计入。"
+        },
+        {
+          "key": "d1_bagdrop",
+          "startTime": "11:20",
+          "endTime": "11:50",
+          "endsNextDay": false,
+          "type": "preparation",
+          "title": "住宿区寄存行李",
+          "locationName": "长沙五一广场地铁站周边住宿区",
+          "latitude": 28.1966,
+          "longitude": 112.9823,
+          "destinationContext": {
+            "city": "长沙",
+            "province": "湖南省",
+            "district": "芙蓉区",
+            "targetName": "五一广场"
+          },
+          "exposure": "indoor",
+          "exposureQuote": "以住宿场所室内办理为主。",
+          "effort": {
+            "level": "light",
+            "walkingDistanceMeters": null,
+            "walkingDurationMinutes": null,
+            "steps": null,
+            "ascentMeters": null,
+            "requiresCableCar": false,
+            "quote": "携行李短距离步行，寄存时间按住宿场所安排。"
+          },
+          "generatedCosts": [],
+          "note": "先到五一广场地铁站周边住宿处询问提前寄存，再轻装出行；若暂不能寄存，可询问车站或正规寄存点，费用按需自理、未计入。留好取件凭证，并确认晚间返回时的入口位置。"
+        },
+        {
+          "key": "d1_lunch",
+          "startTime": "11:50",
+          "endTime": "12:50",
+          "endsNextDay": false,
+          "type": "meal",
+          "title": "五一广场附近午餐",
+          "locationName": "长沙五一广场",
+          "latitude": 28.1966,
+          "longitude": 112.9823,
+          "destinationContext": {
+            "city": "长沙",
+            "province": "湖南省",
+            "district": "芙蓉区",
+            "targetName": "五一广场"
+          },
+          "exposure": "indoor",
+          "exposureQuote": "选择周边室内餐馆用餐。",
+          "effort": {
+            "level": "light",
+            "walkingDistanceMeters": null,
+            "walkingDurationMinutes": null,
+            "steps": null,
+            "ascentMeters": null,
+            "requiresCableCar": false,
+            "quote": "步行择店，午餐后留出休息时间。"
+          },
+          "generatedCosts": [
+            {
+              "category": "meal",
+              "unit": "per_person",
+              "basis": "单人简餐或本地菜午餐估算",
+              "amount": {
+                "kind": "unit",
+                "minCents": 3000,
+                "maxCents": 7000
+              }
+            }
+          ],
+          "note": "在五一广场周边先吃午餐，优先选有座位、上菜较快的简餐或湘菜馆；点餐时留意辣度，可按口味选择少辣。午餐安排在下午步行前，饭后稍作休息，再从广场一带开始游览。"
+        },
+        {
+          "key": "d1_wuyi",
+          "startTime": "14:00",
+          "endTime": "15:00",
+          "endsNextDay": false,
+          "type": "activity",
+          "title": "五一广场一带散步",
+          "locationName": "五一广场",
+          "latitude": 28.1966,
+          "longitude": 112.9823,
+          "destinationContext": {
+            "city": "长沙",
+            "province": "湖南省",
+            "district": "芙蓉区",
+            "targetName": "五一广场"
+          },
+          "exposure": "outdoor",
+          "exposureQuote": "以街区步行为主，主要在户外。",
+          "effort": {
+            "level": "light",
+            "walkingDistanceMeters": 1200,
+            "walkingDurationMinutes": 30,
+            "steps": null,
+            "ascentMeters": null,
+            "requiresCableCar": false,
+            "quote": "广场周边短距离步行，可按体力缩短停留。"
+          },
+          "generatedCosts": [
+            {
+              "category": "ticket",
+              "unit": "one_time",
+              "basis": "五一广场公共区域步行游览，免费",
+              "amount": {
+                "kind": "total",
+                "minCents": 0,
+                "maxCents": 0
+              }
+            }
+          ],
+          "note": "从五一广场地铁站周边步行至广场公共区域，简单熟悉街区与回住宿方向，再沿步行路线朝太平街方向前进。广场周边人流较密，注意看管随身物品；口渴可自行购买饮水，费用未计入。"
+        },
+        {
+          "key": "d1_taiping",
+          "startTime": "15:00",
+          "endTime": "17:30",
+          "endsNextDay": false,
+          "type": "activity",
+          "title": "太平街步行游览",
+          "locationName": "太平街",
+          "latitude": 28.1957,
+          "longitude": 112.9718,
+          "destinationContext": {
+            "city": "长沙",
+            "province": "湖南省",
+            "district": "天心区",
+            "targetName": "太平街"
+          },
+          "exposure": "mixed",
+          "exposureQuote": "街巷步行为主，商铺与室内休息点可供短暂避雨。",
+          "effort": {
+            "level": "moderate",
+            "walkingDistanceMeters": 1800,
+            "walkingDurationMinutes": 50,
+            "steps": null,
+            "ascentMeters": null,
+            "requiresCableCar": false,
+            "quote": "街巷人多时放慢步速，按兴趣选择停留点。"
+          },
+          "generatedCosts": [
+            {
+              "category": "ticket",
+              "unit": "one_time",
+              "basis": "太平街公共街巷步行游览，免费",
+              "amount": {
+                "kind": "total",
+                "minCents": 0,
+                "maxCents": 0
+              }
+            }
+          ],
+          "note": "由五一广场步行进入太平街，沿街慢逛后再向坡子街方向离开，避免来回折返；小吃可少量尝试，留意排队与个人口味。若遇雨，可缩短户外步行并在沿街室内店铺休息，改去湖南博物院前需先确认开放安排。"
+        },
+        {
+          "key": "d1_dinner",
+          "startTime": "17:30",
+          "endTime": "19:00",
+          "endsNextDay": false,
+          "type": "meal",
+          "title": "坡子街晚餐",
+          "locationName": "坡子街",
+          "latitude": 28.1929,
+          "longitude": 112.9731,
+          "destinationContext": {
+            "city": "长沙",
+            "province": "湖南省",
+            "district": "天心区",
+            "targetName": "坡子街"
+          },
+          "exposure": "indoor",
+          "exposureQuote": "建议选择街区室内餐馆用餐。",
+          "effort": {
+            "level": "light",
+            "walkingDistanceMeters": null,
+            "walkingDurationMinutes": null,
+            "steps": null,
+            "ascentMeters": null,
+            "requiresCableCar": false,
+            "quote": "步行择店，餐后可直接按住宿方向返程。"
+          },
+          "generatedCosts": [
+            {
+              "category": "meal",
+              "unit": "per_person",
+              "basis": "单人湘菜或街区小吃晚餐估算",
+              "amount": {
+                "kind": "unit",
+                "minCents": 5000,
+                "maxCents": 12000
+              }
+            }
+          ],
+          "note": "从太平街步行到坡子街，选择有座位的湘菜馆或小吃店用餐，点餐可先确认辣度与分量，避免过量。晚餐后按步行路线返回五一广场住宿区；如疲劳或天气不佳，可打车回住宿，费用按需自理、未计入。"
+        }
+      ],
+      "anchorNotes": [],
+      "pendingItems": [
+        {
+          "category": "transport_ticket",
+          "title": "深圳北至长沙南往返高铁车票",
+          "reason": "具体车次与时刻尚未提供；需选取满足首日抵达后寄存行李、午餐及游览安排的车次，并按实际返程时刻倒推第二日接驳。",
+          "requiredBefore": "2026-12-05"
+        },
+        {
+          "category": "accommodation",
+          "title": "五一广场地铁站周边住宿与行李寄存",
+          "reason": "住宿尚未确定；预订前确认入住、退房时间及提前寄存行李的安排。",
+          "requiredBefore": "2026-12-05"
+        },
+        {
+          "category": "opening_hours",
+          "title": "雨天备选湖南博物院",
+          "reason": "仅作为室内备选；出发前确认开放安排及是否需要预约，再决定是否替换太平街步行段。",
+          "requiredBefore": "2026-12-05"
+        },
+        {
+          "category": "weather",
+          "title": "长沙首日天气",
+          "reason": "天气尚未确认；出发前查看降雨情况，准备雨具或调整太平街户外步行时长。",
+          "requiredBefore": "2026-12-05"
+        }
+      ]
+    },
+    {
+      "events": [
+        {
+          "key": "checkout_prep",
+          "startTime": "08:00",
+          "endTime": "08:15",
+          "endsNextDay": false,
+          "type": "preparation",
+          "title": "退房并寄存行李",
+          "locationName": "长沙五一广场地铁站周边住宿区",
+          "latitude": 28.1966,
+          "longitude": 112.9823,
+          "destinationContext": {
+            "city": "长沙",
+            "province": "湖南省",
+            "district": "芙蓉区",
+            "targetName": "五一广场"
+          },
+          "exposure": "indoor",
+          "exposureQuote": "室内办理退房与行李寄存。",
+          "effort": {
+            "level": "light",
+            "walkingDistanceMeters": null,
+            "walkingDurationMinutes": null,
+            "steps": null,
+            "ascentMeters": null,
+            "requiresCableCar": false,
+            "quote": "确认寄存方式并保留取件凭证；寄存费用未计入。"
+          },
+          "generatedCosts": [
+            {
+              "category": "other",
+              "unit": "one_time",
+              "basis": "行李寄存费用未定，按需自理/未计入费用",
+              "amount": {
+                "kind": "total",
+                "minCents": null,
+                "maxCents": null
+              }
+            }
+          ],
+          "note": "早餐可在退房前就近解决；退房时确认行李寄存与最晚取件时间，随身带好贵重物品和证件。寄存费用未定，按需自理/未计入费用。"
+        },
+        {
+          "key": "breakfast",
+          "startTime": "08:15",
+          "endTime": "08:45",
+          "endsNextDay": false,
+          "type": "meal",
+          "title": "五一广场附近早餐",
+          "locationName": "长沙五一广场地铁站周边",
+          "latitude": 28.1966,
+          "longitude": 112.9823,
+          "destinationContext": {
+            "city": "长沙",
+            "province": "湖南省",
+            "district": "芙蓉区",
+            "targetName": "五一广场"
+          },
+          "exposure": "indoor",
+          "exposureQuote": "以室内餐饮为主。",
+          "effort": {
+            "level": "light",
+            "walkingDistanceMeters": null,
+            "walkingDurationMinutes": null,
+            "steps": null,
+            "ascentMeters": null,
+            "requiresCableCar": false,
+            "quote": "步行范围内择店即可，具体店铺与营业情况未核验。"
+          },
+          "generatedCosts": [
+            {
+              "category": "meal",
+              "unit": "per_person",
+              "basis": "早餐简餐估算，按1人计",
+              "amount": {
+                "kind": "unit",
+                "minCents": 1500,
+                "maxCents": 3500
+              }
+            }
+          ],
+          "note": "选择住宿周边营业的粉面或简餐店，尽量简便用餐后出发；店铺选择及营业情况出行前查看。"
+        },
+        {
+          "key": "to_orange_island",
+          "startTime": "08:45",
+          "endTime": "09:15",
+          "endsNextDay": false,
+          "type": "local_transport",
+          "title": "乘地铁前往橘子洲",
+          "locationName": "橘子洲站",
+          "latitude": 28.1854,
+          "longitude": 112.9707,
+          "destinationContext": {
+            "city": "长沙",
+            "province": "湖南省",
+            "district": "岳麓区",
+            "targetName": "橘子洲站"
+          },
+          "exposure": "mixed",
+          "exposureQuote": "地铁及站内步行，出站后转入户外游览。",
+          "effort": {
+            "level": "light",
+            "walkingDistanceMeters": null,
+            "walkingDurationMinutes": null,
+            "steps": null,
+            "ascentMeters": null,
+            "requiresCableCar": false,
+            "quote": "可从五一广场站乘地铁2号线至橘子洲站；实际候车与步行时间视当日情况而定。"
+          },
+          "generatedCosts": [
+            {
+              "category": "local_transport",
+              "unit": "per_person",
+              "basis": "市内地铁单程接驳估算，按1人计",
+              "amount": {
+                "kind": "unit",
+                "minCents": 200,
+                "maxCents": 500
+              }
+            }
+          ],
+          "note": "从五一广场站乘地铁2号线至橘子洲站，出站后按现场导向前往园区入口；留意返程方向站台指引。"
+        },
+        {
+          "key": "orange_island_walk",
+          "startTime": "09:15",
+          "endTime": "11:15",
+          "endsNextDay": false,
+          "type": "activity",
+          "title": "橘子洲短线游览",
+          "locationName": "橘子洲景区",
+          "latitude": 28.1854,
+          "longitude": 112.9707,
+          "destinationContext": {
+            "city": "长沙",
+            "province": "湖南省",
+            "district": "岳麓区",
+            "targetName": "橘子洲"
+          },
+          "exposure": "outdoor",
+          "exposureQuote": "主要为户外步行；天气与江边风力会影响体感。",
+          "effort": {
+            "level": "moderate",
+            "walkingDistanceMeters": null,
+            "walkingDurationMinutes": null,
+            "steps": null,
+            "ascentMeters": null,
+            "requiresCableCar": false,
+            "quote": "按体力安排短线步行，园区接驳如需使用另计；实际步行距离与接驳费用未定。"
+          },
+          "generatedCosts": [
+            {
+              "category": "ticket",
+              "unit": "one_time",
+              "basis": "景区门票费用及购票要求未确认，按需自理/未计入费用",
+              "amount": {
+                "kind": "total",
+                "minCents": null,
+                "maxCents": null
+              }
+            },
+            {
+              "category": "local_transport",
+              "unit": "one_time",
+              "basis": "园区观光接驳费用未定，按需自理/未计入费用",
+              "amount": {
+                "kind": "total",
+                "minCents": null,
+                "maxCents": null
+              }
+            }
+          ],
+          "note": "入园后依现场导向安排短线步行，控制游览范围并预留回站时间；园区观光车按需选择，费用未定。遇雨或风大可缩短户外步行，转至站内及周边室内休息，打车费用未计入。"
+        },
+        {
+          "key": "lunch",
+          "startTime": "11:15",
+          "endTime": "12:00",
+          "endsNextDay": false,
+          "type": "meal",
+          "title": "五一广场附近午餐",
+          "locationName": "长沙五一广场地铁站周边",
+          "latitude": 28.1966,
+          "longitude": 112.9823,
+          "destinationContext": {
+            "city": "长沙",
+            "province": "湖南省",
+            "district": "芙蓉区",
+            "targetName": "五一广场"
+          },
+          "exposure": "indoor",
+          "exposureQuote": "以室内餐饮为主。",
+          "effort": {
+            "level": "light",
+            "walkingDistanceMeters": null,
+            "walkingDurationMinutes": null,
+            "steps": null,
+            "ascentMeters": null,
+            "requiresCableCar": false,
+            "quote": "从橘子洲站乘地铁2号线回五一广场方向，再就近用餐并取行李。"
+          },
+          "generatedCosts": [
+            {
+              "category": "meal",
+              "unit": "per_person",
+              "basis": "午餐简餐估算，按1人计",
+              "amount": {
+                "kind": "unit",
+                "minCents": 3000,
+                "maxCents": 6000
+              }
+            }
+          ],
+          "note": "乘地铁2号线返回五一广场附近用餐，优先选择出餐较快的简餐或湘菜；餐后回住宿处取行李，核对车票与随身物品。"
+        },
+        {
+          "key": "to_south_station",
+          "startTime": "12:00",
+          "endTime": "13:15",
+          "endsNextDay": false,
+          "type": "local_transport",
+          "title": "取行李后前往长沙南站",
+          "locationName": "长沙南站",
+          "latitude": 28.1358,
+          "longitude": 113.0559,
+          "destinationContext": {
+            "city": "长沙",
+            "province": "湖南省",
+            "district": "雨花区",
+            "targetName": "长沙南站"
+          },
+          "exposure": "mixed",
+          "exposureQuote": "市内交通接驳及车站室内步行。",
+          "effort": {
+            "level": "light",
+            "walkingDistanceMeters": null,
+            "walkingDurationMinutes": null,
+            "steps": null,
+            "ascentMeters": null,
+            "requiresCableCar": false,
+            "quote": "可从五一广场地铁站乘2号线至长沙火车南站；具体出发时间按返程车票倒推，避免过早到站久候。"
+          },
+          "generatedCosts": [
+            {
+              "category": "local_transport",
+              "unit": "per_person",
+              "basis": "市内地铁单程接驳估算，按1人计",
+              "amount": {
+                "kind": "unit",
+                "minCents": 300,
+                "maxCents": 700
+              }
+            }
+          ],
+          "note": "取回寄存行李后，从五一广场站乘地铁2号线前往长沙火车南站；此处为提前抵达车站的接驳安排，具体出发时间应随车票调整。"
+        }
+      ],
+      "anchorNotes": [
+        {
+          "key": "return_train",
+          "note": "建议在长沙南站候车期间提前购买简餐或外带晚餐，餐费约25–45元；预留45–75分钟安检候车。该高铁时刻为规划窗口，尚未确认具体车次。"
+        }
+      ],
+      "pendingItems": [
+        {
+          "category": "transport_ticket",
+          "title": "长沙南至深圳北返程车票",
+          "reason": "具体车次与票价未确定；按实际车票倒推离开市区时间，并预留到站后45–75分钟安检候车。",
+          "requiredBefore": "2026-12-06"
+        },
+        {
+          "category": "accommodation",
+          "title": "住宿退房与行李寄存",
+          "reason": "确认退房办理方式、寄存安排及最晚取件时间；寄存费用未定。",
+          "requiredBefore": "2026-12-06"
+        },
+        {
+          "category": "opening_hours",
+          "title": "橘子洲游览与入园安排",
+          "reason": "出行前确认景区开放、入园及园区接驳安排。",
+          "requiredBefore": "2026-12-06"
+        },
+        {
+          "category": "weather",
+          "title": "长沙当日天气",
+          "reason": "出发前查看降雨与风力，按天气缩短户外游览或选择室内休息；雨天打车费用未计入。",
+          "requiredBefore": "2026-12-06"
+        }
+      ]
+    }
+  ],
+  "rawPending": [
+    {
+      "category": "transport_ticket",
+      "title": "确认深圳北至长沙南往返车次",
+      "reason": "当前没有已确认车票或硬时刻，需根据实际车次调整首日午餐、次日游览和进站时间。",
+      "requiredBefore": "2026-12-05"
+    },
+    {
+      "category": "accommodation",
+      "title": "确认五一广场周边住宿",
+      "reason": "住宿仅为区域建议，需确认房价、入住退房规则、寄存行李条件和具体位置。",
+      "requiredBefore": "2026-12-05"
+    },
+    {
+      "category": "opening_hours",
+      "title": "核对橘子洲开放与园区接驳安排",
+      "reason": "开放时段、园区交通和临时管理可能影响次日上午动线。",
+      "requiredBefore": "2026-12-06"
+    },
+    {
+      "category": "opening_hours",
+      "title": "核对雨天室内备选场馆开放安排",
+      "reason": "如选择湖南博物院等室内替代点，需提前确认开放日、入场方式及现场管理要求。",
+      "requiredBefore": "2026-12-05"
+    },
+    {
+      "category": "weather",
+      "title": "查看长沙出行前天气",
+      "reason": "橘子洲和老街步行占比较高，需据降雨和气温调整户外时长及衣物。",
+      "requiredBefore": "2026-12-04"
+    },
+    {
+      "category": "price",
+      "title": "复核住宿与交通预算",
+      "reason": "目前均为区间估算，实际费用受车次、座席、住宿等级和周末需求影响。",
+      "requiredBefore": "2026-12-04"
+    },
+    {
+      "category": "transport_ticket",
+      "title": "深圳北至长沙南往返高铁车票",
+      "reason": "具体车次与时刻尚未提供；需选取满足首日抵达后寄存行李、午餐及游览安排的车次，并按实际返程时刻倒推第二日接驳。",
+      "requiredBefore": "2026-12-05"
+    },
+    {
+      "category": "accommodation",
+      "title": "五一广场地铁站周边住宿与行李寄存",
+      "reason": "住宿尚未确定；预订前确认入住、退房时间及提前寄存行李的安排。",
+      "requiredBefore": "2026-12-05"
+    },
+    {
+      "category": "opening_hours",
+      "title": "雨天备选湖南博物院",
+      "reason": "仅作为室内备选；出发前确认开放安排及是否需要预约，再决定是否替换太平街步行段。",
+      "requiredBefore": "2026-12-05"
+    },
+    {
+      "category": "weather",
+      "title": "长沙首日天气",
+      "reason": "天气尚未确认；出发前查看降雨情况，准备雨具或调整太平街户外步行时长。",
+      "requiredBefore": "2026-12-05"
+    },
+    {
+      "category": "transport_ticket",
+      "title": "长沙南至深圳北返程车票",
+      "reason": "具体车次与票价未确定；按实际车票倒推离开市区时间，并预留到站后45–75分钟安检候车。",
+      "requiredBefore": "2026-12-06"
+    },
+    {
+      "category": "accommodation",
+      "title": "住宿退房与行李寄存",
+      "reason": "确认退房办理方式、寄存安排及最晚取件时间；寄存费用未定。",
+      "requiredBefore": "2026-12-06"
+    },
+    {
+      "category": "opening_hours",
+      "title": "橘子洲游览与入园安排",
+      "reason": "出行前确认景区开放、入园及园区接驳安排。",
+      "requiredBefore": "2026-12-06"
+    },
+    {
+      "category": "weather",
+      "title": "长沙当日天气",
+      "reason": "出发前查看降雨与风力，按天气缩短户外游览或选择室内休息；雨天打车费用未计入。",
+      "requiredBefore": "2026-12-06"
+    }
+  ],
+  "expectedGroups": [
+    {
+      "topic": "深圳—长沙往返铁路",
+      "sourceIds": [
+        "v1.r2.p01",
+        "v1.r2.p02",
+        "v1.r2.p11"
+      ],
+      "requiredBefore": "2026-12-05"
+    },
+    {
+      "topic": "五一广场住宿、退房及寄存",
+      "sourceIds": [
+        "v1.r2.p03",
+        "v1.r2.p08",
+        "v1.r2.p12"
+      ],
+      "requiredBefore": "2026-12-05"
+    },
+    {
+      "topic": "橘子洲开放与入园接驳",
+      "sourceIds": [
+        "v1.r2.p04",
+        "v1.r2.p13"
+      ],
+      "requiredBefore": "2026-12-06"
+    },
+    {
+      "topic": "湖南博物院雨天备选",
+      "sourceIds": [
+        "v1.r2.p05",
+        "v1.r2.p09"
+      ],
+      "requiredBefore": "2026-12-05"
+    },
+    {
+      "topic": "长沙天气",
+      "sourceIds": [
+        "v1.r2.p06",
+        "v1.r2.p10"
+      ],
+      "requiredBefore": "2026-12-04"
+    },
+    {
+      "topic": "预算复核",
+      "sourceIds": [
+        "v1.r2.p07"
+      ],
+      "requiredBefore": "2026-12-04"
+    }
+  ]
+}

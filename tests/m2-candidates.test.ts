@@ -85,7 +85,7 @@ describe("M2 source candidate discovery", () => {
   }, 20_000);
   it("persists source identities and unknown facts through the real service and rejects other scopes/events/expiry", async () => {
     const plan = await fixture("大同＋应县", "大同");
-    vi.stubGlobal("fetch", vi.fn(async (url: URL | string | Request) => new Response(JSON.stringify([
+    vi.stubGlobal("fetch", vi.fn(async (_url: URL | string | Request) => new Response(JSON.stringify([
       sourceReply("大同", "同名餐馆北店", "restaurant", 2001), sourceReply("大同", "同名餐馆南店", "restaurant", 2002),
       sourceReply("长沙", "错城餐馆", "restaurant", 2003), sourceReply("大同", "非餐馆博物院", "museum", 2004),
     ]))));

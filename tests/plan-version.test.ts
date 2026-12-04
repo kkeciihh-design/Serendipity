@@ -200,6 +200,7 @@ async function changeAndConfirm(
 }
 
 beforeAll(async () => {
+  vi.stubEnv("SERENDIPITY_PLAN_ENGINE", "legacy"); // Full-plan fixtures continue covering the explicit rollback engine.
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date("2026-11-06T04:00:00Z"));
   database = isolatedDatabase("unit-plan-version");
@@ -212,6 +213,7 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
+  vi.unstubAllEnvs();
   try {
     await Promise.all([
       trips?.closeTripStore(),
@@ -455,7 +457,7 @@ describe("plan versions", () => {
     controller.abort();
     releaseCompletion?.();
     await expect(generation).rejects.toMatchObject({
-      name: "PlanConflictError",
+      name: "AbortError",
     });
     expect((await planService.listPlanVersions(trip.id)).length).toBe(1);
 

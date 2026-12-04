@@ -1,13 +1,13 @@
 "use client";
 import { businessFetch } from "@/lib/business-fetch";
 
-import { BookOpenCheck, Check, ChevronRight, CircleAlert, Clock3, MapPin, RefreshCw, Route, Sparkles } from "lucide-react";
+import { Check, ChevronRight, CircleAlert, Clock3, MapPin, RefreshCw, Route, Sparkles } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { AttractionCard, AttractionRecommendations, AttractionReplacementPreview } from "@/lib/attractions";
 import { formatPlanEventTimeRange } from "@/lib/plan-overview";
-import { formatMoneyRange, type BudgetSummary } from "@/lib/budget";
+import { formatMoneyRange } from "@/lib/budget";
 import type { PlanEvent } from "@/lib/plan";
-import { dateLabel, DetailDrawer, Photo, SourceLink, FactBox, Gallery } from "./recommendation-ui";
+import { DetailDrawer, Photo, FactBox, Gallery } from "./recommendation-ui";
 import type { PlanVersionClient } from "./plan-overview";
 import { RouteSummary } from "./route-summary";
 import { ItineraryArrangementCard } from "./itinerary-arrangement-card";
@@ -15,7 +15,7 @@ import styles from "./plan-timeline.module.css";
 import { CandidateSearchForm } from "./candidate-search-form";
 
 type Feedback = { error: boolean; message: string };
-type Action = "preview" | "apply" | "keep" | "search";
+type Action = "replace" | "keep" | "search";
 
 function CardDetails({ card }: { card: AttractionCard }) {
   return <div className="space-y-6">
@@ -36,7 +36,7 @@ function CardDetails({ card }: { card: AttractionCard }) {
       </div>
       <FactBox title="门票" fact={card.ticket} sources={card.sources}><p className="font-medium text-ink">每人 {formatMoneyRange(card.ticket.minCents, card.ticket.maxCents)}</p></FactBox>
       <FactBox title="预约" fact={card.reservation} sources={card.sources}><p className="font-medium text-ink">{card.reservation.required === true ? "要预约，还没确认约上" : card.reservation.required === false ? "资料里没说要预约" : "不清楚要不要预约"}</p></FactBox>
-      <FactBox title="开放时间" fact={card.opening} sources={card.sources}>{card.opening.applicableFrom && card.opening.applicableUntil ? <p>这份开放时间适用于 {card.opening.applicableFrom} 至 {card.opening.applicableUntil}</p> : null}</FactBox>
+      <FactBox title="开放时间" fact={card.opening} sources={card.sources} />
     </dl>
     <section aria-label="前后站衔接">
       <h3 className="flex items-center gap-2 font-semibold"><Route aria-hidden="true" className="size-5 text-sage" />前后怎么走</h3>
@@ -45,78 +45,49 @@ function CardDetails({ card }: { card: AttractionCard }) {
         <div><p className="font-medium text-charcoal">下一站：{card.nextStop ?? "没有，这是当天最后一站"}</p>{card.outgoingRoute ? <>{card.outgoingRoute.distanceMeters === null ? <p className="mt-1">距离还不知道，出发前查一下路线。</p> : null}<RouteSummary route={card.outgoingRoute} /></> : <p className="mt-1">{card.nextStop ? "怎么过去还没查，出发前看一下路线。" : "之后没有别的安排。"}</p>}</div>
       </div>
     </section>
-    <details>
-      <summary className="flex min-h-(--control-h-md) cursor-pointer items-center gap-2 font-medium text-accent"><BookOpenCheck aria-hidden="true" className="size-5" />资料来源（{card.sources.length}）</summary>
-      <ul className="mt-3 space-y-4">{card.sources.map((source) => { const retrieved = dateLabel(source.retrievedAt); return <li key={source.id} className="text-sm leading-6 text-graphite"><SourceLink source={source} /><p>{source.publisher}{retrieved ? `，${retrieved} 查阅` : ""}</p>{source.quote ? <blockquote className="mt-1 rounded-md bg-sunken px-3 py-2">{source.quote}</blockquote> : null}</li>; })}</ul>
-    </details>
   </div>;
 }
 
-function budgetLabel(budget: BudgetSummary) {
-  return `${formatMoneyRange(budget.totalMinCents, budget.totalMaxCents)}${budget.unknownItemCount ? `，还有 ${budget.unknownItemCount} 项费用没定` : ""}`;
-}
-
-function ReplacementPreview({ preview }: { preview: AttractionReplacementPreview }) {
-  return <section aria-label="替换预览" className="rounded-xl border border-accent-line bg-surface p-4">
-    <h3 className="text-title text-ink">换成「{preview.card.name}」之后</h3>
-    <p className="mt-1 text-sm leading-6 text-graphite">点「应用这项替换」后才会另存一版。</p>
-    <ul className="mt-3 list-disc space-y-1 pl-5 text-small text-ink">{preview.changes.map((change, index) => <li key={index}>{change}</li>)}</ul>
-    <dl className="mt-3 grid gap-3 text-small sm:grid-cols-2">
-      <div><dt className="text-label text-ink-tertiary">现在的总预算</dt><dd className="mt-1 font-medium text-ink tabular-nums">{budgetLabel(preview.beforeBudget)}</dd></div>
-      <div><dt className="text-label text-ink-tertiary">替换后的总预算</dt><dd className="mt-1 font-medium text-ink tabular-nums">{budgetLabel(preview.afterBudget)}</dd></div>
-    </dl>
-    {preview.conflicts.length ? <div role="alert" className="mt-3 rounded-lg border border-danger-line bg-danger-bg p-3 text-small text-danger"><p className="font-semibold">有冲突，暂时不能应用</p><ul className="mt-1 list-disc pl-5">{preview.conflicts.map((conflict, index) => <li key={index}>{conflict}</li>)}</ul></div> : null}
-    {preview.warnings.length ? <div className="mt-3 rounded-lg border border-warning-line bg-warning-bg p-3 text-small text-ink-secondary"><p className="font-medium text-warning">出发前还要确认</p><ul className="mt-1 list-disc pl-5">{preview.warnings.map((warning, index) => <li key={index}>{warning}</li>)}</ul></div> : null}
-  </section>;
-}
-
-function AttractionDrawer({ event, data, loading, feedback, busy, preview, onRetry, onAction, onSearch, onCancelPreview, onClose }: {
+function AttractionDrawer({ event, data, loading, feedback, busy, onRetry, onAction, onSearch, onClose }: {
   event: PlanEvent; data: AttractionRecommendations | null; loading: boolean;
-  feedback: Feedback | null; busy: Action | null; preview: AttractionReplacementPreview | null;
-  onRetry: () => void; onAction: (action: Action, candidateId?: string) => void; onCancelPreview: () => void; onClose: () => void;
+  feedback: Feedback | null; busy: Action | null;
+  onRetry: () => void; onAction: (action: Action, candidateId?: string) => void; onClose: () => void;
   onSearch: (input: { city: string; keywords: string }) => void;
 }) {
   const bodyRef = useRef<HTMLDivElement>(null);
-  const previewRef = useRef<HTMLDivElement>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [showAlternatives, setShowAlternatives] = useState(false);
-  const saving = busy === "apply" || busy === "keep";
+  const saving = busy === "replace" || busy === "keep";
   const selectedCard = selectedId ? data?.candidates.find((card) => card.id === selectedId) ?? null : data?.current ?? null;
   const canReplace = data?.canReplace && !data.readOnly;
   const isAlternative = selectedId !== null;
   const currentConflict = !isAlternative && data?.current?.eligibility === "excluded";
-
-  useEffect(() => { if (preview) previewRef.current?.scrollIntoView({ block: "start" }); }, [preview]);
-
-  const footerAction = data?.readOnly ? <p className="py-2 text-small text-ink-secondary">历史版本只能查看，切换到当前计划后才能保留或替换。</p>
-    : preview ? <div className="flex gap-2">
-      <button type="button" onClick={() => onAction("apply", preview.candidateId)} disabled={busy !== null || !canReplace || !preview.canApply} className="inline-flex h-(--control-h-lg) flex-1 items-center justify-center gap-2 rounded-lg bg-accent px-6 text-body-lg font-medium text-accent-fg transition-colors duration-(--dur-fast) hover:bg-accent-hover active:bg-accent-active disabled:cursor-not-allowed disabled:bg-sunken disabled:text-ink-disabled"><Check aria-hidden="true" className="size-5" />{saving ? "正在保存新版本…" : "应用这项替换"}</button>
-      <button type="button" onClick={onCancelPreview} disabled={busy !== null} className="inline-flex h-(--control-h-lg) items-center justify-center gap-2 rounded-lg border border-line bg-surface px-4 text-body font-medium text-ink transition-colors duration-(--dur-fast) hover:border-line-strong hover:bg-hover active:bg-pressed disabled:cursor-not-allowed disabled:border-transparent disabled:bg-sunken disabled:text-ink-disabled">取消预览</button>
-    </div> : isAlternative ? <button type="button" onClick={() => onAction("preview", selectedId!)} disabled={!canReplace || busy !== null || selectedCard?.eligibility === "excluded"} aria-busy={busy === "preview"} className="inline-flex h-(--control-h-lg) w-full items-center justify-center gap-2 rounded-lg bg-accent px-6 text-body-lg font-medium text-accent-fg transition-colors duration-(--dur-fast) hover:bg-accent-hover active:bg-accent-active disabled:cursor-not-allowed disabled:bg-sunken disabled:text-ink-disabled">{busy === "preview" ? <RefreshCw aria-hidden="true" className="size-5 animate-spin" /> : null}{busy === "preview" ? "正在检查时间、路线和费用…" : "预览替换这项安排"}</button>
-    : <button type="button" onClick={() => onAction("keep")} disabled={!data || busy !== null || currentConflict} className="inline-flex h-(--control-h-lg) w-full items-center justify-center gap-2 rounded-lg border border-line bg-surface px-4 text-body font-medium text-ink transition-colors duration-(--dur-fast) hover:border-line-strong hover:bg-hover active:bg-pressed disabled:cursor-not-allowed disabled:border-transparent disabled:bg-sunken disabled:text-ink-disabled"><Check aria-hidden="true" className="size-5" />{busy === "keep" ? "正在保留…" : "保留当前景点"}</button>;
+  const footerAction = data?.readOnly
+    ? <p className="py-2 text-small text-ink-secondary">历史版本只能查看，切换到当前计划后才能替换。</p>
+    : isAlternative
+      ? <button type="button" onClick={() => onAction("replace", selectedId!)} disabled={!canReplace || busy !== null || selectedCard?.eligibility === "excluded"} aria-busy={busy === "replace"} className="inline-flex h-(--control-h-lg) w-full items-center justify-center gap-2 rounded-lg bg-accent px-6 text-body-lg font-medium text-accent-fg transition-colors duration-(--dur-fast) hover:bg-accent-hover active:bg-accent-active disabled:cursor-not-allowed disabled:bg-sunken disabled:text-ink-disabled">{busy === "replace" ? <RefreshCw aria-hidden="true" className="size-5 animate-spin" /> : null}{busy === "replace" ? "正在更换…" : "换成这个"}</button>
+      : <button type="button" onClick={() => onAction("keep")} disabled={!data || busy !== null || currentConflict} className="inline-flex h-(--control-h-lg) w-full items-center justify-center gap-2 rounded-lg border border-line bg-surface px-4 text-body font-medium text-ink transition-colors duration-(--dur-fast) hover:border-line-strong hover:bg-hover active:bg-pressed disabled:cursor-not-allowed disabled:border-transparent disabled:bg-sunken disabled:text-ink-disabled"><Check aria-hidden="true" className="size-5" />{busy === "keep" ? "正在保留…" : "保留当前景点"}</button>;
 
   return <DetailDrawer review="attraction-candidates-dialog" titleId="attraction-drawer-title" eyebrow={<>第 {event.dayNumber} 天 {formatPlanEventTimeRange(event)}</>}
     title={selectedCard?.name ?? event.title} badge={isAlternative ? <span className="mt-2 inline-flex h-6 items-center rounded-full bg-accent-soft px-2 text-caption font-medium text-accent">候选</span> : null}
     closeLabel="关闭景点详情" busy={saving} onClose={onClose} bodyRef={bodyRef} footer={<>
       {footerAction}
-      {saving || currentConflict || isAlternative && !preview ? <p className="text-small text-ink-tertiary">{saving ? "正在保存，完成后就能关闭。" : currentConflict ? "这个景点和行程有冲突，换一个候选吧。" : "只换这一项，其他安排不变。"}</p> : null}
+      {saving || currentConflict || isAlternative ? <p className="text-small text-ink-tertiary">{saving ? "正在保存，完成后就能关闭。" : currentConflict ? "这个景点和行程有冲突，换一个候选吧。" : "只替换选中的这一项。"}</p> : null}
     </>}>
-        {loading ? <div data-review-loading role="status" className={`${styles.skeleton} space-y-3`}><span className="sr-only">正在读取这一天的景点资料…</span><div className="aspect-[3/2] rounded-xl bg-sunken" /><div className="h-4 w-2/3 rounded-sm bg-sunken" /><div className="h-4 w-1/2 rounded-sm bg-sunken" /></div> : null}
+        {loading ? <div data-review-loading role="status" className={styles.skeleton + " space-y-3"}><span className="sr-only">正在读取这一天的景点资料…</span><div className="aspect-[3/2] rounded-xl bg-sunken" /><div className="h-4 w-2/3 rounded-sm bg-sunken" /><div className="h-4 w-1/2 rounded-sm bg-sunken" /></div> : null}
         {feedback ? <div role={feedback.error ? "alert" : "status"} className={feedback.error ? "rounded-lg border border-danger-line bg-danger-bg p-3 text-small text-danger" : "text-small text-ink-secondary"}><p>{feedback.message}</p>{feedback.error && !data ? <button type="button" onClick={onRetry} disabled={loading} className="mt-2 inline-flex h-(--control-h-sm) items-center gap-1 rounded-md border border-line bg-surface px-3 text-small font-medium text-ink transition-colors duration-(--dur-fast) hover:border-line-strong hover:bg-hover active:bg-pressed disabled:cursor-not-allowed disabled:bg-sunken disabled:text-ink-disabled"><RefreshCw aria-hidden="true" className="size-4" />重试读取</button> : null}</div> : null}
-        {preview ? <div ref={previewRef} className="scroll-mt-4"><ReplacementPreview preview={preview} /></div> : null}
-        {selectedCard ? <CardDetails key={selectedCard.id} card={preview?.card ?? selectedCard} /> : null}
+        {selectedCard ? <CardDetails key={selectedCard.id} card={selectedCard} /> : null}
         {!loading && !selectedCard ? <ItineraryArrangementCard event={event} kind="attraction" /> : null}
         {data ? <section aria-label="景点选择" className="space-y-3">
           <h3 className="text-title text-ink">换一个景点</h3>
           {data.protectionReasons.length ? <ul className="space-y-1 text-small text-warning">{data.protectionReasons.map((reason, index) => <li key={index}>{reason}</li>)}</ul> : null}
           <div className="flex flex-wrap gap-2">
-            {isAlternative ? <button type="button" onClick={() => { setSelectedId(null); onCancelPreview(); }} disabled={busy !== null} className="inline-flex h-(--control-h-md) items-center justify-center gap-2 rounded-lg border border-line bg-surface px-4 text-body font-medium text-ink transition-colors duration-(--dur-fast) hover:border-line-strong hover:bg-hover active:bg-pressed disabled:cursor-not-allowed disabled:border-transparent disabled:bg-sunken disabled:text-ink-disabled">返回当前安排</button> : null}
-            {data.candidates.length ? <button type="button" onClick={() => setShowAlternatives(!showAlternatives)} aria-expanded={showAlternatives} className="inline-flex h-(--control-h-sm) items-center gap-1 rounded-md px-2 text-small font-medium text-accent transition-colors duration-(--dur-fast) hover:bg-hover active:bg-pressed">{showAlternatives ? "收起" : "查看"}其他候选（{data.candidates.length}）<ChevronRight aria-hidden="true" className={`size-4 transition-transform duration-(--dur-fast) ${showAlternatives ? "rotate-90" : ""}`} /></button> : null}
+            {isAlternative ? <button type="button" onClick={() => setSelectedId(null)} disabled={busy !== null} className="inline-flex h-(--control-h-md) items-center justify-center gap-2 rounded-lg border border-line bg-surface px-4 text-body font-medium text-ink transition-colors duration-(--dur-fast) hover:border-line-strong hover:bg-hover active:bg-pressed disabled:cursor-not-allowed disabled:border-transparent disabled:bg-sunken disabled:text-ink-disabled">返回当前安排</button> : null}
+            {data.candidates.length ? <button type="button" onClick={() => setShowAlternatives(!showAlternatives)} aria-expanded={showAlternatives} className="inline-flex h-(--control-h-sm) items-center gap-1 rounded-md px-2 text-small font-medium text-accent transition-colors duration-(--dur-fast) hover:bg-hover active:bg-pressed">{showAlternatives ? "收起" : "查看"}其他候选（{data.candidates.length}）<ChevronRight aria-hidden="true" className={showAlternatives ? "size-4 rotate-90" : "size-4"} /></button> : null}
           </div>
           {!data.candidates.length ? <p className="text-small text-ink-secondary">附近暂时没有更合适的景点，可以在下面按名称搜一个。</p> : null}
-          {showAlternatives ? <div className="space-y-2">{data.candidates.map((card) => <button key={card.id} type="button" onClick={() => { setSelectedId(card.id); onCancelPreview(); bodyRef.current?.scrollTo({ top: 0 }); }} disabled={busy !== null} aria-pressed={selectedId === card.id} className={`flex w-full items-start justify-between gap-3 rounded-lg border p-3 text-left transition-colors duration-(--dur-fast) disabled:cursor-not-allowed disabled:bg-sunken disabled:text-ink-disabled ${selectedId === card.id ? "border-accent-line bg-selected" : "border-line bg-surface hover:border-line-strong hover:bg-hover active:bg-pressed"}`}><span className="min-w-0"><span className="block font-medium text-ink">{card.name}</span><span className="mt-1 block text-small text-ink-secondary">{card.reasons[0] ?? card.description}</span><span className="mt-1 flex flex-wrap gap-x-3 text-caption text-ink-tertiary"><span>{formatMoneyRange(card.ticket.minCents, card.ticket.maxCents)}</span><span>{card.visitMinutes.min}–{card.visitMinutes.max} 分钟</span></span></span>{selectedId === card.id ? <Check aria-hidden="true" className="mt-1 size-5 shrink-0 text-accent" /> : null}</button>)}</div> : null}
-          {data.excluded.length ? <details className="text-small text-ink-secondary"><summary className="flex min-h-(--control-h-md) cursor-pointer items-center gap-2 text-small text-ink-secondary">另有 {data.excluded.length} 处没有入选，看看原因</summary><ul className="space-y-2 pb-3">{data.excluded.map((item) => <li key={item.id}><span className="font-medium">{item.name}</span>：{item.reasons.join("；")}</li>)}</ul></details> : null}
-          <CandidateSearchForm key={`${data.eventId}/${data.searchContext.city}`} context={data.searchContext} disabled={!canReplace || busy !== null} searching={busy === "search"} onSearch={(input) => { setSelectedId(null); setShowAlternatives(true); onSearch(input); }} />
+          {showAlternatives ? <div className="space-y-2">{data.candidates.map((card) => <button key={card.id} type="button" onClick={() => { setSelectedId(card.id); bodyRef.current?.scrollTo({ top: 0 }); }} disabled={busy !== null} aria-pressed={selectedId === card.id} className={"flex w-full items-start justify-between gap-3 rounded-lg border p-3 text-left transition-colors duration-(--dur-fast) disabled:cursor-not-allowed disabled:bg-sunken disabled:text-ink-disabled " + (selectedId === card.id ? "border-accent-line bg-selected" : "border-line bg-surface hover:border-line-strong hover:bg-hover active:bg-pressed")}><span className="min-w-0"><span className="block font-medium text-ink">{card.name}</span><span className="mt-1 block text-small text-ink-secondary">{card.reasons[0] ?? card.description}</span><span className="mt-1 flex flex-wrap gap-x-3 text-caption text-ink-tertiary"><span>{formatMoneyRange(card.ticket.minCents, card.ticket.maxCents)}</span><span>{card.visitMinutes.min}–{card.visitMinutes.max} 分钟</span></span></span>{selectedId === card.id ? <Check aria-hidden="true" className="mt-1 size-5 shrink-0 text-accent" /> : null}</button>)}</div> : null}
+          <CandidateSearchForm key={data.eventId + "/" + data.searchContext.city} context={data.searchContext} disabled={!canReplace || busy !== null} searching={busy === "search"} onSearch={(input) => { setSelectedId(null); setShowAlternatives(true); onSearch(input); }} />
           {data.notices.length ? <ul className="space-y-1 text-small text-ink-tertiary">{data.notices.map((notice, index) => <li key={index}>{notice}</li>)}</ul> : null}
         </section> : null}
   </DetailDrawer>;
@@ -131,7 +102,6 @@ export function AttractionTimelineCard({ tripId, plan, event, visitLabel, onSave
   const [retry, setRetry] = useState(0);
   const [busy, setBusy] = useState<Action | null>(null);
   const [feedback, setFeedback] = useState<Feedback | null>(null);
-  const [preview, setPreview] = useState<AttractionReplacementPreview | null>(null);
   const scope = `${tripId}/${plan.id}/${plan.editRevision ?? 0}/${event.id}`;
   const activeScope = useRef<string | null>(scope);
   const requestRef = useRef<AbortController | null>(null);
@@ -143,7 +113,6 @@ export function AttractionTimelineCard({ tripId, plan, event, visitLabel, onSave
     requestRef.current = controller;
     setLoading(true);
     setData(null);
-    setPreview(null);
     setBusy(null);
     setFeedback(null);
     const timeout = window.setTimeout(() => controller.abort(), 30_000);
@@ -173,38 +142,54 @@ export function AttractionTimelineCard({ tripId, plan, event, visitLabel, onSave
 
   const performAction = async (action: Action, candidateId?: string, search?: { city: string; keywords: string }) => {
     if (busy || !data || !plan.isCurrent || data.readOnly || (action !== "keep" && !data.canReplace)) return;
+    if (action === "replace" && !candidateId) return;
     const controller = new AbortController();
     requestRef.current?.abort();
     requestRef.current = controller;
     const currentRequest = () => activeScope.current === scope && requestRef.current === controller;
     const active = () => currentRequest() && !controller.signal.aborted;
     let timedOut = false;
-    const timeout = window.setTimeout(() => { timedOut = true; controller.abort(); }, action === "preview" ? 60_000 : 30_000);
+    const timeout = window.setTimeout(() => { timedOut = true; controller.abort(); }, action === "replace" ? 120_000 : 30_000);
     setBusy(action);
-    setFeedback({ error: false, message: action === "search" ? "正在按名称找地点…" : action === "preview" ? "正在检查替换后的时间和路线…" : "正在保存你的选择…" });
-    if (action === "preview" || action === "search") setPreview(null);
+    setFeedback({ error: false, message: action === "search" ? "正在按名称找地点…" : action === "replace" ? "正在检查并更换…" : "正在保存你的选择…" });
+    type Result = { recommendations?: AttractionRecommendations; preview?: AttractionReplacementPreview; plan?: PlanVersionClient; error?: string };
+    const send = async (body: Record<string, unknown>): Promise<Result | null> => {
+      const response = await businessFetch(endpoint, { method: "POST", signal: controller.signal, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+      const payload = await response.json().catch(() => null) as Result | null;
+      if (!active()) return null;
+      if (!response.ok) throw new Error(payload?.error ?? "没能完成这一步，当前安排没有变。请稍后再试。");
+      return payload;
+    };
     try {
-      const selectionToken = action === "preview" ? data?.candidates.find((card) => card.id === candidateId)?.selectionToken : undefined;
-      const response = await businessFetch(endpoint, { method: "POST", signal: controller.signal, headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action, expectedEditRevision: plan.editRevision ?? 0, eventId: event.id, ...(search ?? {}), ...(candidateId ? { candidateId } : {}), ...(selectionToken ? { selectionToken } : {}), ...(action === "apply" && preview ? { previewToken: preview.previewToken } : {}) }) });
-      const payload = await response.json().catch(() => null) as { recommendations?: AttractionRecommendations; preview?: AttractionReplacementPreview; plan?: PlanVersionClient; error?: string } | null;
-      if (!active()) return;
-      if (!response.ok) throw new Error(payload?.error ?? `没能完成这一步，当前安排没有变。请稍后再试。`);
+      let payload: Result | null;
       if (action === "search") {
-        if (payload?.recommendations?.planVersionId !== plan.id || payload.recommendations.eventId !== event.id) throw new Error("行程刚有变动，请重新搜索。");
-        setData(payload.recommendations); setPreview(null);
-        setFeedback({ error: false, message: payload.recommendations.candidates.length ? "找到了几个地方，选一个就能预览。" : "这一带没找到合适的地方，换个更具体的名称试试。" });
-      } else if (action === "preview") {
-        if (!payload?.preview || payload.preview.eventId !== event.id || payload.preview.candidateId !== candidateId) throw new Error("预览和所选景点对不上，请重新选一次。");
-        setPreview(payload.preview);
-        setFeedback({ error: false, message: payload.preview.canApply ? "预览好了，看看有哪些变化。" : "这项替换有冲突，原因写在预览里。" });
+        payload = await send({ action, expectedEditRevision: plan.editRevision ?? 0, eventId: event.id, ...(search ?? {}) });
+        if (!payload) return;
+        if (payload.recommendations?.planVersionId !== plan.id || payload.recommendations.eventId !== event.id) throw new Error("行程刚有变动，请重新搜索。");
+        setData(payload.recommendations);
+        setFeedback({ error: false, message: payload.recommendations.candidates.length ? "找到了几个地方，选一个就能更换。" : "这一带没找到合适的地方，换个更具体的名称试试。" });
       } else {
-        if (!payload?.plan || payload.plan.tripId !== tripId || (action === "apply" && payload.plan.id === plan.id) || !payload.plan.isCurrent) throw new Error("保存结果对不上，刷新页面看看行程有没有更新。");
+        if (action === "replace") {
+          const candidate = data.candidates.find((card) => card.id === candidateId);
+          const selectionToken = candidate?.selectionToken;
+          if (!candidate || (candidate.id.startsWith("source:") && !selectionToken)) throw new Error("这个候选已失效，请重新选择。");
+          const previewPayload = await send({ action: "preview", expectedEditRevision: plan.editRevision ?? 0, eventId: event.id, candidateId, selectionToken });
+          if (!previewPayload) return;
+          const replacementPreview = previewPayload.preview;
+          if (!replacementPreview || replacementPreview.eventId !== event.id || replacementPreview.candidateId !== candidateId) throw new Error("候选和当前安排对不上，请重新选择。");
+          if (!replacementPreview.canApply) throw new Error(replacementPreview.conflicts[0] ?? "这个候选与当前行程有冲突，换一个试试。");
+          payload = await send({ action: "apply", expectedEditRevision: plan.editRevision ?? 0, eventId: event.id, candidateId, previewToken: replacementPreview.previewToken });
+        } else {
+          payload = await send({ action: "keep", expectedEditRevision: plan.editRevision ?? 0, eventId: event.id });
+        }
+        if (!payload) return;
+        if (!payload.plan || payload.plan.tripId !== tripId || (action === "replace" && payload.plan.id === plan.id) || !payload.plan.isCurrent) throw new Error("保存结果对不上，刷新页面看看行程有没有更新。");
         setOpen(false);
         onSaved(payload.plan);
       }
     } catch (error) {
       if (currentRequest() && (timedOut || !controller.signal.aborted)) setFeedback({ error: true, message: timedOut
-        ? action === "search" ? "搜索太久没有回应，换个名称再试，行程没有变。" : action === "preview" ? "替换预览超时了，行程没有变，可以再试一次。" : "还没收到保存结果，刷新页面看看是否已保存。"
+        ? action === "search" ? "搜索太久没有回应，换个名称再试，行程没有变。" : action === "replace" ? "更换流程超时了，刷新页面确认行程状态后再试。" : "还没收到保存结果，刷新页面看看是否已保存。"
         : error instanceof Error ? error.message : "没能完成这一步，请稍后再试。" });
     } finally {
       window.clearTimeout(timeout);
@@ -213,9 +198,8 @@ export function AttractionTimelineCard({ tripId, plan, event, visitLabel, onSave
   };
 
   const close = () => {
-    if (busy === "apply" || busy === "keep") return;
-    if (busy === "preview" || busy === "search") { requestRef.current?.abort(); setBusy(null); setFeedback(null); }
-    setPreview(null);
+    if (busy === "replace" || busy === "keep") return;
+    if (busy === "search") { requestRef.current?.abort(); setBusy(null); setFeedback(null); }
     setOpen(false);
   };
   const photo = data?.current?.images.find((item) => item.entryId === data.current?.id && item.entityName === data.current?.name && item.displayAllowed) ?? null;
@@ -226,9 +210,8 @@ export function AttractionTimelineCard({ tripId, plan, event, visitLabel, onSave
       <button type="button" data-review="open-attraction-candidates" onClick={() => setOpen(true)} aria-label={`查看景点详情：${event.title}`} aria-haspopup="dialog" className={styles.recommendationLink}>景点详情<ChevronRight aria-hidden="true" className="size-4" /></button>
       <button type="button" onClick={onMap} aria-label={`在地图上看：${visitLabel}${event.title}`} className={styles.mapLink}><MapPin aria-hidden="true" className="size-4" />在地图上看</button>
     </div>
-    {open ? <AttractionDrawer event={event} data={data} loading={loading} feedback={feedback} busy={busy} preview={preview}
+    {open ? <AttractionDrawer event={event} data={data} loading={loading} feedback={feedback} busy={busy}
       onRetry={() => setRetry((value) => value + 1)} onAction={(action, candidateId) => void performAction(action, candidateId)}
-      onSearch={(input) => void performAction("search", undefined, input)}
-      onCancelPreview={() => { setPreview(null); setFeedback(null); }} onClose={close} /> : null}
+      onSearch={(input) => void performAction("search", undefined, input)} onClose={close} /> : null}
   </>;
 }

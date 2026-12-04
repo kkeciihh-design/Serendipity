@@ -1,3 +1,5 @@
+import { planValidationStatus } from "./plan-review-level";
+import { planScheduleWarnings } from "./plan-schedule-review";
 import { z } from "zod";
 import type { RequestSnapshot } from "./trip-request";
 import { budgetWarnings, calculateBudgetSummary, derivePlanCosts, type PlanCostItem } from "./budget";
@@ -9,7 +11,7 @@ import { confirmedRequestBudgetLimit } from "./budget-limit";
 import { budgetPolicyIssues } from "./budget-policy";
 import { sanitizeTravelerText } from "./content-sanitizer";
 import { MAX_PLAN_EVENTS, MAX_TRIP_DAYS, MAX_TRIP_NIGHTS, MIN_TRIP_DAYS, tripRangeDates } from "./trip-range";
-import { generatedCostSchema } from "./generated-cost-contract";
+import { generatedCostSchema, normalizeGeneratedCostDraft, type GeneratedCostNormalization } from "./generated-cost-contract";
 import { eventDestinationSchema } from "./destination-context";
 import { exposureSchema, activitySourceSchema, activityEffortSchema, normalizeModelActivityConditions, checkActivityEffort, effortConstraintsFromText } from "./activity-conditions";
 
@@ -255,6 +257,10 @@ export function normalizePlanChineseCopy(plan: PlanContent): PlanContent {
         ...event,
         title: normalizeGeneratedChineseText(event.title),
         locationName: event.locationName === null ? null : normalizeGeneratedChineseText(event.locationName),
+        ...(event.generatedCosts ? { generatedCosts: event.generatedCosts.map(cost => ({ ...cost,
+          basis: normalizeGeneratedChineseText(cost.basis) || "具体费用请按现场或官方信息确认。" })) } : {}),
+        ...(event.costStatus !== "user_confirmed" && event.generatedCosts?.some(cost => cost.amount.minCents === null)
+          ? { costDraftCents: null, costStatus: "pending_confirmation" as const } : {}),
       };
       const note = normalized.note == null ? null : event.locked || event.status === "confirmed"
         ? normalized.note : normalizeGeneratedChineseText(normalized.note);
@@ -458,7 +464,7 @@ export function validatePlan(
     }
   }
 
-  warnings.push(...budgetWarnings(costs ?? derivePlanCosts(plan.events), snapshot));
+  warnings.push(...budgetWarnings(costs ?? derivePlanCosts(plan.events), snapshot), ...planScheduleWarnings(plan.events));
   errors.push(...validateTripHardTimes(plan.events, snapshot));
   const effortConstraints = effortConstraintsFromText(snapshot.constraints.join("；"));
   if (Object.keys(effortConstraints).length) for (const event of plan.events.filter(item => item.type === "activity")) {
@@ -470,7 +476,7 @@ export function validatePlan(
 
   return {
     ...(scope ? { scope } : {}),
-    status: errors.length > 0 ? "invalid" : warnings.length > 0 ? "needs_review" : "valid",
+    status: planValidationStatus(errors, warnings),
     errors,
     warnings,
   };
@@ -511,11 +517,13 @@ export function validateGeneratedPlan(plan: PlanContent, snapshot: RequestSnapsh
   const warnings = [...validation.warnings, ...planEveningReturnGaps(plan, snapshot).map(({ dayNumber }) =>
     `第 ${dayNumber} 天可在游览或住宿说明中补充晚间返回酒店的交通与休息建议，无需单独增加节点。`,
   )];
-  return { ...validation, warnings, status: validation.errors.length ? "invalid" : warnings.length ? "needs_review" : "valid" };
+  return { ...validation, warnings, status: planValidationStatus(validation.errors, warnings) };
 }
 
 export function normalizePlanOutput(output: PlanContent): PlanContent {
-  const parsed = aiPlanOutputSchema.parse(normalizeAIPlanDraft(output));
+  const draft = normalizeAIPlanDraft(output);
+  const normalizedCosts = normalizeGeneratedCostDraft(draft.events);
+  const parsed = aiPlanOutputSchema.parse({ ...draft, events: normalizedCosts.events });
   return preparePlanForStorage(normalizePlanChineseCopy({
     events: parsed.events.map((event) => ({
       ...event,
@@ -571,6 +579,7 @@ function modelCoordinates(event: Record<string, unknown>) {
 }
 
 function modelEventCost(event: Record<string, unknown>, type: PlanEventType, snapshot?: RequestSnapshot) {
+  if (Array.isArray(event.generatedCosts) && event.generatedCosts.some(cost => asModelRecord(asModelRecord(cost).amount).minCents === null)) return null;
   const amountKeys = ["costDraftCents", "costCents", "estimatedCostCents", "costYuan", "priceYuan", "costPerPerson", "pricePerPerson", "costPerRoom", "cost", "price", "estimatedCost", "费用", "参考费用"];
   const selectedKey = amountKeys.find((key) => event[key] !== undefined && event[key] !== null && event[key] !== "");
   const money = selectedKey ? event[selectedKey] : undefined;
@@ -605,7 +614,7 @@ function modelDurationMinutes(event: Record<string, unknown>) {
 }
 
 /** Model-only coercion preserves the supplied itinerary; it never creates local-catalog replacements. */
-export function normalizeAIPlanDraft(value: unknown, snapshot?: RequestSnapshot) {
+export function normalizeAIPlanDraft(value: unknown, snapshot?: RequestSnapshot, repairs: GeneratedCostNormalization[] = []) {
   let root = asModelRecord(value);
   for (const key of ["plan", "data", "result", "itinerary"]) {
     if (!root.events && !root.days && root[key] && !Array.isArray(root[key]) && typeof root[key] === "object") root = asModelRecord(root[key]);
@@ -629,18 +638,44 @@ export function normalizeAIPlanDraft(value: unknown, snapshot?: RequestSnapshot)
   const confirmedDates = snapshot ? tripDates(snapshot) : [];
   const suppliedDates = [...new Set(rawEvents.map((event) => modelDate(modelField(event, "date", "日期"))).filter((date): date is string => Boolean(date)))].sort();
   const events = rawEvents.map((event, index) => {
-    const date = modelDate(modelField(event, "date", "日期"));
-    const dayNumber = modelNumber(modelField(event, "dayNumber", "day", "dayIndex", "第几天")) ?? (date ? Math.max(0, (confirmedDates.length ? confirmedDates : suppliedDates).indexOf(date)) + 1 : 1);
-    const timeRange = modelText(modelField(event, "time", "timeRange", "时间"))?.split(/\s*(?:—|–|－|-|~|～|至|到|→)\s*/);
-    const startTime = normalizeTime(modelField(event, "startTime", "start", "beginTime", "开始时间") ?? timeRange?.[0]);
-    let endTime = normalizeTime(modelField(event, "endTime", "end", "finishTime", "结束时间") ?? timeRange?.[1]);
-    const explicitSeconds = modelNumber(event.suggestedDurationSeconds ?? event.durationSeconds);
-    const minutes = modelDurationMinutes(event);
-    if (!endTime && startTime && (explicitSeconds ?? minutes) !== null) {
-      const [hour, minute] = startTime.split(":").map(Number);
-      const endMinute = (hour * 60 + minute + Math.max(1, Math.round((explicitSeconds ?? (minutes ?? 60) * 60) / 60))) % 1440;
-      endTime = `${String(Math.floor(endMinute / 60)).padStart(2, "0")}:${String(endMinute % 60).padStart(2, "0")}`;
+    const suppliedDate = modelDate(modelField(event, "date", "日期"));
+    const rawDayNumber = modelField(event, "dayNumber", "day", "dayIndex", "第几天");
+    const suppliedDayNumber = modelNumber(rawDayNumber);
+    let dayNumber = suppliedDayNumber === null ? (suppliedDate ? Math.max(0, (confirmedDates.length ? confirmedDates : suppliedDates).indexOf(suppliedDate)) + 1 : 1) : Math.round(suppliedDayNumber);
+    const expectedDate = confirmedDates[dayNumber - 1];
+    if (snapshot && !expectedDate && suppliedDate && confirmedDates.includes(suppliedDate)) {
+      dayNumber = confirmedDates.indexOf(suppliedDate) + 1;
+      repairs.push({ eventId: modelText(event.id)?.slice(0, 80) ?? "ai-event-" + (index + 1), field: "dayNumber", reason: "event_day_number_corrected" });
+    } else if (suppliedDayNumber !== null && suppliedDayNumber !== dayNumber) {
+      repairs.push({ eventId: modelText(event.id)?.slice(0, 80) ?? "ai-event-" + (index + 1), field: "dayNumber", reason: "event_day_number_corrected" });
+    } else if (suppliedDayNumber === null && rawDayNumber !== undefined && rawDayNumber !== null && rawDayNumber !== "") {
+      repairs.push({ eventId: modelText(event.id)?.slice(0, 80) ?? "ai-event-" + (index + 1), field: "dayNumber", reason: "event_day_number_inferred" });
     }
+    const confirmedDayDate = confirmedDates[dayNumber - 1];
+    const date = confirmedDayDate ?? (suppliedDate && planDate.safeParse(suppliedDate).success ? suppliedDate : undefined);
+    const eventId = modelText(event.id)?.slice(0, 80) ?? "ai-event-" + (index + 1);
+    if (confirmedDayDate && suppliedDate !== confirmedDayDate) repairs.push({ eventId, field: "date", reason: "event_date_corrected" });
+    const timeRange = modelText(modelField(event, "time", "timeRange", "时间"))?.split(/\s*(?:—|–|－|-|~|～|至|到|→)\s*/);
+    let startTime = normalizeTime(modelField(event, "startTime", "start", "beginTime", "开始时间") ?? timeRange?.[0]);
+    let endTime = normalizeTime(modelField(event, "endTime", "end", "finishTime", "结束时间") ?? timeRange?.[1]);
+    const rawExplicitSeconds = modelNumber(event.suggestedDurationSeconds ?? event.durationSeconds);
+    const explicitSeconds = rawExplicitSeconds !== null && rawExplicitSeconds > 0 ? Math.min(86_399, Math.round(rawExplicitSeconds)) : null;
+    const rawMinutes = modelDurationMinutes(event);
+    const minutes = rawMinutes !== null && rawMinutes > 0 ? rawMinutes : null;
+    const repairedDurationMinutes = Math.min(1439, Math.max(1, Math.round((explicitSeconds ?? ((minutes ?? 60) * 60)) / 60)));
+    let repairedTime = false;
+    const toTime = (total: number) => { const value = (total + 1440) % 1440; return String(Math.floor(value / 60)).padStart(2, "0") + ":" + String(value % 60).padStart(2, "0"); };
+    if (!startTime && endTime) {
+      const [hour, minute] = endTime.split(":").map(Number);
+      startTime = toTime(hour * 60 + minute - repairedDurationMinutes);
+      repairedTime = true;
+    }
+    if (startTime && (!endTime || endTime === startTime)) {
+      const [hour, minute] = startTime.split(":").map(Number);
+      endTime = toTime(hour * 60 + minute + repairedDurationMinutes);
+      repairedTime = true;
+    }
+    if (repairedTime) repairs.push({ eventId, field: "startTime.endTime", reason: "event_time_inferred" });
     const location = asModelRecord(event.location);
     let title = modelText(modelField(event, "title", "name", "activityName", "标题", "名称"));
     const locationName = modelText(modelField(event, "locationName", "placeName", "place", "地点", "位置") ?? location.name ?? location.address ?? (typeof event.location === "string" ? event.location : null)) ?? title;
@@ -677,10 +712,10 @@ export function normalizeAIPlanDraft(value: unknown, snapshot?: RequestSnapshot)
     const costStatus = event.costStatus === "user_confirmed" ? "pending_confirmation" : event.costStatus === "pending_confirmation" ? "pending_confirmation" : costDraftCents === null ? "pending_confirmation" : "estimated";
     return {
       ...event,
-      id: modelText(event.id) ?? `ai-event-${index + 1}`,
+      id: eventId,
       dayNumber,
-      date: date ?? confirmedDates[dayNumber - 1] ?? modelDate(modelField(root, "startDate", "date")),
-      endDate: modelDate(event.endDate),
+      date: date ?? modelDate(modelField(root, "startDate", "date")),
+      endDate: (() => { const value = modelDate(event.endDate); if (!value) return null; if (!planDate.safeParse(value).success) { repairs.push({ eventId, field: "endDate", reason: "invalid_end_date_removed" }); return null; } return value; })(),
       startTime, endTime, type,
       title: title === null ? null : normalizeGeneratedChineseText(title),
       locationName: locationName === null ? null : normalizeGeneratedChineseText(locationName),
@@ -691,6 +726,23 @@ export function normalizeAIPlanDraft(value: unknown, snapshot?: RequestSnapshot)
       ...modelCoordinates(event),
     };
   });
+  const scheduleOrder = [...events].sort((left, right) => {
+    const a = asModelRecord(left), b = asModelRecord(right);
+    return Number(a.dayNumber) - Number(b.dayNumber) || String(a.startTime).localeCompare(String(b.startTime));
+  });
+  for (let index = 1; index < scheduleOrder.length; index += 1) {
+    const previous = asModelRecord(scheduleOrder[index - 1]);
+    const current = asModelRecord(scheduleOrder[index]);
+    if (previous.dayNumber !== current.dayNumber || previous.date !== current.date || typeof previous.endTime !== "string" || typeof current.startTime !== "string" || typeof current.endTime !== "string") continue;
+    if (previous.endTime < String(previous.startTime)) continue;
+    const minutes = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5));
+    const overlap = minutes(previous.endTime) - minutes(current.startTime);
+    if (overlap <= 0 || overlap > 15 || minutes(current.endTime) + overlap > 1439) continue;
+    const shift = (value: number) => String(Math.floor(value / 60)).padStart(2, "0") + ":" + String(value % 60).padStart(2, "0");
+    current.startTime = shift(minutes(current.startTime) + overlap);
+    current.endTime = shift(minutes(current.endTime) + overlap);
+    repairs.push({ eventId: String(current.id), field: "startTime.endTime", reason: "event_schedule_overlap_nudged" });
+  }
   const pending = modelField(root, "pendingItems", "pending", "reminders", "待办事项", "待确认事项");
   const pendingItems = (Array.isArray(pending) ? pending : []).map((item, index) => {
     const record = asModelRecord(item);
@@ -720,6 +772,42 @@ function isModelPlanShape(value: unknown): boolean {
   return ["plan", "data", "result", "itinerary"].some((key) => record[key] && typeof record[key] === "object" && isModelPlanShape(record[key]));
 }
 
+export type PlanValidationDiagnostic = { eventId: string | null; field: string; reason: string };
+
+export class PlanDraftValidationError extends Error {
+  constructor(message: string, readonly repairs: GeneratedCostNormalization[], readonly validationIssues: PlanValidationDiagnostic[]) {
+    super(message);
+    this.name = "PlanDraftValidationError";
+  }
+}
+
+export function normalizeAIPlanJSON(raw: string, snapshot?: RequestSnapshot) {
+  const json = parseModelJson(raw, isModelPlanShape);
+  const draftRepairs: GeneratedCostNormalization[] = [];
+  const draft = normalizeAIPlanDraft(json, snapshot, draftRepairs);
+  const normalizedCosts = normalizeGeneratedCostDraft(draft.events);
+  const repairs = [...draftRepairs, ...normalizedCosts.repairs];
+  return { draft: { ...draft, events: normalizedCosts.events }, repairs };
+}
+
+export function validateAIPlanDraft({ draft, repairs }: ReturnType<typeof normalizeAIPlanJSON>): { output: AIPlanOutput; repairs: GeneratedCostNormalization[] } {
+  const parsed = aiPlanOutputSchema.safeParse(draft);
+  if (!parsed.success) {
+    const issues = parsed.error.issues.map((issue) => {
+      const eventIndex = issue.path[0] === "events" && typeof issue.path[1] === "number" ? issue.path[1] : null;
+      const event = eventIndex === null ? null : asModelRecord(draft.events[eventIndex]);
+      const field = (eventIndex === null ? issue.path : issue.path.slice(2)).map(String).join(".") || "plan";
+      return { eventId: typeof event?.id === "string" ? event.id : null, field, reason: "schema_" + issue.code };
+    });
+    throw new PlanDraftValidationError(parsed.error.message, repairs, issues);
+  }
+  return { output: parsed.data, repairs };
+}
+
+export function parseAIPlanOutputWithDiagnostics(raw: string, snapshot?: RequestSnapshot) {
+  return validateAIPlanDraft(normalizeAIPlanJSON(raw, snapshot));
+}
+
 export function parseAIPlanOutput(raw: string, snapshot?: RequestSnapshot): AIPlanOutput {
-  return aiPlanOutputSchema.parse(normalizeAIPlanDraft(parseModelJson(raw, isModelPlanShape), snapshot));
+  return parseAIPlanOutputWithDiagnostics(raw, snapshot).output;
 }

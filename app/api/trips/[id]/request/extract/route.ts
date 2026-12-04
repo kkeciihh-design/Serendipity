@@ -1,7 +1,9 @@
-import { businessRoute } from "@/lib/business-route";
+import { updateOperation } from "@/lib/ai-diagnostics";
+import { planningRoute } from "@/lib/planning-route";
 import { RestoreGuardError } from "@/lib/business-guard";
 import { NextResponse } from "next/server";
 import { appWriteAccessError } from "@/lib/access";
+import { withPlanningDeadline } from "@/lib/planning-deadline";
 import { extractTripRequest, TripRequestExtractionError } from "@/lib/requirement-extraction";
 import {
   TripRequestConflictError,
@@ -10,14 +12,17 @@ import {
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-// Two 120-second model attempts plus validation and persistence.
-export const maxDuration = 300;
+// Two 300-second model calls plus validation and persistence (see planning-timeouts).
+export const maxDuration = 660;
 
 type RouteContext = {
   params: Promise<{ id: string }>;
 };
 
 function extractionErrorResponse(error: unknown) {
+  if (error instanceof Error && error.name === "TimeoutError") {
+    return NextResponse.json({ error: "需求理解超过总超时预算，请重试。", category: "timeout" }, { status: 504 });
+  }
   if (error instanceof Error && error.name === "AbortError") {
     return NextResponse.json({ error: "已取消需求理解。", category: "aborted" }, { status: 499 });
   }
@@ -46,7 +51,7 @@ function extractionErrorResponse(error: unknown) {
   );
 }
 
-export const POST = businessRoute(async function POST(request: Request, context: RouteContext) {
+export const POST = planningRoute("request.extract.route", async function POST(request: Request, context: RouteContext) {
   const accessError = appWriteAccessError(request);
   if (accessError) return accessError;
 
@@ -67,7 +72,9 @@ export const POST = businessRoute(async function POST(request: Request, context:
       );
     }
 
-    const tripRequest = await extractTripRequest(id, expectedRequestRevision, { signal: request.signal });
+    updateOperation({ requestRevision: expectedRequestRevision });
+    const tripRequest = await withPlanningDeadline(request.signal, "request.route", (signal, operationId) =>
+      extractTripRequest(id, expectedRequestRevision, { signal, operationId }));
     return NextResponse.json({ request: tripRequest });
   } catch (error) {
     if (error instanceof RestoreGuardError) throw error;

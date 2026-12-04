@@ -12,5 +12,5 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 - Read `docs/review-export-contract.md` before changing pages, dialogs, tabs, or their loading states.
 - Preserve the documented `data-review`, `data-testid`, panel IDs, and `aria-controls` relationships when renaming copy/CSS or moving controls. Transfer the hooks to replacement elements; do not remove them as unused styling.
-- If adding/removing a reviewed feature, update the review contract and exporter together. Never bypass missing controls with forced clicks or silently omit screenshots.
+- Keep strong export checks limited to the currently documented core entry points. When changing one of those reviewed entry points, update the review contract, exporter, and tests together; do not silently omit a retained check or bypass a missing control with a forced click.
 - Run `npm run test:export-ui` after changing the exporter or these hooks. After a UI redesign, run `npm run export:check` against the newly built application; for an isolated running instance use `npm run export:check -- --url http://127.0.0.1:PORT`. The default command can build and restart the desktop application. Also run a full review export for layout/coverage changes and inspect the report.

@@ -2,7 +2,7 @@
 import { businessFetch } from "@/lib/business-fetch";
 
 import Link from "next/link";
-import { CircleAlert, ChevronDown, ExternalLink, Plus, RefreshCw } from "lucide-react";
+import { CircleAlert, ChevronDown, CloudSun, ExternalLink, Plus, RefreshCw } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { checklistGroups, type ChecklistAction, type ChecklistFields, type ChecklistItem, type ChecklistView } from "@/lib/checklist";
 import type { PlanVersionClient } from "./plan-overview";
@@ -14,6 +14,41 @@ const detailsSummary = "flex min-h-(--control-h-md) cursor-pointer list-none ite
 const btnText = "-mx-2 inline-flex min-h-(--touch-min) items-center gap-1 rounded-md px-2 text-label text-accent hover:bg-hover active:bg-pressed disabled:text-ink-disabled md:min-h-(--control-h-sm)";
 const chip = "inline-flex h-(--chip-h) items-center gap-1 rounded-full bg-sunken px-2.5 text-caption font-medium text-ink-secondary";
 const groupDot: Record<ChecklistItem["group"], string> = { transport: "bg-cat-transit", accommodation: "bg-cat-stay", reservation: "bg-cat-ticket", essentials: "bg-cat-other" };
+
+export function PreparationAdvisories({ advisories, checklistItems }: { advisories: AdvisoryItem[]; checklistItems: ChecklistItem[] }) {
+  const now = new Date();
+  const today = new Date(now.getTime() + 8 * 3600_000).toISOString().slice(0, 10);
+  const checklistById = new Map(checklistItems.map((item) => [item.id, item]));
+  const seen = new Set<string>();
+  const current = advisories.filter((item) => {
+    if (item.acknowledged || item.status === "known" || item.date < today) return false;
+    if (item.validity === "stale" || item.validity === "failed" || item.validity === "out_of_range") return false;
+    if (item.applicableUntil && Date.parse(item.applicableUntil) < now.getTime()) return false;
+    const checklistItem = item.checklistItemId ? checklistById.get(item.checklistItemId) : undefined;
+    return !checklistItem || !checklistItem.completed && !checklistItem.deleted && !checklistItem.orphaned;
+  }).sort((a, b) => ({ action: 0, attention: 1, info: 2 }[a.severity] - { action: 0, attention: 1, info: 2 }[b.severity]) || a.date.localeCompare(b.date)).filter((item) => {
+    const key = JSON.stringify([item.date, item.targetName, item.category, item.title, item.recommendation]);
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+  const weather = current.filter((item) => item.category === "weather").slice(0, 2);
+  const actions = current.filter((item) => item.category !== "weather" && item.severity !== "info").slice(0, 3);
+
+  return <section data-review="preparation-advisories" aria-label="天气与行前提示" className="mx-5 mt-4 rounded-lg bg-sunken p-4 md:mx-6">
+    <h4 className="flex items-center gap-2 text-title text-ink"><CloudSun aria-hidden="true" className="size-4 text-ink-secondary" />天气与行前提示</h4>
+    <div className="mt-3 grid gap-4 md:grid-cols-2">
+      {[{ title: "天气简要", items: weather, empty: "暂无可用天气提示。" }, { title: "关键行动", items: actions, empty: "暂无待处理提醒。" }].map((group) => <div key={group.title} className="min-w-0">
+        <h5 className="text-label font-medium text-ink-secondary">{group.title}</h5>
+        {group.items.length ? <ul className="mt-2 space-y-3">{group.items.map((item) => <li key={item.id} className="min-w-0">
+          <p className="break-words text-small font-medium text-ink">{item.category === "weather" ? item.reason.split("。")[0] || item.title : item.title}</p>
+          <p className="text-caption text-ink-tertiary">{formatDayDate(item.date)} · {item.targetName}</p>
+          <p className="mt-1 break-words text-small text-ink-secondary">{item.recommendation}</p>
+        </li>)}</ul> : <p className="mt-2 text-small text-ink-tertiary">{group.empty}</p>}
+      </div>)}
+    </div>
+  </section>;
+}
 
 export function ChecklistPanel({ tripId, plan, onEvent, advisories = [], onAdvisories, focusId }: { tripId: string; plan: PlanVersionClient; onEvent: (eventId: string, target: "timeline" | "transport", dayNumber: number) => void; advisories?: AdvisoryItem[]; onAdvisories?: () => void; focusId?: string | null }) {
   const [view, setView] = useState<ChecklistView | null>(null);
@@ -115,14 +150,12 @@ export function ChecklistPanel({ tripId, plan, onEvent, advisories = [], onAdvis
       <label className="flex min-h-(--touch-min) min-w-(--touch-min) items-start justify-center pt-0.5"><input type="checkbox" className="size-5 accent-accent" aria-label={item.title} checked={item.completed} disabled={busy || archivedRow} onChange={(event) => void save({ action: "complete", id: item.id, completed: event.target.checked })} /></label>
       <div className="min-w-0 space-y-1"><p className={item.completed ? "break-words text-body font-medium text-ink-tertiary line-through decoration-line-strong" : archivedRow ? "break-words text-body font-medium text-ink-tertiary" : "break-words text-body font-medium text-ink"}>{item.title}</p>
         <p className="flex flex-wrap items-center gap-1 text-caption text-ink-tertiary">{item.date ? formatDayDate(item.date) : "不限日期"}{item.custom && <span className={chip}>我加的</span>}</p>
-        {item.note && <p className="whitespace-pre-wrap break-words text-small text-ink-secondary">{item.note}</p>}
+        {!archivedRow && item.note && <p className="whitespace-pre-wrap break-words text-small text-ink-secondary">{item.note}</p>}
         {item.completedAt && <p className="text-caption text-ink-tertiary">{formatMoment(item.completedAt)} 勾选</p>}
-        {item.changeNote && <p className="flex items-start gap-1.5 text-small text-warning"><CircleAlert className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />{item.changeNote}</p>}
-        {!archivedRow && !item.officialUrl && (item.group === "reservation" || item.group === "accommodation") && <p className="text-caption text-ink-tertiary">还没有确认过的官网，直接问场馆或酒店。</p>}
+        {!archivedRow && item.changeNote && <p className="flex items-start gap-1.5 text-small text-warning"><CircleAlert className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />{item.changeNote}</p>}
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
           {!archivedRow && advisories.some((advisory) => advisory.checklistItemId === item.id) && <button type="button" className={btnText} onClick={onAdvisories}>看提醒</button>}
           {!archivedRow && linked.map((event) => <button key={event.id} type="button" className={btnText} onClick={() => onEvent(event.id, "timeline", event.dayNumber)}>看安排{linked.length > 1 ? `（第 ${event.dayNumber} 天）` : ""}</button>)}
-          {!archivedRow && item.group === "transport" && linked[0] && <button type="button" className={btnText} onClick={() => onEvent(linked[0].id, "transport", linked[0].dayNumber)}>看车票</button>}
           {!archivedRow && item.officialUrl && <a href={item.officialUrl} target="_blank" rel="noopener noreferrer" className={btnText}>官网<ExternalLink className="size-3.5" aria-hidden="true" /></a>}
           {!archivedRow && item.custom && <button type="button" disabled={busy} className={btnText} onClick={() => setEditing({ id: item.id, customId: "", fields: { title: item.title, group: item.group, note: item.note, date: item.date, eventId: item.eventId } })}>编辑</button>}
           {!archivedRow && !item.deleted && <button type="button" disabled={busy} className={btnText + " text-danger"} onClick={() => void save({ action: "delete", id: item.id })}>不需要了</button>}
@@ -134,12 +167,13 @@ export function ChecklistPanel({ tripId, plan, onEvent, advisories = [], onAdvis
     </li>;
   }
   return <section className="mt-4 min-w-0" aria-labelledby="checklist-panel-title">
-    <header className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-6 gap-y-3 px-5 pt-5 md:px-6 md:pt-6">
+    <header className="grid grid-cols-1 items-start gap-x-6 gap-y-3 sm:grid-cols-[minmax(0,1fr)_auto] px-5 pt-5 md:px-6 md:pt-6">
       <div className="min-w-0"><h3 id="checklist-panel-title" className="font-serif text-h3 text-ink">出发前清单</h3><p className="mt-1 max-w-measure text-small text-ink-secondary">出发前要准备的事，勾掉一项少一件。</p>
-        {view && <div className="mt-3 flex items-center gap-3"><progress aria-label="准备进度" value={completed} max={Math.max(1, active.length)} className="h-1.5 w-40 appearance-none overflow-hidden rounded-full bg-sunken [&::-webkit-progress-bar]:bg-sunken [&::-webkit-progress-value]:rounded-full [&::-webkit-progress-value]:bg-accent [&::-moz-progress-bar]:bg-accent" /><span className="text-small tabular-nums text-ink-secondary">已准备 {completed} / {active.length}</span></div>}
+        {view && <div className="mt-3 flex flex-wrap items-center gap-3"><progress aria-label="准备进度" value={completed} max={Math.max(1, active.length)} className="h-1.5 w-40 appearance-none overflow-hidden rounded-full bg-sunken [&::-webkit-progress-bar]:bg-sunken [&::-webkit-progress-value]:rounded-full [&::-webkit-progress-value]:bg-accent [&::-moz-progress-bar]:bg-accent" /><span className="whitespace-nowrap text-small tabular-nums text-ink-secondary">已准备 {completed} / {active.length}</span></div>}
       </div>
-      <div className="flex flex-wrap justify-end gap-2"><button type="button" disabled={busy || !view} className="btn-secondary" onClick={() => { setEditing({ id: "", customId: crypto.randomUUID(), fields: { ...blank } }); }}><Plus className="size-4" aria-hidden="true" />添加事项</button><button type="button" disabled={busy || !view} className="btn-ghost" onClick={() => void save({ action: "sync" })}><RefreshCw className={busy ? "size-4 animate-spin" : "size-4"} aria-hidden="true" />按行程更新</button></div>
+      <div className="flex flex-wrap justify-start gap-2 sm:justify-end"><button type="button" disabled={busy || !view} className="btn-secondary" onClick={() => { setEditing({ id: "", customId: crypto.randomUUID(), fields: { ...blank } }); }}><Plus className="size-4" aria-hidden="true" />添加事项</button><button type="button" disabled={busy || !view} className="btn-ghost" onClick={() => void save({ action: "sync" })}><RefreshCw className={busy ? "size-4 animate-spin" : "size-4"} aria-hidden="true" />按行程更新</button></div>
     </header>
+    <PreparationAdvisories advisories={advisories} checklistItems={view?.items ?? []} />
     {(busy || message) && <p role="status" aria-live="polite" className="mt-3 px-5 text-small text-ink-secondary md:px-6">{message}</p>}
     {error && <div role="alert" className="mx-5 mt-3 flex items-start gap-3 rounded-lg border border-danger-line bg-danger-bg px-4 py-3 text-small text-danger md:mx-6"><p className="min-w-0 flex-1">{error}</p><button type="button" className={btnText + " shrink-0 text-danger"} disabled={busy} onClick={() => void load()}>刷新</button>{failed && <button type="button" className={btnText + " shrink-0 text-danger"} disabled={busy} onClick={() => void save(failed)}>再试一次</button>}</div>}
     {editing && <form aria-labelledby="checklist-form-title" onSubmit={(event) => { event.preventDefault(); void save(editing.id ? { action: "edit", id: editing.id, fields: editing.fields } : { action: "add", id: editing.customId, fields: editing.fields }); }} className="mx-5 mb-5 rounded-lg bg-sunken p-4 md:mx-6">
@@ -167,7 +201,7 @@ export function ChecklistPanel({ tripId, plan, onEvent, advisories = [], onAdvis
           </section>;
         })}
       </div>}
-      {view && archived.length > 0 && <details className="group mt-8 break-inside-avoid"><summary className={detailsSummary}>不需要的和已失效的（{archived.length}）<ChevronDown aria-hidden="true" className="size-4 transition-transform duration-(--dur-fast) group-open:rotate-180" /></summary><p className="mb-3 text-caption text-ink-tertiary">这些不算进准备进度，按行程更新时也不会再加回来。</p><ul className="divide-y divide-line-hairline">{archived.map((item) => row(item, true))}</ul></details>}
+      {view && archived.length > 0 && <details className="group mt-8 break-inside-avoid"><summary className={detailsSummary}>不需要的和已失效的（{archived.length}）<ChevronDown aria-hidden="true" className="size-4 transition-transform duration-(--dur-fast) group-open:rotate-180" /></summary><ul className="divide-y divide-line-hairline">{archived.map((item) => row(item, true))}</ul></details>}
     </div>
   </section>;
 }

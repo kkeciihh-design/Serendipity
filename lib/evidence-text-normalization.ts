@@ -19,7 +19,7 @@ export function normalizeEvidenceText(raw: string) {
   let units: Unit[] = [];
   let offset = 0;
   for (const char of raw) {
-    const text = /[！-～　]/u.test(char) ? char.normalize("NFKC") : char;
+    const text = /[！-～\u3000]/u.test(char) ? char.normalize("NFKC") : char;
     for (const part of text) units.push({ text: part, start: offset, end: offset + char.length });
     offset += char.length;
   }

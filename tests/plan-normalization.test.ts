@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { normalizePlanChineseCopy, normalizePlanOutput, parseAIPlanOutput, validateGeneratedPlan, validatePlan } from "../lib/plan";
+import { normalizePlanChineseCopy, normalizePlanOutput, parseAIPlanOutput, parseAIPlanOutputWithDiagnostics, validateGeneratedPlan, validatePlan } from "../lib/plan";
 import { derivePlanCosts } from "../lib/budget";
 import { planFixture, requestFixture } from "./helpers/plan-fixtures";
 
@@ -97,6 +97,25 @@ describe("universal plan field normalization", () => {
     }] }), snapshot);
     expect(plan.events[0]).toMatchObject({ type: "departure_transport", startTime: "08:30", endTime });
     expect(plan.events[1].type).toBe("return_transport");
+  });
+
+  it("rebases a malformed model date to the confirmed day and infers one missing time deterministically", () => {
+    const parsed = parseAIPlanOutputWithDiagnostics(JSON.stringify({ events: [{ ...visit, id: "d1-visit", dayNumber: 1, date: "2026-02-31", time: null, startTime: null, endTime: "14:00" }] }), snapshot);
+    expect(parsed.output.events[0]).toMatchObject({ date: snapshot.startDate, startTime: "13:00", endTime: "14:00" });
+    expect(parsed.repairs).toEqual(expect.arrayContaining([
+      expect.objectContaining({ eventId: "d1-visit", field: "date", reason: "event_date_corrected" }),
+      expect.objectContaining({ eventId: "d1-visit", field: "startTime.endTime", reason: "event_time_inferred" }),
+    ]));
+  });
+
+  it("nudges a small same-day overlap without changing event duration", () => {
+    const fixture = planFixture(snapshot);
+    const visit = fixture.events.find((event) => event.id === "d1-activity")!;
+    Object.assign(visit, { startTime: "08:25", endTime: "10:25", suggestedDurationSeconds: 7200 });
+    const parsed = parseAIPlanOutputWithDiagnostics(JSON.stringify(fixture), snapshot);
+    const repaired = parsed.output.events.find((event) => event.id === "d1-activity")!;
+    expect(repaired).toMatchObject({ startTime: "08:30", endTime: "10:30", suggestedDurationSeconds: 7200 });
+    expect(parsed.repairs).toContainEqual({ eventId: "d1-activity", field: "startTime.endTime", reason: "event_schedule_overlap_nudged" });
   });
 
   it("accepts a complete plan without manufacturing repetitive pending items", () => {

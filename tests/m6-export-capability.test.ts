@@ -46,7 +46,7 @@ describe("M6 offline map capability degradation", () => {
     const choices = { ...options, includeMap: false };
     for (const document of await documents(snapshot, choices)) {
       expect(document).not.toContain("<svg");
-      for (const event of snapshot.plan.events) expect(document).toContain(`data-event=\"${event.id}\"`);
+      for (const event of snapshot.plan.events) expect(document).toContain(`data-event="${event.id}"`);
       expect(document).toContain("已选择不含地图");
       expect(document).toContain('class="map map-unavailable"');
       expect(document).toContain('class="route-visits"');
@@ -67,7 +67,7 @@ describe("M6 offline map capability degradation", () => {
       expect(first).toContain(firstPlace.name);
       expect(first).toContain('class="route-visits"');
       expect(last).toContain("<svg");
-      for (const event of snapshot.plan.events) expect(document).toContain(`data-event=\"${event.id}\"`);
+      for (const event of snapshot.plan.events) expect(document).toContain(`data-event="${event.id}"`);
       expect(document).toContain("全程已知费用");
       expect(document).toContain("行前核对与准备清单");
       expect(document).not.toContain(PRIVATE_ADDRESS);

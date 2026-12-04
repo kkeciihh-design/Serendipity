@@ -66,7 +66,7 @@
 .notePreview { display: block; margin-top: var(--space-2); color: var(--fg-primary); font-size: var(--fs-body); line-height: var(--lh-body); overflow-wrap: anywhere; white-space: pre-line; }
 .eventCard:has(.noteDetails[open]) .notePreview { display: none; }
 .briefingNote { white-space: pre-line; }
-.noteKeyDetails { display: grid; gap: var(--space-1); margin-top: var(--space-2); padding: var(--space-2) var(--space-3); border-radius: var(--radius-md); background: var(--warning-bg); color: var(--warning-fg); font-size: var(--fs-small); line-height: var(--lh-small); font-weight: var(--fw-medium); }
+.noteKeyDetails { display: grid; gap: var(--space-1); margin-top: var(--space-2); padding: var(--space-2) var(--space-3); border-left: 2px solid rgba(180,125,42,.28); border-radius: var(--radius-md); background: #f4f8fb; color: #64748b; font-size: var(--fs-small); line-height: var(--lh-small); font-weight: var(--fw-medium); }
 .noteDetails { padding: 0 var(--space-4) var(--space-2) var(--body-x); color: var(--fg-primary); font-size: var(--fs-body); line-height: var(--lh-body); overflow-wrap: anywhere; }
 .noteDetails > summary { display: inline-flex; min-height: var(--control-h-sm); align-items: center; gap: var(--space-1); border-radius: var(--radius-md); color: var(--accent); font-size: var(--fs-small); font-weight: var(--fw-medium); cursor: pointer; list-style: none; }
 .noteDetails > summary::-webkit-details-marker { display: none; }
@@ -155,3 +155,9 @@
 }
 @media (width < 48rem) { .drawerPanel { max-width: none; border-radius: 0; animation-name: drawerUp; } }
 @media (prefers-reduced-motion: reduce) { .drawerPanel { animation: none; } }
+
+:global(.editorial-workspace) .eventCard { border-color:rgba(15,23,42,.07); border-radius:18px; background:rgba(255,255,255,.8); box-shadow:0 8px 24px -22px rgba(15,23,42,.24); backdrop-filter:blur(12px); }
+:global(.editorial-workspace) .eventCard[data-weight="transition"], :global(.editorial-workspace) .eventCard[data-weight="briefing"] { background:rgba(248,250,252,.64); box-shadow:none; }
+:global(.editorial-workspace) .timeRange { color:#64748b; font-family:ui-monospace,"SFMono-Regular",monospace; font-size:11px; }
+:global(.editorial-workspace) .visitBadge { border-color:rgba(14,165,233,.28); color:#0284c7; }
+:global(.editorial-workspace) .eventTitle { font-family:var(--ff-serif); font-weight:500; letter-spacing:.01em; }

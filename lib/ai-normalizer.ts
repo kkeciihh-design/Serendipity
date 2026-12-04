@@ -209,6 +209,7 @@ export function normalizeNodeType(value: unknown): "departure_transport" | "loca
   if (/返程|回程|返家|return|inbound/.test(text)) return "return_transport";
   if (/去程|出发交通|departure|outbound/.test(text)) return "departure_transport";
   if (/美食|用餐|吃饭|早饭|午饭|晚饭|早餐|午餐|晚餐|餐饮|food|dining|breakfast|lunch|dinner|restaurant/.test(text)) return "meal";
+  if (/缓冲|机动|自由活动|休息|午休|散步|漫步|buffer|free(?:_activity|_time)?|break|stroll/.test(text)) return "rest";
   // Returning to a room already checked into is not another paid hotel night.
   // Explicit internal types above remain authoritative, including accommodation.
   if (/(?:返回|回到|回)(?:酒店|民宿|住处|住宿).*(?:休息|休整|就寝|睡觉)/.test(text)) return "rest";
@@ -222,5 +223,5 @@ export function normalizeNodeType(value: unknown): "departure_transport" | "loca
 
 /** Correct a known model transliteration only in generated prose, never IDs or user input. */
 export function normalizeGeneratedChineseText(text: string) {
-  return text.replace(/身\s*fen\s*证/gi, "身份证");
+  return text.replace(/身\s*fen\s*证/gi, "身份证").replace(/系统自动归一化\s*[：:]?\s*/g, "");
 }

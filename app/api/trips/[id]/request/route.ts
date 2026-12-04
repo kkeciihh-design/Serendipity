@@ -1,4 +1,5 @@
-import { businessRoute } from "@/lib/business-route";
+import { timedRuntimeStep, updateOperation } from "@/lib/ai-diagnostics";
+import { planningRoute } from "@/lib/planning-route";
 import { RestoreGuardError } from "@/lib/business-guard";
 import { NextResponse } from "next/server";
 import { hasAppAccess, unauthorizedResponse, appWriteAccessError } from "@/lib/access";
@@ -33,7 +34,7 @@ function requestErrorResponse(error: unknown) {
   );
 }
 
-export const GET = businessRoute(async function GET(request: Request, context: RouteContext) {
+export const GET = planningRoute("request.lookup", async function GET(request: Request, context: RouteContext) {
   if (!hasAppAccess(request)) {
     return unauthorizedResponse();
   }
@@ -48,14 +49,15 @@ export const GET = businessRoute(async function GET(request: Request, context: R
   }
 });
 
-export const PATCH = businessRoute(async function PATCH(request: Request, context: RouteContext) {
+export const PATCH = planningRoute("request.draft", async function PATCH(request: Request, context: RouteContext) {
   const accessError = appWriteAccessError(request);
   if (accessError) return accessError;
 
   try {
     const { id } = await context.params;
     const body = await request.json();
-    const tripRequest = await saveRequestDraft(id, body);
+    updateOperation({ requestRevision: body?.expectedRequestRevision });
+    const tripRequest = await timedRuntimeStep("request.draft.save", () => saveRequestDraft(id, body), saved => ({ requestRevision: saved.requestRevision }));
     return NextResponse.json({ request: tripRequest });
   } catch (error) {
     if (error instanceof RestoreGuardError) throw error;

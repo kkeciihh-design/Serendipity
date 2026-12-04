@@ -1,5 +1,6 @@
 export interface DesktopBuildConfig {
   projectRoot: string;
+  buildRoot?: string;
   dataDirectory: string;
   runtimeDirectory?: string;
   nodePath: string;

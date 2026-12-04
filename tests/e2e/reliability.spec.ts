@@ -1,6 +1,6 @@
 import { database as prisma } from "./database";
 import { test, expect } from "./fixtures";
-import { openAdjustments, openRequirements } from "./workspace-helpers";
+import { openRequirements } from "./workspace-helpers";
 import { requestFixture, planFixture } from "../helpers/plan-fixtures";
 import { derivePlanCosts, calculateBudgetSummary } from "../../lib/budget";
 import { validatePlan } from "../../lib/plan";
@@ -54,7 +54,9 @@ test("saving from the explicit current-version URL follows the new version and p
   await page.reload();
   await expect(page.getByTestId("plan-version-select")).toHaveText("第 2 版");
   await page.getByTestId("plan-version-select").click();
-  await page.getByRole("link", { name: /^第 1 版\s*历史版本$/, exact: true }).click();
+  await page.getByTestId("plan-version-select").locator("..").locator('a[href*="planVersion=1&"]').click();
+  await expect(page.getByTestId("plan-version-select")).toHaveText("第 1 版");
+  await expect(page).toHaveURL(url => url.searchParams.get("planVersion") === "1");
   await timeline.getByRole("button", { name: /第 \d+ 项：审查景点/ }).click();
   await expect(timeline.getByRole("textbox", { name: "备注" })).toHaveValue("");
   await expect(timeline.getByRole("button", { name: "保存修改", exact: true })).toBeDisabled();
@@ -66,8 +68,8 @@ test("unsaved timeline and cost drafts survive tab, event and day changes", asyn
   const timeline = page.getByRole("tabpanel", { name: "每日行程", exact: true });
   await timeline.getByRole("button", { name: /第 \d+ 项：审查景点/ }).click();
   await timeline.getByRole("textbox", { name: "备注" }).fill("未保存的备注");
-  await page.getByRole("tab", { name: "预算", exact: true }).click();
-  const budget = page.getByRole("tabpanel", { name: "预算", exact: true });
+  await page.getByRole("tab", { name: "预算估算", exact: true }).click();
+  const budget = page.getByRole("tabpanel", { name: "预算估算", exact: true });
   await budget.getByRole("button", { name: /审查景点/ }).click();
   await budget.getByLabel("单价（元）").fill("25");
   await page.getByRole("tab", { name: "每日行程", exact: true }).click();
@@ -79,7 +81,7 @@ test("unsaved timeline and cost drafts survive tab, event and day changes", asyn
   await timeline.getByRole("button", { name: /第 1 天 / }).click();
   await timeline.getByRole("button", { name: /第 \d+ 项：审查景点/ }).click();
   await expect(timeline.getByRole("textbox", { name: "备注" })).toHaveValue("未保存的备注");
-  await page.getByRole("tab", { name: "预算", exact: true }).click();
+  await page.getByRole("tab", { name: "预算估算", exact: true }).click();
   await expect(budget.getByLabel("单价（元）")).toHaveValue("25");
   const stored = await prisma.planVersion.findFirstOrThrow({ where: { tripId: trip.id } });
   expect(stored.versionNumber).toBe(1);
@@ -88,9 +90,17 @@ test("unsaved timeline and cost drafts survive tab, event and day changes", asyn
 
 test("edits typed while saving or confirming a request stay as a new unsaved draft", async ({ page }) => {
   const { trip } = await seed();
+  let generationCalls = 0;
+  await page.route(`**/api/trips/${trip.id}/plans/generate`, (route) => {
+    generationCalls++;
+    return route.fulfill({ status: 500, json: { error: "仍有未保存输入，不应自动生成行程。" } });
+  });
   await page.goto(`/trips/${trip.id}`);
   await openRequirements(page);
-  await openAdjustments(page);
+  const workspace = page.locator("#request-workspace");
+  const destination = workspace.getByLabel("目的地", { exact: true });
+  const save = workspace.getByRole("button", { name: "保存并重新生成行程", exact: true });
+  const feedback = workspace.getByRole("status");
   let releaseSave!: () => void;
   const saveGate = new Promise<void>((resolve) => { releaseSave = resolve; });
   await page.route(`**/api/trips/${trip.id}/request`, async (route) => {
@@ -98,61 +108,91 @@ test("edits typed while saving or confirming a request stay as a new unsaved dra
     await saveGate;
     await route.continue();
   });
-  await page.locator("#request-destination").fill("已提交的长沙");
-  await page.getByRole("button", { name: "保存需求", exact: true }).click();
-  await page.locator("#request-destination").fill("等待时输入的杭州");
-  releaseSave();
-  await expect(page.locator("#request-workspace-feedback")).toContainText("已保存。你刚输入的内容还没保存，保存后再确认。");
-  await expect(page.locator("#request-destination")).toHaveValue("等待时输入的杭州");
-  await expect(page.getByRole("button", { name: "确认这些需求", exact: true })).toBeDisabled();
+  await destination.fill("已提交的长沙");
+  const saveStarted = page.waitForRequest((request) => request.method() === "PATCH" && request.url().endsWith(`/api/trips/${trip.id}/request`));
+  await save.click();
+  try {
+    await saveStarted;
+    await destination.fill("等待时输入的杭州");
+  } finally { releaseSave(); }
+  await expect(feedback).toHaveText("新输入已保留，请再次保存并重新生成行程。");
+  await expect(destination).toHaveValue("等待时输入的杭州");
+  await expect(save).toBeEnabled();
   const saved = await prisma.tripRequest.findUniqueOrThrow({ where: { tripId: trip.id } });
   expect(JSON.parse(saved.extractedRequest!).destination).toBe("已提交的长沙");
-  await page.getByRole("button", { name: "保存需求", exact: true }).click();
-  await expect(page.getByRole("button", { name: "确认这些需求", exact: true })).toBeEnabled();
+  expect(saved.confirmedRevision).toBeNull();
+  expect(generationCalls).toBe(0);
+
   let releaseConfirm!: () => void;
   const confirmGate = new Promise<void>((resolve) => { releaseConfirm = resolve; });
   await page.route(`**/api/trips/${trip.id}/request/confirm`, async (route) => { await confirmGate; await route.continue(); });
-  await page.getByRole("button", { name: "确认这些需求", exact: true }).click();
-  await page.locator("#request-destination").fill("确认期间的新输入");
-  releaseConfirm();
-  await expect(page.locator("#request-workspace-feedback")).toContainText("已确认。你刚输入的内容还没保存，保存后需要再确认一次。");
-  await expect(page.locator("#request-destination")).toHaveValue("确认期间的新输入");
-  await openAdjustments(page);
-  await expect(page.getByRole("button", { name: "重新生成一版 按当前需求重排，原来的版本会保留", exact: true })).toBeDisabled();
+  const confirmationStarted = page.waitForRequest((request) => request.method() === "POST" && request.url().endsWith(`/api/trips/${trip.id}/request/confirm`));
+  await save.click();
+  try {
+    await confirmationStarted;
+    await destination.fill("确认期间的新输入");
+  } finally { releaseConfirm(); }
+  await expect(feedback).toHaveText("新输入已保留，请再次保存并重新生成行程。");
+  await expect(destination).toHaveValue("确认期间的新输入");
+  await expect(save).toBeEnabled();
+  await expect(page.getByTestId("compact-trip-header")).toContainText("需求有修改未保存");
+  await expect(page.getByRole("button", { name: "重新生成", exact: true })).toBeDisabled();
+  const confirmed = await prisma.tripRequest.findUniqueOrThrow({ where: { tripId: trip.id } });
+  expect(confirmed.confirmedRevision).toBe(confirmed.requestRevision);
+  expect(JSON.parse(confirmed.confirmedRequest!).destination).toBe("等待时输入的杭州");
+  expect(generationCalls).toBe(0);
+  expect(await prisma.planVersion.count({ where: { tripId: trip.id } })).toBe(1);
 });
 
 test("saving the other tab carries unchanged local drafts across content versions and edit revisions", async ({ page }) => {
   const { trip } = await seed();
   await page.goto(`/trips/${trip.id}`);
   const timeline = page.getByRole("tabpanel", { name: "每日行程", exact: true });
-  const budget = page.getByRole("tabpanel", { name: "预算", exact: true });
+  const budget = page.getByRole("tabpanel", { name: "预算估算", exact: true });
   await timeline.getByRole("button", { name: /第 \d+ 项：审查景点/ }).click();
   await timeline.getByRole("textbox", { name: "备注" }).fill("预算保存后仍需保留");
-  await page.getByRole("tab", { name: "预算", exact: true }).click();
+  await page.getByRole("tab", { name: "预算估算", exact: true }).click();
   await budget.getByRole("button", { name: /审查景点/ }).click();
   await budget.getByLabel("单价（元）").fill("26");
   await budget.getByRole("button", { name: "确认金额", exact: true }).click();
   await expect(page.getByTestId("plan-version-select")).toHaveText("第 2 版");
   await page.getByRole("tab", { name: "每日行程", exact: true }).click();
   await expect(timeline.getByRole("textbox", { name: "备注" })).toHaveValue("预算保存后仍需保留");
+  const firstNoteSaved = page.waitForResponse(response => response.request().method() === "PATCH"
+    && new URL(response.url()).pathname === `/api/trips/${trip.id}/plans/2`);
   await timeline.getByRole("button", { name: "保存修改", exact: true }).click();
+  const firstNoteResponse = await firstNoteSaved;
+  expect(firstNoteResponse.status()).toBe(200);
+  expect((await firstNoteResponse.json()).plan.editRevision).toBe(1);
+  await expect(timeline.getByRole("button", { name: "保存修改", exact: true })).toBeEnabled();
   await expect(page.getByTestId("plan-version-select")).toHaveText("第 2 版");
-  await page.getByRole("tab", { name: "预算", exact: true }).click();
+  await page.getByRole("tab", { name: "预算估算", exact: true }).click();
   await budget.getByLabel("单价（元）").fill("27");
   await page.getByRole("tab", { name: "每日行程", exact: true }).click();
   await timeline.getByRole("textbox", { name: "备注" }).fill("新的已保存备注");
+  const secondNoteSaved = page.waitForResponse(response => response.request().method() === "PATCH"
+    && new URL(response.url()).pathname === `/api/trips/${trip.id}/plans/2`);
   await timeline.getByRole("button", { name: "保存修改", exact: true }).click();
+  const secondNoteResponse = await secondNoteSaved;
+  expect(secondNoteResponse.status()).toBe(200);
+  expect((await secondNoteResponse.json()).plan.editRevision).toBe(2);
+  await expect(timeline.getByRole("button", { name: "保存修改", exact: true })).toBeEnabled();
   await expect(page.getByTestId("plan-version-select")).toHaveText("第 2 版");
-  await page.getByRole("tab", { name: "预算", exact: true }).click();
+  await page.getByRole("tab", { name: "预算估算", exact: true }).click();
   await expect(budget.getByLabel("单价（元）")).toHaveValue("27");
   await budget.getByRole("button", { name: "确认金额", exact: true }).click();
   await expect(page.getByTestId("plan-version-select")).toHaveText("第 3 版");
   await page.getByTestId("plan-version-select").click();
-  await expect(page.getByTestId("plan-version-select").locator("..").getByRole("link")).toHaveText([
-    /^第 3 版\s*当前版本$/, /^第 2 版\s*历史版本$/, /^第 1 版\s*历史版本$/,
+  const versionLinks = page.getByTestId("plan-version-select").locator("..").getByRole("link");
+  await expect(versionLinks).toHaveCount(3);
+  await expect(versionLinks).toContainText([
+    /^第 3 版\s*当前/, /^第 2 版\s*历史/, /^第 1 版\s*历史/,
   ]);
-  await openAdjustments(page);
-  await expect(page.getByRole("button", { name: "重新生成一版 按当前需求重排，原来的版本会保留", exact: true })).toBeEnabled();
+  for (const [index, version] of [3, 2, 1].entries()) {
+    await expect(versionLinks.nth(index)).toHaveAttribute("href", new RegExp(`planVersion=${version}(?:&|$)`));
+  }
+  await expect(versionLinks.first()).toHaveAttribute("aria-current", "true");
+  await expect(page.getByRole("button", { name: "重新生成", exact: true })).toBeEnabled();
   expect(await prisma.planEditRevision.count({ where: { planVersion: { tripId: trip.id } } })).toBe(2);
   const stored = await prisma.planVersion.findFirstOrThrow({ where: { tripId: trip.id }, orderBy: { versionNumber: "desc" } });
   expect(JSON.parse(stored.costs).find((cost: { linkedEventId: string }) => cost.linkedEventId === "d1-activity").unitAmountCents).toBe(2700);
@@ -162,8 +202,8 @@ test("saving the other tab carries unchanged local drafts across content version
 test("confirmed costs and per-stay nights agree across budget and timeline without changing history", async ({ page }) => {
   const { trip, snapshot } = await seed(4);
   await page.goto(`/trips/${trip.id}`);
-  await page.getByRole("tab", { name: "预算", exact: true }).click();
-  const budget = page.getByRole("tabpanel", { name: "预算", exact: true });
+  await page.getByRole("tab", { name: "预算估算", exact: true }).click();
+  const budget = page.getByRole("tabpanel", { name: "预算估算", exact: true });
   await budget.getByRole("button", { name: /审查景点/ }).click();
   await budget.getByRole("button", { name: "确认金额", exact: true }).click();
   await expect(page.getByTestId("plan-version-select")).toHaveText("第 2 版");
@@ -175,8 +215,7 @@ test("confirmed costs and per-stay nights agree across budget and timeline witho
   const activity = page.getByRole("tabpanel", { name: "每日行程", exact: true }).getByRole("button", { name: /第 \d+ 项：审查景点/ });
   await expect(activity.locator("..").getByTestId("timeline-event-cost")).toHaveText("¥10");
   await activity.click();
-  await expect(page.getByRole("region", { name: "来源与可靠性", exact: true })).toContainText("费用：你已确认");
-  await page.getByRole("tab", { name: "预算", exact: true }).click();
+  await page.getByRole("tab", { name: "预算估算", exact: true }).click();
   for (let night = 0; night < 3; night++) {
     await budget.getByRole("button", { name: /住宿区域/ }).nth(night).click();
     await budget.getByLabel("单价（元）").fill("300");

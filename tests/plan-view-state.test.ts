@@ -9,13 +9,19 @@ const events = [
 
 describe("readPlanLocation", () => {
   it.each([
-    "timeline", "budget", "transport", "accommodation", "map", "checklist", "advisories", "replan", "more",
+    "timeline", "map", "budget", "checklist",
   ])("accepts the %s view and a listed day", (view) => {
     expect(readPlanLocation(new URLSearchParams({ view, day: "4" }), days, events)).toEqual({
       view, dayNumber: 4, eventId: null,
     });
   });
 
+  it("maps removed views to the nearest current view", () => {
+    expect(readPlanLocation(new URLSearchParams({ view: "replan" }), days, events).view).toBe("timeline");
+    expect(readPlanLocation(new URLSearchParams({ view: "accommodation" }), days, events).view).toBe("timeline");
+    expect(readPlanLocation(new URLSearchParams({ view: "transport" }), days, events).view).toBe("timeline");
+    expect(readPlanLocation(new URLSearchParams({ view: "advisories" }), days, events).view).toBe("checklist");
+  });
   it.each(["", "unknown", "Timeline", " budget "])("defaults an invalid view %j to timeline", (view) => {
     expect(readPlanLocation(new URLSearchParams({ view, day: "7" }), days, events)).toEqual({
       view: "timeline", dayNumber: 7, eventId: null,
@@ -54,7 +60,7 @@ describe("readPlanLocation", () => {
 
   it.each(["", "missing", "Museum"])("ignores an unmatched event %j and keeps a valid day", (event) => {
     expect(readPlanLocation(new URLSearchParams({ view: "transport", day: "7", event }), days, events)).toEqual({
-      view: "transport", dayNumber: 7, eventId: null,
+      view: "timeline", dayNumber: 7, eventId: null,
     });
   });
 

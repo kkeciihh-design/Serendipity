@@ -1,4 +1,4 @@
-import type { PlanContent, PlanEvent } from "./plan";
+import { formatPlanDate, planEventEnd, type PlanContent, type PlanEvent } from "./plan";
 import type { RequestSnapshot } from "./trip-request";
 import { exactTransportTimeCopy } from "./trip-hard-constraints";
 
@@ -37,6 +37,7 @@ export function validateVisitHours(events: PlanEvent[], snapshot: RequestSnapsho
 export function validateArrivalLunch(events: PlanEvent[]) {
   const arrival = events.find((event) => event.type === "departure_transport");
   if (!arrival || arrival.endTime < "11:00" || arrival.endTime > "14:00") return [];
-  const lunch = events.find((event) => event.date === arrival.date && event.type === "meal" && event.startTime >= arrival.endTime && event.startTime <= "14:30");
-  return lunch ? [] : ["首日中午到达后应先寄存行李并在14:30前安排午餐，再开始景区游览。"];
+  const arrivalDate = formatPlanDate(planEventEnd(arrival));
+  const lunch = events.find((event) => event.date === arrivalDate && event.type === "meal" && event.startTime >= arrival.endTime && event.startTime <= "14:30");
+  return lunch ? [] : ["中午到达当日应先寄存行李并在14:30前安排午餐，再开始景区游览。"];
 }

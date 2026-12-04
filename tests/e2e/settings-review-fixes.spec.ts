@@ -61,23 +61,29 @@ test("source checks distinguish an untested service, failure, and successful ret
   });
   try {
     await page.goto("/settings#map-settings");
-    const source = page.locator('.builtin-source[data-source="osm"]');
-    await expect(source).toContainText("免配置直连 · 未检测");
-    await expect(source.locator(".source-ready")).toHaveAttribute("role", "status");
-    await source.getByRole("button", { name: "连通检测" }).click();
+    const diagnostics = page.locator("#panel-sources details.settings-diagnostics");
+    await diagnostics.locator(":scope > summary").click();
+    await expect(diagnostics).toHaveAttribute("open", "");
+    const source = diagnostics.locator('.builtin-source[data-source="osm"]');
+    await expect(source.getByRole("status")).toHaveText("免配置直连 · 未检测");
+    await expect(source.locator("strong")).toHaveText("OpenStreetMap · 地图");
+    await source.getByRole("button", { name: "连通检测", exact: true }).click();
     await expect(source).toHaveAttribute("data-check-state", "checking");
-    await expect(source.getByRole("button")).toBeDisabled();
+    await expect(source.getByRole("status")).toHaveText("免配置直连 · 检测中…");
+    await expect(source.getByRole("button", { name: "检测中…", exact: true })).toBeDisabled();
     releaseFailure();
     await expect(source).toHaveAttribute("data-check-state", "error");
-    await expect(source).toContainText("检测失败");
+    await expect(source.getByRole("status")).toHaveText("免配置直连 · 检测失败");
     await expect(source.getByRole("alert")).toHaveText("测试连接失败，请稍后重试。");
     await expect(source.locator(".source-ready")).toHaveAttribute("data-state", "error");
     await expect(source.locator("p.settings-help[role=alert]")).toHaveAttribute("data-tone", "error");
-    await source.getByRole("button", { name: "连通检测" }).click();
+    await expect(source.getByRole("button", { name: "连通检测", exact: true })).toBeEnabled();
+    await source.getByRole("button", { name: "连通检测", exact: true }).click();
     await expect(source).toHaveAttribute("data-check-state", "success");
-    await expect(source).toContainText("检测通过");
+    await expect(source.getByRole("status")).toHaveText("免配置直连 · 检测通过");
+    await expect(source.locator(".source-ready")).toHaveAttribute("data-state", "success");
     await expect(source.locator("time, .source-latency")).toHaveCount(0);
-    await expect(source).not.toContainText("测试连接失败");
+    await expect(source.getByRole("alert")).toHaveCount(0);
   } finally {
     releaseFailure();
   }

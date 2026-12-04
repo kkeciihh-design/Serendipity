@@ -37,7 +37,7 @@ for (const days of [2, 4]) test(`${days} days: real clipboard paste, UTF-8 downl
   const trip = await seed(request, days);
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   const text = await generate(page, trip.id);
-  for (const value of ["22:55", "前一天", "4 人", "1500 元", trip.money, "1 项金额待确认", "已确认", '中文“旅行” & 特展 🧳', "停止检票", "车票待确认", "用户已确认票面", "合成场馆预约公告", "建议确认", "特展需预约"]) expect(text).toContain(value);
+  for (const value of ["22:55", "前一天", "4 人", "1500 元", trip.money, "1 项金额待确认", "已确认", '中文“旅行” & 特展 🧳', "停止检票", "车票待确认", "G123", "测试出发站 → 长沙南站", "建议确认", "特展需预约"]) expect(text).toContain(value);
   expect(text).not.toContain(PRIVATE_ADDRESS); expect(text).not.toContain("08车06A");
   await expect(page.getByRole("region", { name: "预览", exact: true }).locator("img")).toHaveCount(0);
   await page.getByRole("button", { name: "复制全文", exact: true }).click();
@@ -68,34 +68,33 @@ for (const days of [2, 4]) test(`${days} days: real clipboard paste, UTF-8 downl
   const previewText = preview.getByRole("textbox", { name: "行程文字", exact: true });
   await previewText.evaluate((node: HTMLTextAreaElement) => node.setSelectionRange(1, 6));
   const savedText = await previewText.elementHandle();
-  let releaseRefresh = () => {};
-  const refreshDelay = new Promise<void>((resolve) => { releaseRefresh = resolve; });
-  const readTextExports = `**/api/trips/${trip.id}/exports?kind=text`;
-  await page.route(readTextExports, async (route) => { await refreshDelay; await route.continue(); });
-  try {
-    await settings.getByRole("button", { name: "刷新", exact: true }).click();
-    await expect(settings).toHaveAttribute("aria-busy", "true");
-    await expect(preview).toHaveAttribute("aria-busy", "false");
-    expect(await savedText.evaluate((node) => node.isConnected)).toBe(true);
-    await expect(previewText).toHaveValue(text);
-    expect(await savedText.evaluate((node) => node instanceof HTMLTextAreaElement ? [node.selectionStart, node.selectionEnd] : null)).toEqual([1, 6]);
-  } finally { releaseRefresh(); }
-  await expect(settings).toHaveAttribute("aria-busy", "false");
-  await page.unroute(readTextExports);
+  await expect(settings.getByRole("combobox")).toHaveCount(1);
+  await expect(settings.getByRole("checkbox")).toHaveCount(1);
+  await expect(settings.getByRole("checkbox", { name: "隐藏住址与座位号" })).toBeChecked();
+  await settings.getByRole("checkbox", { name: "隐藏住址与座位号" }).uncheck();
+  await expect(preview).toContainText("设置改过了，下面还是旧的文字。点「重新生成」更新。");
+  expect(await savedText.evaluate(node => node.isConnected)).toBe(true);
+  await expect(previewText).toHaveValue(text);
+  expect(await savedText.evaluate(node => node instanceof HTMLTextAreaElement ? [node.selectionStart, node.selectionEnd] : null)).toEqual([1, 6]);
+  await settings.getByRole("checkbox", { name: "隐藏住址与座位号" }).check();
   await page.reload(); await expect(page.getByLabel("行程文字")).toHaveValue(text);
   const reopened = await browser.newPage(); await reopened.goto(`/trips/${trip.id}/text`); await expect(reopened.getByLabel("行程文字")).toHaveValue(text); await reopened.close();
-  await page.getByRole("combobox", { name: "格式", exact: true }).selectOption("markdown");
+  const markdown = await request.post("/api/trips/" + trip.id + "/exports", { data: { expectedPlanVersion: 1, format: "markdown", options: {} } });
+  expect(markdown.status()).toBe(201);
+  await page.reload();
   const downloadLink = page.getByRole("link", { name: "下载文件", exact: true });
-  await expect(page.getByText("设置改过了，下面还是旧的文字。点「生成文字」更新。", { exact: true })).toBeVisible();
-  await expect(downloadLink).toBeVisible();
-  await expect(downloadLink).toHaveAttribute("download", /\.txt$/);
-  await page.getByRole("button", { name: "生成文字" }).click();
   await expect(downloadLink).toHaveAttribute("download", /\.md$/);
-  await expect(downloadLink).toBeVisible();
   const md = await page.getByLabel("行程文字").inputValue(); expect(md).toContain("## 关键时间红线"); expect(md).toContain("- ☑ 已确认");
   await page.getByRole("button", { name: "复制全文", exact: true }).click(); await expect(page.getByRole("region", { name: "预览", exact: true }).getByRole("status").filter({ hasText: "已复制全文" })).toHaveText("已复制全文"); expect((await page.evaluate(() => navigator.clipboard.readText())).replaceAll("\r\n", "\n")).toBe(md);
   const mdDownload = page.waitForEvent("download"); await page.getByRole("link", { name: "下载文件", exact: true }).click(); await (await mdDownload).saveAs(path.join(evidence, `${days}days.md`));
   expect(await fs.readFile(path.join(evidence, `${days}days.md`), "utf8")).toBe(md);
+  for (let index = 0; index < 3; index++) {
+    const generated = await request.post("/api/trips/" + trip.id + "/exports", { data: { expectedPlanVersion: 1, format: "plain-text", options: {} } });
+    expect(generated.status()).toBe(201);
+  }
+  await page.reload();
+  await expect(page.getByRole("region", { name: "最近生成", exact: true }).getByRole("button")).toHaveCount(3);
+  expect((await (await request.get("/api/trips/" + trip.id + "/exports/" + file.id)).text())).toBe(text);
   await fs.writeFile(path.join(evidence, `synthetic-${days}days.json`), JSON.stringify(await db.trip.findUniqueOrThrow({ where: { id: trip.id }, include: { request: true, currentPlanVersion: true, checklist: true, execution: true } }), null, 2));
   await fs.writeFile(path.join(evidence, `synthetic-${days}days-facts.json`), JSON.stringify(await db.evidenceFact.findMany({ where: { tripId: trip.id } }), null, 2));
   await fs.writeFile(path.join(evidence, `${days}days-result.json`), JSON.stringify({ browser: await browser.version(), actualClipboardAndKeyboardPaste: true, format: ["plain-text", "markdown"], days, budget: trip.money, file, utf8Exact: true }, null, 2));
@@ -122,7 +121,7 @@ test("T29 stale requirements, single-day privacy opt-in, history selection and H
   const trip = await seed(request, 4);
   await request.patch(`/api/trips/${trip.id}/request`, { data: { expectedRequestRevision: 2, request: { ...trip.snapshot, startDate: "2040-01-01", endDate: "2040-01-04", travelerCount: 20, budgetAmountCents: 900000 } } });
   const old = await generate(page, trip.id); expect(old).toContain("计划待更新"); expect(old).toContain("4 人"); expect(old).not.toContain("2040");
-  await page.getByLabel("导出日期").selectOption(trip.snapshot.startDate!); await page.getByLabel("显示家和住处等私人地址").check(); await page.getByLabel("显示座位号").check();
+  await page.getByLabel("导出日期").selectOption(trip.snapshot.startDate!); await page.getByLabel("隐藏住址与座位号").uncheck();
   await page.getByRole("button", { name: "生成文字" }).click();
   await expect(page.getByLabel("行程文字")).toHaveValue(new RegExp(PRIVATE_ADDRESS));
   const opted = await page.getByLabel("行程文字").inputValue(); expect(opted).toContain("08车06A"); expect(opted).not.toContain("第 2 天"); expect(opted).toContain("不是所选日期小计"); expect(opted).toContain("22:55");

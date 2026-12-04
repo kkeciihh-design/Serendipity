@@ -152,18 +152,41 @@ export function MapFrame() {
         disposeMap = () => map.remove();
         let loaded = 0;
         let failed = 0;
+        let failedBatch = false;
+        const pendingTiles = new Set<HTMLElement>();
+        const failTiles = () => {
+          if (failedBatch) return;
+          failedBatch = true;
+          window.clearTimeout(timer);
+          send("error", "没能加载底图，已显示行程示意图。");
+        };
+        const checkFailedTiles = () => {
+          // Camera updates can abort one batch and start another synchronously.
+          // Wait for that update to finish, then fail as soon as every tile failed.
+          queueMicrotask(() => {
+            if (!pendingTiles.size && loaded === 0 && failed > 0) failTiles();
+          });
+        };
         const tiles = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
           maxZoom: 19, keepBuffer: 1, updateWhenIdle: true, crossOrigin: true,
           attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap contributors</a>',
         });
         tiles.on("loading", () => {
-          loaded = 0; failed = 0;
+          loaded = 0; failed = 0; failedBatch = false; pendingTiles.clear();
           send("loading", "正在加载地图…");
           window.clearTimeout(timer);
           timer = window.setTimeout(() => send("error", "地图加载太慢，地点安排不受影响，可以点「重试地图」。"), 18000);
         });
-        tiles.on("tileload", () => { loaded++; });
-        tiles.on("tileerror", () => { failed++; });
+        tiles.on("tileloadstart", (event: L.TileEvent) => { pendingTiles.add(event.tile); });
+        tiles.on("tileload", (event: L.TileEvent) => { pendingTiles.delete(event.tile); loaded++; });
+        tiles.on("tileerror", (event: L.TileErrorEvent) => {
+          pendingTiles.delete(event.tile); failed++; checkFailedTiles();
+        });
+        const removePendingTile = (event: L.TileEvent) => {
+          pendingTiles.delete(event.tile); checkFailedTiles();
+        };
+        tiles.on("tileabort", removePendingTile);
+        tiles.on("tileunload", removePendingTile);
         tiles.on("load", () => {
           // A failed peripheral tile must not replace a usable basemap with a
           // diagram. Evaluate the completed batch, including successful tiles.
@@ -171,8 +194,7 @@ export function MapFrame() {
             ready();
             if (failed > 0) setMessage("有几块底图没加载出来，拖动一下地图试试。");
           } else if (failed > 0) {
-            window.clearTimeout(timer);
-            send("error", "没能加载底图，可能是网络断了，地点安排不受影响。");
+            failTiles();
           }
         });
         tiles.addTo(map);

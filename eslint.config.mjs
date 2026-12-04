@@ -9,6 +9,11 @@ export default defineConfig([
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {
+    rules: {
+      "@typescript-eslint/no-unused-vars": ["error", { ignoreRestSiblings: true, argsIgnorePattern: "^_" }],
+    },
+  },
+  {
     files: ["app/**/*.{ts,tsx}"],
     plugins: { "@next/next": nextPlugin, "react-hooks": reactHooks, "jsx-a11y": jsxA11y },
     rules: {
@@ -34,6 +39,7 @@ export default defineConfig([
         fetch: "readonly",
         Image: "readonly",
         process: "readonly",
+        Request: "readonly",
         setInterval: "readonly",
         setTimeout: "readonly",
         URL: "readonly",

@@ -9,7 +9,7 @@ test.afterAll(async () => {
 });
 
 for (const width of [1440, 390]) {
-  test(`${width}px 选择日程直接进入卡片后的编辑区，收起后恢复焦点并保留草稿`, async ({ page, request }) => {
+  test(`${width}px 选择日程直接进入卡片后的编辑区，收起保留草稿、刷新恢复已保存内容`, async ({ page, request }) => {
     const seed = await seedTimelineIntegrityTrip(request, db);
     ownedTrips.push(seed.tripId);
     await page.setViewportSize({ width, height: 900 });
@@ -40,7 +40,10 @@ for (const width of [1440, 390]) {
     await trigger.press("Enter");
     await expect(editor).toBeFocused();
     await expect(editor.getByRole("textbox", { name: "备注", exact: true })).toHaveValue("收起之后仍要保留的未保存输入");
-    await editor.getByRole("button", { name: "取消修改", exact: true }).click();
+    await editor.getByRole("button", { name: "收起编辑", exact: true }).click();
+    await expect(editor).toHaveCount(0);
+    await page.reload();
+    await trigger.press("Enter");
     await expect(editor.getByRole("textbox", { name: "备注", exact: true })).toHaveValue(event.note ?? "");
     expect(await db.planVersion.count({ where: { tripId: seed.tripId } })).toBe(1);
   });

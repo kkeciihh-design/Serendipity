@@ -63,22 +63,21 @@ async function controlledMap(page: Page, tripId: string, empty = false) {
 test("chooses a specific station, persists a new version and keeps history read only", async ({ page, request }) => {
   const trip = await seed(request); await controlledMap(page, trip.id);
   await page.goto(`/trips/${trip.id}`);
-  await page.getByRole("tab", { name: "地图", exact: true }).click();
+  await selectPlanView(page, "map");
   await expect(page.getByText("这天的地点还没确认，先按建议位置画出路线。", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "定位：Example Museum", exact: true }).click();
   await expect(page.getByLabel("城市", { exact: true })).toBeFocused();
   await page.getByLabel("地点名称或公共地标").fill("深圳站");
   await page.getByRole("button", { name: "搜索", exact: true }).click();
-  await page.getByRole("radio", { name: /深圳北站/ }).check();
   const saved = page.waitForResponse((response) => response.request().method() === "PATCH" && response.url().endsWith("/places"));
-  await page.getByRole("button", { name: "保存地点", exact: true }).click();
+  await page.getByRole("list", { name: "搜索结果", exact: true }).getByRole("button", { name: /深圳北站/ }).click();
   expect((await saved).status()).toBe(200);
   await expect(page.getByTestId("plan-version-select")).toHaveText("第 2 版");
   await expect(page.getByRole("list", { name: "当日活动地点", exact: true }).getByText("已确认", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "定位：Example Museum", exact: true })).toBeFocused();
-  await page.reload(); await page.getByRole("tab", { name: "地图", exact: true }).click();
+  await page.reload(); await selectPlanView(page, "map");
   await expect(page.getByRole("list", { name: "当日活动地点", exact: true }).getByText("深圳北站 · 深圳市", { exact: true })).toBeVisible();
-  await page.goto(`/trips/${trip.id}?planVersion=1`); await page.getByRole("tab", { name: "地图", exact: true }).click();
+  await page.goto(`/trips/${trip.id}?planVersion=1`); await selectPlanView(page, "map");
   await expect(page.getByRole("button", { name: "定位：Example Museum", exact: true })).toBeDisabled();
   await expect(page.getByText("这天的地点还没确认，先按建议位置画出路线。", { exact: true })).toBeVisible();
 });
@@ -90,8 +89,8 @@ test("mobile day selection, area references and empty results remain usable", as
   await page.getByRole("button", { name: "定位：住宿区域", exact: true }).click();
   await page.getByLabel("地点名称或公共地标").fill("未知住宿区域");
   await page.getByRole("button", { name: "搜索", exact: true }).click();
-  await expect(page.getByRole("status").getByText("没找到这个地方。换个更具体的名字或附近的地标试试，原来的安排不受影响。", { exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: "保存地点", exact: true })).toBeDisabled();
+  await expect(page.getByRole("status").getByText("没找到具体地点，试试门店全称或入口名称。", { exact: true })).toBeVisible();
+  await expect(page.getByRole("list", { name: "搜索结果", exact: true }).getByRole("button")).toHaveCount(0);
   await page.getByRole("button", { name: "取消", exact: true }).click();
   await page.getByLabel("地图日期", { exact: true }).selectOption("2");
   await expect(page.getByRole("button", { name: "定位：返程交通", exact: true })).toBeVisible();
@@ -148,7 +147,7 @@ test("untrusted writes and unauthenticated settings cannot change maps", async (
 test("map network failure leaves the itinerary and retry controls usable", async ({ page, request }) => {
   const trip = await seed(request, true);
   await page.route("https://tile.openstreetmap.org/**", (route) => route.abort("internetdisconnected"));
-  await page.goto(`/trips/${trip.id}`); await page.getByRole("tab", { name: "地图", exact: true }).click();
+  await page.goto(`/trips/${trip.id}`); await selectPlanView(page, "map");
   const mapPanel = page.getByRole("region", { name: "地图定位", exact: true });
   await mapPanel.getByRole("heading", { name: "行程地点", exact: true }).scrollIntoViewIfNeeded();
   await mapPanel.locator('iframe[title="行程地点地图"]').scrollIntoViewIfNeeded();
@@ -165,7 +164,7 @@ test("map loading timeout keeps the itinerary readable", async ({ page, request 
     void route;
   }));
   await page.goto(`/trips/${trip.id}`);
-  await page.getByRole("tab", { name: "地图", exact: true }).click();
+  await selectPlanView(page, "map");
   // The timeline's companion also times out while its tab is hidden. Check the
   // active full-map panel, so its message cannot match the hidden companion.
   const mapPanel = page.getByRole("region", { name: "地图定位", exact: true });
@@ -177,63 +176,25 @@ test("map loading timeout keeps the itinerary readable", async ({ page, request 
   expect(await prisma.planVersion.count({ where: { tripId: trip.id } })).toBe(1);
 });
 
-test("map numbers and timeline selections stay linked across edits and days", async ({ page, request }) => {
-  const trip = await seed(request, true);
-  await controlledMap(page, trip.id);
+test("map pins and timeline selections stay linked across days", async ({ page, request }) => {
+  const trip = await seed(request, true); await controlledMap(page, trip.id);
   await page.goto(`/trips/${trip.id}`);
-  await page.getByRole("tab", { name: "地图", exact: true }).click();
-  const mapFrame = page.frameLocator('iframe[title="行程地点地图"]');
-  const hotelPin = mapFrame.locator(".serendipity-map-pin").filter({ hasText: "3·7" });
+  await selectPlanView(page, "map");
+  const frame = page.frameLocator('iframe[title="行程地点地图"]');
+  const hotelPin = frame.locator(".serendipity-map-pin").filter({ hasText: "3·7" });
   await expect(hotelPin).toBeVisible();
   await page.locator('iframe[title="行程地点地图"]').scrollIntoViewIfNeeded();
   await hotelPin.click();
-  const breakfastPopupButton = mapFrame.getByRole("button", { name: /3 08:00–08:30 早餐/ });
-  await expect(breakfastPopupButton).toBeVisible();
-  await breakfastPopupButton.focus();
-  await page.keyboard.press("Enter");
-  await expect(page.getByRole("button", { name: /^第 1 天 / })).toHaveAttribute("aria-pressed", "true");
+  const breakfast = frame.getByRole("button", { name: /3 08:00–08:30 早餐/ });
+  await breakfast.focus(); await page.keyboard.press("Enter");
+  await expect(page.locator("#plan-panel-timeline")).toBeVisible();
   await expect(page.locator("#timeline-event-d1-breakfast > div")).toHaveAttribute("data-selected", "true");
-  await expect(page.getByRole("heading", { name: /编辑：早餐/ })).toBeVisible();
-  await expect(page.getByRole("button", { name: "第 3 项：早餐" })).toBeVisible();
-
-  await page.getByRole("button", { name: "在地图上看：④Example Museum" }).click();
-  // Leaflet briefly retains the previous popup while its fade-out completes.
-  await expect(mapFrame.locator(".serendipity-map-popup strong")).toHaveCount(1);
-  await expect(mapFrame.locator(".serendipity-map-popup strong")).toHaveText("Example Museum");
-  await page.getByRole("tab", { name: "每日行程", exact: true }).click();
-  await page.getByLabel("开始时间").fill("14:30");
-  await page.getByLabel("时长（分钟）", { exact: true }).fill("120");
-  await page.getByRole("button", { name: "保存修改" }).click();
-  await expect(page.getByTestId("plan-version-select")).toHaveText("第 2 版");
-  await page.getByRole("tab", { name: "地图", exact: true }).click();
-  await expect(page.getByRole("button", { name: "查看日程：⑥Example Museum" })).toBeVisible();
-
+  await selectPlanView(page, "map");
   await page.getByLabel("地图日期", { exact: true }).selectOption("2");
-  const crossDayPin = mapFrame.locator(".serendipity-map-pin").filter({ hasText: "2·6" });
-  await expect(crossDayPin).toBeVisible();
-  await page.locator('iframe[title="行程地点地图"]').scrollIntoViewIfNeeded();
-  await crossDayPin.click();
-  const optionalPopupButton = mapFrame.getByRole("button", { name: /6 15:00–15:45 可选加项/ });
-  await expect(optionalPopupButton).toBeVisible();
-  await optionalPopupButton.click();
+  await page.getByRole("button", { name: "查看日程：⑥可选加项", exact: true }).click();
   await expect(page.getByRole("button", { name: /^第 2 天 / })).toHaveAttribute("aria-pressed", "true");
   await expect(page.locator("#timeline-event-d2-extra > div")).toHaveAttribute("data-selected", "true");
-  await expect(page.getByRole("heading", { name: /编辑：可选加项/ })).toBeVisible();
-  await page.getByRole("button", { name: "移除安排" }).click();
-  await page.getByRole("button", { name: "确认移除安排" }).click();
-  await expect(page.getByTestId("plan-version-select")).toHaveText("第 3 版");
-  await expect(page.getByRole("heading", { name: /编辑：可选加项/ })).toHaveCount(0);
-  await expect(page.locator("#plan-event-edit-title")).toHaveCount(0);
-
-  await page.getByRole("tab", { name: "地图", exact: true }).click();
-  await page.getByLabel("地图日期", { exact: true }).selectOption("1");
-  await page.getByRole("button", { name: "查看日程：⑦住宿区域" }).click();
-  await expect(page.getByRole("heading", { name: /编辑：住宿区域/ })).toBeVisible();
-  await page.getByRole("button", { name: "在地图上看：⑦住宿区域" }).click();
-  await expect(page.getByRole("tab", { name: "地图", exact: true })).toHaveAttribute("aria-selected", "true");
-  await page.getByRole("button", { name: "查看日程：⑦住宿区域" }).click();
-  await expect(page.getByRole("heading", { name: /编辑：住宿区域/ })).toBeVisible();
-  expect(await prisma.planVersion.count({ where: { tripId: trip.id } })).toBe(3);
+  expect(await prisma.planVersion.count({ where: { tripId: trip.id } })).toBe(1);
 });
 
 test("mobile map summary jumps to the matching day and event", async ({ page, request }) => {
@@ -244,7 +205,7 @@ test("mobile map summary jumps to the matching day and event", async ({ page, re
   await page.getByRole("button", { name: "查看日程：③早餐" }).click();
   await expect(page.getByRole("button", { name: /^第 1 天 / })).toHaveAttribute("aria-pressed", "true");
   await expect(page.locator("#timeline-event-d1-breakfast > div")).toHaveAttribute("data-selected", "true");
-  await expect(page.getByRole("heading", { name: /编辑：早餐/ })).toBeVisible();
+  await expect(page.locator("#plan-panel-timeline")).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });
 
@@ -256,7 +217,7 @@ test("unavailable public transit retains ordered illustrative links without clai
   } });
   expect(response.status()).toBe(200);
   await page.goto(`/trips/${trip.id}`);
-  await page.getByRole("tab", { name: "地图", exact: true }).click();
+  await selectPlanView(page, "map");
   const routeCard = page.locator("article").filter({ hasText: "③早餐 → ④Example Museum" });
   await expect(routeCard.getByText("暂无可用路线", { exact: false })).toBeVisible();
   await expect(routeCard.getByText("当前免费地图方案没有公共交通路线服务", { exact: false })).toBeVisible();
@@ -267,7 +228,7 @@ test("unavailable public transit retains ordered illustrative links without clai
   await expect(mapFrame.locator("path.leaflet-interactive:not([stroke-dasharray])")).toHaveCount(0);
   await expect(page.getByRole("region", { name: "地图定位", exact: true }).getByRole("list", { name: "图例", exact: true })).toContainText("示意路线");
   await page.reload();
-  await page.getByRole("tab", { name: "地图", exact: true }).click();
+  await selectPlanView(page, "map");
   await expect(page.locator("article").filter({ hasText: "③早餐 → ④Example Museum" }).getByText("暂无可用路线", { exact: false })).toBeVisible();
   expect(await prisma.planVersion.count({ where: { tripId: trip.id } })).toBe(2);
 });

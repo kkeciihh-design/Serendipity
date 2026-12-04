@@ -6,7 +6,7 @@ import { confirmedBudgetLimit } from "./attractions";
 import { calculateBudgetSummary, derivePlanCosts, validatePlanCosts } from "./budget";
 import { listEvidenceFacts } from "./evidence-service";
 import { executionProtectedIds } from "./execution";
-import { planEventStart, preparePlanForStorage, validatePlan } from "./plan";
+import { preparePlanForStorage, validatePlan } from "./plan";
 import { assertPlanEditRevision, getPlanExecutionCapture, planMutationFingerprint, getPlanVersion, PlanConflictError, PlanValidationError, savePlanRecommendationEdit, type PlanVersionRecord } from "./plan-service";
 import { placeIdentity, placeSchema } from "./places";
 import { buildPlanRedlines } from "./redline-service";

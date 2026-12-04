@@ -6,6 +6,7 @@ import {
 } from "../lib/trip-request";
 import {
   parseAIPlanOutput,
+  planEventSchema,
   validatePlan,
   type PlanContent,
   type PlanEvent,
@@ -341,9 +342,10 @@ describe("basic plan validation", () => {
   it("rejects negative durations through schema validation", () => {
     const plan = completePlan(2);
     plan.events[0].suggestedDurationSeconds = -1;
-    expect(() =>
-      parseAIPlanOutput(JSON.stringify(plan)),
-    ).toThrow(/建议时长必须大于 0 秒/);
+    expect(() => planEventSchema.parse(plan.events[0])).toThrow(/建议时长必须大于 0 秒/);
+    // Model DTO normalization already derives missing/invalid durations from
+    // valid start/end clocks; persisted/user input still uses the strict schema.
+    expect(parseAIPlanOutput(JSON.stringify(plan)).events[0].suggestedDurationSeconds).toBeGreaterThan(0);
   });
 
   it("rejects malformed model output", () => {

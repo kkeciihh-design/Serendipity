@@ -29,10 +29,22 @@ for (const days of [2, 4]) test(`T22/T26: ${days}-day actual download opens offl
   await request.post(`/api/trips/${trip.id}/execution`, { data: { expectedPlanVersion: 1, expectedRevision: 0, change: { action: "start", eventId: "d1-activity" } } });
   await request.post(`/api/trips/${trip.id}/execution`, { data: { expectedPlanVersion: 1, expectedRevision: 1, change: { action: "complete", eventId: "d1-activity" } } });
   await page.setViewportSize({ width: 390, height: 844 }); await page.goto(`/trips/${trip.id}/mobile`);
+  const settings = page.getByRole("region", { name: "导出设置", exact: true });
+  await expect(settings.getByRole("combobox")).toHaveCount(1);
+  await expect(settings.getByRole("checkbox")).toHaveCount(1);
+  await expect(settings.getByRole("checkbox", { name: "隐藏住址与座位号" })).toBeChecked();
   await page.getByRole("button", { name: "生成手机一页版", exact: true }).click();
   const preview = page.frameLocator('iframe[title="手机一页版预览"]');
   const savedTrip = await db.trip.findUniqueOrThrow({ where: { id: trip.id } });
   await expect(preview.getByRole("heading", { level: 1 })).toHaveText(tripDisplayTitle({ ...savedTrip, snapshot: trip.snapshot }));
+  await expect(page.locator('iframe[title="手机一页版预览"]')).toHaveAttribute("sandbox", "");
+  await expect(page.locator('iframe[title="手机一页版预览"]')).toHaveAttribute("srcdoc", /<!doctype html>/i);
+  const previewDay = trip.snapshot.endDate!;
+  await preview.getByRole("navigation").getByRole("link", { name: previewDay.slice(5) + " · 第" + days + "天" }).click();
+  await expect(preview.locator("section.day")).toHaveCount(days);
+  expect(await preview.locator("#day-" + previewDay).evaluate(element => element.ownerDocument.location.href)).toBe("about:srcdoc#day-" + previewDay);
+  expect(await preview.locator("#day-" + previewDay).evaluate(element => element.getBoundingClientRect().top)).toBeLessThan(220);
+  await preview.getByRole("link", { name: "回到顶部 ↑", exact: true }).click();
   for (const width of [390, 768, 1440]) {
     await page.setViewportSize({ width, height: 1000 }); expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await page.getByRole("region", { name: "预览", exact: true }).scrollIntoViewIfNeeded();
@@ -68,7 +80,7 @@ test("T29: changed request never changes export basis; one-day options, privacy 
   const trip = await seed(request, 4);
   await request.patch(`/api/trips/${trip.id}/request`, { data: { expectedRequestRevision: 2, request: { ...trip.snapshot, startDate: "2040-01-01", endDate: "2040-01-04", travelerCount: 20, budgetAmountCents: 900000 } } });
   await page.goto(`/trips/${trip.id}/mobile`); await page.getByLabel("导出日期").selectOption(trip.snapshot.startDate!);
-  await page.getByRole("checkbox", { name: "显示家和住处等私人地址" }).check(); await page.getByRole("checkbox", { name: "显示座位号" }).check();
+  await page.getByRole("checkbox", { name: "隐藏住址与座位号" }).uncheck();
   await page.getByRole("button", { name: "生成手机一页版", exact: true }).click();
   const preview = page.frameLocator("iframe"); await expect(preview.getByText(/计划待更新：/)).toBeVisible();
   await expect(preview.locator("section.day")).toHaveCount(1); await expect(preview.getByText(/4 人/)).toBeVisible(); await expect(preview.getByText(/08车06A/)).toBeVisible();
@@ -76,7 +88,7 @@ test("T29: changed request never changes export basis; one-day options, privacy 
   const { files } = await (await request.get(`/api/trips/${trip.id}/exports`)).json();
   const original = await (await request.get(`/api/trips/${trip.id}/exports/${files[0].id}`)).text();
   expect(original).toContain(PRIVATE_ADDRESS); expect(original).toContain("1500 元"); expect(original).not.toContain("2040-01-01");
-  await page.getByRole("checkbox", { name: "显示家和住处等私人地址" }).uncheck(); await expect(page.getByRole("region", { name: "预览", exact: true }).getByRole("status")).toContainText("旧文件");
+  await page.getByRole("checkbox", { name: "隐藏住址与座位号" }).check(); await expect(page.getByRole("region", { name: "预览", exact: true }).getByRole("status")).toContainText("旧文件");
   expect(await (await request.get(`/api/trips/${trip.id}/exports/${files[0].id}`)).text()).toBe(original);
   await fs.writeFile(path.join(evidence, "stale-request-result.json"), JSON.stringify({ planVersion: files[0].planVersion, requestRevision: files[0].requestRevision, requirementUpToDate: files[0].requirementUpToDate, dates: files[0].options.dates }, null, 2));
 });
@@ -117,7 +129,7 @@ test("export reading and generation have distinct busy states and stopping prese
   const settings = page.locator('[data-review="mobile-export-options"]');
   const generate = page.locator('[data-review="mobile-export-generate"]');
   await expect(settings).toHaveAttribute("aria-busy", "true");
-  await expect(generate).toHaveAttribute("aria-busy", "false");
+  await expect(generate).toHaveCount(0);
   await expect(settings.getByText("正在生成…", { exact: true })).toHaveCount(0);
   await expect(settings.getByRole("button", { name: "停止等待", exact: true })).toHaveCount(0);
   await expect.poll(() => Boolean(heldRead)).toBe(true);
@@ -131,7 +143,7 @@ test("export reading and generation have distinct busy states and stopping prese
   await settings.getByRole("button", { name: "停止等待", exact: true }).click();
   await expect(generate).toBeEnabled();
   await expect(generate).toHaveAttribute("aria-busy", "false");
-  await expect(settings.getByRole("status")).toContainText("已停止等待。文件可能仍在生成，稍后点「刷新」看看。");
+  await expect(settings.getByRole("status")).toContainText("已停止等待。文件可能仍在生成。");
   await heldGeneration!.fulfill({ status: 503, json: { error: "迟到的生成错误" } });
   await expect(settings.getByRole("alert")).toHaveCount(0);
   await expect(settings.getByRole("button", { name: "停止等待", exact: true })).toHaveCount(0);
@@ -155,7 +167,7 @@ test("export read errors handle HTML and network failures with a working refresh
   await expect(alert).not.toContainText(/SyntaxError|Unexpected token/);
   mode = "network";
   await alert.getByRole("button", { name: "刷新", exact: true }).click();
-  await expect(alert).toContainText("没能连上 Serendipity，确认应用还开着，再试一次。");
+  await expect(alert).toContainText("没能连上迹遇，确认应用还开着，再试一次。");
   mode = "ready";
   await alert.getByRole("button", { name: "刷新", exact: true }).click();
   await expect(alert).toHaveCount(0);

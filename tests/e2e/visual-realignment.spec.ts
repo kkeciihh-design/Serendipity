@@ -35,57 +35,32 @@ async function seedLayoutTrip(request: APIRequestContext) {
   return trip.id;
 }
 
-test("桌面首屏沿左侧编排并留出右侧风景，窄屏沿左侧编排且铭牌不被遮挡", async ({ page }) => {
-  await page.goto("/?gallery=sanqingshan&rotation=off");
-  for (const width of [1000, 1024, 1080, 1440, 1920]) {
-    await page.setViewportSize({ width, height: 1000 });
-    for (const mode of ["实景", "素描"]) {
-      await page.getByRole("button", { name: mode, exact: true }).click();
+test("首页取景框与四张切片在桌面首屏完整呈现，窄屏保持可操作", async ({ page }) => {
+  for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 }]) {
+    await page.setViewportSize(viewport);
+    for (const mode of ["photo", "sketch"] as const) {
+      await page.goto(`/?gallery=sanqingshan&mode=${mode}&rotation=off`);
       await page.evaluate(() => document.fonts.ready);
-      const title = await bounds(page.locator(".home-cover-title"));
+      const title = await bounds(page.locator("#home-title"));
       const composer = await bounds(page.getByTestId("hero-composer"));
-      if (width >= 1024) {
-        const story = await bounds(page.locator(".home-cover-story"));
-        expect(Math.abs(title.left - story.left)).toBeLessThanOrEqual(1);
-        expect(title.right).toBeLessThanOrEqual(story.left + 680 + 1);
-        if (width >= 1024) {
-          expect(Math.abs(composer.left - story.left)).toBeLessThanOrEqual(1);
-          expect(composer.right).toBeLessThanOrEqual(story.left + 680 + 1);
-        }
+      expect(Math.abs((title.left + title.right) / 2 - (composer.left + composer.right) / 2)).toBeLessThanOrEqual(2);
+      await expect(page.getByTestId("trip-request-input")).toHaveCSS("resize", "none");
+      await expect(page.getByTestId("quick-prompt")).toHaveCount(3);
+      await expect(page.locator('[data-testid="home-gallery"] article')).toHaveCount(4);
+      await expect(page.locator("[data-review=\"open-sample\"]")).toHaveCount(3);
+      await expect(page.locator(".home-gallery-dock, .destination-nameplate, .home-place-note, footer")).toHaveCount(0);
+      const layout = await page.evaluate(() => ({ width: document.documentElement.clientWidth, scrollWidth: document.documentElement.scrollWidth, height: document.documentElement.clientHeight, scrollHeight: document.documentElement.scrollHeight, y: window.scrollY }));
+      expect(layout.scrollWidth).toBeLessThanOrEqual(viewport.width);
+      expect(layout.y).toBe(0);
+      if (viewport.width === 1440) {
+        expect(layout.scrollHeight).toBeLessThanOrEqual(viewport.height);
+        await expect(page.getByTestId("hero-composer")).toBeInViewport({ ratio: 1 });
+        await expect(page.getByTestId("create-trip-submit")).toBeInViewport({ ratio: 1 });
+        await page.screenshot({ path: test.info().outputPath(`home-${mode}.png`), fullPage: false });
       }
-      if (width < 1024) {
-        const story = await bounds(page.locator(".home-cover-story"));
-        await test.info().attach(`home-alignment-${width}-${mode}`, {
-          body: JSON.stringify({ viewportWidth: width, clientWidth: await page.evaluate(() => document.documentElement.clientWidth), story, title, composer }),
-          contentType: "application/json",
-        });
-        expect(Math.abs(title.left - story.left)).toBeLessThanOrEqual(1);
-        expect(Math.abs(composer.left - story.left)).toBeLessThanOrEqual(1);
-      }
-      expect(title.bottom).toBeLessThan(composer.top);
-      expect(composer.width).toBeLessThanOrEqual(680);
-      const input = page.getByTestId("hero-composer").locator("textarea");
-      await expect(input).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
-      await expect(input).toHaveCSS("border-width", "0px");
-      const prompts = page.getByTestId("quick-prompt");
-      await expect(prompts).toHaveCount(3);
-      const boxes = await Promise.all((await prompts.all()).map(bounds));
-      expect(boxes.map((box) => box.top)).toEqual(boxes.map((box) => box.top).sort((a, b) => a - b));
-      expect(boxes[1].top === boxes[0].top ? boxes[1].left : boxes[1].top).toBeGreaterThanOrEqual(boxes[1].top === boxes[0].top ? boxes[0].right : boxes[0].bottom);
-      expect(boxes[2].top === boxes[1].top ? boxes[2].left : boxes[2].top).toBeGreaterThanOrEqual(boxes[2].top === boxes[1].top ? boxes[1].right : boxes[1].bottom);
-      if (width >= 1024) expect(Math.max(...boxes.map((box) => box.right))).toBeLessThanOrEqual(composer.right);
-      const showcase = await bounds(page.locator(".home-showcase"));
-      for (const control of [page.getByTestId("destination-nameplate"), page.locator(".home-gallery-dock")]) {
-        expect((await bounds(control)).bottom).toBeLessThanOrEqual(showcase.top);
-      }
-      await expect(page.locator(".home-showcase")).toHaveCSS("background-color", "rgb(247, 246, 241)");
-      await expect(page.locator(".home-showcase")).toHaveCSS("background-image", "none");
-      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
-      if (width === 1440) await page.screenshot({ path: test.info().outputPath(mode === "实景" ? "home-photo.png" : "home-sketch.png"), fullPage: false });
     }
   }
 });
-
 test("深色旅行横幅铺满摄影，标题无白框、操作胶囊克制，收藏数量保持行内比例", async ({ page, request }) => {
   const tripId = await seedLayoutTrip(request);
   try {
@@ -99,7 +74,7 @@ test("深色旅行横幅铺满摄影，标题无白框、操作胶囊克制，�
       sameWidth(await bounds(header), await bounds(media));
       await expect(header.locator("h1")).toHaveCSS("color", "rgb(247, 246, 241)");
       await expect(header.locator('[class*="compactCopy"]')).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
-      const action = await bounds(header.getByRole("button", { name: "调整需求", exact: true }));
+      const action = await bounds(header.getByRole("button", { name: "修改需求", exact: true }));
       expect(action.height).toBeGreaterThanOrEqual(width < 640 ? 36 : 40);
       expect(action.height).toBeLessThanOrEqual(48);
       expect(action.width).toBeLessThan(260);
@@ -158,7 +133,7 @@ test("顶部横向导航释放整行宽度，预算不拆金额、清单有阅�
     const checklist = page.getByRole("region", { name: "出发前清单", exact: true });
     await expect(checklist.getByLabel("只看没准备的", { exact: true })).toBeVisible();
     sameWidth(await bounds(workspace), await bounds(checklist));
-    const groups = checklist.locator("section");
+    const groups = checklist.getByRole("region", { name: /清单$/ });
     await expect(groups).toHaveCount(4);
     for (const group of await groups.all()) {
       await expect(group).toHaveCSS("border-width", "0px");

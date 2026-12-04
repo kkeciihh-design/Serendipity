@@ -1,4 +1,4 @@
-export const metadata = { title: "我的旅行 · Serendipity" };
+export const metadata = { title: "已存旅程" };
 import Link from "next/link";
 import { FilePlus2, Settings } from "lucide-react";
 import { requirePageAppAccess } from "@/lib/page-access";
@@ -55,18 +55,14 @@ export default async function TripsPage() {
     <main>
       <EditorialCover
         photo={pageCoverPhoto("trips")}
-        title="我的旅行"
-        // TripCollection renders the page's own focusable `#trips-title` <h1>
-        // (trips.spec.ts drives it), so the cover repeats the words without
-        // emitting a second top-level heading.
-        titleIsNotHeading
+        title="已存旅程"
         note="行程只存在这台电脑上。"
         nav={
           <>
             <Link className="inline-flex h-(--control-h-sm) items-center gap-1.5 rounded-full border border-stage-line bg-stage-fill px-3 text-small text-stage-fg hover:bg-stage-fill-hover" href="/">
               ← 返回首页
             </Link>
-            <span className="hidden lg:inline text-caption text-stage-fg-tertiary">Serendipity · 个人旅行规划工作室</span>
+            <span className="hidden lg:inline text-caption text-stage-fg-tertiary">迹遇 · TraceMe</span>
           </>
         }
         actions={

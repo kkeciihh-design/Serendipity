@@ -1,4 +1,3 @@
-import fs from "node:fs/promises";
 import path from "node:path";
 import http from "node:http";
 import { database as db } from "./database";
@@ -8,9 +7,7 @@ import { assertTestDataPath } from "../../scripts/test-data-safety.mjs";
 import { derivePlanCosts } from "../../lib/budget";
 import { preparePlanForStorage, validatePlan } from "../../lib/plan";
 import { planFixture, requestFixture } from "../helpers/plan-fixtures";
-import { verificationEvidenceDirectory } from "../helpers/evidence-directory";
 process.env.SERENDIPITY_DATA_DIR = assertTestDataPath(path.resolve("test-data/e2e"));
-const evidence = verificationEvidenceDirectory("phase22-browser");
 let server: http.Server, settings: typeof import("../../lib/settings");
 let releaseExecutionModel: (() => void) | null = null;
 test.beforeAll(async () => {
@@ -42,75 +39,58 @@ async function seed(request: APIRequestContext, constraint?: string) {
   const row = await db.planVersion.create({ data: { tripId: trip.id, versionNumber: 1, requestRevision: 2, requestSnapshot: JSON.stringify(snapshot), events: JSON.stringify(content.events), costs: JSON.stringify(costs), pendingItems: JSON.stringify(content.pendingItems), validationResults: JSON.stringify(validatePlan(content, snapshot, costs)) } });
   await db.trip.update({ where: { id: trip.id }, data: { currentPlanVersionId: row.id, status: "planned" } }); return trip.id as string;
 }
-const panel = (page: Page) => page.getByRole("tabpanel", { name: "AI 重新规划", exact: true });
-async function open(page: Page, id: string) { await page.goto(`/trips/${id}?view=replan`); await expect(panel(page).getByLabel("这次想怎么调整？")).toBeVisible(); }
-async function preview(page: Page, reason: string) { await panel(page).getByLabel("这次想怎么调整？").fill(reason); await panel(page).getByRole("button", { name: "生成调整方案", exact: true }).click(); await expect(panel(page).getByTestId("replan-preview")).toBeVisible(); }
+const panel = (page: Page) => page.getByRole("region", { name: "AI 微调行程", exact: true });
+async function open(page: Page, id: string) {
+  // Legacy deep links resolve to the timeline and its quick adjustment bar.
+  await page.goto(`/trips/${id}?view=replan`);
+  await expect(panel(page).getByLabel("跟 AI 说一句怎么调")).toBeEnabled();
+}
+async function adjust(page: Page, reason: string) {
+  await panel(page).getByLabel("跟 AI 说一句怎么调").fill(reason);
+  await panel(page).getByRole("button", { name: "微调行程", exact: true }).click();
+}
 
 for (const constraint of ["总预算不超过1000元。最好少走路", "最好少走路，总预算控制在1000元以内"]) {
-  test(`M1 hard budget blocks the 2216-yuan preview: ${constraint}`, async ({ page, request }) => {
-    const id = await seed(request, constraint); await open(page, id);
-    await panel(page).getByLabel("这次想怎么调整？").fill("M1超预算");
-    await panel(page).getByRole("button", { name: "生成调整方案", exact: true }).click();
+  test(`hard budget prevents automatic application: ${constraint}`, async ({ page, request }) => {
+    const id = await seed(request, constraint); await open(page, id); await adjust(page, "M1超预算");
     await expect(panel(page).getByRole("alert")).toContainText("明确预算上限");
-    await expect(panel(page).getByTestId("replan-preview")).toHaveCount(0);
     expect(await db.planVersion.count({ where: { tripId: id } })).toBe(1);
     expect(await db.replanCandidate.count({ where: { tripId: id } })).toBe(0);
   });
 }
-
 for (const constraint of ["总预算尽量不超过1000元", "总预算1000元左右"]) {
-  test(`M1 soft budget warns and permits reviewed application: ${constraint}`, async ({ page, request }) => {
-    const id = await seed(request, constraint); await open(page, id); await preview(page, "M1超预算");
-    await expect(panel(page).getByTestId("replan-preview")).toContainText("预算");
-    await panel(page).getByRole("button", { name: "应用这份方案", exact: true }).click();
-    await expect(panel(page).getByRole("button", { name: "撤销上次调整", exact: true })).toBeVisible();
+  test(`soft budget permits one-click application: ${constraint}`, async ({ page, request }) => {
+    const id = await seed(request, constraint); await open(page, id); await adjust(page, "M1超预算");
+    await expect(page.getByTestId("plan-version-select")).toHaveText("第 2 版");
+    await expect(panel(page).getByRole("status")).toHaveText("行程已微调。");
     expect(await db.planVersion.count({ where: { tripId: id } })).toBe(2);
   });
 }
-test("rain, late and removal each apply through one version and persist across browser reopen", async ({ page, request, browser }) => {
-  await fs.mkdir(evidence, { recursive: true });
+test("rain, late and removal apply once, persist on reopen and undo once", async ({ page, request, browser }) => {
   for (const reason of ["下雨了", "晚起一小时", "不去这个景点"]) {
-    const id = await seed(request); await open(page, id); await preview(page, reason);
-    if (reason === "下雨了") for (const width of [390, 768, 1440]) {
-      await page.setViewportSize({ width, height: 1000 }); await panel(page).getByTestId("replan-preview").evaluate((e) => e.scrollIntoView({ block: "start" }));
-      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true); await page.screenshot({ path: path.join(evidence, `replan-${width}.png`) });
-    }
-    await page.reload(); await expect(panel(page).getByTestId("replan-preview")).toBeVisible();
-    await panel(page).getByRole("button", { name: "应用这份方案", exact: true }).click();
-    await expect(panel(page).getByRole("button", { name: "撤销上次调整", exact: true })).toBeVisible();
-    const current = await db.trip.findUniqueOrThrow({ where: { id } }), p = await db.planVersion.findUniqueOrThrow({ where: { id: current.currentPlanVersionId! } });
-    expect(p.versionNumber).toBe(2); expect(p.requestRevision).toBe(2);
-    expect((await request.get(`/api/trips/${id}/checklist?planVersion=2`)).status()).toBe(200);
-    expect((await request.get(`/api/trips/${id}/advisories?planVersion=2`)).status()).toBe(200);
-    const reopened = await browser.newPage(); await open(reopened, id); await expect(panel(reopened).getByRole("button", { name: "撤销上次调整", exact: true })).toBeVisible(); await reopened.close();
-    await panel(page).getByRole("button", { name: "撤销上次调整", exact: true }).click(); await expect(panel(page).getByTestId("replan-preview")).toContainText("撤销后的样子");
-    await panel(page).getByRole("button", { name: "应用这份方案", exact: true }).click(); await expect(panel(page).getByTestId("replan-preview")).toHaveCount(0);
+    const id = await seed(request); await open(page, id); await adjust(page, reason);
+    await expect(page.getByTestId("plan-version-select")).toHaveText("第 2 版");
+    const current = await db.trip.findUniqueOrThrow({ where: { id } });
+    const plan = await db.planVersion.findUniqueOrThrow({ where: { id: current.currentPlanVersionId! } });
+    const events = JSON.parse(plan.events) as { id: string; title: string; startTime: string }[];
+    if (reason === "下雨了") expect(events.find(e => e.id === "d2-activity")?.title).toBe("室内展览");
+    if (reason === "晚起一小时") expect(events.find(e => e.id === "d2-breakfast")?.startTime).toBe("09:00");
+    if (reason === "不去这个景点") expect(events.some(e => e.id === "d2-activity")).toBe(false);
+    expect(plan.requestRevision).toBe(2);
+    expect((await request.get(`/api/trips/${id}/checklist?planVersion=2`)).ok()).toBe(true);
+    const reopened = await browser.newPage(); await open(reopened, id);
+    await expect(reopened.getByTestId("plan-version-select")).toHaveText("第 2 版");
+    await expect(panel(reopened).getByRole("button", { name: "撤销上次调整", exact: true })).toBeEnabled(); await reopened.close();
+    await page.reload(); await panel(page).getByRole("button", { name: "撤销上次调整", exact: true }).click();
+    await expect(page.getByTestId("plan-version-select")).toHaveText("第 3 版");
+    await expect(panel(page).getByRole("status")).toHaveText("已撤销上次调整。");
     expect(await db.planVersion.count({ where: { tripId: id } })).toBe(3);
   }
 });
-test("cancel, duplicate click, offline failure and input recovery do not lose the plan", async ({ page, request, context }) => {
-  const id = await seed(request); await open(page, id); await preview(page, "下雨了");
-  await panel(page).getByRole("button", { name: "放弃这份方案", exact: true }).click(); await expect(panel(page).getByTestId("replan-preview")).toHaveCount(0);
-  let posts = 0; await page.route(`**/api/trips/${id}/replan`, async (route) => { if (route.request().method() === "POST") posts++; await route.continue(); });
-  await panel(page).getByRole("button", { name: "生成调整方案", exact: true }).evaluate((el: HTMLButtonElement) => { el.click(); el.click(); });
-  await expect(panel(page).getByTestId("replan-preview")).toBeVisible(); expect(posts).toBe(1); await page.unroute(`**/api/trips/${id}/replan`);
-  await context.setOffline(true); await panel(page).getByRole("button", { name: "应用这份方案", exact: true }).click(); await expect(panel(page).getByRole("alert")).toBeVisible();
-  expect(await db.planVersion.count({ where: { tripId: id } })).toBe(1); await context.setOffline(false);
-  await panel(page).getByRole("alert").getByRole("button", { name: "重新读取", exact: true }).click(); await expect(panel(page).getByTestId("replan-preview")).toBeVisible();
-  await expect(panel(page).getByLabel("这次想怎么调整？")).toHaveValue("下雨了");
-});
-test("changed checklist reopens preview, changed request rejects it and requirement edits link to confirmation", async ({ page, request }) => {
-  const id = await seed(request); await open(page, id); await preview(page, "下雨了");
-  const { checklist } = await (await request.get(`/api/trips/${id}/checklist?planVersion=1`)).json();
-  await request.post(`/api/trips/${id}/checklist`, { data: { expectedPlanVersion: 1, expectedRevision: checklist.revision, expectedBasis: checklist.basis, change: { action: "complete", id: "essential:phone", completed: true } } });
-  await panel(page).getByRole("button", { name: "应用这份方案", exact: true }).click(); await expect(panel(page).getByRole("status")).toContainText("再看一遍再应用");
+test("a destination change directs users back to requirement confirmation", async ({ page, request }) => {
+  const id = await seed(request); await open(page, id); await adjust(page, "改去上海");
+  await expect(panel(page).getByRole("alert")).toContainText("确认旅行需求");
   expect(await db.planVersion.count({ where: { tripId: id } })).toBe(1);
-  const req = await db.tripRequest.findUniqueOrThrow({ where: { tripId: id } }); const snapshot = JSON.parse(req.confirmedRequest!); snapshot.travelerCount = 3;
-  await request.patch(`/api/trips/${id}/request`, { data: { expectedRequestRevision: 2, request: snapshot } });
-  await panel(page).getByRole("button", { name: "应用这份方案", exact: true }).click(); await expect(panel(page).getByRole("alert")).toContainText("确认");
-  expect(await db.planVersion.count({ where: { tripId: id } })).toBe(1);
-  const second = await seed(request); await open(page, second); await panel(page).getByLabel("这次想怎么调整？").fill("改去上海"); await panel(page).getByRole("button", { name: "生成调整方案", exact: true }).click();
-  await expect(panel(page).getByRole("link", { name: "去修改需求", exact: true })).toBeVisible();
 });
 test("API rejects foreign origins, client snapshots and forged revision updates", async ({ request }) => {
   const id = await seed(request);
@@ -123,8 +103,8 @@ test("execution completion in another browser page invalidates a model response 
   const id = await seed(request), executionPage = await context.newPage();
   await executionPage.goto(`/trips/${id}/execute`); await executionPage.getByRole("button", { name: "开始旅行", exact: true }).click();
   await expect(executionPage.getByRole("button", { name: "完成这一步", exact: true })).toBeEnabled();
-  await open(page, id); await panel(page).getByLabel("这次想怎么调整？").fill("执行并发演练，下雨调整明天的活动");
-  await panel(page).getByRole("button", { name: "生成调整方案", exact: true }).click();
+  await open(page, id); await panel(page).getByLabel("跟 AI 说一句怎么调").fill("执行并发演练，下雨调整明天的活动");
+  await panel(page).getByRole("button", { name: "微调行程", exact: true }).click();
   try {
     await expect.poll(() => Boolean(releaseExecutionModel)).toBe(true);
     await executionPage.getByRole("button", { name: "完成这一步", exact: true }).click();

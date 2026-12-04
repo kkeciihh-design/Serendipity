@@ -1,9 +1,14 @@
-export const planViews = ["timeline", "budget", "transport", "accommodation", "map", "checklist", "advisories", "replan", "more"] as const;
+export const planViews = ["timeline", "map", "budget", "checklist"] as const;
 export type PlanView = (typeof planViews)[number];
 export type PlanLocation = { view: PlanView; dayNumber: number; eventId: string | null };
 
 export function readPlanLocation(params: URLSearchParams, days: readonly number[], events: readonly { id: string; dayNumber: number }[]): PlanLocation {
-  const view = params.get("view");
+  const requestedView = params.get("view");
+  // Preserve old links while narrowing the supported workspace views.
+  const legacyFallbacks: Record<string, PlanView> = {
+    replan: "timeline", accommodation: "timeline", transport: "timeline", advisories: "checklist",
+  };
+  const view = requestedView && legacyFallbacks[requestedView] ? legacyFallbacks[requestedView] : requestedView;
   const day = Number(params.get("day"));
   const event = events.find(item => item.id === params.get("event"));
   return {

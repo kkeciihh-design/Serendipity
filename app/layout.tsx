@@ -9,14 +9,14 @@ import { DataGenerationBanner } from "./components/data-generation-banner";
 const serif = Noto_Serif_SC({ weight: ["600"], subsets: ["latin"], display: "swap", variable: "--font-noto-serif-sc", preload: false });
 
 export const metadata: Metadata = {
-  title: { default: "Serendipity", template: "%s · Serendipity" },
+  title: { default: "迹遇 · TraceMe", template: "%s · 迹遇" },
   description: "AI 旅行规划助手：把想法整理成可确认、可执行的旅行计划。",
 };
 
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
-  themeColor: "#F7F6F1",
+  themeColor: "#F7F9FB",
 };
 
 export default async function RootLayout({

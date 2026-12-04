@@ -1,4 +1,4 @@
-import { businessRoute } from "@/lib/business-route";
+import { planningRoute } from "@/lib/planning-route";
 import { RestoreGuardError } from "@/lib/business-guard";
 import { NextResponse } from "next/server";
 import { hasAppAccess, unauthorizedResponse } from "@/lib/access";
@@ -32,7 +32,7 @@ function plansErrorResponse(error: unknown) {
   );
 }
 
-export const GET = businessRoute(async function GET(request: Request, context: RouteContext) {
+export const GET = planningRoute("plan.lookup", async function GET(request: Request, context: RouteContext) {
   if (!hasAppAccess(request)) {
     return unauthorizedResponse();
   }

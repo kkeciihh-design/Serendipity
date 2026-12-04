@@ -1,3 +1,4 @@
+import { planValidationStatus } from "./plan-review-level";
 import { planEditInclude } from "./plan-revision";
 import { businessOperation, businessTransaction, capturedGeneration, assertCapturedGeneration } from "./business-guard";
 import { createHash } from "node:crypto";
@@ -199,7 +200,7 @@ async function reviewPlan(ctx: Context, proposed: PlanVersionRecord, signal: Abo
     }
   }
   if (until <= Date.parse(checkedAt)) throw new ReplanError("可行性窗口已经失效，请重新规划。");
-  validation.warnings = [...new Set(warnings)]; validation.status = validation.warnings.length ? "needs_review" : "valid";
+  validation.warnings = [...new Set(warnings)]; validation.status = planValidationStatus(validation.errors, validation.warnings);
   plan.validationResults = validation;
   const checklist = await businessTransaction(prisma, async (tx) => {
     checkCapture(capture(ctx), await readContext(tx, ctx.plan.tripId), true);

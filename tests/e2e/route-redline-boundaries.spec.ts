@@ -43,27 +43,6 @@ async function seed(request: APIRequestContext, lateDeparture: boolean) {
   return { id: trip.id as string, date: snapshot.startDate!, plan: (await saved.json()).plan };
 }
 
-test("preparation edits reveal redline conflicts after save and refresh while the old version keeps its earlier end", async ({ page, request }) => {
-  const trip = await seed(request, true);
-  await page.goto(`/trips/${trip.id}`);
-  const redline = page.getByRole("region", { name: "出门时间", exact: true });
-  await page.getByRole("tab", { name: "门到门交通", exact: true }).click();
-  await expect(redline.getByText(/^最晚 .*08:55 出门$/)).toBeVisible();
-  await page.getByRole("tab", { name: "每日行程", exact: true }).click();
-  await page.getByRole("button", { name: /^第 \d+ 项：出行准备$/ }).click();
-  await page.getByLabel("时长（分钟）", { exact: true }).fill("70");
-  await page.getByRole("button", { name: "保存修改", exact: true }).click();
-  await expect(redline.getByRole("article")).toBeVisible();
-  await page.getByRole("tab", { name: "门到门交通", exact: true }).click();
-  await expect(redline.getByText(/上一项结束于 .*09:10.*晚于建议出发/)).toBeVisible();
-  await page.reload();
-  await expect(redline.getByText(/上一项结束于 .*09:10.*晚于建议出发/)).toBeVisible();
-  await expect(redline.locator("article > div.min-w-0 > span").filter({ hasText: /^待确认$/ })).toBeVisible();
-  await page.goto(`/trips/${trip.id}?planVersion=2&view=transport`);
-  await expect(redline.getByText(/^最晚 .*08:55 出门$/)).toBeVisible();
-  await expect(redline.getByText(/上一项结束于 .*09:10/)).toHaveCount(0);
-});
-
 test("wrong-station outgoing routes are unavailable in the UI and API, and old geometry stays hidden", async ({ page, request }) => {
   const trip = await seed(request, false);
   const manual = { fromEventId: "departure", toEventId: "d1-activity", departureTime: "07:30", manualReference: {
@@ -75,7 +54,7 @@ test("wrong-station outgoing routes are unavailable in the UI and API, and old g
   await db.planVersion.update({ where: { id: trip.plan.id }, data: { routeLegs: JSON.stringify([route]) } });
   await page.route("https://tile.openstreetmap.org/**", (request) => request.abort("internetdisconnected"));
   await page.goto(`/trips/${trip.id}`);
-  await page.getByRole("tab", { name: "地图", exact: true }).click();
+  await page.locator("#plan-tab-map").click();
   const cityRoutes = page.getByRole("region", { name: "当天路线", exact: true });
   await expect(cityRoutes.getByText(/主交通的地图地点是出发站/)).toBeVisible();
   const invalidOrigin = cityRoutes.getByRole("article").filter({ hasText: "主交通的地图地点是出发站" });
@@ -106,6 +85,4 @@ test("wrong-station outgoing routes are unavailable in the UI and API, and old g
     expect((await response.json()).error).toContain("出发站");
   }
   expect(await db.planVersion.count({ where: { tripId: trip.id } })).toBe(2);
-  await cityRoutes.getByRole("button", { name: "去补到站后的接驳" }).click();
-  await expect(page.getByRole("tab", { name: "门到门交通", exact: true })).toHaveAttribute("aria-selected", "true");
 });

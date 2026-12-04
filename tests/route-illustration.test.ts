@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildDailyRouteLinks, buildDailyRouteMarkers, destinationReferenceCoordinate } from "../lib/route-illustration";
+import { buildDailyRouteLinks, buildDailyRouteMarkers } from "../lib/route-illustration";
 import { mapMarkerSchema, mapRouteSchema } from "../lib/map-link";
 import { toGcj02, type Place } from "../lib/places";
 import type { PlanEvent } from "../lib/plan";

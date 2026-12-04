@@ -8,11 +8,13 @@ vi.mock("../lib/trip-request-service", () => ({ TripRequestConflictError: class 
 import { POST } from "../app/api/trips/[id]/request/extract/route";
 
 describe("M1 extraction route signal contract (no HTTP server)", () => {
-  it("passes the incoming request signal to extraction and returns cancellation distinctly", async () => {
+  it("propagates incoming request cancellation to extraction distinctly", async () => {
     const controller = new AbortController();
     const request = new Request("http://localhost/api/trips/synthetic/request/extract", { method: "POST", body: JSON.stringify({ expectedRequestRevision: 1 }), signal: controller.signal });
-    mocks.extract.mockImplementationOnce(async (_id, _revision, options) => { expect(options.signal).toBe(request.signal); controller.abort(); options.signal.throwIfAborted(); });
+    mocks.extract.mockImplementationOnce(async (_id, _revision, options) => { expect(options.signal).not.toBe(request.signal); expect(options.signal.aborted).toBe(false); controller.abort(); expect(options.signal.aborted).toBe(true); options.signal.throwIfAborted(); });
     const response = await POST(request, { params: Promise.resolve({ id: "synthetic" }) });
+    expect(response.headers.get("x-trace-id")).toMatch(/^[\da-f-]{36}$/i);
+    expect(response.headers.get("x-operation-id")).toMatch(/^[\da-f-]{36}$/i);
     expect(response.status).toBe(499);
     expect(await response.json()).toMatchObject({ category: "aborted" });
   });

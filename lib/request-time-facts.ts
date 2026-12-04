@@ -88,10 +88,10 @@ export function parseRequestDateFacts(text: string, today: string): RequestTimeF
         const year = match[1] ?? match[4];
         const month = (match[2] ?? match[5]).padStart(2, "0");
         const day = (match[3] ?? match[6]).padStart(2, "0");
-        let selectedYear = Number(year ?? (previousExplicit ?? today).slice(0, 4));
+        const selectedYear = Number(year ?? (previousExplicit ?? today).slice(0, 4));
         value = `${selectedYear}-${month}-${day}`;
         if (!calendarDate(value)) throw new Error(`原话中的日期“${match[0]}”不是有效的日历日期，请核对。`);
-        if (!year && (previousExplicit ? month < previousExplicit.slice(5, 7) : value < today)) value = `${++selectedYear}-${month}-${day}`;
+        if (!year && (previousExplicit ? month < previousExplicit.slice(5, 7) : value < today)) value = `${selectedYear + 1}-${month}-${day}`;
         if (!calendarDate(value)) throw new Error(`原话中的日期“${match[0]}”不是有效的日历日期，请核对。`);
         if (role !== "booking") previousExplicit = value;
       } else if (match[8]) {

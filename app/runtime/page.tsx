@@ -1,4 +1,4 @@
-export const metadata = { title: "运行状态 · Serendipity" };
+export const metadata = { title: "运行状态" };
 import Link from "next/link";
 import { CircleCheck, HardDrive, Laptop, RefreshCw, Smartphone } from "lucide-react";
 import { requirePageAppAccess } from "@/lib/page-access";
@@ -37,7 +37,7 @@ export default async function RuntimePage() {
             <Link className="inline-flex items-center gap-2 rounded-full bg-white/12 px-4 py-1.5 text-sm font-medium text-white transition hover:bg-white/20" href="/">
               ← 返回首页
             </Link>
-            <span className="font-serif text-sm tracking-wide text-white/75">Serendipity · 个人旅行规划工作室</span>
+            <span className="font-serif text-sm tracking-wide text-white/75">迹遇 · TraceMe</span>
           </>
         }
         title="运行状态与数据"
@@ -81,11 +81,11 @@ export default async function RuntimePage() {
             <p className="runtime-lead">收藏每段旅途，为下一次启程留好备份。</p>
             <ul className="runtime-health" aria-label="数据与备份状态">
               <li data-tone={info.restoreActive ? "warn" : "ok"}><span className="runtime-health-dot" aria-hidden="true" /><span className="runtime-health-label">数据状态</span><strong>{info.restoreActive ? "恢复处理中" : "正常挂载"}</strong></li>
-              <li data-tone="ok"><span className="runtime-health-dot" aria-hidden="true" /><span className="runtime-health-label">备份格式</span><strong>JSON 完整快照</strong></li>
             </ul>
             <dl className="runtime-facts">
               <dt>实际数据目录</dt><dd className="select-all break-all">{info.dataDirectory}</dd>
               <dt>旅行数据库</dt><dd className="select-all break-all">{info.databasePath}</dd>
+              <dt>备份格式</dt><dd>JSON 完整快照</dd>
             </dl>
             <p className="runtime-note">在个人设置中导出 JSON 备份，随时恢复你的旅行收藏。</p>
           </section>
@@ -118,7 +118,7 @@ export default async function RuntimePage() {
           <p>状态为打开此页时的检查结果。应用停止后，请用桌面入口重新启动。</p>
         </details>
 
-        <footer className="runtime-footer"><span>Serendipity</span><span>山水之间，自有方向。</span></footer>
+        <footer className="runtime-footer"><span>迹遇 · TraceMe</span><span>山水之间，自有方向。</span></footer>
       </div>
     </main>
   );

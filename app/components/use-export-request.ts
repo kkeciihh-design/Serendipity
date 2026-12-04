@@ -31,7 +31,7 @@ export function useExportRequest() {
       if (active.current === controller) {
         const timeout = kind === "generate" ? "等了太久还没生成好，已停止等待。点「刷新」看看是否已经生成，没有再重试。" : "加载太久，已停止。请点「刷新」再试一次。";
         const fallback = "出了点问题，没能完成。请点「刷新」后再试。";
-        const message = controller.signal.aborted ? timeout : cause instanceof TypeError ? "没能连上 Serendipity，确认应用还开着，再试一次。" : cause instanceof Error ? cause.message || fallback : fallback;
+        const message = controller.signal.aborted ? timeout : cause instanceof TypeError ? "没能连上迹遇，确认应用还开着，再试一次。" : cause instanceof Error ? cause.message || fallback : fallback;
         setError({ kind, message });
       }
     } finally {

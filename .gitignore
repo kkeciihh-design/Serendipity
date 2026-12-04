@@ -41,6 +41,7 @@ service.json
 # environment
 .env
 .env.*
+!.env.example
 
 # system files
 .DS_Store
@@ -48,3 +49,13 @@ Thumbs.db
 
 # 视觉重构审计与施工包（只在本机用，不进仓库）
 /audit/
+
+# Local review exports, screenshots and design references.
+/Serendipity 日常使用/AAA/
+/ui-audit-shots/
+/ui-audit-shots-v2/
+/ui-reference.html.html
+
+# Machine-specific desktop shortcuts and local operating notes.
+/Serendipity 日常使用/*.lnk
+/Serendipity 日常使用/*.txt

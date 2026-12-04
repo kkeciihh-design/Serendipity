@@ -12,7 +12,7 @@ import sharp from "sharp";
 import { readConfig } from "./desktop-runtime.mjs";
 import { SOURCE_LIMIT_BYTES, UPLOAD_SOURCE_LIMIT_BYTES, assertUploadFileLimit, collectSources, createRunDirectory, packReadingBatches, packSourceVolumes, planUploadPackage, selectTrip, shanghaiClock } from "./export-review-core.mjs";
 
-import { review, reviewStep, openReviewStudio, openReviewSample, openReviewCandidates, openReviewTransitDraft, openReviewTransferOrigin, openReviewBudgetAdoption, openReviewBudgetPolicy, openReviewActivityConditions, openReviewEvidence, openReviewRequestContingencies, openReviewWeatherGoals, reviewMobileExportOptions, visitReviewSample, visitReviewTimeline, selectReviewTab, planReviewViews, checkReviewUI } from "./export-review-ui.mjs";
+import { review, reviewStep, openReviewStudio, openReviewSample, openReviewSavedTrips, openReviewCandidates, reviewMobileExportOptions, reviewPreparationAdvisories, reviewRuntimeLogs, visitReviewSample, visitReviewTimeline, selectReviewTab, planReviewViews, checkReviewUI } from "./export-review-ui.mjs";
 
 const root = path.resolve(import.meta.dirname, "..");
 const execute = promisify(execFile);
@@ -25,33 +25,33 @@ const supplementaryFolder = "补充材料";
 const boards = [
   {
     filename: "04-全站总览-1-首页与弹窗全长.jpg",
-    keys: ["home-photo", "home-sketch", "studio-dialog", "sample-dialog"],
-    labels: ["首页 · 实景模式全长", "首页 · 素描模式全长", "灵感造景弹窗 · 完全展开", "精选样本弹窗 · 全部日期与分栏展开"],
+    keys: ["home-photo", "home-sketch", "saved-trips", "studio-dialog", "sample-dialog"],
+    labels: ["首页 · 实景模式全长", "首页 · 素描模式全长", "已存旅程 · 右侧抽屉原态", "灵感造景弹窗 · 完全展开", "精选样本弹窗 · 全部日期与分栏展开"],
   },
   {
     filename: "05-全站总览-2-核心内页全长.jpg",
     keys: ["trips-list", "trip-detail", "settings", "runtime"],
-    labels: ["我的旅行 /trips 全长", "旅行详情 · 全部日期静态展开", "设置 · AI 与偏好", "运行状态 /runtime 全长"],
+    labels: ["已存旅程 /trips 全长", "旅行详情 · 全部日期静态展开", "设置 · AI 与偏好", "运行状态 /runtime 全长"],
   },
   {
     filename: "06-全站总览-3-详情子面板全长.jpg",
-    keys: ["plan-budget", "budget-policy", "budget-adoption", "plan-transport", "transfer-origin", "plan-accommodation", "plan-replan", "activity-conditions", "evidence-source-chain", "attraction-candidates", "restaurant-candidates"],
-    labels: ["预算 Tab 全长", "需求预算 · 目标与不可超过上限", "预算独立采纳 · 保留行程与确认事实", "门到门交通 Tab 全长", "人工接驳 · 跟随活动或独立集合点", "住宿推荐 Tab 全长", "AI 重新规划 Tab 全长", "具体活动环境与体力资料", "来源域名选择与候选适用链", "景点详情与来源候选", "餐厅详情与来源候选"],
+    keys: ["plan-budget", "attraction-candidates", "restaurant-candidates"],
+    labels: ["预算 Tab 全长", "景点详情与来源候选", "餐厅详情与来源候选"],
   },
   {
     filename: "07-全站总览-4-设置各分类.jpg",
-    keys: ["settings", "settings-sources", "settings-gallery", "settings-data"],
-    labels: ["AI 与偏好", "地图与联网服务", "首页风景", "备份与密码"],
+    keys: ["settings", "settings-sources", "settings-gallery", "settings-data", "settings-logs"],
+    labels: ["AI 与偏好", "地图与联网服务", "首页风景", "备份与密码", "运行日志 · 只读看板"],
   },
   {
     filename: "08-全站总览-5-地图与出行准备.jpg",
-    keys: ["plan-map", "manual-transit-draft", "plan-checklist", "plan-advisories", "request-contingencies", "replan-goal", "mobile-export-options", "trip-desktop-viewport"],
-    labels: ["地图 Tab 全长", "公交分享文字 · 未确认草稿与人工回退", "出发前清单 Tab 全长", "行程提醒 Tab 全长", "需求条件安排与原话", "室内替换目标与待明确状态", "手机 HTML · 离线地图与隐私选项", "旅行详情 · 桌面首屏原态"],
+    keys: ["plan-map", "plan-checklist", "mobile-export-options", "trip-desktop-viewport"],
+    labels: ["地图 Tab 全长", "行前准备 · 天气与清单全长", "手机 HTML · 日期与隐私设置（默认含离线地图）", "旅行详情 · 桌面首屏原态"],
   },
   {
     filename: "09-全站总览-6-手机首屏原态.jpg",
-    keys: ["home-mobile", "trip-mobile", "settings-mobile", "sample-mobile"],
-    labels: ["390px 首页首屏", "390px 旅行详情首屏", "390px 设置首屏", "390px 精选样本弹窗首屏"],
+    keys: ["home-mobile", "trip-mobile", "settings-mobile", "sample-mobile", "settings-logs-mobile"],
+    labels: ["390px 首页首屏", "390px 旅行详情首屏", "390px 设置首屏", "390px 精选样本弹窗首屏", "390px 运行日志首屏"],
   },
 ];
 
@@ -173,10 +173,11 @@ const expandCss = `
   html { scroll-behavior:auto !important; }
   *, *::before, *::after { animation:none !important; transition:none !important; caret-color:transparent !important; }
   [data-review-static] { display:block; }
+  [data-review="refinement-dock"] { position:static !important; transform:none !important; width:100% !important; margin:24px auto !important; }
   [data-review-static] [data-review="sample-sections"], [data-review-static] [data-review="sample-days"],
   [data-review-static] [data-review="sample-day-footer"] { display:none !important; }
   [data-review-static] > section + section { margin-top:32px; padding-top:24px; border-top:1px solid #D5E0DA; }
-  body[data-review-dialog] { background:#F5F2EA !important; }
+  body[data-review-dialog] { background:#F7F9FB !important; }
   body[data-review-dialog] dialog[open] {
     position:absolute !important; inset:0 auto auto 0 !important; width:100% !important;
     max-width:none !important; height:auto !important; min-height:0 !important; max-height:none !important;
@@ -360,7 +361,7 @@ async function captureScreenshots(browser, baseURL, selection, temporary, log) {
       await settle(page);
     });
     const home = async (mode = "photo") => {
-      await open(`/?rotation=off&mode=${mode}`);
+      await open(`/?mode=${mode}`);
       await page.locator(`[data-testid="home-gallery"][data-aesthetic="${mode}"]`).waitFor({ state: "visible" });
     };
     await home();
@@ -375,9 +376,12 @@ async function captureScreenshots(browser, baseURL, selection, temporary, log) {
     if (!heroResponse.ok() || (await sharp(await heroResponse.body()).metadata()).width < 1280) throw new Error("首页摄影源文件未达到高清尺寸，已停止截图。");
     await capture(page, "home-photo", temporary, captures, log);
     await home("sketch");
-    const sampleScenes = await page.locator('[data-testid="sample-trip-preview"] svg').evaluateAll((items) => items.map((svg) => svg.getAttribute("data-landscape-archetype")));
-    if (!sampleScenes.length || sampleScenes.some(scene => !scene)) throw new Error("精选样本素描未正确加载，已停止截图。");
+    const sliceScenes = await page.locator('[data-testid="home-gallery"] [data-aesthetic="sketch"] svg[data-landscape-archetype]').evaluateAll((items) => items.map((svg) => svg.getAttribute("data-landscape-archetype")));
+    if (sliceScenes.length !== 4 || sliceScenes.some(scene => !scene)) throw new Error("首页四张地形切片未正确加载，已停止截图。");
     await capture(page, "home-sketch", temporary, captures, log);
+    await home("photo");
+    await openReviewSavedTrips(page);
+    await captureViewport(page, "saved-trips", temporary, captures, log);
     await home("sketch");
     const studio = await openReviewStudio(page);
     await capture(page, "studio-dialog", temporary, captures, log, { dialog: true, expected: studio });
@@ -403,9 +407,10 @@ async function captureScreenshots(browser, baseURL, selection, temporary, log) {
     await open("/settings");
     await page.locator("#panel-ai-service").waitFor({ state: "visible" });
     await capture(page, "settings", temporary, captures, log, { expected: page.locator("#panel-ai-service") });
-    for (const [hash, key] of [["sources", "settings-sources"], ["gallery", "settings-gallery"], ["data-management", "settings-data"]]) {
+    for (const [hash, key] of [["sources", "settings-sources"], ["gallery", "settings-gallery"], ["data-management", "settings-data"], ["runtime-logs", "settings-logs"]]) {
       await open(`/settings#${hash}`);
       await page.locator(`#panel-${hash}`).waitFor({ state: "visible" });
+      if (hash === "runtime-logs") await reviewRuntimeLogs(page);
       await capture(page, key, temporary, captures, log, { expected: page.locator(`#panel-${hash}`) });
     }
     await open("/runtime");
@@ -414,32 +419,9 @@ async function captureScreenshots(browser, baseURL, selection, temporary, log) {
       // Fresh navigation prevents export-only DOM changes from affecting React.
       await open(detail);
       const panel = await selectReviewTab(page.locator(`#plan-tab-${view}`), `计划视图 ${view}`);
+      if (view === "checklist") await reviewPreparationAdvisories(panel);
       await capture(page, `plan-${view}`, temporary, captures, log, { expected: panel });
     }
-    await open(detail);
-    const budgetAdoption = await openReviewBudgetAdoption(page);
-    await capture(page, "budget-adoption", temporary, captures, log, { expected: budgetAdoption });
-    await open(detail);
-    const budgetPolicy = await openReviewBudgetPolicy(page);
-    await capture(page, "budget-policy", temporary, captures, log, { expected: budgetPolicy });
-    await open(detail);
-    const activityConditions = await openReviewActivityConditions(page);
-    await capture(page, "activity-conditions", temporary, captures, log, { expected: activityConditions });
-    await open(detail);
-    const evidence = await openReviewEvidence(page);
-    await capture(page, "evidence-source-chain", temporary, captures, log, { expected: evidence });
-    await open(detail);
-    const contingencies = await openReviewRequestContingencies(page);
-    await capture(page, "request-contingencies", temporary, captures, log, { expected: contingencies });
-    await open(detail);
-    const weatherGoals = await openReviewWeatherGoals(page);
-    await capture(page, "replan-goal", temporary, captures, log, { expected: weatherGoals });
-    await open(detail);
-    const transitDraft = await openReviewTransitDraft(page);
-    await capture(page, "manual-transit-draft", temporary, captures, log, { expected: transitDraft });
-    await open(detail);
-    const transferOrigin = await openReviewTransferOrigin(page);
-    await capture(page, "transfer-origin", temporary, captures, log, { expected: transferOrigin });
     await open(`${detail}/mobile`);
     const mobileExportOptions = await reviewMobileExportOptions(page);
     await capture(page, "mobile-export-options", temporary, captures, log, { expected: mobileExportOptions });
@@ -455,6 +437,10 @@ async function captureScreenshots(browser, baseURL, selection, temporary, log) {
     await open("/settings");
     await page.locator("#panel-ai-service").waitFor({ state: "visible" });
     await captureViewport(page, "settings-mobile", temporary, captures, log);
+    await open("/settings#runtime-logs");
+    await reviewRuntimeLogs(page);
+    await captureViewport(page, "settings-logs-mobile", temporary, captures, log);
+    notes.push("手机 HTML 设置收录日期、隐藏住址与座位号开关和生成入口；离线地图默认包含。兼容检查只读日期与隐私勾选状态，不改变选项、不生成文件。");
     notes.push("全长截图会静态展开日期与折叠内容；首屏原态截图保留真实布局与弹窗边界。时间轴伴随地图保留最后一天。截图包含所选旅行内容，分享前请核对私人地址与备注。");
     return { captures, notes };
   } finally { await context.close(); }

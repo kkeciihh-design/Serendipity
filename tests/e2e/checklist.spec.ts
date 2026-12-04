@@ -8,7 +8,6 @@ import { derivePlanCosts } from "../../lib/budget";
 import { preparePlanForStorage, validatePlan } from "../../lib/plan";
 import { planFixture, requestFixture } from "../helpers/plan-fixtures";
 import { verificationEvidenceDirectory } from "../helpers/evidence-directory";
-import { selectPlanView } from "./workspace-helpers";
 
 process.env.SERENDIPITY_DATA_DIR = assertTestDataPath(path.resolve("test-data/e2e"));
 const evidence = verificationEvidenceDirectory("phase20-browser");
@@ -25,7 +24,7 @@ async function seed(request: APIRequestContext) {
   await db.trip.update({ where: { id: trip.id }, data: { currentPlanVersionId: row.id, status: "planned" } });
   return trip.id as string;
 }
-const panel = (page: Page) => page.getByRole("tabpanel", { name: "出发前清单", exact: true });
+const panel = (page: Page) => page.getByRole("tabpanel", { name: "行前准备", exact: true });
 async function open(page: Page, id: string) { await page.goto(`/trips/${id}?view=checklist`); await expect(panel(page).getByRole("checkbox", { name: "手机、充电器与必要电量", exact: true })).toBeVisible(); }
 const phone = (page: Page) => panel(page).getByRole("checkbox", { name: "手机、充电器与必要电量", exact: true });
 async function saved(page: Page) { await expect(panel(page).getByRole("status")).toContainText("已保存"); }
@@ -82,13 +81,11 @@ test("failed loading and form save preserve input; two-page conflicts require re
   await phone(second).click(); await expect(panel(second).getByRole("alert")).toContainText("其他页面"); await expect(phone(second)).not.toBeChecked();
   await panel(second).getByRole("alert").getByRole("button", { name: "刷新", exact: true }).click(); await expect(phone(second)).toBeChecked(); await second.close();
 });
-test("links navigate to the correct event and ticket; history and cross-origin mutations are protected", async ({ page, request }) => {
+test("links navigate to the correct event; history and cross-origin mutations are protected", async ({ page, request }) => {
   const id = await seed(request); await open(page, id);
   const reservation = panel(page).getByRole("region", { name: "预约清单", exact: true });
   await expect(reservation.getByRole("link", { name: "官网", exact: true })).toHaveAttribute("href", /^https:\/\/www.hnmuseum.com\//);
   await reservation.getByRole("button", { name: "看安排", exact: true }).click(); await expect(page.getByRole("tab", { name: "每日行程", exact: true })).toHaveAttribute("aria-selected", "true"); await expect(page.locator("#timeline-event-d1-activity")).toBeInViewport();
-  await page.setViewportSize({ width: 390, height: 900 }); await selectPlanView(page, "checklist");
-  await panel(page).getByRole("button", { name: "看车票", exact: true }).first().click(); await expect(page.getByRole("tabpanel", { name: "门到门交通", exact: true })).toBeVisible();
   const before = await request.get(`/api/trips/${id}/checklist?planVersion=1`); const view = (await before.json()).checklist;
   expect((await request.post(`/api/trips/${id}/checklist`, { headers: { Origin: "https://outside.example" }, data: {} })).status()).toBe(403);
   expect((await request.post(`/api/trips/${id}/checklist`, { data: { expectedPlanVersion: 1, expectedRevision: view.revision, expectedBasis: view.basis, change: { action: "complete", id: "essential:phone", completed: true, ticketStatus: "active" } } })).status()).toBe(400);

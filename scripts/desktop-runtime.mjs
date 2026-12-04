@@ -11,7 +11,35 @@ export function readConfig(filename) {
       !Number.isInteger(config.preferredPort) || config.preferredPort < 1024 || config.preferredPort > 65515) {
     throw new Error("启动配置不完整，请让维护者修复桌面入口；旅行数据没有更换。");
   }
-  return { ...config, runtimeDirectory: path.join(config.dataDirectory, "runtime") };
+  const shortcutDirectory = path.join(config.projectRoot, "Serendipity 日常使用");
+  const requestedBuildRoot = config.buildRoot ?? (config.autoBuild === true ? shortcutDirectory : config.projectRoot);
+  if (typeof requestedBuildRoot !== "string" || !path.isAbsolute(requestedBuildRoot)) {
+    throw new Error("启动缓存目录配置无效。请让维护者重新配置入口；旅行数据未更改。");
+  }
+  const buildRoot = path.resolve(requestedBuildRoot);
+  const relativeBuildRoot = path.relative(path.resolve(config.projectRoot), buildRoot);
+  if (relativeBuildRoot === ".." || relativeBuildRoot.startsWith(".." + path.sep) || path.isAbsolute(relativeBuildRoot)) {
+    throw new Error("启动缓存目录必须位于应用目录内。请让维护者重新配置入口；旅行数据未更改。");
+  }
+  if (fs.existsSync(buildRoot)) {
+    const physicalProjectRoot = fs.realpathSync(config.projectRoot);
+    const physicalBuildRoot = fs.realpathSync(buildRoot);
+    const physicalRelative = path.relative(physicalProjectRoot, physicalBuildRoot);
+    if (physicalRelative === ".." || physicalRelative.startsWith(".." + path.sep) || path.isAbsolute(physicalRelative)) {
+      throw new Error("启动缓存目录的实际位置超出应用目录。请让维护者重新配置入口；旅行数据未更改。");
+    }
+  }
+  return { ...config, buildRoot, runtimeDirectory: path.join(config.dataDirectory, "runtime") };
+}
+
+export function buildDistDirectory(config, buildDirectory = config.buildDirectory) {
+  const buildRoot = config.buildRoot ?? config.projectRoot;
+  const absoluteDirectory = path.resolve(buildRoot, buildDirectory);
+  const relativeDirectory = path.relative(path.resolve(config.projectRoot), absoluteDirectory);
+  if (!relativeDirectory || relativeDirectory === ".." || relativeDirectory.startsWith(".." + path.sep) || path.isAbsolute(relativeDirectory)) {
+    throw new Error("构建目录必须位于应用目录内。");
+  }
+  return relativeDirectory.split(path.sep).join("/");
 }
 
 export function alive(pid) {
@@ -58,7 +86,7 @@ export async function withOperationLock(config, operation, timeout = 150_000) {
 }
 
 export function checkFiles(config) {
-  if (!fs.existsSync(path.join(config.projectRoot, config.buildDirectory, "BUILD_ID")) ||
+  if ((config.autoBuild !== true && !fs.existsSync(path.join(config.buildRoot ?? config.projectRoot, config.buildDirectory, "BUILD_ID"))) ||
       !fs.existsSync(path.join(config.projectRoot, "node_modules/next/dist/server/lib/start-server.js")) || !fs.existsSync(config.nodePath)) {
     throw new Error("应用文件或生产版本缺失，请让维护者重新安装本地版本；不要删除旅行数据。");
   }
@@ -66,7 +94,7 @@ export function checkFiles(config) {
   if ((config.databaseRequired || fs.existsSync(path.join(config.runtimeDirectory, "initialized.json"))) && !fs.existsSync(database)) {
     throw new Error("原旅行数据库找不到，已停止启动以免出现空白旅行列表。请让维护者检查原数据位置或协助从备份恢复。");
   }
-  for (const directory of [config.dataDirectory, path.join(config.dataDirectory, "data"), path.join(config.dataDirectory, "backups"), config.runtimeDirectory]) {
+  for (const directory of [config.dataDirectory, path.join(config.dataDirectory, "data"), path.join(config.dataDirectory, "backups"), config.runtimeDirectory, config.buildRoot ?? config.projectRoot]) {
     fs.mkdirSync(directory, { recursive: true });
     const probe = path.join(directory, `.write-check-${randomUUID()}`);
     try {
@@ -96,7 +124,7 @@ export function serviceEnvironment(config, extra = {}) {
   const env = { ...process.env };
   for (const key of Object.keys(env)) if (key.startsWith("SERENDIPITY_") || ["DATABASE_URL", "NODE_OPTIONS", "NEXT_MANUAL_SIG_HANDLE", "PORT"].includes(key)) delete env[key];
   return { ...env, NODE_ENV: "production", NEXT_TELEMETRY_DISABLED: "1", RUST_LOG: "info",
-    SERENDIPITY_DATA_DIR: config.dataDirectory, SERENDIPITY_BUILD_DIR: config.buildDirectory, ...extra };
+    SERENDIPITY_DATA_DIR: config.dataDirectory, SERENDIPITY_BUILD_DIR: buildDistDirectory(config), ...extra };
 }
 
 export async function control(state, action = "status") {

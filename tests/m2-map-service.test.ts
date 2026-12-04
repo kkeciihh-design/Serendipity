@@ -16,12 +16,13 @@ const candidate: PlaceCandidate = { provider: "osm", poiId: "node:601", name: "�
 const raw = (c: PlaceCandidate) => [{ osm_type: "node", osm_id: c.poiId.split(":")[1], name: c.name, lon: String(c.longitude), lat: String(c.latitude), category: c.category.split(":")[0], type: c.category.split(":")[1], display_name: c.address, address: { country_code: "cn", city: c.city, city_district: c.district, state: c.administrative?.province } }];
 
 beforeAll(async () => {
+  vi.stubEnv("SERENDIPITY_PLAN_ENGINE", "legacy"); // This suite supplies full-plan DTOs.
   database = isolatedDatabase("m2-map"); db = new PrismaClient({ datasources: { db: { url: database.databaseUrl } } });
   vi.useFakeTimers({ toFake: ["Date"] }); vi.setSystemTime(now);
   trips = await import("../lib/trips"); requests = await import("../lib/trip-request-service"); plans = await import("../lib/plan-service"); maps = await import("../lib/map-service"); settings = await import("../lib/settings"); generation = await import("../lib/plan-generation");
 });
 afterEach(() => { vi.restoreAllMocks(); vi.setSystemTime(now); });
-afterAll(async () => { await Promise.all([db.$disconnect(), trips.closeTripStore(), requests.closeTripRequestStore(), plans.closePlanStore(), settings.closeSettingsStore()]); vi.useRealTimers(); database.cleanup(); });
+afterAll(async () => { await Promise.all([db.$disconnect(), trips.closeTripStore(), requests.closeTripRequestStore(), plans.closePlanStore(), settings.closeSettingsStore()]); vi.useRealTimers(); vi.unstubAllEnvs(); database.cleanup(); });
 
 async function seed(destination = "福州＋扬州") {
   const trip = await trips.createTrip({ originalRequest: `合成地点测试：${destination}，不代表真实地理质量` });

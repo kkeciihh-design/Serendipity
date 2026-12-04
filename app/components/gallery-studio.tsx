@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
 import { Check, ImagePlus, LoaderCircle, Plus, RefreshCw, SlidersHorizontal, Sparkles, X } from "lucide-react";
@@ -185,7 +185,7 @@ export function GalleryStudio({ places, onApply, embedded = false, dialogOnly = 
     {open && <dialog data-review="studio-dialog" ref={dialogRef} className="gallery-studio-mask fixed inset-0 z-50 m-0 h-dvh max-h-none w-full max-w-none overflow-hidden bg-transparent p-0" aria-labelledby={editing ? "gallery-editor-title" : "gallery-studio-title"} onCancel={event => { event.preventDefault(); requestClose(); }}
       onClick={event => { if (event.target === event.currentTarget) requestClose(); }}>
       <div className="gallery-studio">
-      <header className="studio-header" data-surface="stage"><div><h2 id={editing ? "gallery-editor-title" : "gallery-studio-title"}>{editing ? <>编辑「{editing.name}」</> : "新建一处风景"}</h2>{!result && !editing && <p>写下地名，配好介绍、实景和素描。</p>}</div><button type="button" onClick={requestClose} disabled={editorBusy || !!repairing} aria-label="关闭"><X/></button></header>
+      <header className="studio-header" data-surface="stage"><div><h2 id={editing ? "gallery-editor-title" : "gallery-studio-title"}>{editing ? `编辑「${editing.name.trim()}」` : "新建一处风景"}</h2>{!result && !editing && <p>写下地名，配好介绍、实景和素描。</p>}</div><button type="button" onClick={requestClose} disabled={editorBusy || !!repairing} aria-label="关闭"><X/></button></header>
       <div className="studio-scroll">
       <div className="studio-body">{!result && !editing && <form onSubmit={generate} aria-busy={busy}>
         <div><label className="studio-label" htmlFor="landscape-name">地点名称</label><input ref={inputRef} id="landscape-name" required maxLength={60} placeholder="例如：长白山天池、苏州拙政园" value={name} disabled={busy} onChange={e=>setName(e.target.value)}/></div>

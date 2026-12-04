@@ -27,7 +27,7 @@ export function TripWorkshopNav({ tripId }: { tripId: string; execution?: boolea
       <Link href={`/trips/${tripId}`} className="editorial-cover-chip">
         <ArrowLeft aria-hidden="true" className="size-4" />返回行程
       </Link>
-      <span className="hidden font-serif text-title sm:inline">Serendipity</span>
+      <span className="hidden font-serif text-title sm:inline">迹遇 · TraceMe</span>
     </div>
   );
 }

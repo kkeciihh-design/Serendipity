@@ -1,17 +1,13 @@
 import type { Page, Request } from "@playwright/test";
 import { expect, test } from "./fixtures";
-import { useUnavailableAI } from "./workspace-helpers";
+import { openRequirements, useUnavailableAI } from "./workspace-helpers";
 
 test.beforeEach(async ({ page }) => useUnavailableAI(page));
 
-const headline = "从一句向往出发 写成一趟笃定的旅程";
-const headlineLines = ["从一句向往出发", "写成一趟笃定的旅程"];
-const placeholder = "想去哪儿、玩几天、和谁去、预算多少，写一句就行。";
-const quickPrompts = [
-  "12 月初去成都玩三天，两个人，预算 3000 元",
-  "周末去杭州住一晚，想绕西湖安静走走",
-  "青岛三天两晚看海，喜欢老建筑和海鲜",
-];
+const headline = "从一句向往出发， 显影一趟笃定的旅程。";
+const headlineLines = ["从一句向往出发，", "显影一趟笃定的旅程。"];
+const placeholder = "说说想去哪里，想和谁一起，再留一句想要的旅行节奏。";
+const quickPrompts = ["慢慢走，不赶景点", "自然风景和在地小店", "留出午休与自由时间"];
 
 function collectDraftPosts(page: Page) {
   const requests: Request[] = [];
@@ -23,23 +19,28 @@ function collectDraftPosts(page: Page) {
   return requests;
 }
 
-test("首页以首屏输入舱开始，保留导航、可访问说明与图片许可", async ({ page }) => {
+test("首页以首屏输入舱开始，保留导航与轻量旅程入口", async ({ page }) => {
   await page.goto("/");
 
   await expect(page.getByRole("heading", { level: 1, name: headline, exact: true })).toBeVisible();
-  await expect(page.getByRole("heading", { level: 2, name: "三份示范行程", exact: true })).toBeVisible();
-  await expect(page.getByText("私人旅行手账", { exact: true })).toBeVisible();
-  await expect(page.getByText("写下想去的地方、同行的人和喜欢的节奏，排成每天能照着走的行程。", { exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 2, name: "三份示范行程", exact: true })).toHaveCount(0);
+  await expect(page.locator("[data-review=\"open-sample\"]")).toHaveCount(3);
+  await expect(page.locator("[data-review=\"open-studio\"]")).toBeVisible();
+  await expect(page.locator(".home-gallery-dock, .destination-nameplate, .home-place-note, main > footer")).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "迹遇 TraceMe 首页" })).toBeVisible();
+  await page.getByRole("button", { name: "已存旅程", exact: true }).click();
+  await expect(page.getByRole("link", { name: "管理全部旅程", exact: true })).toHaveAttribute("href", "/trips");
+  await page.keyboard.press("Escape");
+  await expect(page.getByText("山海、街巷与自在的节奏，都可以从一句话开始。", { exact: true })).toBeVisible();
 
   for (const [name, href] of [
-    ["我的旅行", "/trips"],
-    ["个人设置", "/settings"],
+    ["偏好设置", "/settings"],
   ]) {
     const link = page.getByRole("link", { name, exact: true });
     await expect(link).toBeVisible();
     await expect(link).toHaveAttribute("href", href);
   }
-  await expect(page.getByRole("link", { name: "个人设置", exact: true })).toHaveAttribute("title", "个人设置");
+
   await expect(page.getByRole("link", { name: "运行状态", exact: true })).toHaveCount(0);
 
   const composer = page.getByTestId("hero-composer");
@@ -49,28 +50,34 @@ test("首页以首屏输入舱开始，保留导航、可访问说明与图片�
   await expect(input).toHaveAttribute("id", "trip-request");
   await expect(input).toHaveAttribute("name", "trip-request");
   await expect(page.getByPlaceholder(placeholder, { exact: true })).toHaveCount(1);
-  await expect(input).toHaveAccessibleDescription("按 Enter 开始规划，Shift + Enter 换行 行程只存在这台电脑上，规划时会用你在设置里选的 AI 服务。");
-  await expect(page.getByTestId("trip-character-count")).toHaveText("0 / 3000");
+  await expect(input).toHaveAccessibleDescription(/按 Enter 显影/);
   await expect(page.getByTestId("trip-request-feedback")).toHaveCount(0);
   await expect(composer.getByRole("alert")).toHaveCount(0);
-  await expect(composer.getByRole("button", { name: "填入灵感示例", exact: true })).toBeEnabled();
-  await expect(page.getByTestId("create-trip-submit")).toHaveAccessibleName(/开始规划/);
+  await expect(composer.getByRole("button", { name: "随手遇一处", exact: true })).toBeEnabled();
+  await expect(composer.getByRole("heading", { level: 2 })).toHaveCount(0);
+  await expect(input).toHaveCSS("resize", "none");
+  const tools = await composer.locator("[class*=cabinTools]").boundingBox();
+  const primary = await page.getByTestId("create-trip-submit").boundingBox();
+  expect(tools).not.toBeNull();
+  expect(primary).not.toBeNull();
+  expect(Math.abs((tools!.y + tools!.height / 2) - (primary!.y + primary!.height / 2))).toBeLessThanOrEqual(2);
+  await expect(page.getByTestId("create-trip-submit")).toHaveAccessibleName(/显影旅程/);
   await expect(page.getByTestId("create-trip-submit")).toBeEnabled();
 
-  await expect(page.getByText("每份都排好了每天几点去哪、怎么过去、花多少钱，点开看看完整的样子。", { exact: true })).toBeVisible();
-  await expect(page.locator(".home-sample-footnote")).toHaveCount(0);
-  const license = page.getByRole("link", { name: "查看图片许可", exact: true });
-  await expect(license).toBeVisible();
-  await expect(license).toHaveAttribute("href", "https://commons.wikimedia.org/wiki/File:%E4%B9%9D%E5%AF%A8%E6%B2%9F%E4%BA%94%E8%8A%B1%E6%B5%B7%E5%85%A8%E6%99%AF_Jiuzhaigou_Five_Flower_Lake_Panorama.jpg");
+  await expect(page.getByText("或先翻看示范旅程：", { exact: true })).toBeVisible();
+  await expect(page.locator("[data-review=\"open-sample\"]").nth(0)).toHaveText("杭州二日");
+  await expect(page.locator("[data-review=\"open-sample\"]").nth(1)).toHaveText("成都五日");
+  await expect(page.locator("[data-review=\"open-sample\"]").nth(2)).toHaveText("青岛三日");
 });
 
 test("顶部导航继续打开旅行列表与设置", async ({ page }) => {
   const destinations = [
-    { name: "我的旅行", path: "/trips", heading: "我的旅行" },
-    { name: "个人设置", path: "/settings", heading: "设置" },
+    { name: "管理全部旅程", path: "/trips", heading: "已存旅程" },
+    { name: "偏好设置", path: "/settings", heading: "偏好设置" },
   ];
   for (const destination of destinations) {
     await page.goto("/");
+    if (destination.path === "/trips") await page.getByRole("button", { name: "已存旅程", exact: true }).click();
     await page.getByRole("link", { name: destination.name, exact: true }).click();
     await expect(page).toHaveURL(new RegExp(destination.path + "$"));
     await expect(page.getByRole("heading", { level: 1, name: destination.heading, exact: true })).toBeVisible();
@@ -82,8 +89,8 @@ test("顶部导航继续打开旅行列表与设置", async ({ page }) => {
 test("三份精选样本在原页打开完整规划卡片，逐日行程与出行准备均可阅读", async ({ page }) => {
   await page.goto("/");
   const originalUrl = page.url();
-  const cards = page.getByTestId("sample-trip-card");
-  await expect(cards).toHaveCount(3);
+  const links = page.locator("[data-review=\"open-sample\"]");
+  await expect(links).toHaveCount(3);
   const samples = [
     {
       title: "杭州两日轻松漫步",
@@ -109,28 +116,16 @@ test("三份精选样本在原页打开完整规划卡片，逐日行程与出�
   ];
 
   for (const [index, sample] of samples.entries()) {
-    const card = cards.nth(index);
-    await expect(card.getByRole("heading", { level: 3, name: sample.title, exact: true })).toBeVisible();
-    await expect(card.getByText(sample.duration, { exact: true })).toBeVisible();
-    await expect(card.getByText(sample.description, { exact: true })).toBeVisible();
-    for (const stop of sample.preview) await expect(card.getByTestId("sample-trip-preview")).toContainText(stop);
-    const trigger = card.getByRole("button", { name: "查看完整规划：" + sample.title, exact: true });
+    const trigger = links.nth(index);
+    await expect(trigger).toHaveAccessibleName("查看完整规划：" + sample.title);
     await expect(trigger).toHaveAttribute("aria-haspopup", "dialog");
-    await expect(card.getByText("查看完整规划", { exact: true })).toBeVisible();
-    await card.scrollIntoViewIfNeeded();
-    const cardBefore = await card.boundingBox();
-    // Click the photograph rather than the footer to exercise the whole-card target.
-    await trigger.click({ position: { x: 30, y: 30 } });
+    await expect(trigger).toHaveAttribute("data-review", "open-sample");
+    await trigger.scrollIntoViewIfNeeded();
+    await trigger.click();
     const dialog = page.getByRole("dialog", { name: sample.title, exact: true });
     await expect(dialog).toBeVisible();
     await expect(page).toHaveURL(originalUrl);
     await expect(dialog.getByTestId("sample-trip-details")).toBeVisible();
-    const cardAfter = await card.boundingBox();
-    expect(cardBefore).not.toBeNull();
-    expect(cardAfter).not.toBeNull();
-    expect(cardAfter!.height).toBeCloseTo(cardBefore!.height, 0);
-    expect(cardAfter!.width).toBeCloseTo(cardBefore!.width, 0);
-
     const sections = dialog.getByRole("tablist", { name: "规划内容", exact: true });
     await expect(sections.getByRole("tab", { name: "每日行程", exact: true })).toHaveAttribute("aria-selected", "true");
     const days = dialog.getByRole("tablist", { name: "选择行程日期", exact: true });
@@ -142,6 +137,7 @@ test("三份精选样本在原页打开完整规划卡片，逐日行程与出�
       await expect(dayTab).toHaveAttribute("aria-selected", "true");
       const dayPanel = dialog.getByRole("tabpanel", { name: dayName });
       await expect(dayPanel).toBeVisible();
+      await expect(dayTab).toHaveAttribute("aria-controls", await dayPanel.getAttribute("id") as string);
       await expect(dayPanel).toContainText(/\b\d{1,2}:\d{2}\b/);
       expect(await dayPanel.getByRole("listitem").count()).toBeGreaterThanOrEqual(3);
       if (day > 1) await expect(dialog.getByRole("tabpanel", { name: new RegExp("^Day " + (day - 1) + "\\b") })).not.toBeVisible();
@@ -254,22 +250,26 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 540, height: 900 }
     await expect(trigger).toBeFocused();
     await expect(page).toHaveURL(originalUrl);
     await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(scrollAtOpen);
-    await page.mouse.wheel(0, -600);
-    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeLessThan(scrollAtOpen);
+    if (scrollAtOpen > 0) {
+      await page.mouse.wheel(0, -600);
+      await expect.poll(() => page.evaluate(() => window.scrollY)).toBeLessThan(scrollAtOpen);
+    } else {
+      // Compact home content does not need page scrolling after the dialog closes.
+      await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
+    }
   });
 }
 
-test("填入灵感示例只填充原话并聚焦，字数按 Unicode 字符显示", async ({ page }) => {
+test("随手遇一处把真实目的地灵感填入输入舱，不显示人工表单字数", async ({ page }) => {
   const posts = collectDraftPosts(page);
   await page.goto("/");
   const input = page.getByTestId("trip-request-input");
-  await page.getByRole("button", { name: "填入灵感示例", exact: true }).click();
-  await expect(input).toHaveValue("我想在 11 月中旬去杭州玩两天，从上海出发。\n两个人预算 1500 元，喜欢自然风景和老街，不想每天赶太多景点。\n第二天下午要返程，最好留出买特产和走到车站的时间。");
+  await page.getByRole("button", { name: "随手遇一处", exact: true }).click();
+  await expect(input).toHaveValue(/想|希望|喜欢|旅行/);
   await expect(input).toBeFocused();
   await expect(page.getByTestId("trip-request-feedback")).toHaveCount(0);
 
   await input.fill("杭州🌿\n散步");
-  await expect(page.getByTestId("trip-character-count")).toHaveText("6 / 3000");
   await expect(page.getByRole("button", { name: "还原", exact: true })).toHaveCount(0);
   await expect(page).toHaveURL(/\/$/);
   expect(posts).toHaveLength(0);
@@ -289,7 +289,6 @@ test("三枚快捷灵感胶囊准确填入、清除旧错误且不会自动提�
     await prompts.nth(index).click();
     await expect(input).toHaveValue(prompt);
     await expect(input).toBeFocused();
-    await expect(page.getByTestId("trip-character-count")).toHaveText(Array.from(prompt).length + " / 3000");
     await expect(page.getByTestId("trip-request-feedback")).toHaveCount(0);
     await expect(input).toHaveAttribute("aria-invalid", "false");
   }
@@ -334,7 +333,9 @@ test("Shift+Enter 与输入法候选确认不保存，普通 Enter 原样保存�
   expect(posts).toHaveLength(1);
   expect(posts[0].postDataJSON()).toEqual({ originalRequest });
   await expect(page).toHaveURL(new RegExp("/trips/" + trip.id + "\\?"));
-  await expect(page.locator("#trip-request-original")).toHaveValue(originalRequest);
+  await expect(page.locator("#trip-request-original")).not.toBeVisible();
+  await openRequirements(page);
+  await expect(page.getByLabel("你的旅行想法", { exact: true })).toHaveValue(originalRequest);
   const persisted = await request.get("/api/trips/" + trip.id);
   expect(persisted.status()).toBe(200);
   expect((await persisted.json()).trip.originalRequest).toBe(originalRequest);

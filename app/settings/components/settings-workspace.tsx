@@ -1,13 +1,14 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   ChevronRight,
   ExternalLink,
   Eye,
   EyeOff,
-  LogOut,
+  LockKeyhole,
   PlugZap,
   RotateCcw,
   List,
@@ -15,9 +16,11 @@ import {
   Undo2,
 } from "lucide-react";
 import { SettingsTabs } from "./settings-tabs";
+import { RuntimeLogs } from "./runtime-logs";
 import type { SafeSettings } from "@/lib/settings";
 import { MapSettings } from "./map-settings";
 import { WeatherSettings } from "./weather-settings";
+import { SourceCheck } from "./source-check";
 import { BackupManager } from "./backup-manager";
 import { SettingsGallery } from "@/app/components/gallery-studio";
 import {
@@ -96,6 +99,7 @@ export function SettingsWorkspace({
   const [isSavingSearch, setIsSavingSearch] = useState(false);
   const [isSavingPrompt, setIsSavingPrompt] = useState(false);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
+  const [logoutError, setLogoutError] = useState("");
 
   useEffect(() => () => {
     modelsRequestVersion.current++;
@@ -131,6 +135,16 @@ export function SettingsWorkspace({
       return () => window.clearTimeout(timer);
     }
   }, [promptFeedback]);
+
+  useEffect(() => {
+    if (searchFeedback && searchFeedback.tone === "success") {
+      const feedback = searchFeedback;
+      const timer = window.setTimeout(() => {
+        setSearchFeedback((current) => current === feedback ? null : current);
+      }, 3000);
+      return () => window.clearTimeout(timer);
+    }
+  }, [searchFeedback]);
 
   const currentSnapshot: ConfigurationSnapshot = {
     provider,
@@ -368,7 +382,7 @@ export function SettingsWorkspace({
     setIsTestingSearch(true);
     setSearchFeedback({
       tone: "info",
-      message: "正在连接搜索服务...",
+      message: "正在测试搜索…",
     });
     try {
       const response = await fetch("/api/settings/search/test", {
@@ -382,18 +396,17 @@ export function SettingsWorkspace({
       const payload = (await response.json()) as {
         ok?: boolean;
         testToken?: string;
-        resultCount?: number;
         error?: string;
       };
       if (!response.ok || !payload.ok || !payload.testToken) {
-        throw new Error(payload.error ?? "搜索服务连接失败。");
+        throw new Error(payload.error ?? "没能连上搜索服务，稍后再试一次。");
       }
 
       setSearchTestToken(payload.testToken);
       setTestedSearchSnapshot(currentSearchSnapshot);
       setSearchFeedback({
         tone: "success",
-        message: `搜索服务连接通过，返回 ${payload.resultCount ?? 0} 个结果。`,
+        message: "已连上搜索服务",
       });
     } catch (error) {
       setSearchTestToken(null);
@@ -403,7 +416,7 @@ export function SettingsWorkspace({
         message:
           error instanceof Error
             ? error.message
-            : "搜索服务连接失败，原配置保持不变。",
+            : "没能连上搜索服务，原来的设置还在。",
       });
     } finally {
       setIsTestingSearch(false);
@@ -417,14 +430,14 @@ export function SettingsWorkspace({
     setIsSavingSearch(true);
     setSearchFeedback({
       tone: "info",
-      message: "正在保存搜索配置...",
+      message: "正在保存…",
     });
     try {
       let verifiedToken = JSON.stringify(testedSearchSnapshot) === JSON.stringify(currentSearchSnapshot) ? searchTestToken : null;
       if (!verifiedToken) {
         const tested = await fetch("/api/settings/search/test", {method:"POST",headers:{"Content-Type":"application/json","x-csrf-token":csrfToken},body:JSON.stringify(currentSearchSnapshot)});
         const result = await tested.json();
-        if (!tested.ok || !result.ok || !result.testToken) throw new Error(result.error ?? "搜索连接检测失败，请稍后重试。");
+        if (!tested.ok || !result.ok || !result.testToken) throw new Error(result.error ?? "没能连上搜索服务，稍后再试一次。");
         verifiedToken = result.testToken;
       }
       const response = await fetch("/api/settings/search", {
@@ -439,7 +452,7 @@ export function SettingsWorkspace({
         }),
       });
       if (!response.ok) {
-        throw new Error(await readApiError(response, "保存搜索配置失败。"));
+        throw new Error(await readApiError(response, "没能保存，稍后再试一次。"));
       }
 
       const savedSettings = (await response.json()) as SafeSettings;
@@ -449,7 +462,7 @@ export function SettingsWorkspace({
       setTestedSearchSnapshot(null);
       setSearchFeedback({
         tone: "success",
-        message: "搜索已配置就绪。",
+        message: "已开启资料搜索",
       });
       router.refresh();
     } catch (error) {
@@ -458,7 +471,7 @@ export function SettingsWorkspace({
         message:
           error instanceof Error
             ? error.message
-            : "保存搜索配置失败，原配置保持不变。",
+            : "没能保存，原来的设置还在。稍后再试一次。",
       });
     } finally {
       setIsSavingSearch(false);
@@ -520,6 +533,7 @@ export function SettingsWorkspace({
     }
 
     setIsLoggingOut(true);
+    setLogoutError("");
     try {
       await fetch("/api/settings/session", {
         method: "DELETE",
@@ -527,6 +541,8 @@ export function SettingsWorkspace({
       });
       if (new URLSearchParams(window.location.search).get("locked") === "1") window.location.reload();
       else window.location.assign(`/settings?locked=1${window.location.hash}`);
+    } catch {
+      setLogoutError("没能锁定设置，稍后再试一次。");
     } finally {
       setIsLoggingOut(false);
     }
@@ -736,7 +752,7 @@ export function SettingsWorkspace({
               id="base-prompt"
               name="base-prompt"
               aria-describedby="base-prompt-guidance"
-              placeholder="例如：偏爱慢节奏与在地老字号小馆，每天步行不超过 6 公里，午后留出喝咖啡或回住处小憩的时间。"
+              placeholder="例如：口味清淡，偏爱在地小馆；每天不超过 8000 步，慢节奏，午后留出喝咖啡或休息的时间。"
               value={basePrompt}
               onChange={(event) => setBasePrompt(event.target.value)}
               rows={4}
@@ -820,103 +836,114 @@ export function SettingsWorkspace({
     </>,
     sources: <div className="settings-sources">
       <MapSettings csrfToken={csrfToken}/>
-      <div className="settings-panel-sources settings-source-stack">
-        <WeatherSettings csrfToken={csrfToken}/>
-        <section id="search-settings" className="settings-search dashboard-card">
-        <div className="settings-search-heading settings-card-head">
-          <h2 className="text-xl font-semibold text-charcoal">来源搜索</h2>
-          <span
-            className="settings-chip"
-            data-tone={settings.search.status === "connected" ? "success" : "neutral"}
-          >
-            {settings.search.status === "connected" ? "● 已配置就绪" : "可选 · 保存后启用"}
+      <details className="dashboard-card settings-advanced settings-diagnostics">
+        <summary>网络与数据源诊断（高级）</summary>
+        <div className="settings-panel-sources settings-source-stack">
+          <p className="settings-help">遇到地图、天气或资料加载问题时，可在这里手动检测各项服务。</p>
+          <SourceCheck source="osm" name="OpenStreetMap · 地图" csrfToken={csrfToken}/>
+          <SourceCheck source="nominatim" name="Nominatim · 地理编码" csrfToken={csrfToken}/>
+          <SourceCheck source="osrm" name="OSRM · 路线" csrfToken={csrfToken}/>
+          <SourceCheck source="commons" name="Wikimedia Commons · 图库" csrfToken={csrfToken}/>
+          <WeatherSettings csrfToken={csrfToken}/>
+          <section id="search-settings" className="settings-search">
+            <div className="settings-search-heading settings-card-head">
+              <h2 className="text-xl font-semibold text-charcoal">来源搜索</h2>
+              <span
+                className="settings-chip"
+                data-tone={settings.search.status === "connected" ? "success" : "neutral"}
+              >
+                {settings.search.status === "connected" ? "● 已配置就绪" : "可选 · 保存后启用"}
+              </span>
+            </div>
+
+            <p id="search-provider" className="settings-help">DuckDuckGo</p>
+            <div className="settings-search-fields settings-field">
+              <label htmlFor="search-language">搜索语言</label>
+              <select
+                id="search-language"
+                value={searchLanguage}
+                onChange={(event) => {
+                  setSearchLanguage(
+                    event.target.value === "zh-CN" ? "zh-CN" : "en",
+                  );
+                  setSearchTestToken(null);
+                  setTestedSearchSnapshot(null);
+                }}
+                className="settings-input"
+              >
+                <option value="en">English</option>
+                <option value="zh-CN">中文</option>
+              </select>
+            </div>
+
+            <div className="settings-search-actions settings-actions">
+              <button
+                type="button"
+                onClick={testSearchConnection}
+                disabled={isTestingSearch}
+                className="settings-btn"
+                data-variant="secondary"
+              >
+                <PlugZap aria-hidden="true" />
+                {isTestingSearch ? "正在测试..." : "测试搜索"}
+              </button>
+              <button
+                type="button"
+                onClick={saveSearchSettings}
+                disabled={isSavingSearch || isTestingSearch}
+                className="app-primary-cta settings-btn"
+              >
+                <Save aria-hidden="true" />
+                {isSavingSearch ? "正在保存..." : "保存搜索配置"}
+              </button>
+            </div>
+            {searchFeedback ? (
+              <p
+                aria-live="polite"
+                className="settings-feedback"
+                data-tone={searchFeedback.tone}
+              >
+                {searchFeedback.message}
+              </p>
+            ) : null}
+          </section>
+
+        </div>
+      </details>
+    </div>,
+    gallery: <SettingsGallery/>,
+    "runtime-logs": <RuntimeLogs />,
+    "data-management": <>
+      <BackupManager csrfToken={csrfToken} />
+      <section className="settings-session dashboard-card">
+        <div className="settings-card-head">
+          <h3>访问与密码</h3>
+          <span className="settings-chip" data-tone={settings.passwordConfigured ? "success" : "neutral"}>
+            {settings.passwordConfigured ? "已设置密码" : "未设置密码"}
           </span>
         </div>
-
-        <p id="search-provider" className="settings-help">DuckDuckGo</p>
-        <div className="settings-search-fields settings-field">
-          <label htmlFor="search-language" className="block text-base font-semibold text-charcoal">
-            搜索语言
-            <select
-              id="search-language"
-              value={searchLanguage}
-              onChange={(event) => {
-                setSearchLanguage(
-                  event.target.value === "zh-CN" ? "zh-CN" : "en",
-                );
-                setSearchTestToken(null);
-                setTestedSearchSnapshot(null);
-              }}
-              className="settings-input mt-3"
-            >
-              <option value="en">English</option>
-              <option value="zh-CN">中文</option>
-            </select>
-          </label>
-        </div>
-
-        <div className="settings-search-actions settings-actions">
+        <p className="settings-help">
+          本机默认可直接进入设置。临时离开时可锁定设置；已设置的个人密码用于重新解锁和远程访问。
+        </p>
+        <div className="settings-actions">
+          <Link href="/runtime" className="settings-btn settings-actions-start" data-variant="text">
+            查看运行情况
+          </Link>
           <button
             type="button"
-            onClick={testSearchConnection}
-            disabled={isTestingSearch}
+            onClick={logout}
+            disabled={isLoggingOut}
             className="settings-btn"
             data-variant="secondary"
           >
-            <PlugZap aria-hidden="true" />
-            {isTestingSearch ? "正在测试..." : "测试搜索"}
-          </button>
-          <button
-            type="button"
-            onClick={saveSearchSettings}
-            disabled={isSavingSearch || isTestingSearch}
-            className="app-primary-cta settings-btn"
-          >
-            <Save aria-hidden="true" />
-            {isSavingSearch ? "正在保存..." : "保存搜索配置"}
+            <LockKeyhole aria-hidden="true" />
+            {isLoggingOut ? "正在锁定…" : "锁定设置"}
           </button>
         </div>
-        {searchFeedback ? (
-          <p
-            aria-live="polite"
-            className="settings-feedback"
-            data-tone={searchFeedback.tone}
-          >
-            {searchFeedback.message}
-          </p>
+        {logoutError ? (
+          <p className="settings-feedback" data-tone="error" role="alert">{logoutError}</p>
         ) : null}
       </section>
-
-      </div>
-    </div>,
-    gallery: <SettingsGallery/>,
-    "data-management": <><BackupManager csrfToken={csrfToken}/>
-      <section className="settings-session dashboard-card settings-health-overview">
-        <div>
-          <h2 className="text-xl font-semibold text-charcoal">会话</h2>
-          <p className="settings-help">
-            设置会话已解锁，结束后可随时重新登录。
-          </p>
-          <p className="settings-help">
-            本机直接访问默认免密直通；个人密码用于远程访问或本机锁定状态下的安全保护。
-          </p>
-          <h2>配置与运行信息</h2>
-          <p className="source-ready">服务状态以最近检测结果为准</p>
-          <p className="settings-help settings-health-summary">{settings.passwordConfigured ? "个人密码已启用" : "个人密码未设置"}</p>
-          <p className="settings-help settings-health-capsules">服务密钥受保护</p>
-          <a className="settings-health-link settings-btn" data-variant="text" href="/runtime">查看运行状态 ↗</a>
-        </div>
-        <button
-          type="button"
-          onClick={logout}
-          disabled={isLoggingOut}
-          className="settings-btn"
-          data-variant="secondary"
-        >
-          <LogOut aria-hidden="true" />
-          {isLoggingOut ? "正在退出..." : "退出设置"}
-        </button>
-      </section>
-</>,
+    </>,
   }}/>;
 }

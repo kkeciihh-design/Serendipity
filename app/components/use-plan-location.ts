@@ -15,7 +15,12 @@ export function usePlanLocation(days: readonly { dayNumber: number }[], events: 
       const next = readPlanLocation(new URLSearchParams(window.location.search), days.map(day => day.dayNumber), events);
       current.current = next;
       setLocation(next);
+      const normalizedHref = writePlanLocation(new URL(window.location.href), next);
+      if (normalizedHref !== `${window.location.pathname}${window.location.search}${window.location.hash}`) {
+        window.history.replaceState(null, "", normalizedHref);
+      }
     };
+    read();
     window.addEventListener("popstate", read);
     return () => window.removeEventListener("popstate", read);
   }, [days, events]);
@@ -36,7 +41,7 @@ export function usePlanLocation(days: readonly { dayNumber: number }[], events: 
     const selected = available.current.events.find(event => event.id === current.current.eventId);
     update({ dayNumber, eventId: selected?.dayNumber === dayNumber ? selected.id : null }, true);
   }, [update]);
-  const selectEvent = useCallback((eventId: string, view: PlanView, dayNumber: number) => update({ eventId, view, dayNumber }), [update]);
+  const selectEvent = useCallback((eventId: string, view: PlanView | "transport", dayNumber: number) => update({ eventId, view: view === "transport" ? "timeline" : view, dayNumber }), [update]);
   const clearEvent = useCallback(() => update({ eventId: null }, true), [update]);
   return { ...location, setView, setDay, selectEvent, clearEvent };
 }

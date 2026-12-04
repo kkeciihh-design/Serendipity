@@ -2,10 +2,11 @@ import fs from "node:fs";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
+import { verifiedGoldenRoot, assertTestDataTree } from "../scripts/test-data-safety.mjs";
 
 vi.mock("../scripts/restore-core.mjs", () => ({ readInstanceState: () => ({ dataGeneration: "test-generation" }) }));
 
-const testDataDirectory = path.resolve("test-data", "unit-security");
+const testDataDirectory = assertTestDataTree(path.join(verifiedGoldenRoot() ?? path.resolve("test-data"), "unit-security"));
 let security: typeof import("../lib/security");
 
 beforeAll(async () => {

@@ -65,8 +65,8 @@ test("the sticky companion draws daily pins and routes on its basemap and select
   await expect(map.locator('.serendipity-map-pin[title="柳浪闻莺"]')).toContainText("4");
   await expect(map.locator(".serendipity-map-route-arrow").first()).toBeVisible();
   const tabs = page.getByRole("tablist", { name: "计划视图" });
-  await expect(tabs.getByRole("tab")).toHaveCount(8);
-  for (const name of ["每日行程", "地图", "预算", "门到门交通", "住宿推荐", "出发前清单", "行程提醒", "AI 重新规划"]) {
+  await expect(tabs.getByRole("tab")).toHaveCount(4);
+  for (const name of ["每日行程", "地图路线", "预算估算", "行前准备"]) {
     await expect(tabs.getByRole("tab", { name, exact: true })).toBeVisible();
   }
   await expect(companion).toHaveCSS("position", "sticky");

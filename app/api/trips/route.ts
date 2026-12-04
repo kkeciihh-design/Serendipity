@@ -1,3 +1,5 @@
+import { timedRuntimeStep } from "@/lib/ai-diagnostics";
+import { planningRoute } from "@/lib/planning-route";
 import { businessRoute } from "@/lib/business-route";
 import { RestoreGuardError } from "@/lib/business-guard";
 import { NextResponse } from "next/server";
@@ -48,13 +50,13 @@ export const GET = businessRoute(async function GET(request: Request) {
   }
 });
 
-export const POST = businessRoute(async function POST(request: Request) {
+export const POST = planningRoute("trip.create", async function POST(request: Request) {
   const accessError = appWriteAccessError(request);
   if (accessError) return accessError;
 
   try {
     const body = await request.json();
-    const trip = await createTrip(body);
+    const trip = await timedRuntimeStep("trip.create.save", () => createTrip(body), saved => ({ tripId: saved.id, requestRevision: saved.request?.requestRevision }));
     return NextResponse.json({ trip }, { status: 201 });
   } catch (error) {
     if (error instanceof RestoreGuardError) throw error;

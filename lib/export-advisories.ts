@@ -17,6 +17,14 @@ export function projectExportWeather(snapshot: ExportSnapshot, dates: readonly s
   });
 }
 
+type ExportAdvisory = NonNullable<ExportSnapshot["advisories"]>["items"][number];
+
+export function projectExportAdvisorySource(item: ExportAdvisory) {
+  if (!item.retrievedAt) return null;
+  const validity = item.validity === "valid" ? "导出时适用" : `${advisoryValidityLabels[item.validity]}，待复核`;
+  return `来源：${item.sourceLabel}；获取 ${formatRedlineTime(item.retrievedAt)}；适用 ${formatRedlineTime(item.applicableFrom)} 至 ${formatRedlineTime(item.applicableUntil)}；状态 ${validity}`;
+}
+
 /** All formats render the same saved, date-scoped facts through their privacy filter. */
 export function projectExportAdvisories(snapshot: ExportSnapshot, dates: readonly string[]) {
   const seen = new Set<string>();
@@ -30,7 +38,7 @@ export function projectExportAdvisories(snapshot: ExportSnapshot, dates: readonl
         `${item.acknowledged ? "已知" : "待关注"} · ${advisorySeverityLabels[item.severity]} · ${item.targetName}；${item.reason}`,
         item.recommendation,
         ...(item.aiExplanation ? [`参考解释：${item.aiExplanation}`] : []),
-        ...(item.retrievedAt ? [`来源：${item.sourceLabel}；获取 ${formatRedlineTime(item.retrievedAt)}；适用 ${formatRedlineTime(item.applicableFrom)} 至 ${formatRedlineTime(item.applicableUntil)}；状态 ${item.validity === "valid" ? "导出时适用" : `${advisoryValidityLabels[item.validity]}，待复核`}`] : []),
+        ...(projectExportAdvisorySource(item) ? [projectExportAdvisorySource(item)!] : []),
         ...(item.acknowledged && item.acknowledgedAt ? [`用户标记已知于 ${formatRedlineTime(item.acknowledgedAt)}`] : []),
       ],
     }];

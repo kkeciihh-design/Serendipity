@@ -150,10 +150,10 @@ export function TripCollection({ trips }: { trips: TripCard[] }) {
 
   return (
     <>
-    <section className={`${styles.collection} page-container pt-8 pb-16`} aria-labelledby="trips-title">
+    <section className={`${styles.collection} page-container`} aria-labelledby="trips-title">
       <div className={styles.collectionHead}>
         <div className={styles.collectionHeading}>
-          <h1 ref={headingRef} id="trips-title" tabIndex={-1} className={styles.title}>我的旅行</h1>
+          <h2 ref={headingRef} id="trips-title" tabIndex={-1} className={styles.title}>全部行程</h2>
           <p className={styles.collectionCount} data-testid="trip-collection-count" aria-live="polite">共 {visibleTrips.length} 趟</p>
         </div>
         {visibleTrips.length > 0 ? <button

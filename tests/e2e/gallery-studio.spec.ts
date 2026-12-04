@@ -14,15 +14,14 @@ test.beforeAll(clearTestGallery);
 test.afterAll(clearTestGallery);
 
 test("sample sketches keep distinct scenery and visible landmarks in their dialogs", async ({ page }) => {
-  await page.goto("/?mode=sketch&rotation=off"); await openWallpaper(page);
-  const cards = page.getByTestId("sample-trip-card");
+  await page.goto("/?mode=sketch"); await openWallpaper(page);
+  const triggers = page.locator("[data-review=\"open-sample\"]");
   for (const [index, scene, motif, features] of [
     [0, "jiangnan", "bridge", ["west-lake-bridge"]],
     [1, "karst", "pavilion", ["karst-pavilion"]],
     [2, "coast", "lighthouse", ["qingdao-pier", "huilan-pavilion", "red-white-lighthouse"]],
   ] as const) {
-    await expect(cards.nth(index).locator("svg[data-landscape-archetype]")).toHaveAttribute("data-landscape-archetype", scene);
-    await cards.nth(index).locator('button[aria-haspopup="dialog"]').click();
+    await triggers.nth(index).click();
     const cover = page.getByTestId("sample-trip-cover");
     await expect(cover.locator("svg")).toHaveAttribute("data-landscape-archetype", scene);
     const frame = await cover.boundingBox();
@@ -50,30 +49,17 @@ test("sample sketches keep distinct scenery and visible landmarks in their dialo
   }
 });
 
-test("automation keeps a deterministic cover, explicit URLs choose a scene", async ({page})=>{
-  await page.clock.install(); await page.goto("/"); await openWallpaper(page); await expect(page.getByTestId("home-gallery")).toHaveAttribute("data-destination","jiuzhaigou");
-  await page.clock.fastForward(310000); await expect(page.getByTestId("home-gallery")).toHaveAttribute("data-destination","jiuzhaigou");
-  await page.goto("/?gallery=dunhuang"); await openWallpaper(page); await expect(page.getByTestId("home-gallery")).toHaveAttribute("data-destination","dunhuang");
-  await page.clock.fastForward(310000); await expect(page.getByTestId("home-gallery")).toHaveAttribute("data-destination","dunhuang");
+test("explicit URLs choose the home scene without the retired scenery switcher", async ({ page }) => {
+  await page.clock.install();
+  await page.goto("/");
+  await expect(page.getByTestId("home-gallery")).toHaveAttribute("data-destination", "jiuzhaigou");
+  await expect(page.locator(".home-gallery-dock, .home-rotation, .home-next-landscape")).toHaveCount(0);
+  await page.clock.fastForward(310000);
+  await expect(page.getByTestId("home-gallery")).toHaveAttribute("data-destination", "jiuzhaigou");
+  await page.goto("/?gallery=dunhuang&mode=sketch");
+  await expect(page.getByTestId("home-gallery")).toHaveAttribute("data-destination", "dunhuang");
+  await expect(page.getByTestId("home-gallery")).toHaveAttribute("data-aesthetic", "sketch");
 });
-
-test("normal browser restores its cover, starts rotation disabled, rotates at either interval, and pauses",async({page})=>{
-  await page.addInitScript(()=>Object.defineProperty(navigator,"webdriver",{get:()=>false}));
-  await page.clock.install(); await page.goto("/"); await openWallpaper(page); await expect(page.getByTestId("home-gallery")).toHaveAttribute("data-destination","jiuzhaigou");
-  await expect(page.getByRole("switch",{name:"自动换景",exact:true})).toHaveAttribute("aria-checked","false");
-  await page.getByRole("heading",{name:"三份示范行程",exact:true}).click();
-  await page.clock.fastForward(30010); await expect(page.getByTestId("home-gallery")).toHaveAttribute("data-destination","jiuzhaigou");
-  await page.getByRole("switch",{name:"自动换景",exact:true}).click();
-  await page.getByRole("heading",{name:"三份示范行程",exact:true}).click();
-  await page.clock.fastForward(30010); await expect(page.getByTestId("home-gallery")).toHaveAttribute("data-destination","west-lake");
-  await page.getByRole("switch",{name:"自动换景",exact:true}).click(); await page.clock.fastForward(60000); await expect(page.getByTestId("home-gallery")).toHaveAttribute("data-destination","west-lake");
-  await page.reload(); await openWallpaper(page); await expect(page.getByTestId("home-gallery")).toHaveAttribute("data-destination","west-lake");
-  await page.getByRole("switch",{name:"自动换景",exact:true}).click(); await page.getByLabel("换景间隔",{exact:true}).selectOption("300000"); await page.getByRole("heading",{name:"三份示范行程",exact:true}).click();
-  await page.clock.fastForward(30010); await expect(page.getByTestId("home-gallery")).toHaveAttribute("data-destination","west-lake");
-  await page.clock.fastForward(270010); await expect(page.getByTestId("home-gallery")).toHaveAttribute("data-destination","li-river");
-  await page.reload(); await openWallpaper(page); await expect(page.getByTestId("home-gallery")).toHaveAttribute("data-destination","li-river");
-});
-
 test("creation with an uploaded photograph persists both modes, preserves trip input, and deletes cleanly",async({page,request})=>{
   test.setTimeout(90000);
   await page.goto("/"); await openWallpaper(page); await page.getByTestId("trip-request-input").fill("保留我正在写的旅行想法");
@@ -107,7 +93,7 @@ test("creation with an uploaded photograph persists both modes, preserves trip i
   await expect(page.getByTestId("home-gallery")).toHaveAttribute("data-aesthetic","photo");
   const photo=await request.get(place.photo.src); expect(photo.status()).toBe(200); expect(photo.headers()["content-type"]).toContain("image/webp");
   const id=place.id;
-  await page.getByRole("button",{name:"素描"}).click(); await expect(page.getByTestId("hero-landscape").locator("svg")).toHaveAttribute("data-landscape-scene",id!);
+  await page.goto(`/?gallery=${encodeURIComponent(id!)}&mode=sketch`); await expect(page.getByTestId("hero-landscape").locator("svg")).toHaveAttribute("data-landscape-scene",id!);
   await page.reload(); await openWallpaper(page); await expect(page.getByTestId("home-gallery")).toHaveAttribute("data-destination",id!);
   await page.locator('[data-review="open-studio"]').click(); await page.getByRole("button",{name:"移除风景：长白山天池"}).click(); await expect(page.getByRole("button",{name:"移除风景：长白山天池"})).toHaveCount(0);
   expect((await request.get(`/api/gallery/${id}/photo`)).status()).toBe(404);

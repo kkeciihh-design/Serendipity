@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { calculateBudgetSummary, costItemLineTotals, budgetFactorsFromSnapshot, planCostItemSchema, validatePlanCosts } from "../lib/budget";
 import { deriveGeneratedPlanCosts } from "../lib/generated-costs";
-import { parseAIPlanOutput, normalizePlanOutput } from "../lib/plan";
+import { parseAIPlanOutput, parseAIPlanOutputWithDiagnostics, normalizePlanOutput } from "../lib/plan";
 import { planFixture, requestFixture } from "./helpers/plan-fixtures";
 import { writeVerificationEvidence } from "./helpers/evidence-directory";
 
@@ -15,6 +15,39 @@ function dto(id: string, eventIds: string[], overrides = {}) {
 function normalized(events: unknown[]) { return normalizePlanOutput(parseAIPlanOutput(JSON.stringify({ events, pendingItems: [] }), request)); }
 
 describe("M1 structured generated costs (synthetic model response)", () => {
+  it("auto-fills uncovered empty arrays as free for buffer nodes and unknown for ordinary activities", () => {
+    const rawEvents = [
+      { ...event("d3-buffer"), type: "rest", title: "午后机动缓冲", generatedCosts: [] },
+      { ...event("d3-scenic-visit"), type: "activity", title: "西湖景区游览", generatedCosts: [] },
+      { ...event("d3-paid-stroll"), type: "activity", title: "西湖湖畔散步", note: "观光船需另行购票", generatedCosts: [] },
+      { ...event("d3-known-activity"), type: "activity", title: "预约演出票", costDraftCents: 5000, generatedCosts: [] },
+      { ...event("d3-gap"), type: "buffer", title: "空档", generatedCosts: [] },
+    ];
+    const parsed = parseAIPlanOutputWithDiagnostics(JSON.stringify({ events: rawEvents, pendingItems: [] }), request);
+    const plan = normalizePlanOutput(parsed.output);
+    const buffer = plan.events.find((item) => item.id === "d3-buffer")!;
+    const visit = plan.events.find((item) => item.id === "d3-scenic-visit")!;
+    const gap = plan.events.find((item) => item.id === "d3-gap")!;
+    const known = plan.events.find((item) => item.id === "d3-known-activity")!;
+    const paidStroll = plan.events.find((item) => item.id === "d3-paid-stroll")!;
+    expect(buffer.generatedCosts?.[0]).toMatchObject({ amount: { minCents: 0, maxCents: 0 }, coverage: { eventIds: ["d3-buffer"] } });
+    expect(visit.generatedCosts?.[0]).toMatchObject({ amount: { minCents: null, maxCents: null }, coverage: { eventIds: ["d3-scenic-visit"] } });
+    expect(gap).toMatchObject({ type: "rest", generatedCosts: [{ amount: { minCents: 0, maxCents: 0 } }] });
+    expect(known.generatedCosts?.[0]?.amount).toMatchObject({ kind: "total", minCents: 5000, maxCents: 5000 });
+    expect(paidStroll.generatedCosts?.[0]?.amount).toMatchObject({ minCents: null, maxCents: null });
+    expect(parsed.repairs).toEqual(expect.arrayContaining([
+      expect.objectContaining({ eventId: "d3-buffer", field: "generatedCosts", reason: "empty_uncovered_costs_filled_free" }),
+      expect.objectContaining({ eventId: "d3-scenic-visit", field: "generatedCosts", reason: "empty_uncovered_costs_filled_unknown" }),
+      expect.objectContaining({ eventId: "d3-gap", field: "generatedCosts", reason: "empty_uncovered_costs_filled_free" }),
+      expect.objectContaining({ eventId: "d3-known-activity", field: "generatedCosts", reason: "empty_uncovered_costs_preserved_legacy_amount" }),
+      expect.objectContaining({ eventId: "d3-paid-stroll", field: "generatedCosts", reason: "empty_uncovered_costs_filled_unknown" }),
+    ]));
+    const costs = deriveGeneratedPlanCosts(plan.events, request);
+    expect(costItemLineTotals(costs.find((cost) => cost.linkedEventId === "d3-buffer")!, budgetFactorsFromSnapshot(request))).toMatchObject({ minCents: 0, maxCents: 0 });
+    expect(costs.find((cost) => cost.linkedEventId === "d3-scenic-visit")).toMatchObject({ certainty: "pending_confirmation", unitAmountCents: null });
+    expect(costs.find((cost) => cost.linkedEventId === "d3-known-activity")).toMatchObject({ unitAmountCents: 5000, unitAmountMaxCents: 5000 });
+  });
+
   it("retains unit prices, confirmed quantity factors, ranges and model disagreement through normalization", () => {
     const plan = normalized([
       { ...event("meal"), generatedCosts: [dto("meal-price", ["meal"])] },
@@ -68,13 +101,16 @@ describe("M1 structured generated costs (synthetic model response)", () => {
     expect(validatePlanCosts([cost], plan.events)).toEqual([]);
   });
 
-  it("keeps unknown null and total amounts unmultiplied; rejects malformed and missing-coverage new DTOs", () => {
+  it("keeps unknown null and total amounts unmultiplied while repairing small DTO defects", () => {
     const unknown = dto("unknown", ["unknown"], { amount: { kind: "unit", minCents: null, maxCents: null } });
     const total = dto("total", ["total"], { amount: { kind: "total", minCents: 9000, maxCents: 12000 } });
     const costs = deriveGeneratedPlanCosts(normalized([{ ...event("unknown"), generatedCosts: [unknown] }, { ...event("total"), generatedCosts: [total] }]).events, request);
     expect(calculateBudgetSummary(costs, request)).toMatchObject({ unknownItemCount: 1, totalMinCents: 9000, totalMaxCents: 12000 });
-    expect(() => normalized([{ ...event("meal"), generatedCosts: [dto("bad", ["meal"], { amount: { kind: "unit", minCents: -1, maxCents: null } })] }])).toThrow();
-    expect(() => deriveGeneratedPlanCosts(normalized([{ ...event("meal"), generatedCosts: [dto("bad", ["missing"])] }]).events, request)).toThrow(/关联|覆盖/);
+    const repairedAmount = normalized([{ ...event("meal"), generatedCosts: [dto("bad", ["meal"], { amount: { kind: "unit", minCents: -1, maxCents: null } })] }]);
+    expect(repairedAmount.events[0].generatedCosts?.[0]?.amount).toMatchObject({ minCents: null, maxCents: null });
+    const repairedCoverage = normalized([{ ...event("meal"), generatedCosts: [dto("bad", ["missing"])] }]);
+    expect(repairedCoverage.events[0].generatedCosts?.[0]?.coverage.eventIds).toEqual(["meal"]);
+    expect(() => deriveGeneratedPlanCosts(repairedCoverage.events, request)).not.toThrow();
   });
 
   it("strips model payment/confirmation authority from both event and structured estimate", () => {
@@ -98,15 +134,18 @@ describe("M1 structured generated costs (synthetic model response)", () => {
     expect(() => deriveGeneratedPlanCosts(plan.events, request)).toThrow(/冲突/);
   });
 
-  it("represents a shared multi-night bill once and requires empty-cost events to have explicit coverage", () => {
+  it("counts a shared multi-night bill once and does not refill an explicitly covered empty array", () => {
     const nights = dto("rooms", ["stay", "stay-next"], { category: "accommodation", unit: "per_room_per_night", amount: { kind: "unit", minCents: 20000, maxCents: null }, coverage: { id: "stay-range", eventIds: ["stay", "stay-next"], checkIn: "2026-11-07", checkOut: "2026-11-09" } });
     const plan = normalized([{ ...event("stay", "accommodation"), generatedCosts: [nights] }, { ...event("stay-next", "accommodation"), dayNumber: 2, date: "2026-11-08", costDraftCents: 99999, note: "999元/晚", generatedCosts: [] }]);
     const costs = deriveGeneratedPlanCosts(plan.events, request);
     expect(costs).toHaveLength(1);
+    expect(plan.events.find((item) => item.id === "stay-next")?.generatedCosts).toEqual([]);
     expect(calculateBudgetSummary(costs, request).totalMaxCents).toBe(80000);
     const protectedOwner = plan.events.map((item) => item.id === "stay" ? { ...item, locked: true } : item);
     expect(() => deriveGeneratedPlanCosts(protectedOwner, request)).not.toThrow();
-    expect(() => deriveGeneratedPlanCosts(normalized([{ ...event("uncovered"), generatedCosts: [] }]).events, request)).toThrow(/覆盖/);
+    const repairedUncovered = normalized([{ ...event("uncovered"), generatedCosts: [] }]);
+    expect(repairedUncovered.events[0].generatedCosts?.[0]?.amount).toMatchObject({ minCents: null, maxCents: null });
+    expect(() => deriveGeneratedPlanCosts(repairedUncovered.events, request)).not.toThrow();
     const missingNight = normalized([
       { ...event("stay", "accommodation"), generatedCosts: [{ ...nights, coverage: { ...nights.coverage, eventIds: ["stay", "stay-next", "stay-third"] } }] },
       { ...event("stay-next", "accommodation"), dayNumber: 2, date: "2026-11-08", generatedCosts: [] },

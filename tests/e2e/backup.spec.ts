@@ -24,7 +24,7 @@ async function login(page: Page) {
   } else if (await page.getByRole("button", { name: "进入设置" }).count()) {
     await page.getByLabel("个人密码", { exact: true }).fill(password); await page.getByRole("button", { name: "进入设置" }).click();
   }
-  const heading = page.getByRole("heading", { name: "留一份旅行备份" });
+  const heading = page.getByRole("heading", { name: "旅行备份", exact: true });
   if (!await heading.isVisible() || !await page.locator("#data-management").isVisible()) {
     await page.getByRole("tab", { name: "备份与密码", exact: true }).click();
   }
@@ -68,7 +68,7 @@ test("download, preview, explicit confirmation, restore, stale tab rejection and
   const stale = await browser.newPage(); await stale.goto(`/trips/${id}`); await stale.getByRole("button", { name: /^修改旅行标题/ }).click(); await stale.locator("#trip-title").fill("恢复前未提交标题");
   await request.patch(`/api/trips/${id}`, { data: { title: "恢复前的新标题" } });
   await page.getByLabel("选择旅行备份").setInputFiles(file);
-  await expect(page.getByRole("heading", { name: "恢复摘要与影响范围" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "用这份备份替换现在的旅行？", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "确认恢复旅行" })).toBeDisabled();
   for (const width of [390, 768, 1440]) {
     await page.setViewportSize({ width, height: 950 }); await page.locator("#data-management").scrollIntoViewIfNeeded();

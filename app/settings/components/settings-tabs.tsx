@@ -7,6 +7,7 @@ const tabs = [
   { id: "sources", label: "地图与联网服务", note: "选地图，看看天气、路线和图片服务能不能用。" },
   { id: "gallery", label: "首页风景", note: "挑选首页和封面用的风景图。" },
   { id: "data-management", label: "备份与密码", note: "备份和恢复旅行数据，查看密码与运行情况。" },
+  { id: "runtime-logs", label: "运行日志", note: "只读查看运行记录，按状态、来源和链路排查问题。" },
 ] as const;
 export type SettingsTabId = (typeof tabs)[number]["id"];
 
@@ -55,6 +56,9 @@ export function SettingsTabs({ panels, preservePanels = true, locked = false }: 
       const panel = document.getElementById(`panel-${active}`);
       const section = document.getElementById(anchor.id);
       const target = section && panel?.contains(section) ? section : panel;
+      for (let parent = target?.parentElement; parent; parent = parent.parentElement) {
+        if (parent instanceof HTMLDetailsElement) parent.open = true;
+      }
       target?.scrollIntoView({ block: "start", behavior: "instant" });
       if (target) {
         if (target !== panel) target.tabIndex = -1;
@@ -94,7 +98,7 @@ export function SettingsTabs({ panels, preservePanels = true, locked = false }: 
             const next = event.key === "Home" ? 0 : event.key === "End" ? tabs.length - 1 : (index + (event.key === forward ? 1 : -1) + tabs.length) % tabs.length;
             select(tabs[next].id); document.getElementById(`tab-${tabs[next].id}`)?.focus({ preventScroll: true });
           }}>{item.label}</button>)}</div>
-      <Link className="settings-btn settings-sidebar-link" data-variant="text" href="/trips">我的旅行</Link>
+      <Link className="settings-btn settings-sidebar-link" data-variant="text" href="/trips">已存旅程</Link>
     </aside>
     {tabs.filter(tab => active === tab.id || (preservePanels && visited.includes(tab.id))).map(tab => <div key={tab.id} className="settings-main" role="tabpanel" id={`panel-${tab.id}`} aria-labelledby={`tab-${tab.id}`} hidden={active !== tab.id} tabIndex={0}>
         <div className="settings-panel-intro"><h2>{tab.label}</h2><p>{locked ? "输入密码后才能修改这里的设置。" : tab.note}</p></div>

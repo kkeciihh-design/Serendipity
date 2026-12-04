@@ -1,3 +1,4 @@
+import { planValidationStatus } from "./plan-review-level";
 import { createHash } from "node:crypto";
 import { Prisma, PrismaClient } from "@prisma/client";
 import { z } from "zod";
@@ -89,7 +90,7 @@ export const adoptBudget = businessOperation(async function adoptBudget(tripId: 
       const warnings = [...new Set([...ctx.plan.validationResults.warnings.filter((warning) =>
         !/^(当前费用(?:草稿合计|合计|区间)|确认预算非常低)/.test(warning)), ...checkedValidation.warnings])];
       const validation = { ...checkedValidation, errors, warnings,
-        status: errors.length ? "invalid" as const : warnings.length ? "needs_review" as const : "valid" as const };
+        status: planValidationStatus(errors, warnings) };
       // Capture the effective state. No generation, price normalization, route query or event mutation.
       const created = await tx.planVersion.create({ data: {
         tripId, versionNumber: ctx.plan.versionNumber + 1, requestRevision: expected.expectedRequestRevision,

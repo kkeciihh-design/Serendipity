@@ -3,12 +3,9 @@ import { businessFetch } from "@/lib/business-fetch";
 
 import {
   BadgeCheck,
-  Banknote,
   ChevronUp,
   CircleAlert,
   CircleHelp,
-  LoaderCircle,
-  RefreshCw,
   RotateCcw,
   Save,
   TriangleAlert,
@@ -32,8 +29,6 @@ import {
 } from "@/lib/budget";
 import type { PlanVersionClient } from "./plan-overview";
 import { useVersionedDraft } from "./use-versioned-draft";
-import { budgetAmountTotal, readBudgetPolicy, type BudgetAmount } from "@/lib/budget-policy";
-import type { BudgetAdoptionPreview } from "@/lib/budget-adoption-service";
 import styles from "./plan-workspace.module.css";
 
 type CostDraft = {
@@ -142,41 +137,6 @@ export function PlanBudget({
       return () => clearTimeout(timeout);
     }
   }, [feedback]);
-  const [adoption, setAdoption] = useState<BudgetAdoptionPreview | null>(null);
-  const [adoptionBusy, setAdoptionBusy] = useState(false);
-  const [adoptionMessage, setAdoptionMessage] = useState("");
-  const [adoptionTone, setAdoptionTone] = useState<"success" | "error">("success");
-  const policy = readBudgetPolicy(plan.requestSnapshot);
-  const showAmount = (amount: BudgetAmount | null) => {
-    if (!amount) return "还没定";
-    const total = budgetAmountTotal(amount, plan.requestSnapshot.travelerCount);
-    return amount.scope === "per_person"
-      ? `人均 ¥${formatMoneyValue(amount.amountCents)}，${total === null ? "人数定了再算总数" : `一共 ¥${formatMoneyValue(total)}`}`
-      : `一共 ¥${formatMoneyValue(amount.amountCents)}`;
-  };
-  const currentAdoption = adoption?.capture.planId === plan.id && adoption.capture.expectedEditRevision === plan.editRevision ? adoption : null;
-  const checkBudget = async () => {
-    setAdoptionBusy(true); setAdoptionMessage(""); setAdoption(null);
-    try {
-      const response = await businessFetch(`/api/trips/${tripId}/budget-adoption?planVersion=${plan.versionNumber}&editRevision=${plan.editRevision}`);
-      if (!response.ok) throw new Error(await readApiError(response, "没能核对最新预算，行程没有改动。稍后再试一次。"));
-      setAdoption(await response.json() as BudgetAdoptionPreview);
-    } catch (error) { setAdoptionTone("error"); setAdoptionMessage(error instanceof Error ? error.message : "暂时没能核对预算，稍后再试。"); }
-    finally { setAdoptionBusy(false); }
-  };
-  const applyBudget = async () => {
-    if (!currentAdoption?.canApply) return;
-    setAdoptionBusy(true); setAdoptionMessage("");
-    try {
-      const response = await businessFetch(`/api/trips/${tripId}/budget-adoption`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(currentAdoption.capture) });
-      if (!response.ok) throw new Error(await readApiError(response, "没能更新预算，行程没有改动。稍后再试一次。"));
-      const { plan: saved } = await response.json() as { plan: PlanVersionClient };
-      onSaved(saved); setAdoption(null);
-      setAdoptionTone("success");
-      setAdoptionMessage(`已按第 ${saved.requestRevision} 次修改的需求更新预算，存为第 ${saved.versionNumber} 版；行程安排和已确认的事项都没动。`);
-    } catch (error) { setAdoption(null); setAdoptionTone("error"); setAdoptionMessage(error instanceof Error ? error.message : "没能更新预算，行程没有改动。重新核对一次再试。"); }
-    finally { setAdoptionBusy(false); }
-  };
 
   const summary = useMemo(
     () => calculateBudgetSummary(plan.costs, plan.requestSnapshot),
@@ -391,17 +351,13 @@ export function PlanBudget({
           <dl className="mt-4 grid grid-cols-2 gap-x-6 gap-y-2 text-small sm:grid-cols-4">
             <div><dt className="text-caption text-ink-tertiary">人均</dt><dd className="text-body text-ink tabular-nums">{perPersonRange ?? "人数未定"}</dd></div>
             <div><dt className="text-caption text-ink-tertiary">人数</dt><dd className="text-body text-ink tabular-nums">{summary.factors.travelerCount} 人</dd></div>
-            <div><dt className="text-caption text-ink-tertiary">房间</dt><dd className="text-body text-ink tabular-nums">{plan.costs.some((cost) => cost.roomCount !== undefined) ? "房间按每笔住宿计" : `按 ${summary.factors.roomCount} 间房估算`}</dd></div>
+            <div><dt className="text-caption text-ink-tertiary">房间</dt><dd className="text-body text-ink tabular-nums">{plan.costs.some((cost) => cost.roomCount !== undefined) ? "按每笔住宿计" : `按 ${summary.factors.roomCount} 间房估算`}</dd></div>
             <div><dt className="text-caption text-ink-tertiary">晚数</dt><dd className="text-body text-ink tabular-nums">{summary.factors.nightCount} 晚</dd></div>
             <div><dt className="text-caption text-ink-tertiary">总预算</dt><dd className="text-body text-ink tabular-nums">{summary.budgetTargetCents === null ? "还没定预算" : formatMoneyRange(summary.budgetTargetCents, summary.budgetTargetCents)}</dd></div>
             <div><dt className="text-caption text-ink-tertiary">已付</dt><dd className="text-body text-ink tabular-nums">{formatMoneyRange(summary.paidMinCents, summary.paidMinCents)}</dd></div>
           </dl>
           {plan.costs.length > 0 && chartCategories.length > 0 ? <div className={styles.budgetBar} aria-hidden="true" data-testid="budget-category-bar">{chartCategories.map((category) => <span key={category.category} className="budget-category-swatch" data-category={category.category} style={{ flex: category.maxTotalCents }} />)}</div> : null}
           {summary.pendingItemCount > 0 ? <span className={`mt-3 ${pendingBadge}`}>{summary.pendingItemCount} 笔待确认</span> : null}
-          <p className="mt-2 text-small text-ink-secondary">
-            {summary.unknownItemCount > 0 && <a href="#plan-budget-items-title" className="mr-3 font-medium text-warning underline underline-offset-3">{summary.unknownItemCount} 笔还没填金额，去补上</a>}
-            点一笔费用，就能改金额和付款状态。
-          </p>
         </section>
 
         {plan.costs.length > 0 ? <section aria-labelledby="plan-budget-categories-title" className="rounded-xl border border-line bg-surface p-6">
@@ -415,42 +371,11 @@ export function PlanBudget({
                   <span className="font-normal text-ink-tertiary">{category.itemCount} 笔</span>
                 </dt>
                 <dd className="mt-2 text-body font-semibold text-ink tabular-nums">{formatMoneyRange(category.minTotalCents, category.maxTotalCents)}</dd>
-                {category.unknownItemCount > 0 ? <dd className="mt-2 text-caption text-warning">{category.unknownItemCount} 笔没填金额</dd> : null}
               </div>
             ))}
           </dl>
         </section> : null}
 
-        <section data-review="budget-adoption" aria-labelledby="plan-budget-policy-title" aria-busy={adoptionBusy || isSaving} className="rounded-xl border border-line bg-surface p-6">
-          <div className="flex items-center justify-between gap-3">
-            <h3 id="plan-budget-policy-title" className="text-title font-semibold text-ink">这一版的预算</h3>
-            {canEdit ? <button type="button" data-review="budget-check" disabled={adoptionBusy || isSaving} onClick={checkBudget} className="inline-flex h-(--control-h-sm) items-center gap-1.5 rounded-lg border border-line bg-surface px-3 text-label text-ink hover:bg-hover active:bg-pressed focus-visible:shadow-ring-focus disabled:bg-sunken disabled:text-ink-disabled">
-              {adoptionBusy ? <LoaderCircle aria-hidden="true" className="size-4 animate-spin motion-reduce:animate-none" /> : <RefreshCw aria-hidden="true" className="size-4" />}
-              {adoptionBusy ? "正在核对…" : "核对最新预算"}
-            </button> : null}
-          </div>
-          <dl className="mt-4 grid grid-cols-[auto_minmax(0,1fr)] gap-x-6 gap-y-3 text-body">
-            <dt className="text-ink-secondary">计划花费：</dt>
-            <dd className="text-ink tabular-nums">{showAmount(policy.target)}{policy.target && policy.target.source.quote ? <span className="mt-1 block text-caption text-ink-tertiary">你说过：「{policy.target.source.quote}」</span> : null}</dd>
-            <dt className="text-ink-secondary">最多不超过：</dt>
-            <dd className="text-ink tabular-nums">{showAmount(policy.hardLimit)}{policy.hardLimit && policy.hardLimit.source.quote ? <span className="mt-1 block text-caption text-ink-tertiary">你说过：「{policy.hardLimit.source.quote}」</span> : null}</dd>
-          </dl>
-          <p className="mt-3 text-caption text-ink-tertiary">按第 {plan.requestRevision} 次修改的需求</p>
-          {policy.legacyConflicts?.length ? <p className="mt-3 rounded-lg bg-danger-bg px-4 py-3 text-small text-danger">之前定的上限和现在的说法对不上，去需求里确认一下。</p> : null}
-          {currentAdoption ? <div className="mt-4 space-y-3 rounded-lg bg-sunken p-4 text-small">
-            {currentAdoption.diff.budgetChanged ? <>
-              <p className="text-label text-ink">第 {currentAdoption.capture.expectedRequestRevision} 次修改后的预算</p>
-              <dl className="mt-4 grid grid-cols-[auto_minmax(0,1fr)] gap-x-6 gap-y-3 text-body">
-                <dt className="text-ink-secondary">计划花费：</dt><dd className="text-ink tabular-nums">{showAmount(policy.target)} <span className="text-ink-tertiary">→</span> <span className="font-semibold">{showAmount(currentAdoption.after.target)}</span></dd>
-                <dt className="text-ink-secondary">最多不超过：</dt><dd className="text-ink tabular-nums">{showAmount(policy.hardLimit)} <span className="text-ink-tertiary">→</span> <span className="font-semibold">{showAmount(currentAdoption.after.hardLimit)}</span></dd>
-              </dl>
-            </> : <p>预算没有变化，不用更新。</p>}
-            {currentAdoption.errors.map((error) => <p key={error} className="text-small text-danger">{error}</p>)}
-            {currentAdoption.summary.unknownItemCount ? <p className="text-small text-warning">还有 {currentAdoption.summary.unknownItemCount} 笔费用没填金额，最后会不会超出上限还说不准。</p> : null}
-            {currentAdoption.diff.budgetChanged ? <div className="flex justify-end gap-2 pt-1"><button type="button" disabled={adoptionBusy || !currentAdoption.canApply} onClick={applyBudget} className="inline-flex h-(--control-h-md) items-center rounded-lg bg-accent px-4 text-label text-accent-fg hover:bg-accent-hover active:bg-accent-active focus-visible:shadow-ring-focus disabled:bg-sunken disabled:text-ink-disabled">只更新预算</button></div> : null}
-          </div> : null}
-          {adoptionMessage ? <p role={adoptionTone === "error" ? "alert" : "status"} className={adoptionTone === "error" ? "mt-2 rounded-lg bg-danger-bg px-4 py-3 text-small text-danger" : "mt-2 text-small text-success"}>{adoptionMessage}</p> : null}
-        </section>
       </div>
       <div className="min-w-0 space-y-5 lg:col-span-7">
         <section aria-labelledby="plan-budget-items-title" className="rounded-xl border border-line bg-surface p-6">
@@ -467,7 +392,7 @@ export function PlanBudget({
                 <div key={group.category}>
                   <h4 className="flex flex-wrap items-center justify-between gap-2 pt-6 pb-2 text-title font-semibold text-ink">
                     <span className="flex items-center gap-2"><span aria-hidden="true" className="budget-category-swatch h-4 w-1 rounded-full" data-category={group.category} />{costCategoryLabels[group.category]}</span>
-                    <span className="ml-auto text-body text-right text-ink-secondary tabular-nums">{formatMoneyRange(group.subtotal.minTotalCents, group.subtotal.maxTotalCents)}{group.subtotal.unknownItemCount > 0 && <span className={`ml-2 ${pendingBadge}`}>{group.subtotal.unknownItemCount} 笔没填金额</span>}</span>
+                    <span className="ml-auto text-body text-right text-ink-secondary tabular-nums">{formatMoneyRange(group.subtotal.minTotalCents, group.subtotal.maxTotalCents)}</span>
                   </h4>
                   <ul className="budget-cost-list mt-1 divide-y divide-line-hairline" data-testid="budget-cost-list">
                     {group.costs.map((cost) => {
@@ -476,7 +401,7 @@ export function PlanBudget({
                       return (
                         <li key={cost.id} className="min-w-0 has-[[aria-expanded=true]]:rounded-lg has-[[aria-expanded=true]]:bg-selected">
                           <button type="button" onClick={() => { setSelectedCostId(selectedCostId === cost.id ? null : cost.id); setFeedback(null); setErrors({}); }} aria-expanded={selectedCostId === cost.id} className="grid w-full min-w-0 grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-4 gap-y-1 rounded-lg px-3 py-3 text-left transition-colors duration-(--dur-fast) ease-(--ease-standard) hover:bg-hover active:bg-pressed aria-expanded:bg-transparent focus-visible:shadow-ring-focus">
-                            <span className="break-words text-body font-medium text-ink">{linkedEvent?.title ?? "这项安排已删除"}{cost.eventRemoved ? <span className="ml-2 text-caption text-warning">安排已删除，费用还在</span> : null}</span>
+                            <span className="break-words text-body font-medium text-ink">{linkedEvent?.title ?? "原安排费用"}</span>
                             <span className="text-body font-semibold text-ink tabular-nums text-right">{formatMoneyRange(line.minCents, line.maxCents)}</span>
                             <span className="text-small text-ink-tertiary tabular-nums">{cost.unit !== "one_time" ? <>
                               {cost.unitAmountCents === null ? <span className={pendingBadge}>没填金额</span> : <>{formatMoneyRange(cost.unitAmountCents, cost.unitAmountMaxCents)}/{cost.unit === "per_person" ? "人" : cost.unit === "per_room_per_night" ? "间·晚" : cost.unit === "per_night" ? "晚" : "张"}</>}
@@ -497,7 +422,6 @@ export function PlanBudget({
               ))}
           </div>}
         </section>
-        {summary.removedEventItemCount > 0 ? <p className="flex items-start gap-2 text-small text-ink-secondary"><Banknote aria-hidden="true" className="mt-1 size-4 shrink-0 text-accent" />{summary.removedEventItemCount} 笔费用对应的安排已删除，金额仍算在合计里；已付的钱记得自己去退。</p> : null}
       </div>
     </div>
   );

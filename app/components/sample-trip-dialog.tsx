@@ -20,7 +20,7 @@ const TripIntroduction = memo(function TripIntroduction({ trip, mode, titleId }:
   return <>
     <div className={styles.cover} data-testid="sample-trip-cover" data-aesthetic={mode}>
       <div className={styles.landscape} aria-hidden="true">
-        {mode === "photo" && photo ? <Image src={photo.src} alt="" fill sizes="(max-width: 639px) 100vw, 880px" className={styles.photo} style={{ objectPosition: photo.position }} /> : <LandscapeSketch name={trip.destination} scene={trip.destinationLatin.toLowerCase()} crop="card" className={styles.sketch} />}
+        {mode === "photo" && photo ? <Image src={photo.src} alt="" fill sizes="(max-width: 639px) 92px, 220px" className={styles.photo} style={{ objectPosition: photo.position }} /> : <LandscapeSketch name={trip.destination} scene={trip.destinationLatin.toLowerCase()} crop="card" className={styles.sketch} />}
       </div>
       <div className={styles.coverText}>
         <p className={styles.eyebrow}>{trip.duration}</p>
@@ -128,7 +128,7 @@ export function SampleTripDialog({ trip, mode, onClose, onStartPlanning }: {
       <div className={styles.dialog}>
       <button type="button" className={styles.close} aria-label="关闭完整规划" onClick={onClose}><X size={20} strokeWidth={1.5} aria-hidden="true" /></button>
 
-      <div ref={scrollRef} className={styles.scrollArea}>
+      <div ref={scrollRef} className={styles.scrollArea} data-review="sample-scroll">
         <TripIntroduction trip={trip} mode={mode} titleId={`${id}-title`} />
 
         <div data-review="sample-sections" ref={tabsRef} className={styles.sectionTabs} role="tablist" tabIndex={-1} aria-label="规划内容" onKeyDown={moveTabFocus}>
@@ -202,7 +202,7 @@ export function SampleTripDialog({ trip, mode, onClose, onStartPlanning }: {
           <p id={`${id}-note`} className={styles.sampleNote}>时间和花费只是参考，出发前按当季开放时间和车次再调整。</p>
         </div>
       </div>
-      <footer className={styles.planningFooter}>
+      <footer className={styles.planningFooter} data-review="sample-planning-footer">
         <p>把这份样本的需求填进首页输入框，改几句就能开始。</p>
         <button type="button" className={`${styles.planButton} ${styles["app-primary-cta"]} app-primary-cta`} onClick={onStartPlanning}>规划类似旅程</button>
       </footer>

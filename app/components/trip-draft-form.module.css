@@ -101,8 +101,11 @@
 
 .card[aria-busy="true"] .textarea { color: var(--stage-fg-secondary); }
 
-.restoreNote { display: flex; align-items: center; gap: var(--space-2); font-size: var(--fs-small); color: var(--stage-fg-secondary); }
-.restoreNote > button { min-height: var(--touch-min); color: var(--stage-fg); text-decoration: underline; text-underline-offset: 3px; }
+.restoreNote { display: flex; align-items: center; gap: var(--space-2); font-size: var(--fs-small); color: #64748b; }
+.restoreNote > button { min-height: var(--touch-min); padding-inline: 12px; border-radius: 999px; color: #0ea5e9; text-underline-offset: 3px; cursor: pointer; }
+.restoreNote > button:hover:not(:disabled) { color: #0369a1; text-decoration: underline; }
+.restoreNote > button:focus-visible { outline: 2px solid #0ea5e9; outline-offset: 3px; border-radius: 4px; }
+.restoreNote > button:disabled { cursor: not-allowed; }
 
 .actions {
   display: grid;
@@ -158,17 +161,17 @@
 
 .planningProgress {
   margin-top: var(--space-3);
-  color: var(--stage-fg-secondary);
+  color: #64748b;
   font-size: var(--fs-caption);
   line-height: var(--lh-caption);
 }
 .planningProgress > div:first-child { display: flex; justify-content: space-between; gap: var(--space-3); font-weight: var(--fw-semibold); }
-.planningProgress > div:first-child > span:last-child { color: var(--stage-fg-secondary); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.planningProgress > div:first-child > span:last-child { color: #64748b; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .progressTrack { display: flex; gap: var(--space-1); margin-block: var(--space-2); }
-.progressTrack > span { height: var(--space-1); flex: 1; border-radius: var(--radius-full); background: var(--stage-line);
+.progressTrack > span { height: var(--space-1); flex: 1; border-radius: var(--radius-full); background: #e2e8f0;
   transition: background-color var(--dur-base) var(--ease-standard); }
-.progressTrack > span[data-active="true"] { background: var(--stage-accent); }
-.planningProgress > p { color: var(--stage-fg-secondary); font-size: var(--fs-caption); }
+.progressTrack > span[data-active="true"] { background: linear-gradient(90deg, #0ea5e9, #14b8a6); }
+.planningProgress > p { color: #64748b; font-size: var(--fs-caption); }
 
 .quickPrompts {
   display: flex;
@@ -238,6 +241,6 @@
   .inner { padding: var(--space-3) var(--space-4); }
   .actions { grid-template-columns: minmax(0, 1fr) auto; }
   .saveButton { grid-column: 1 / -1; }
-  .quickPrompts { flex-wrap: nowrap; overflow-x: auto; scroll-snap-type: x proximity; padding-bottom: var(--space-1); }
+  .quickPrompts { flex-wrap: nowrap; justify-content: flex-start; overflow-x: auto; scroll-snap-type: x proximity; scroll-padding-inline: var(--space-4); padding-inline: var(--space-4); padding-bottom: var(--space-1); mask-image: linear-gradient(90deg, transparent, #000 var(--space-3), #000 calc(100% - var(--space-3)), transparent); }
   .prompt { flex: none; scroll-snap-align: start; }
 }

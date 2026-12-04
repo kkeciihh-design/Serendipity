@@ -2,7 +2,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { createHash } from "node:crypto";
 import { database as db } from "./database";
-import type { APIRequestContext } from "@playwright/test";
+import type { APIRequestContext, Download } from "@playwright/test";
 import { test, expect } from "./fixtures";
 import { longImageFixture } from "../helpers/long-image-fixtures";
 import { verificationEvidenceDirectory } from "../helpers/evidence-directory";
@@ -20,7 +20,8 @@ async function seed(request: APIRequestContext, days = 2) {
   await db.trip.update({ where: { id: trip.id }, data: { currentPlanVersionId: plan.id, status: "planned" } });
   return { id: trip.id as string, p, planId: plan.id };
 }
-for (const days of [2, 4]) test(`${days} day images: full previews, exact PNG downloads, responsive layouts and reopen`, async ({ page, request, browser }) => {
+for (const days of [2, 4]) test(`${days} day images: thumbnail grid, lightbox, exact PNG downloads, responsive layouts and reopen`, async ({ page, request, browser }) => {
+  test.setTimeout(120_000);
   const trip = await seed(request, days), endpoint = `/api/trips/${trip.id}/exports`;
   await page.goto(`/trips/${trip.id}/image`);
   await page.getByRole("button", { name: "生成长图" }).click();
@@ -41,12 +42,115 @@ for (const days of [2, 4]) test(`${days} day images: full previews, exact PNG do
     const response = await request.get(`${endpoint}/${file.id}?part=${part.index}`); expect(response.headers()["content-type"]).toBe("image/png");
     expect(response.headers()["cache-control"]).toBe("no-store");
   }
+  const thumbnails = page.getByTestId("long-image-thumbnail");
+  await expect(thumbnails).toHaveCount(file.parts.length);
   for (const width of [390, 768, 1440]) {
     await page.setViewportSize({ width, height: 900 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    expect(await page.getByTestId("long-image-grid").evaluate(element => getComputedStyle(element).gridTemplateColumns.split(" ").length)).toBeGreaterThanOrEqual(2);
+    for (const thumbnail of await thumbnails.all()) {
+      const bounds = await thumbnail.boundingBox();
+      expect(bounds!.height).toBeGreaterThanOrEqual(44);
+      expect(bounds!.height).toBeLessThanOrEqual(226);
+      expect(bounds!.width).toBeLessThan(width / 2);
+    }
     await page.screenshot({ path: path.join(output, `${days}days-ui-${width}.png`) });
   }
-  await page.getByLabel("显示座位号").check(); await expect(page.getByText("设置改过了，下面还是旧的图。点「生成长图」更新。", { exact: true })).toBeVisible();
+  await thumbnails.first().click();
+  const lightbox = page.getByTestId("long-image-dialog");
+  await expect(lightbox).toBeVisible();
+  await expect(lightbox).toHaveJSProperty("open", true);
+  await expect(lightbox.getByRole("button", { name: "上一张", exact: true })).toBeDisabled();
+  await expect(lightbox.getByRole("img")).toHaveJSProperty("naturalWidth", 1080);
+  const imageScroll = page.getByTestId("long-image-lightbox-scroll");
+  expect(await imageScroll.evaluate(element => getComputedStyle(element).overflowY)).toBe("auto");
+  expect(await imageScroll.evaluate(element => element.scrollHeight > element.clientHeight)).toBe(true);
+  await imageScroll.evaluate(element => { element.scrollTop = 100; });
+  expect(await imageScroll.evaluate(element => element.scrollTop)).toBeGreaterThan(0);
+  if (file.parts.length > 1) {
+    await lightbox.getByRole("button", { name: "下一张", exact: true }).click();
+    await expect(lightbox.getByRole("heading")).toContainText(`第 2 / ${file.parts.length} 张`);
+    expect(await imageScroll.evaluate(element => element.scrollTop)).toBe(0);
+    await lightbox.getByRole("button", { name: "上一张", exact: true }).click();
+    await expect(lightbox.getByRole("heading")).toContainText(`第 1 / ${file.parts.length} 张`);
+  }
+  const lightboxDownload = page.waitForEvent("download");
+  await lightbox.getByRole("link", { name: "下载此张", exact: true }).click();
+  const originalDownload = await lightboxDownload, originalTarget = path.join(output, `${days}days-lightbox.png`);
+  await originalDownload.saveAs(originalTarget);
+  expect(createHash("sha256").update(await fs.readFile(originalTarget)).digest("hex")).toBe(file.parts[0].sha256);
+  await page.keyboard.press("Escape");
+  await expect(lightbox).toBeHidden();
+  await expect(thumbnails.first()).toBeFocused();
+  await thumbnails.last().click();
+  await expect(lightbox.getByRole("button", { name: "下一张", exact: true })).toBeDisabled();
+  await lightbox.getByRole("button", { name: "关闭长图预览", exact: true }).click();
+  await expect(lightbox).toBeHidden();
+  await expect(thumbnails.last()).toBeFocused();
+
+  const downloadGroup = page.getByRole("group", { name: "长图下载", exact: true });
+  const allDownloads: Download[] = [];
+  const collectDownload = (download: Download) => { allDownloads.push(download); };
+  page.on("download", collectDownload);
+  try {
+    await downloadGroup.getByRole("button", { name: /^下载全部/ }).click();
+    await expect(downloadGroup.getByRole("status")).toHaveText(`已发起全部 ${file.parts.length} 张下载`);
+    await expect.poll(() => allDownloads.length).toBe(file.parts.length);
+    for (const [index, download] of allDownloads.entries()) {
+      expect(download.suggestedFilename()).toBe(file.parts[index].filename);
+      const target = path.join(output, `${days}days-all-${index + 1}.png`);
+      await download.saveAs(target);
+      expect(createHash("sha256").update(await fs.readFile(target)).digest("hex")).toBe(file.parts[index].sha256);
+    }
+  } finally { page.off("download", collectDownload); }
+
+  if (days === 4) {
+    const secondPart = `**${endpoint}/${file.id}?part=${file.parts[1].index}&download=1`;
+    for (const response of [
+      { status: 503, body: "Unavailable" },
+      { status: 200, contentType: "application/json", body: '{"error":"Not an image"}' },
+    ]) {
+      await page.route(secondPart, route => route.fulfill(response));
+      await downloadGroup.getByRole("button", { name: /^下载全部/ }).click();
+      await expect(downloadGroup.getByRole("alert")).toContainText(`第 ${file.parts[1].index} 张没能下载。已发起 1 / ${file.parts.length} 张下载`);
+      await page.unroute(secondPart);
+    }
+    for (const stop of ["timeout", "cancel", "unmount"]) {
+      let release = () => {};
+      const gate = new Promise<void>(resolve => { release = resolve; });
+      let paused = false;
+      await page.route(secondPart, async route => { paused = true; await gate; await route.continue().catch(() => {}); });
+      try {
+        if (stop === "unmount") await page.evaluate(prefix => {
+          sessionStorage.removeItem("long-image-download-aborted");
+          const originalFetch = window.fetch;
+          window.fetch = (input, init) => {
+            if (typeof input === "string" && input.startsWith(prefix) && input.endsWith("&download=1")) {
+              init?.signal?.addEventListener("abort", () => sessionStorage.setItem("long-image-download-aborted", "yes"), { once: true });
+            }
+            return originalFetch.call(window, input, init);
+          };
+        }, `${endpoint}/${file.id}`);
+        await downloadGroup.getByRole("button", { name: /^下载全部/ }).click();
+        await expect.poll(() => paused).toBe(true);
+        await expect(downloadGroup.getByRole("status")).toHaveText(`已发起 1 / ${file.parts.length} 张下载`);
+        if (stop === "timeout") {
+          await expect(downloadGroup.getByRole("alert")).toContainText(`第 ${file.parts[1].index} 张没能下载。已发起 1 / ${file.parts.length} 张下载`, { timeout: 25_000 });
+        } else if (stop === "cancel") {
+          await downloadGroup.getByRole("button", { name: "取消下载", exact: true }).click();
+          await expect(downloadGroup.getByRole("status")).toHaveText(`已取消，已发起 1 / ${file.parts.length} 张下载`);
+          await expect(downloadGroup.getByRole("button", { name: /^下载全部/ })).toBeEnabled();
+        } else {
+          await page.getByRole("navigation", { name: "导出格式", exact: true }).getByRole("link", { name: "文字导出", exact: true }).click();
+          await expect(page).toHaveURL(`/trips/${trip.id}/text`);
+          await expect.poll(() => page.evaluate(() => sessionStorage.getItem("long-image-download-aborted"))).toBe("yes");
+        }
+      } finally { release(); await page.unroute(secondPart); }
+    }
+    await page.goto(`/trips/${trip.id}/image`);
+    await expect(thumbnails).toHaveCount(file.parts.length);
+  }
+  await page.getByLabel("隐藏住址与座位号", { exact: true }).uncheck(); await expect(page.getByText("设置改过了，下面还是旧的图。点「生成长图」更新。", { exact: true })).toBeVisible();
   expect((await (await request.get(`${endpoint}?kind=long-image`)).json()).files).toHaveLength(1);
   const reopened = await browser.newContext(); const p2 = await reopened.newPage(); await p2.goto(`/trips/${trip.id}/image`);
   await expect(p2.getByRole("region", { name: "预览" })).toContainText(`共 ${file.parts.length} 张`);
@@ -79,8 +183,9 @@ test("unconfirmed map authorization preserves the document with an explicit down
   expect(document).toContain("地图来源离线许可尚未确认");
   expect(document).toContain("当日访问顺序（无地图）");
   expect([...new Set(downgraded.parts!.flatMap(part => part.eventIds))].sort()).toEqual(trip.p.events.map(event => event.id).sort());
-  await page.getByLabel("附上位置示意图").uncheck(); await page.getByRole("button", { name: "生成长图" }).click();
-  await expect(page.getByRole("region", { name: "导出设置", exact: true }).getByRole("status")).toContainText("已生成", { timeout: 50_000 });
+  // The UI always includes maps; the API still supports an explicit no-map export.
+  const noMap = await request.post(endpoint, { data: { expectedPlanVersion: 1, format: "long-image", options: {}, imageContent: { includeMap: false, includePhotos: true } } });
+  expect(noMap.status()).toBe(201);
   const { files } = await (await request.get(`${endpoint}?kind=long-image`)).json();
   expect(files).toHaveLength(2);
   expect(files[0].mapCapability).toMatchObject({ requested: false, days: [

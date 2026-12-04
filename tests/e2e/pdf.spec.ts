@@ -18,25 +18,37 @@ async function seed(request: APIRequestContext, days = 2) {
   await db.trip.update({ where: { id: trip.id }, data: { currentPlanVersionId: plan.id, status: "planned" } });
   return { id: trip.id as string, p, planId: plan.id };
 }
-for (const days of [2, 4]) test(`${days} day PDF: privacy confirmation, exact download, preview, responsive layouts and reopen`, async ({ page, request, browser }) => {
+for (const days of [2, 4]) test(`${days} day PDF: simple privacy switch, exact download, preview, responsive layouts and reopen`, async ({ page, request, browser }) => {
   const trip = await seed(request, days), endpoint = `/api/trips/${trip.id}/exports`;
   await page.goto(`/trips/${trip.id}/pdf`);
-  await expect(page.getByRole("button", { name: "生成 PDF" })).toBeDisabled();
-  await page.getByLabel("确认按以上隐私设置导出").check(); await page.getByRole("button", { name: "生成 PDF" }).click();
+  const settings = page.getByRole("region", { name: "导出设置", exact: true });
+  await expect(settings.getByRole("combobox")).toHaveCount(1);
+  await expect(settings.getByRole("checkbox")).toHaveCount(1);
+  await expect(page.getByLabel("隐藏住址与座位号")).toBeChecked();
+  await expect(page.getByRole("button", { name: "生成 PDF" })).toBeEnabled();
+  await page.getByRole("button", { name: "生成 PDF" }).click();
   await expect(page.getByRole("region", { name: "导出设置" }).getByRole("status")).toContainText("已生成", { timeout: 50_000 });
   const { files } = await (await request.get(`${endpoint}?kind=pdf`)).json(), file = files[0];
   expect(file.pdfContent.mode).toBe("complete"); expect(file.pdf.pages).toBeGreaterThan(1); expect(file.pdf.pages).toBeLessThanOrEqual(days * 4);
   expect(file.pdf.eventIds.sort()).toEqual(trip.p.events.map((e) => e.id).sort());
-  await expect(page.locator('iframe[title="PDF 旅行手册预览"]')).toHaveAttribute("src", /^blob:/);
+  await expect(page.locator('object[title="PDF 旅行手册预览"]')).toHaveAttribute("data", endpoint + "/" + file.id + "#view=FitH");
   const promise = page.waitForEvent("download"); await page.getByRole("link", { name: "下载 PDF", exact: true }).click();
   const download = await promise, target = path.join(output, `${days}days.pdf`); await download.saveAs(target);
   expect(createHash("sha256").update(await fs.readFile(target)).digest("hex")).toBe(file.sha256);
   const response = await request.get(`${endpoint}/${file.id}`); expect(response.headers()["content-type"]).toBe("application/pdf"); expect(response.headers()["cache-control"]).toBe("no-store");
   for (const width of [390, 768, 1440]) {
     await page.setViewportSize({ width, height: 900 }); expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    if (width === 390) {
+      await expect(page.getByText("PDF 已准备好", { exact: true })).toBeVisible();
+      await expect(page.locator('object[title="PDF 旅行手册预览"]')).toHaveCount(0);
+    } else await expect(page.locator('object[title="PDF 旅行手册预览"]')).toBeVisible();
+    await page.getByRole("region", { name: "预览", exact: true }).scrollIntoViewIfNeeded();
     await page.screenshot({ path: path.join(output, `${days}days-ui-${width}.png`) });
   }
-  await page.getByLabel("显示座位号").check(); await expect(page.getByLabel("确认按以上隐私设置导出")).not.toBeChecked();
+  await page.getByRole("button", { name: "预览空白？切换为文件卡片", exact: true }).click();
+  await expect(page.getByText("PDF 已准备好", { exact: true })).toBeVisible();
+  await expect(page.locator('object[title="PDF 旅行手册预览"]')).toHaveCount(0);
+  await page.getByLabel("隐藏住址与座位号").uncheck();
   await expect(page.getByText("设置改过了，下面还是旧文件。点「生成 PDF」更新。", { exact: true })).toBeVisible();
   const context = await browser.newContext(); const fresh = await context.newPage(); await fresh.goto(`/trips/${trip.id}/pdf`);
   await expect(fresh.getByRole("region", { name: "预览" })).toContainText(`共 ${file.pdf.pages} 页`);
@@ -52,15 +64,16 @@ for (const days of [2, 4]) test(`${days} day PDF: privacy confirmation, exact do
 test("AI coordinates need no manual confirmation; preview failure recovers; invalid requests and trip isolation", async ({ page, request }) => {
   const trip = await seed(request), endpoint = `/api/trips/${trip.id}/exports`;
   await db.planVersion.update({ where: { id: trip.planId }, data: { places: "[]", events: JSON.stringify(trip.p.events.map((e) => ({ ...e, placeId: null, latitude: 24.91, longitude: 118.58 }))) } });
-  await page.goto(`/trips/${trip.id}/pdf`); await page.getByLabel("确认按以上隐私设置导出").check(); await page.getByRole("button", { name: "生成 PDF" }).click();
+  await page.goto(`/trips/${trip.id}/pdf`); await page.getByRole("button", { name: "生成 PDF" }).click();
   await expect(page.getByRole("region", { name: "导出设置" }).getByRole("status")).toContainText("已生成", { timeout: 50_000 });
   expect((await (await request.get(`${endpoint}?kind=pdf`)).json()).files[0].pdfContent.mode).toBe("complete");
-  await page.getByLabel("手册内容").selectOption("simplified"); await page.getByLabel("确认按以上隐私设置导出").check(); await page.getByRole("button", { name: "生成 PDF" }).click();
-  await expect(page.getByRole("region", { name: "导出设置", exact: true }).getByRole("status")).toContainText("已生成", { timeout: 50_000 });
+  const simplified = await request.post(endpoint, { data: { expectedPlanVersion: 1, format: "pdf", options: {}, pdfContent: { mode: "simplified", includePhotos: true } } });
+  expect(simplified.status()).toBe(201);
+  await page.reload();
   const { files } = await (await request.get(`${endpoint}?kind=pdf`)).json(); expect(files[0].pdfContent.mode).toBe("simplified");
   await page.route(`**/exports/${files[0].id}`, (route) => route.abort()); await page.reload();
   await expect(page.getByLabel("预览").getByRole("alert")).toContainText("预览没能显示出来。可以重新加载，或直接下载 PDF 查看。"); await page.unroute(`**/exports/${files[0].id}`);
-  await page.getByRole("button", { name: "重新加载" }).click(); await expect(page.locator('iframe[title="PDF 旅行手册预览"]')).toHaveAttribute("src", /^blob:/);
+  await page.getByRole("button", { name: "重新加载" }).click(); await expect(page.locator('object[title="PDF 旅行手册预览"]')).toHaveAttribute("data", endpoint + "/" + files[0].id + "#view=FitH");
   expect((await request.post(endpoint, { data: { expectedPlanVersion: 99, format: "pdf", options: {} } })).status()).toBe(409);
   expect((await request.post(endpoint, { data: { expectedPlanVersion: 1, format: "pdf", options: { dates: ["1999-01-01"] } } })).status()).toBe(400);
   expect((await request.post(endpoint, { data: { expectedPlanVersion: 1, format: "pdf", options: {}, pdfContent: { url: "file:///private" } } })).status()).toBe(400);
@@ -73,7 +86,7 @@ test("PDF and PNG share browser limit; selected date, immutable history and trip
   expect(responses.map((r) => r.status()).sort()).toEqual([201, 429]);
   const result = await request.post(endpoint, { data: { expectedPlanVersion: 1, format: "pdf", options: {} } }); expect(result.status()).toBe(201);
   const old = (await result.json()).file, bytes = await (await request.get(`${endpoint}/${old.id}`)).body();
-  await page.goto(`/trips/${trip.id}/pdf`); await page.getByLabel("导出日期").selectOption(trip.p.requestSnapshot.endDate!); await page.getByLabel("确认按以上隐私设置导出").check();
+  await page.goto(`/trips/${trip.id}/pdf`); await page.getByLabel("导出日期").selectOption(trip.p.requestSnapshot.endDate!);
   const generation = page.waitForResponse(response => response.url().endsWith(endpoint) && response.request().method() === "POST", { timeout: 50_000 });
   await page.getByRole("button", { name: "生成 PDF" }).click();
   const generated = await generation; expect(generated.status()).toBe(201);
@@ -82,4 +95,37 @@ test("PDF and PNG share browser limit; selected date, immutable history and trip
   expect(await (await request.get(`${endpoint}/${old.id}`)).body()).toEqual(bytes);
   expect((await (await request.get(`${endpoint}?kind=text`)).json()).files).toHaveLength(0);
   await request.delete(`/api/trips/${trip.id}`); expect((await request.get(`${endpoint}/${old.id}`)).status()).toBe(404);
+});
+
+test("unsupported PDF viewers show file details and working open/download actions", async ({ page, request }) => {
+  const trip = await seed(request), endpoint = `/api/trips/${trip.id}/exports`;
+  const response = await request.post(endpoint, { data: { expectedPlanVersion: 1, format: "pdf", options: {} } });
+  expect(response.status()).toBe(201);
+  const { file } = await response.json();
+  await page.addInitScript(() => Object.defineProperty(navigator, "pdfViewerEnabled", { configurable: true, get: () => false }));
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`/trips/${trip.id}/pdf`);
+  const preview = page.getByRole("region", { name: "预览", exact: true });
+  await expect(preview.getByText("PDF 已准备好", { exact: true })).toBeVisible();
+  await expect(preview).toContainText(`共 ${file.pdf.pages} 页`);
+  await expect(preview).toContainText("MB");
+  await expect(preview.locator("iframe, object")).toHaveCount(0);
+  await expect(preview.getByRole("link", { name: "在新标签页打开", exact: true })).toHaveAttribute("href", endpoint + "/" + file.id);
+  const download = page.waitForEvent("download");
+  await preview.getByRole("link", { name: "下载 PDF", exact: true }).click();
+  expect((await download).suggestedFilename()).toBe(file.filename);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.screenshot({ path: path.join(output, "pdf-unsupported-390.png"), fullPage: true });
+  for (const [route, label] of [["mobile", "手机一页版"], ["image", "旅行长图"], ["text", "文字导出"], ["pdf", "PDF 旅行手册"]]) {
+    await page.getByRole("navigation", { name: "导出格式" }).getByRole("link", { name: label, exact: true }).click();
+    await expect(page).toHaveURL(new RegExp("/trips/" + trip.id + "/" + route + "$"));
+    const settings = page.getByRole("region", { name: "导出设置", exact: true });
+    await expect(settings).toHaveAttribute("aria-busy", "false");
+    await expect(settings.getByRole("combobox")).toHaveCount(1);
+    await expect(settings.getByRole("checkbox")).toHaveCount(1);
+    await expect(settings.getByRole("checkbox", { name: "隐藏住址与座位号", exact: true })).toBeChecked();
+    await expect(settings.getByRole("button")).toHaveCount(1);
+    await expect(settings.getByRole("button")).toBeEnabled();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  }
 });
