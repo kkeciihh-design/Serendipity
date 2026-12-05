@@ -1,3 +1,4 @@
+import { getPrismaClient } from "../lib/prisma";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Prisma, PrismaClient } from "@prisma/client";
 import fs from "node:fs";
@@ -97,7 +98,7 @@ describe("M1 extraction: real services and temporary SQLite, synthetic model", (
   it("rolls back a cancellation after the SQL update but before transaction completion", async () => {
     const trip = await trips.createTrip({ originalRequest });
     const controller = new AbortController();
-    const client = (globalThis as typeof globalThis & { serendipityTripRequestPrisma: PrismaClient }).serendipityTripRequestPrisma;
+    const client = await getPrismaClient();
     const transact = client.$transaction.bind(client);
     const cancelDuringTransaction = async <T>(operation: (tx: Prisma.TransactionClient) => Promise<T>) => transact(async (transaction) => {
       const proxy = new Proxy(transaction, { get(target, name) {

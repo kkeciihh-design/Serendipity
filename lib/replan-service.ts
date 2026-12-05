@@ -2,11 +2,11 @@ import { planValidationStatus } from "./plan-review-level";
 import { planEditInclude } from "./plan-revision";
 import { businessOperation, businessTransaction, capturedGeneration, assertCapturedGeneration } from "./business-guard";
 import { createHash } from "node:crypto";
-import { Prisma, PrismaClient } from "@prisma/client";
+import { Prisma } from "@prisma/client";
 import { completeText } from "./ai-adapter";
 import { asModelRecord, normalizeMoneyCents, normalizeTime, parseModelJson } from "./ai-normalizer";
 import { storedAIConfiguration } from "./settings";
-import { getDatabaseUrl } from "./data-directory";
+import { getPrismaClient, closePrismaClients } from "./prisma";
 import { assertPlanEditRevision, copyEvidenceFacts, serializePlan, preparePlanRouteChange, planMutationFingerprint, type PlanVersionRecord } from "./plan-service";
 import { planEventStart, validatePlan } from "./plan";
 import { calculateBudgetSummary, validatePlanCosts } from "./budget";
@@ -33,9 +33,6 @@ import { getTripHardTimeConstraints, validateTripHardTimes } from "./trip-hard-c
 import { GENERATED_COST_MODEL_INSTRUCTIONS } from "./generated-cost-contract";
 import { getPlanEvidenceFacts } from "./evidence-plan";
 
-const shared = globalThis as typeof globalThis & { serendipityReplanPrisma?: PrismaClient };
-const prisma = shared.serendipityReplanPrisma ?? new PrismaClient({ datasources: { db: { url: getDatabaseUrl() } } });
-if (process.env.NODE_ENV !== "production") shared.serendipityReplanPrisma = prisma;
 const hash = (value: unknown) => createHash("sha256").update(JSON.stringify(value)).digest("hex");
 const clock = () => new Date().toISOString();
 const assertActive = (signal?: AbortSignal) => { if (signal?.aborted) throw new ReplanError("本次重新规划已取消，请重新读取核对。"); };
@@ -147,6 +144,7 @@ function assertConfirmedBudget(plan: PlanVersionRecord, snapshot: Context["reque
 }
 
 async function reviewPlan(ctx: Context, proposed: PlanVersionRecord, signal: AbortSignal | undefined, deps: Dependencies, remainingFrom = (deps.now ?? clock)(), goal?: ReplanGoal | null, reason = ""): Promise<Review> {
+  const prisma = await getPrismaClient();
   assertActive(signal);
   const now = (deps.now ?? clock)();
   assertGoalBasis(goal, ctx, now);
@@ -211,6 +209,7 @@ async function reviewPlan(ctx: Context, proposed: PlanVersionRecord, signal: Abo
 }
 
 export const previewReplan = businessOperation(async function previewReplan(input: { tripId: string; reason: string; goal?: ReplanGoal | null; expectedPlanVersion: number; expectedEditRevision?: number; expectedRequestRevision: number; signal?: AbortSignal }, deps: Dependencies = {}) {
+  const prisma = await getPrismaClient();
   const signal = AbortSignal.any([...(input.signal ? [input.signal] : []), AbortSignal.timeout(100_000)]);
   const ctx = await businessTransaction(prisma, (tx) => readContext(tx, input.tripId));
   assertPlanEditRevision(ctx.plan, input.expectedEditRevision);
@@ -265,6 +264,7 @@ export const previewReplan = businessOperation(async function previewReplan(inpu
 });
 
 async function storeCandidate(payload: Payload, signal?: AbortSignal, now = clock()) {
+  const prisma = await getPrismaClient();
   return businessTransaction(prisma, async (tx) => {
     const latest = await readContext(tx, payload.base.tripId);
     assertActive(signal); checkCapture(payload.capture, latest, true); assertGoalBasis(payload.goal, latest, now);
@@ -274,6 +274,7 @@ async function storeCandidate(payload: Payload, signal?: AbortSignal, now = cloc
   });
 }
 export const getReplanState = businessOperation(async function getReplanState(tripId: string) {
+  const prisma = await getPrismaClient();
   const rows = await prisma.replanCandidate.findMany({ where: { tripId, status: "preview" }, orderBy: { createdAt: "desc" }, take: 20 });
   const applied = await prisma.replanCandidate.findFirst({ where: { tripId, status: "applied" }, orderBy: { createdAt: "desc" } });
   const ctx = await businessTransaction(prisma, (tx) => readContext(tx, tripId));
@@ -282,11 +283,13 @@ export const getReplanState = businessOperation(async function getReplanState(tr
   return { candidate: current ? candidateView(current, JSON.parse(current.payload) as Payload) : null, canUndo: undo };
 });
 export const cancelReplan = businessOperation(async function cancelReplan(tripId: string, id: string, revision: number) {
+  const prisma = await getPrismaClient();
   const result = await businessTransaction(prisma, (tx) => tx.replanCandidate.updateMany({ where: { id, tripId, revision, status: "preview" }, data: { status: "cancelled", revision: { increment: 1 } } }));
   if (result.count !== 1) throw new ReplanError("候选已变化或已提交，请重新读取当前计划。");
 });
 
 export const applyReplan = businessOperation(async function applyReplan(tripId: string, id: string, revision: number, inputSignal?: AbortSignal, deps: Dependencies = {}, exposureConfirmations: string[] = []) {
+  const prisma = await getPrismaClient();
   const signal = AbortSignal.any([...(inputSignal ? [inputSignal] : []), AbortSignal.timeout(60_000)]);
   const row = await prisma.replanCandidate.findFirst({ where: { id, tripId } });
   if (!row || row.status !== "preview" || row.revision !== revision) throw new ReplanError("候选已变化、取消或应用，请重新读取。");
@@ -358,6 +361,7 @@ export const applyReplan = businessOperation(async function applyReplan(tripId: 
 });
 
 export const previewUndo = businessOperation(async function previewUndo(input: { tripId: string; expectedPlanVersion: number; expectedEditRevision?: number; expectedRequestRevision: number; signal?: AbortSignal }, deps: Dependencies = {}) {
+  const prisma = await getPrismaClient();
   const ctx = await businessTransaction(prisma, (tx) => readContext(tx, input.tripId));
   assertPlanEditRevision(ctx.plan, input.expectedEditRevision);
   if (ctx.plan.versionNumber !== input.expectedPlanVersion || ctx.requestRevision !== input.expectedRequestRevision) throw new ReplanError("当前版本已变化，请重新读取。");
@@ -378,4 +382,4 @@ export const previewUndo = businessOperation(async function previewUndo(input: {
   if (!replanChanges(ctx.plan, review.plan).length) throw new ReplanError("剩余安排已无可撤销变更；已经发生的事项保持原样。");
   return storeCandidate({ kind: "undo", reason: "撤销上次重新规划，恢复仍可行的剩余安排", capture: capture(ctx), base: ctx.plan, review }, input.signal);
 });
-export async function closeReplanStore() { await prisma.$disconnect(); }
+export async function closeReplanStore() { await closePrismaClients(); }

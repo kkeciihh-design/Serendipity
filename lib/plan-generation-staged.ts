@@ -8,6 +8,7 @@ import { freezePlanningSkeleton, planDayBoundary } from "./plan-skeleton";
 import { runPlanningQueue } from "./planning-concurrency";
 import type { RequestSnapshot } from "./trip-request";
 import { tripDates } from "./plan";
+import { protectedDayContext } from "./plan-retry-context";
 
 export async function generateStagedPlan(input: {
   requestSnapshot: RequestSnapshot; originalRequest: string; targetVersion: number; requestRevision: number;
@@ -37,7 +38,7 @@ export async function generateStagedPlan(input: {
       // The same two-call allowance spans local validation and later cross-day review.
       const [replacement] = await runPlanningQueue([day], (existing, signal) => generatePlanDay({ ...input,
         skeleton, dayNumber: existing.dayNumber, boundary: planDayBoundary(skeleton, existing.dayNumber, input.requestSnapshot),
-        existingDay: existing.output, protectedContext: days.filter(item => item !== day),
+        existingDay: existing.output, protectedContext: protectedDayContext(days, existing.dayNumber, skeleton, input.requestSnapshot),
         feedback: (error as Error).message, signal, traceContext: { ...input.traceContext, dayAttempt: 2 },
       }), { signal: input.signal, deadlineAt: input.traceContext.deadlineAt });
       days[day.dayNumber - 1] = replacement;

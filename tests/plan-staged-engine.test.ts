@@ -14,6 +14,7 @@ import { structuredGeneratedCosts } from "../lib/generated-cost-contract";
 import { validateArrivalLunch } from "../lib/planning-quality";
 import { validateGeneratedPlan } from "../lib/plan";
 import { makeTimeFact } from "../lib/request-time-facts";
+import { protectedDayContext } from "../lib/plan-retry-context";
 import type { GeneratedPlanDay, PlanCompletion } from "../lib/plan-generation-contract";
 import { stagedFixture, compactCost, compactEvent, syntheticNote } from "./helpers/staged-plan-fixtures";
 import { requestFixture } from "./helpers/plan-fixtures";
@@ -37,6 +38,52 @@ function fixture(days = 3) {
 }
 
 describe("staged generation and bounded recovery", () => {
+  it("cross-day retry carries references, billing and boundary limits without other days' long notes", async () => {
+    const f = fixture(3);
+    const longNote = "OTHER_DAY_LONG_GUIDE_".repeat(220);
+    for (const index of [0, 2]) f.days[index].events.forEach(event => { event.note = longNote; });
+    f.days[0].events[0].generatedCosts[0].coverage = { key: "sharedMeal", segmentKey: "mealSegment", eventKeys: ["breakfast", "d2.park"] };
+    const input = f.merge();
+    const stay = planDayBoundary(input.skeleton, 2, f.snapshot).previousNight!;
+    f.days[0].anchorNotes = [{ key: stay.key, note: longNote }];
+    let retryPrompt = "";
+    const completion: PlanCompletion = async call => {
+      if (call.stage === "plan.day.2.generate") {
+        const bad = structuredClone(f.days[1]);
+        bad.events[0].generatedCosts[0].coverage = { eventKeys: ["breakfast", "d1.nonexistent"] };
+        return { ok: true, content: JSON.stringify(bad) };
+      }
+      if (call.stage === "plan.day.2.retry") retryPrompt = call.userPrompt;
+      return f.completion(call);
+    };
+    expect((await generateStagedPlan({ ...f.input, completion })).validation.errors).toEqual([]);
+    expect(retryPrompt).toContain("需要处理的反馈：");
+    expect(retryPrompt).toContain("d1.nonexistent");
+    expect(retryPrompt).toContain("d1.breakfast");
+    expect(retryPrompt).toContain("d2.park");
+    expect(retryPrompt).toContain("sharedMeal");
+    expect(retryPrompt).toContain("mealSegment");
+    expect(retryPrompt).toContain('"totalRangeCents":[1000,1000]');
+    expect(retryPrompt).toContain('"endTime":"22:00"');
+    expect(retryPrompt).not.toContain("OTHER_DAY_LONG_GUIDE_");
+    const contextText = retryPrompt.split("受保护上下文，不能覆盖：")[1].split("\n需要处理的反馈：")[0];
+    const context = JSON.parse(contextText);
+    expect(context.accommodationNotes).toContainEqual({ key: stay.key, role: "previousNightCheckout", protectedNoteChars: longNote.length, maxNoteChars: 6000 - longNote.length - "\n次日退房衔接：".length });
+    const oldContextBytes = Buffer.byteLength(JSON.stringify(f.merge().days.filter(day => day.dayNumber !== 2)));
+    expect(Buffer.byteLength(contextText)).toBeLessThan(oldContextBytes / 5);
+    const oldPromptBytes = Buffer.byteLength(retryPrompt) - Buffer.byteLength(contextText) + oldContextBytes;
+    expect(Buffer.byteLength(retryPrompt)).toBeLessThan(oldPromptBytes * 0.7);
+  });
+
+  it("protected context retains overnight boundaries and the next day's checkout note budget", () => {
+    const f = fixture(3), input = f.merge();
+    const anchor = planDayBoundary(input.skeleton, 2, f.snapshot).anchors.find(item => item.type === "accommodation")!;
+    input.days[2].output.anchorNotes = [{ key: anchor.key, note: "次日补充".repeat(100) }];
+    const context = protectedDayContext(input.days, 2, input.skeleton, f.snapshot);
+    expect(context.accommodationNotes).toContainEqual({ key: anchor.key, role: "currentNight", protectedNoteChars: 400, maxNoteChars: 6000 - 400 - "\n次日退房衔接：".length });
+    expect(JSON.stringify(context)).not.toContain("次日补充");
+    expect(context.adjacent.map(item => item.dayNumber)).toEqual([1, 3]);
+  });
   it.each(["empty", "hollow", "overlap", "boundary", "budget", "cost-reference"])("retries and still blocks a hard %s failure despite unmatched core hints", async failure => {
     const f = fixture(2);
     f.snapshot.constraints = ["总预算不超过12000元"];

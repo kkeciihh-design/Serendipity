@@ -1,17 +1,14 @@
 import { NextResponse } from "next/server";
-import { PrismaClient } from "@prisma/client";
-import { getDatabaseUrl } from "@/lib/data-directory";
+import { getPrismaClient } from "@/lib/prisma";
 import { hasSettingsSession } from "@/lib/access";
 import { readRuntimeLogs, RuntimeLogQueryError } from "@/lib/runtime-log-reader";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 const headers = { "Cache-Control": "private, no-store" };
-const shared = globalThis as typeof globalThis & { serendipityRuntimeLogsPrisma?: PrismaClient };
-const prisma = shared.serendipityRuntimeLogsPrisma ?? new PrismaClient({ datasources: { db: { url: getDatabaseUrl() } } });
-if (process.env.NODE_ENV !== "production") shared.serendipityRuntimeLogsPrisma = prisma;
 
 export async function GET(request: Request) {
+  const prisma = await getPrismaClient();
   if (!hasSettingsSession(request)) return NextResponse.json({ error: "请先验证个人密码。" }, { status: 401, headers });
   try {
     const trips = await prisma.trip.findMany({ select: { id: true, title: true } });

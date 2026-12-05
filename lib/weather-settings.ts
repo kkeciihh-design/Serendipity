@@ -1,6 +1,5 @@
-import { PrismaClient } from "@prisma/client";
 import { createSignedPayload, verifySignedPayload } from "./security";
-import { getDatabaseUrl } from "./data-directory";
+import { getPrismaClient, closePrismaClients } from "./prisma";
 import { getSettingsRecord, SettingsValidationError } from "./settings";
 import {
   fetchOpenMeteoDailyForecast,
@@ -9,12 +8,6 @@ import {
   WEATHER_PROVIDER,
   type WeatherRecord,
 } from "./weather";
-
-type PrismaGlobal = typeof globalThis & { serendipityWeatherSettingsPrisma?: PrismaClient };
-const prismaGlobal = globalThis as PrismaGlobal;
-const prisma = prismaGlobal.serendipityWeatherSettingsPrisma ??
-  new PrismaClient({ datasources: { db: { url: getDatabaseUrl() } } });
-if (process.env.NODE_ENV !== "production") prismaGlobal.serendipityWeatherSettingsPrisma = prisma;
 
 export type SafeWeatherSettings = {
   provider: "open-meteo";
@@ -58,6 +51,7 @@ export async function testWeatherConfiguration(signal?: AbortSignal) {
 }
 
 export async function saveWeatherConfiguration(input: unknown) {
+  const prisma = await getPrismaClient();
   const parsed = input as { testToken?: unknown };
   if (typeof parsed?.testToken !== "string" || !parsed.testToken) {
     throw new SettingsValidationError("请先完成天气连接测试，再保存状态。");
@@ -81,7 +75,7 @@ export async function saveWeatherConfiguration(input: unknown) {
 }
 
 export async function closeWeatherSettingsStore() {
-  await prisma.$disconnect();
+  await closePrismaClients();
 }
 
 export type { WeatherRecord };

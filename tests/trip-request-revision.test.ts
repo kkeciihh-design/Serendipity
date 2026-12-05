@@ -1,3 +1,4 @@
+import { getPrismaClient } from "../lib/prisma";
 import { isolatedDatabase } from "./helpers/test-database";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { Prisma, PrismaClient } from "@prisma/client";
@@ -58,7 +59,7 @@ describe("trip request revisions", () => {
   it("rejects a delayed same-value original request after a newer draft commits", async () => {
     const original = "旧原话：长沙两日游";
     const trip = await trips.createTrip({ originalRequest: original });
-    const prisma = (globalThis as typeof globalThis & { serendipityPrisma: PrismaClient }).serendipityPrisma;
+    const prisma = await getPrismaClient();
     const transact = prisma.$transaction.bind(prisma);
     let release!: () => void;
     let entered!: () => void;

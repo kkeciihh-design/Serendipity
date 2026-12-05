@@ -7,7 +7,7 @@ import crypto from "node:crypto";
 import { deriveGeneratedPlanCosts } from "./generated-costs";
 import { syncPlanChecklist } from "./checklist-store";
 import { executionEventChangeConflict, parseExecution } from "./execution";
-import { Prisma, PrismaClient } from "@prisma/client";
+import { Prisma } from "@prisma/client";
 import { invalidateActivityConditions } from "./activity-conditions";
 import { z } from "zod";
 import {
@@ -24,7 +24,7 @@ import {
   type PlanCostEditInput,
   type PlanCostItem,
 } from "./budget";
-import { getDatabaseUrl } from "./data-directory";
+import { getPrismaClient, closePrismaClients } from "./prisma";
 import { evidenceFieldSchema } from "./evidence";
 import { evidenceTarget, evidenceTargetSignature } from "./evidence-evaluation";
 import {
@@ -139,25 +139,6 @@ export type PlanVersionRecord = {
 type PlanVersionRow = Prisma.PlanVersionGetPayload<{
   include: { trip: { select: { currentPlanVersionId: true } } };
 }> & Pick<RevisionPlanRow, "editRevisions">;
-
-type PrismaGlobal = typeof globalThis & {
-  serendipityPlanPrisma?: PrismaClient;
-};
-
-const prismaGlobal = globalThis as PrismaGlobal;
-const prisma =
-  prismaGlobal.serendipityPlanPrisma ??
-  new PrismaClient({
-    datasources: {
-      db: {
-        url: getDatabaseUrl(),
-      },
-    },
-  });
-
-if (process.env.NODE_ENV !== "production") {
-  prismaGlobal.serendipityPlanPrisma = prisma;
-}
 
 function parseSnapshot(value: string): RequestSnapshot {
   try {
@@ -288,6 +269,7 @@ export function serializePlan(original: PlanVersionRow, selectedEditRevision?: n
 }
 
 export const listPlanVersions = businessOperation(async function listPlanVersions(tripId: string) {
+  const prisma = await getPrismaClient();
   const rows = await prisma.planVersion.findMany({
     where: { tripId },
     include: { ...planEditInclude, trip: { select: { currentPlanVersionId: true } } },
@@ -300,6 +282,7 @@ export const getPlanPageVersions = businessOperation(async function getPlanPageV
   tripId: string,
   requestedVersionNumber: number | null = null,
 ): Promise<{ plans: PlanVersionRecord[]; planHistory: PlanVersionSummaryClient[]; selectedVersionNumber: number | null }> {
+  const prisma = await getPrismaClient();
   return prisma.$transaction(async (transaction) => {
     const summaries = await transaction.planVersion.findMany({
       where: { tripId },
@@ -338,6 +321,7 @@ export const getPlanVersion = businessOperation(async function getPlanVersion(
   versionNumber: number,
   editRevision?: number,
 ) {
+  const prisma = await getPrismaClient();
   return prisma.$transaction(async (transaction) => {
     const row = await transaction.planVersion.findUnique({
       where: { tripId_versionNumber: { tripId, versionNumber } },
@@ -352,6 +336,7 @@ export const getPlanVersion = businessOperation(async function getPlanVersion(
 });
 
 export const getPlanExecutionCapture = businessOperation(async function getPlanExecutionCapture(tripId: string, expectedPlanVersion: number, expectedEditRevision?: number) {
+  const prisma = await getPrismaClient();
   return businessTransaction(prisma, async (transaction) => {
     const trip = await transaction.trip.findUnique({ where: { id: tripId }, include: { currentPlanVersion: { include: planEditInclude }, execution: true } });
     if (trip?.currentPlanVersion?.versionNumber !== expectedPlanVersion) throw new PlanConflictError("计划已变化，请回到当前计划重新预览；历史版本保持只读。");
@@ -370,6 +355,7 @@ export function planMutationFingerprint(plan: PlanVersionRecord) {
 }
 
 export const capturePlanRouteState = businessOperation(async function capturePlanRouteState(tripId: string, expectedPlanVersion: number, expectedEditRevision?: number) {
+  const prisma = await getPrismaClient();
   return businessTransaction(prisma, async (transaction) => {
     const trip = await transaction.trip.findUnique({ where: { id: tripId }, include: { currentPlanVersion: { include: planEditInclude }, execution: true } });
     if (!trip?.currentPlanVersion) throw new PlanNotFoundError();
@@ -422,6 +408,7 @@ export const getPlanGenerationContext = businessOperation(async function getPlan
   tripId: string,
   expectedRequestRevision: number,
 ): Promise<PlanCapture> {
+  const prisma = await getPrismaClient();
   const trip = await prisma.trip.findUnique({
     where: { id: tripId },
     include: { request: true, currentPlanVersion: { include: planEditInclude }, checklist: true, execution: true },
@@ -483,6 +470,7 @@ export const savePlanVersion = businessOperation((input: SavePlanInput) =>
   withRuntimeOperation(() => saveGeneratedPlan(input)));
 
 async function saveGeneratedPlan(input: SavePlanInput) {
+  const prisma = await getPrismaClient();
   const { capture } = input;
   updateOperation({ tripId: capture.tripId, requestRevision: capture.expectedRequestRevision,
     targetPlanVersion: (capture.expectedPlanVersion ?? 0) + 1 });
@@ -662,6 +650,7 @@ export const repairPlanEveningReturns = businessOperation(async function repairP
   expectedExecutionRevision: number;
   dryRun?: boolean;
 }) {
+  const prisma = await getPrismaClient();
   if (!Number.isInteger(input.expectedPlanVersion) || input.expectedPlanVersion < 1 ||
     !Number.isInteger(input.expectedExecutionRevision) || input.expectedExecutionRevision < 0) {
     throw new PlanValidationError("请提供当前计划版本与执行进度版本。");
@@ -749,6 +738,7 @@ export const savePlanEventEdit = businessOperation(async function savePlanEventE
   edit: PlanEventEditInput;
   abortSignal?: AbortSignal;
 }) {
+  const prisma = await getPrismaClient();
   try {
     assertPlanMutationActive(input.abortSignal);
     const capture = await capturePlanRouteState(input.tripId, input.expectedPlanVersion, input.expectedEditRevision);
@@ -929,6 +919,7 @@ export const savePlanCostEdit = businessOperation(async function savePlanCostEdi
   expectedPlanVersion: number; expectedEditRevision?: number;
   edit: PlanCostEditInput;
 }) {
+  const prisma = await getPrismaClient();
   try {
     return await businessTransaction(prisma, async (transaction) => {
       const row = await transaction.planVersion.findUnique({
@@ -1093,6 +1084,7 @@ function preparePlaceChange(current: PlanVersionRecord, input: PlanPlaceEditInpu
 }
 
 export const savePlanPlaceEdit = businessOperation(async function savePlanPlaceEdit(input: PlanPlaceEditInput) {
+  const prisma = await getPrismaClient();
   try {
     assertPlanMutationActive(input.abortSignal);
     const capture = await capturePlanRouteState(input.tripId, input.expectedPlanVersion, input.expectedEditRevision);
@@ -1366,6 +1358,7 @@ export const savePlanRouteEdit = businessOperation(async function savePlanRouteE
   route: RouteLeg;
   abortSignal?: AbortSignal;
 }) {
+  const prisma = await getPrismaClient();
   try {
     return await businessTransaction(prisma, async (transaction) => {
       if (input.abortSignal?.aborted) throw new PlanConflictError("本次路线查询已取消。");
@@ -1451,6 +1444,7 @@ export const savePlanRecommendationEdit = businessOperation(async function saveP
   routeLegs: RouteLeg[]; costs: PlanCostItem[]; pendingItems: PlanPendingItem[];
   warnings: string[]; abortSignal?: AbortSignal;
 }) {
+  const prisma = await getPrismaClient();
   try {
     return await businessTransaction(prisma, async (transaction) => {
       const assertActive = () => { if (input.abortSignal?.aborted) throw new PlanConflictError("本次推荐选择已取消，旧计划保持不变。"); };
@@ -1539,7 +1533,6 @@ export const savePlanRecommendationEdit = businessOperation(async function saveP
 export function savePlanAttractionEdit(input: Omit<Parameters<typeof savePlanRecommendationEdit>[0], "targetType" | "action"> & { action: "keep" | "replace" }) {
   return savePlanRecommendationEdit({ ...input, targetType: "activity" });
 }
-
 
 function ticketEventForAction(events: PlanEvent[], eventId: string, direction: "departure" | "return") {
   const event = events.find((item) => item.id === eventId);
@@ -1838,6 +1831,7 @@ export const savePlanTicketEdit = businessOperation(async function savePlanTicke
   action: TicketAction;
   abortSignal?: AbortSignal;
 }) {
+  const prisma = await getPrismaClient();
   const action = ticketActionSchema.parse(input.action);
   try {
     assertPlanMutationActive(input.abortSignal);
@@ -1957,5 +1951,5 @@ export async function markCurrentPlanStale(
 }
 
 export async function closePlanStore() {
-  await prisma.$disconnect();
+  await closePrismaClients();
 }

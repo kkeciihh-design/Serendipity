@@ -1,9 +1,9 @@
 import { businessOperation, businessTransaction } from "./business-guard";
 import { preserveExplicitTransportTimes } from "./trip-hard-constraints";
 import { deriveRequestContingencies } from "./activity-conditions";
-import { Prisma, PrismaClient } from "@prisma/client";
+import { Prisma } from "@prisma/client";
 import { z, type ZodType } from "zod";
-import { getDatabaseUrl } from "./data-directory";
+import { getPrismaClient, closePrismaClients } from "./prisma";
 import {
   DEFAULT_BASE_PROMPT,
   DEFAULT_SYSTEM_PROMPT,
@@ -58,25 +58,6 @@ export type TripRequestRecord = {
   confirmedAt: string | null;
   updatedAt: string;
 };
-
-type PrismaGlobal = typeof globalThis & {
-  serendipityTripRequestPrisma?: PrismaClient;
-};
-
-const prismaGlobal = globalThis as PrismaGlobal;
-const prisma =
-  prismaGlobal.serendipityTripRequestPrisma ??
-  new PrismaClient({
-    datasources: {
-      db: {
-        url: getDatabaseUrl(),
-      },
-    },
-  });
-
-if (process.env.NODE_ENV !== "production") {
-  prismaGlobal.serendipityTripRequestPrisma = prisma;
-}
 
 export class TripRequestValidationError extends Error {
   constructor(message: string) {
@@ -245,6 +226,7 @@ function serializeRecord(record: {
 }
 
 export const getTripRequestRecord = businessOperation(async function getTripRequestRecord(tripId: string) {
+  const prisma = await getPrismaClient();
   const trip = await prisma.trip.findUnique({
     where: { id: tripId },
     include: { request: true },
@@ -257,6 +239,7 @@ export const getTripRequestRecord = businessOperation(async function getTripRequ
 });
 
 async function loadRequest(tripId: string) {
+  const prisma = await getPrismaClient();
   const trip = await prisma.trip.findUnique({
     where: { id: tripId },
     include: { request: true },
@@ -280,6 +263,7 @@ function ensureExpectedRevision(
 }
 
 export const saveRequestDraft = businessOperation(async function saveRequestDraft(tripId: string, input: unknown) {
+  const prisma = await getPrismaClient();
   const parsed = parseOrThrow(saveRequestDraftSchema, input);
   const { request } = await loadRequest(tripId);
   ensureExpectedRevision(request.requestRevision, parsed.expectedRequestRevision);
@@ -418,6 +402,7 @@ export const saveExtractionResult = businessOperation(async function saveExtract
   assumptions: DefaultAssumption[];
   signal?: AbortSignal;
 }) {
+  const prisma = await getPrismaClient();
   input.signal?.throwIfAborted();
   const snapshot = normalizeRequestSnapshot(input.snapshot);
   const validationErrors = validateRequestSnapshot(snapshot, new Date(), "draft");
@@ -468,6 +453,7 @@ export const saveExtractionResult = businessOperation(async function saveExtract
 });
 
 export const confirmRequest = businessOperation(async function confirmRequest(tripId: string, input: unknown) {
+  const prisma = await getPrismaClient();
   const parsed = parseOrThrow(confirmRequestSchema, input);
   const { request } = await loadRequest(tripId);
   if (request.requestRevision !== parsed.expectedRequestRevision) {
@@ -521,7 +507,7 @@ export const confirmRequest = businessOperation(async function confirmRequest(tr
 });
 
 export async function closeTripRequestStore() {
-  await prisma.$disconnect();
+  await closePrismaClients();
 }
 
 export function effectivePromptDefaults() {

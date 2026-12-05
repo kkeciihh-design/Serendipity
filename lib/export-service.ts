@@ -1,7 +1,7 @@
 import { businessOperation, businessTransaction } from "./business-guard";
 import { randomUUID, createHash } from "node:crypto";
-import { Prisma, PrismaClient } from "@prisma/client";
-import { getDatabaseUrl } from "./data-directory";
+import { Prisma } from "@prisma/client";
+import { getPrismaClient, closePrismaClients } from "./prisma";
 import { serializePlan } from "./plan-service";
 import { planEditInclude } from "./plan-revision";
 import { parseChecklistItems } from "./checklist";
@@ -25,10 +25,6 @@ import { serializeFact } from "./evidence-service";
 import { getPlanEvidenceFacts } from "./evidence-plan";
 import { projectExportMapCapability } from "./export-capability";
 import { projectExportDays } from "./export-projection";
-
-const shared = globalThis as typeof globalThis & { serendipityExportPrisma?: PrismaClient };
-const prisma = shared.serendipityExportPrisma ?? new PrismaClient({ datasources: { db: { url: getDatabaseUrl() } } });
-if (process.env.NODE_ENV !== "production") shared.serendipityExportPrisma = prisma;
 
 // One SQLite transaction captures every mutable input. Renderers must only use
 // this detached snapshot; never fetch live requests, routes or progress later.
@@ -82,6 +78,7 @@ function summary(row: SummaryRow): ExportFileSummary {
     ...(row.format === "pdf" ? { pdfContent: pdfContentSchema.parse(pdfContent), pdf } : {}) };
 }
 export const getExportPanel = businessOperation(async function getExportPanel(tripId: string, kind: "mobile-html" | "text" | "long-image" | "pdf" = "mobile-html") {
+  const prisma = await getPrismaClient();
   return businessTransaction(prisma, async (tx) => {
     const trip = await tx.trip.findUnique({ where: { id: tripId }, include: { currentPlanVersion: { include: planEditInclude } } });
     if (!trip) throw new ExportError("没有找到这趟旅行。", 404);
@@ -95,9 +92,11 @@ export const createMobileExport = businessOperation(async function createMobileE
   return createExport(tripId, mobileExportWriteSchema.parse(raw), signal);
 });
 export const createExport = businessOperation(async function createExport(tripId: string, raw: unknown, signal?: AbortSignal) {
+  const prisma = await getPrismaClient();
   const input = exportWriteSchema.parse(raw);
   try {
     if (input.format === "pdf") return await withLongImageSlot(async () => {
+      const prisma = await getPrismaClient();
       if (signal?.aborted) throw new ExportError("PDF生成已取消。", 409);
       const pdfContent = pdfContentSchema.parse(input.pdfContent ?? {});
       const snapshot = withExportCapability(await businessTransaction(prisma, (tx) => captureExportSnapshot(tx, tripId, input.expectedPlanVersion, input.expectedEditRevision)), input.options, pdfContent.mode === "complete" && input.options.includeMap);
@@ -120,6 +119,7 @@ export const createExport = businessOperation(async function createExport(tripId
       });
     });
     if (input.format === "long-image") return await withLongImageSlot(async () => {
+      const prisma = await getPrismaClient();
       if (signal?.aborted) throw new ExportError("导出已取消。", 409);
       const imageContent = imageContentSchema.parse(input.imageContent ?? {});
       const snapshot = withExportCapability(await businessTransaction(prisma, (tx) => captureExportSnapshot(tx, tripId, input.expectedPlanVersion, input.expectedEditRevision)), input.options, imageContent.includeMap && input.options.includeMap);
@@ -162,11 +162,12 @@ export const createExport = businessOperation(async function createExport(tripId
   }
 });
 export const getExportFile = businessOperation(async function getExportFile(tripId: string, id: string) {
+  const prisma = await getPrismaClient();
   const row = await prisma.exportFile.findFirst({ where: { id, tripId }, select: { html: true, format: true, filename: true, sha256: true } });
   if (!row) throw new ExportError("文件不存在或所属旅行已删除。", 404);
   return row;
 });
-export async function closeExportStore() { await prisma.$disconnect(); }
+export async function closeExportStore() { await closePrismaClients(); }
 
 export function getExportPdfBytes(row: Awaited<ReturnType<typeof getExportFile>>) {
   if (row.format !== "pdf") throw new ExportError("PDF文件不存在。", 404);

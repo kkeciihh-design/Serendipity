@@ -1,5 +1,5 @@
 import crypto from "node:crypto";
-import { Prisma, PrismaClient } from "@prisma/client";
+import { Prisma } from "@prisma/client";
 import { z, type ZodType } from "zod";
 import {
   createSignedPayload,
@@ -9,7 +9,7 @@ import {
   verifyPassword,
   verifySignedPayload,
 } from "./security";
-import { getDatabaseUrl } from "./data-directory";
+import { getPrismaClient, closePrismaClients } from "./prisma";
 import {
   DEFAULT_BASE_PROMPT,
   DEFAULT_SYSTEM_PROMPT,
@@ -120,35 +120,6 @@ export type SafeSettings = {
   };
 };
 
-type PrismaStore = {
-  appSettings: {
-    findUnique: PrismaClient["appSettings"]["findUnique"];
-    create: PrismaClient["appSettings"]["create"];
-    update: PrismaClient["appSettings"]["update"];
-  };
-};
-
-type PrismaGlobal = typeof globalThis & {
-  serendipitySettingsPrisma?: PrismaClient;
-};
-
-const prismaGlobal = globalThis as PrismaGlobal;
-const prisma =
-  prismaGlobal.serendipitySettingsPrisma ??
-  new PrismaClient({
-    datasources: {
-      db: {
-        url: getDatabaseUrl(),
-      },
-    },
-  });
-
-if (process.env.NODE_ENV !== "production") {
-  prismaGlobal.serendipitySettingsPrisma = prisma;
-}
-
-const store: PrismaStore = prisma;
-
 export class SettingsValidationError extends Error {
   constructor(message: string) {
     super(message);
@@ -174,7 +145,8 @@ function parseOrThrow<T>(schema: ZodType<T>, input: unknown) {
 }
 
 async function ensureSettingsRecord() {
-  const existing = await store.appSettings.findUnique({
+  const prisma = await getPrismaClient();
+  const existing = await prisma.appSettings.findUnique({
     where: { id: SINGLETON_ID },
   });
   if (existing) {
@@ -182,7 +154,7 @@ async function ensureSettingsRecord() {
   }
 
   try {
-    return await store.appSettings.create({
+    return await prisma.appSettings.create({
       data: {
         id: SINGLETON_ID,
         basePrompt: DEFAULT_BASE_PROMPT,
@@ -194,7 +166,7 @@ async function ensureSettingsRecord() {
       error instanceof Prisma.PrismaClientKnownRequestError &&
       error.code === "P2002"
     ) {
-      return store.appSettings.findUnique({
+      return prisma.appSettings.findUnique({
         where: { id: SINGLETON_ID },
       });
     }
@@ -216,6 +188,7 @@ export async function isPasswordConfigured() {
 }
 
 export async function setInitialPassword(input: unknown) {
+  const prisma = await getPrismaClient();
   const parsed = parseOrThrow(passwordSchema, input);
   const record = await ensureSettingsRecord();
   if (record?.passwordHash || record?.passwordSalt) {
@@ -223,7 +196,7 @@ export async function setInitialPassword(input: unknown) {
   }
 
   const { hash, salt } = hashPassword(parsed.password);
-  await store.appSettings.update({
+  await prisma.appSettings.update({
     where: { id: SINGLETON_ID },
     data: {
       passwordHash: hash,
@@ -448,6 +421,7 @@ export async function saveAIConfiguration(
   input: unknown,
   testToken: string | undefined,
 ) {
+  const prisma = await getPrismaClient();
   const effective = await effectiveConfiguration(input);
   verifyTestToken(testToken, effective);
 
@@ -456,7 +430,7 @@ export async function saveAIConfiguration(
     ? encryptSecret(parsed.apiKey.trim())
     : undefined;
 
-  await store.appSettings.update({
+  await prisma.appSettings.update({
     where: { id: SINGLETON_ID },
     data: {
       provider: effective.provider,
@@ -538,11 +512,12 @@ export async function saveSearchConfiguration(
   input: unknown,
   testToken: string | undefined,
 ) {
+  const prisma = await getPrismaClient();
   const parsed = await effectiveSearchConfiguration(input);
   await getSettingsRecord();
   verifySearchTestToken(testToken, parsed);
 
-  await store.appSettings.update({
+  await prisma.appSettings.update({
     where: { id: SINGLETON_ID },
     data: {
       searchProvider: parsed.provider,
@@ -557,6 +532,7 @@ export async function saveSearchConfiguration(
 }
 
 export async function savePrompts(input: unknown) {
+  const prisma = await getPrismaClient();
   const parsed = parseOrThrow(promptSchema, input);
   const record = await getSettingsRecord();
   const promptsChanged =
@@ -564,7 +540,7 @@ export async function savePrompts(input: unknown) {
     parsed.systemPrompt !== record.systemPrompt;
 
   if (promptsChanged) {
-    await store.appSettings.update({
+    await prisma.appSettings.update({
       where: { id: SINGLETON_ID },
       data: {
         basePrompt: parsed.basePrompt,
@@ -578,5 +554,5 @@ export async function savePrompts(input: unknown) {
 }
 
 export async function closeSettingsStore() {
-  await prisma.$disconnect();
+  await closePrismaClients();
 }

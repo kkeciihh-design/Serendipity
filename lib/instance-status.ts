@@ -1,12 +1,8 @@
-import { PrismaClient } from "@prisma/client";
 import type { InstanceState, RestoreHistory } from "../scripts/restore-core.mjs";
-import { getDatabaseUrl } from "./data-directory";
-
-const shared = globalThis as typeof globalThis & { serendipityInstanceStatusPrisma?: PrismaClient };
-const prisma = shared.serendipityInstanceStatusPrisma ?? new PrismaClient({ datasources: { db: { url: getDatabaseUrl() } } });
-if (process.env.NODE_ENV !== "production") shared.serendipityInstanceStatusPrisma = prisma;
+import { getPrismaClient, closePrismaClients } from "./prisma";
 
 export async function getInstanceStatus(): Promise<InstanceState & { history: RestoreHistory[] }> {
+  const prisma = await getPrismaClient();
   // Polling must leave the event loop available for an in-flight SQLite write
   // transaction to finish while this consistent, read-only snapshot waits.
   const [state, history] = await prisma.$transaction([
@@ -17,4 +13,4 @@ export async function getInstanceStatus(): Promise<InstanceState & { history: Re
   return { ...state, history };
 }
 
-export async function closeInstanceStatusStore() { await prisma.$disconnect(); }
+export async function closeInstanceStatusStore() { await closePrismaClients(); }

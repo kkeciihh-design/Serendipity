@@ -1,8 +1,8 @@
 import { businessOperation, businessTransaction } from "./business-guard";
 import { createHash } from "node:crypto";
-import { Prisma, PrismaClient } from "@prisma/client";
+import { Prisma } from "@prisma/client";
 import { z } from "zod";
-import { getDatabaseUrl } from "./data-directory";
+import { getPrismaClient, closePrismaClients } from "./prisma";
 import { getPlanVersion, assertPlanEditRevision, type PlanVersionRecord } from "./plan-service";
 import { planEditInclude } from "./plan-revision";
 import { getPlanEvidenceFacts } from "./evidence-plan";
@@ -15,10 +15,6 @@ import { effectiveWeatherStatus, fetchOpenMeteoDailyForecast, unknownWeatherReco
 import { storedAIConfiguration } from "./settings";
 import { completeText } from "./ai-adapter";
 import { parseModelJson } from "./ai-normalizer";
-
-const shared = globalThis as typeof globalThis & { serendipityAdvisoryPrisma?: PrismaClient };
-const prisma = shared.serendipityAdvisoryPrisma ?? new PrismaClient({ datasources: { db: { url: getDatabaseUrl() } } });
-if (process.env.NODE_ENV !== "production") shared.serendipityAdvisoryPrisma = prisma;
 
 async function context(tx: Prisma.TransactionClient, plan: PlanVersionRecord) {
   const trip = await tx.trip.findUnique({ where: { id: plan.tripId }, include: { currentPlanVersion: { include: planEditInclude } } });
@@ -47,6 +43,7 @@ function view(plan: PlanVersionRecord, ctx: Context, weatherState?: AdvisoryWeat
 }
 
 export const getAdvisories = businessOperation(async function getAdvisories(tripId: string, version: number) {
+  const prisma = await getPrismaClient();
   const plan = await getPlanVersion(tripId, version);
   return businessTransaction(prisma, async (tx) => view(plan, await context(tx, plan)));
 });
@@ -66,6 +63,7 @@ async function explain(items: AdvisoryItem[], signal?: AbortSignal): Promise<Adv
 }
 
 export const saveAdvisories = businessOperation(async function saveAdvisories(tripId: string, raw: unknown, signal?: AbortSignal) {
+  const prisma = await getPrismaClient();
   const input = advisoryWriteSchema.parse(raw), plan = await getPlanVersion(tripId, input.expectedPlanVersion);
   assertPlanEditRevision(plan, input.expectedEditRevision);
   const captured = await businessTransaction(prisma, (tx) => context(tx, plan));
@@ -121,4 +119,4 @@ export const saveAdvisories = businessOperation(async function saveAdvisories(tr
     throw error;
   }
 });
-export async function closeAdvisoryStore() { await prisma.$disconnect(); }
+export async function closeAdvisoryStore() { await closePrismaClients(); }

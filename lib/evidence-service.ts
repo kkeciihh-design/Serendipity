@@ -1,7 +1,7 @@
 import { businessOperation, businessTransaction } from "./business-guard";
-import { Prisma, PrismaClient, type EvidenceFact } from "@prisma/client";
+import { Prisma, type EvidenceFact } from "@prisma/client";
 import { z } from "zod";
-import { getDatabaseUrl } from "./data-directory";
+import { getPrismaClient, closePrismaClients } from "./prisma";
 import { derivePlanCosts, planCostItemSchema } from "./budget";
 import {
   CURRENT_EVIDENCE_EVALUATION_VERSION,
@@ -58,21 +58,6 @@ const verifyInputSchema = z.object({
 
 export type VerifyEvidenceInput = z.infer<typeof verifyInputSchema>;
 
-type PrismaGlobal = typeof globalThis & {
-  serendipityEvidencePrisma?: PrismaClient;
-};
-
-const prismaGlobal = globalThis as PrismaGlobal;
-const prisma =
-  prismaGlobal.serendipityEvidencePrisma ??
-  new PrismaClient({
-    datasources: { db: { url: getDatabaseUrl() } },
-  });
-
-if (process.env.NODE_ENV !== "production") {
-  prismaGlobal.serendipityEvidencePrisma = prisma;
-}
-
 export function serializeFact(row: EvidenceFact, now = new Date()): EvidenceFactClient {
   const fact: EvidenceFactClient = {
     id: row.id,
@@ -109,6 +94,7 @@ export function serializeFact(row: EvidenceFact, now = new Date()): EvidenceFact
 }
 
 export const listEvidenceFacts = businessOperation(async function listEvidenceFacts(tripId: string, planVersionIds?: readonly string[], selectedEditRevision?: number) {
+  const prisma = await getPrismaClient();
   if (planVersionIds?.length === 0) return [];
   const { serializePlan, PlanNotFoundError } = await import("./plan-service");
   return businessTransaction(prisma, async (transaction) => {
@@ -167,6 +153,7 @@ export const verifyEvidenceFact = businessOperation(async function verifyEvidenc
   input: unknown,
   options: { collectEvidence?: typeof collectEvidence } = {},
 ) {
+  const prisma = await getPrismaClient();
   const parsed = verifyInputSchema.parse(input);
   let officialHost: string;
   try { officialHost = normalizeOfficialHost(parsed.officialHost); }
@@ -319,5 +306,5 @@ export const verifyEvidenceFact = businessOperation(async function verifyEvidenc
 });
 
 export async function closeEvidenceStore() {
-  await prisma.$disconnect();
+  await closePrismaClients();
 }

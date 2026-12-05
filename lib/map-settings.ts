@@ -1,14 +1,10 @@
 import crypto from "node:crypto";
-import { PrismaClient } from "@prisma/client";
 import { z } from "zod";
-import { getDatabaseUrl } from "./data-directory";
+import { getPrismaClient, closePrismaClients } from "./prisma";
 import { getSettingsRecord, SettingsValidationError } from "./settings";
 import { createSignedPayload, decryptSecret, encryptSecret, verifySignedPayload } from "./security";
 import { probeStaticMap, searchAmapPlaces } from "./amap";
 
-const prismaGlobal = globalThis as typeof globalThis & { serendipityMapSettingsPrisma?: PrismaClient };
-const prisma = prismaGlobal.serendipityMapSettingsPrisma ?? new PrismaClient({ datasources: { db: { url: getDatabaseUrl() } } });
-if (process.env.NODE_ENV !== "production") prismaGlobal.serendipityMapSettingsPrisma = prisma;
 const key = z.string().trim().regex(/^[A-Za-z0-9_-]{16,160}$/, "请填写正确的高德密钥。");
 export const mapConfigurationSchema = z.object({ browserKey: key, webServiceKey: key, securityCode: key });
 export type MapConfiguration = z.infer<typeof mapConfigurationSchema>;
@@ -69,6 +65,7 @@ export async function testMapConfiguration(input: unknown, signal?: AbortSignal)
 }
 
 export async function saveMapConfiguration(cookie: string | null, input: unknown) {
+  const prisma = await getPrismaClient();
   const parsed = z.object({ testToken: z.string().max(2000), browserMapLoaded: z.literal(true) }).safeParse(input);
   if (!parsed.success) throw new SettingsValidationError("请先完成地点查询、静态图与浏览器地图测试。");
   const configuration = readMapPreview(cookie);
@@ -84,9 +81,10 @@ export async function saveMapConfiguration(cookie: string | null, input: unknown
   return getSafeMapSettings();
 }
 
-export async function closeMapSettingsStore() { await prisma.$disconnect(); }
+export async function closeMapSettingsStore() { await closePrismaClients(); }
 
 export async function useFreeMapProvider() {
+  const prisma = await getPrismaClient();
   await getSettingsRecord();
   await prisma.appSettings.update({ where: { id: "singleton" }, data: { mapProvider: "osm" } });
   return getSafeMapSettings();

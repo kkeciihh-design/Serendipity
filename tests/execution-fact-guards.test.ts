@@ -1,5 +1,6 @@
+import * as prismaManager from "../lib/prisma";
 import { PrismaClient } from "@prisma/client";
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { attractionCatalog } from "../lib/attraction-catalog";
 import { executionSummary, type ExecutionChange } from "../lib/execution";
 import { validatePlan } from "../lib/plan";
@@ -23,7 +24,7 @@ beforeAll(async () => {
     planVersion: { async create({ args, query }) { const result = await query(args); afterPlanCreate?.(); return result; } },
     checklistState: { async updateMany({ args, query }) { const result = await query(args); afterChecklistWrite?.(); return result; } },
   } });
-  (globalThis as typeof globalThis & { serendipityPlanPrisma?: PrismaClient }).serendipityPlanPrisma = planClient as unknown as PrismaClient;
+  vi.spyOn(prismaManager, "getPrismaClient").mockResolvedValue(planClient as unknown as PrismaClient);
   trips = await import("../lib/trips"); requests = await import("../lib/trip-request-service");
   plans = await import("../lib/plan-service"); execution = await import("../lib/execution-service");
   attractions = await import("../lib/attraction-service"); restaurants = await import("../lib/restaurant-service");
@@ -33,7 +34,7 @@ afterEach(() => { afterPlanCreate = undefined; afterChecklistWrite = undefined; 
 afterAll(async () => {
   await Promise.all([trips?.closeTripStore(), requests?.closeTripRequestStore(), plans?.closePlanStore(),
     execution?.closeExecutionStore(), evidence?.closeEvidenceStore(), maps?.closeMapSettingsStore(), db?.$disconnect()]);
-  delete (globalThis as typeof globalThis & { serendipityPlanPrisma?: PrismaClient }).serendipityPlanPrisma;
+  vi.restoreAllMocks();
   database?.cleanup();
 });
 

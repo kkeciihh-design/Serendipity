@@ -1,13 +1,10 @@
 import { businessOperation, businessTransaction } from "./business-guard";
-import { Prisma, PrismaClient } from "@prisma/client";
-import { getDatabaseUrl } from "./data-directory";
+import { Prisma } from "@prisma/client";
+import { getPrismaClient, closePrismaClients } from "./prisma";
 import { serializePlan, assertPlanEditRevision } from "./plan-service";
 import { planEditInclude } from "./plan-revision";
 import { applyExecutionChange, ExecutionError, executionWriteSchema, parseExecution, type ExecutionView } from "./execution";
 
-const shared = globalThis as typeof globalThis & { serendipityExecutionPrisma?: PrismaClient };
-const prisma = shared.serendipityExecutionPrisma ?? new PrismaClient({ datasources: { db: { url: getDatabaseUrl() } } });
-if (process.env.NODE_ENV !== "production") shared.serendipityExecutionPrisma = prisma;
 async function context(tx: Prisma.TransactionClient, tripId: string) {
   const trip = await tx.trip.findUnique({ where: { id: tripId }, include: { currentPlanVersion: { include: planEditInclude }, execution: true } });
   if (!trip) throw new ExecutionError("没有找到这趟旅行。", 404);
@@ -15,6 +12,7 @@ async function context(tx: Prisma.TransactionClient, tripId: string) {
   return { trip, plan: serializePlan({ ...trip.currentPlanVersion, trip: { currentPlanVersionId: trip.currentPlanVersionId } }) };
 }
 export const getExecution = businessOperation(async function getExecution(tripId: string) {
+  const prisma = await getPrismaClient();
   return businessTransaction(prisma, async (tx) => {
     const { trip, plan } = await context(tx, tripId);
     const execution: ExecutionView = { ...parseExecution(trip.execution?.payload), revision: trip.execution?.revision ?? 0,
@@ -23,6 +21,7 @@ export const getExecution = businessOperation(async function getExecution(tripId
   });
 });
 export const saveExecution = businessOperation(async function saveExecution(tripId: string, raw: unknown, signal?: AbortSignal, now: string = new Date().toISOString()) {
+  const prisma = await getPrismaClient();
   const input = executionWriteSchema.parse(raw);
   try {
     return await businessTransaction(prisma, async (tx) => {
@@ -46,4 +45,4 @@ export const saveExecution = businessOperation(async function saveExecution(trip
     throw error;
   }
 });
-export async function closeExecutionStore() { await prisma.$disconnect(); }
+export async function closeExecutionStore() { await closePrismaClients(); }

@@ -1,9 +1,9 @@
 import { planValidationStatus } from "./plan-review-level";
 import { createHash } from "node:crypto";
-import { Prisma, PrismaClient } from "@prisma/client";
+import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { businessOperation, businessTransaction, capturedGeneration, assertCapturedGeneration } from "./business-guard";
-import { getDatabaseUrl } from "./data-directory";
+import { getPrismaClient, closePrismaClients } from "./prisma";
 import { assertPlanEditRevision, copyEvidenceFacts, serializePlan, planMutationFingerprint } from "./plan-service";
 import { planEditInclude } from "./plan-revision";
 import { requestSnapshotSchema } from "./trip-request";
@@ -14,9 +14,6 @@ import { confirmedRequestBudgetLimit } from "./budget-limit";
 import { validatePlan } from "./plan";
 import { syncPlanChecklist } from "./checklist-store";
 
-const shared = globalThis as typeof globalThis & { serendipityBudgetAdoptionPrisma?: PrismaClient };
-const prisma = shared.serendipityBudgetAdoptionPrisma ?? new PrismaClient({ datasources: { db: { url: getDatabaseUrl() } } });
-if (process.env.NODE_ENV !== "production") shared.serendipityBudgetAdoptionPrisma = prisma;
 export class BudgetAdoptionError extends Error {
   constructor(message: string, public status = 409) { super(message); this.name = "BudgetAdoptionError"; }
 }
@@ -63,6 +60,7 @@ function review(ctx: Awaited<ReturnType<typeof readContext>>) {
     diff, summary, errors, canApply: diff.budgetChanged && errors.length === 0 };
 }
 export const previewBudgetAdoption = businessOperation(async function previewBudgetAdoption(tripId: string, expectedPlanVersion: number, expectedEditRevision: number) {
+  const prisma = await getPrismaClient();
   return businessTransaction(prisma, async (tx) => {
     const ctx = await readContext(tx, tripId);
     if (ctx.plan.versionNumber !== expectedPlanVersion) throw new BudgetAdoptionError("计划版本已变化，请回到当前计划。");
@@ -73,6 +71,7 @@ export const previewBudgetAdoption = businessOperation(async function previewBud
 export type BudgetAdoptionPreview = Awaited<ReturnType<typeof previewBudgetAdoption>>;
 
 export const adoptBudget = businessOperation(async function adoptBudget(tripId: string, raw: unknown, signal?: AbortSignal) {
+  const prisma = await getPrismaClient();
   const expected = budgetAdoptionCaptureSchema.parse(raw);
   signal?.throwIfAborted();
   assertCapturedGeneration(expected.dataGeneration);
@@ -113,4 +112,4 @@ export const adoptBudget = businessOperation(async function adoptBudget(tripId: 
     throw error;
   }
 });
-export async function closeBudgetAdoptionStore() { await prisma.$disconnect(); }
+export async function closeBudgetAdoptionStore() { await closePrismaClients(); }

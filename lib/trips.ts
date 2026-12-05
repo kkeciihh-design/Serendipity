@@ -1,7 +1,7 @@
 import { businessOperation, businessTransaction } from "./business-guard";
-import { Prisma, PrismaClient } from "@prisma/client";
+import { Prisma } from "@prisma/client";
 import { z, type ZodType } from "zod";
-import { getDatabaseUrl } from "./data-directory";
+import { getPrismaClient, closePrismaClients } from "./prisma";
 import { markCurrentPlanStale } from "./plan-service";
 import { deriveTripTitle } from "./trip-title";
 
@@ -58,44 +58,12 @@ export type TripListEntry = Trip & {
   } | null;
 };
 
-type PrismaStore = {
-  trip: {
-    findMany: PrismaClient["trip"]["findMany"];
-    findUnique: PrismaClient["trip"]["findUnique"];
-    create: PrismaClient["trip"]["create"];
-    update: PrismaClient["trip"]["update"];
-    delete: PrismaClient["trip"]["delete"];
-  };
-  tripRequest: PrismaClient["tripRequest"];
-};
-
 export class TripRevisionConflictError extends Error {
   constructor(message = "旅行想法已被其他页面修改，请刷新后查看最新修订。") {
     super(message);
     this.name = "TripRevisionConflictError";
   }
 }
-
-type PrismaGlobal = typeof globalThis & {
-  serendipityPrisma?: PrismaClient;
-};
-
-const prismaGlobal = globalThis as PrismaGlobal;
-const prisma =
-  prismaGlobal.serendipityPrisma ??
-  new PrismaClient({
-    datasources: {
-      db: {
-        url: getDatabaseUrl(),
-      },
-    },
-  });
-
-if (process.env.NODE_ENV !== "production") {
-  prismaGlobal.serendipityPrisma = prisma;
-}
-
-const store: PrismaStore = prisma;
 
 export class TripNotFoundError extends Error {
   constructor() {
@@ -125,7 +93,8 @@ function parseOrThrow<T>(
 }
 
 export const listTrips = businessOperation(async function listTrips(): Promise<TripListEntry[]> {
-  return store.trip.findMany({
+  const prisma = await getPrismaClient();
+  return prisma.trip.findMany({
     include: {
       request: true,
       currentPlanVersion: {
@@ -140,13 +109,15 @@ export const listTrips = businessOperation(async function listTrips(): Promise<T
 });
 
 export const getTrip = businessOperation(async function getTrip(id: string): Promise<Trip | null> {
-  return store.trip.findUnique({
+  const prisma = await getPrismaClient();
+  return prisma.trip.findUnique({
     include: { request: true },
     where: { id },
   });
 });
 
 export const createTrip = businessOperation(async function createTrip(input: unknown): Promise<Trip> {
+  const prisma = await getPrismaClient();
   const { originalRequest } = parseOrThrow(createTripSchema, input);
 
   return businessTransaction(prisma, (tx) => tx.trip.create({
@@ -166,6 +137,7 @@ export const createTrip = businessOperation(async function createTrip(input: unk
 });
 
 export const updateTrip = businessOperation(async function updateTrip(id: string, input: unknown): Promise<Trip> {
+  const prisma = await getPrismaClient();
   const parsed = parseOrThrow(updateTripSchema, input);
   try {
     return await businessTransaction(prisma, async (transaction) => {
@@ -232,6 +204,7 @@ export const updateTrip = businessOperation(async function updateTrip(id: string
 });
 
 export const deleteTrip = businessOperation(async function deleteTrip(id: string): Promise<Trip> {
+  const prisma = await getPrismaClient();
   try {
     return await businessTransaction(prisma, (tx) => tx.trip.delete({
       include: { request: true },
@@ -259,6 +232,7 @@ type CleanupTripRow = Prisma.TripGetPayload<{
 const normalizeCleanupIdentity = (value: string) => value.trim().toLowerCase().replace(/\s+/g, " ");
 
 export const cleanupDuplicateTrips = businessOperation(async function cleanupDuplicateTrips() {
+  const prisma = await getPrismaClient();
   return businessTransaction(prisma, async (tx) => {
     const trips = await tx.trip.findMany({
       include: {
@@ -342,5 +316,5 @@ export const cleanupDuplicateTrips = businessOperation(async function cleanupDup
 });
 
 export async function closeTripStore() {
-  await prisma.$disconnect();
+  await closePrismaClients();
 }

@@ -1,3 +1,4 @@
+import { getPrismaClient } from "../lib/prisma";
 import { Prisma, PrismaClient } from "@prisma/client";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import fs from "node:fs";
@@ -75,7 +76,7 @@ it("rolls back cancellation after the current-plan pointer update but before tra
   const before = await seed(), controller = new AbortController();
   const priorTrip = await db.trip.findUniqueOrThrow({ where: { id: before.tripId } });
   const priorChecklist = await db.checklistState.findUnique({ where: { tripId: before.tripId } });
-  const client = (globalThis as typeof globalThis & { serendipityPlanPrisma: PrismaClient }).serendipityPlanPrisma;
+  const client = await getPrismaClient();
   const transact = client.$transaction.bind(client);
   let cancellationReached = false;
   const cancelAfterPointerWrite = async <T>(operation: (tx: Prisma.TransactionClient) => Promise<T>) => transact(async (transaction) => {

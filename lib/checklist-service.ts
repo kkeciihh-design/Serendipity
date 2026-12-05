@@ -1,17 +1,14 @@
 import { businessOperation, businessTransaction } from "./business-guard";
-import { Prisma, PrismaClient } from "@prisma/client";
-import { getDatabaseUrl } from "./data-directory";
+import { Prisma } from "@prisma/client";
+import { getPrismaClient, closePrismaClients } from "./prisma";
 import { getPlanVersion, assertPlanEditRevision } from "./plan-service";
 import { planEditInclude } from "./plan-revision";
 import { ChecklistError, checklistWriteSchema, parseChecklistItems, type ChecklistView } from "./checklist";
 import { applyChecklistAction } from "./checklist-merge";
 import { checklistBasis, projectChecklist } from "./checklist-store";
 
-const shared = globalThis as typeof globalThis & { serendipityChecklistPrisma?: PrismaClient };
-const prisma = shared.serendipityChecklistPrisma ?? new PrismaClient({ datasources: { db: { url: getDatabaseUrl() } } });
-if (process.env.NODE_ENV !== "production") shared.serendipityChecklistPrisma = prisma;
-
 export const getChecklist = businessOperation(async function getChecklist(tripId: string, version: number): Promise<ChecklistView> {
+  const prisma = await getPrismaClient();
   const plan = await getPlanVersion(tripId, version);
   return businessTransaction(prisma, async (tx) => {
     const trip = await tx.trip.findUnique({ where: { id: tripId }, include: { currentPlanVersion: { include: planEditInclude } } });
@@ -25,6 +22,7 @@ export const getChecklist = businessOperation(async function getChecklist(tripId
 });
 
 export const saveChecklist = businessOperation(async function saveChecklist(tripId: string, value: unknown, signal?: AbortSignal): Promise<ChecklistView> {
+  const prisma = await getPrismaClient();
   const input = checklistWriteSchema.parse(value);
   const plan = await getPlanVersion(tripId, input.expectedPlanVersion);
   assertPlanEditRevision(plan, input.expectedEditRevision);
@@ -57,4 +55,4 @@ export const saveChecklist = businessOperation(async function saveChecklist(trip
     throw error;
   }
 });
-export async function closeChecklistStore() { await prisma.$disconnect(); }
+export async function closeChecklistStore() { await closePrismaClients(); }
