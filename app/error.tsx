@@ -1,30 +1,33 @@
 "use client";
 
+import Link from "next/link";
+
 export default function ErrorPage({
   error,
-  reset,
+  retry,
 }: {
   error: Error & { digest?: string };
-  reset: () => void;
+  retry: () => void;
 }) {
   console.error(error);
 
   return (
-    <main className="flex min-h-dvh items-center justify-center bg-[#FAF7F2] px-6 py-10">
+    <main className="flex min-h-dvh items-center justify-center bg-canvas px-6 py-10">
       <section className="w-full max-w-md text-center">
-        <h1 className="font-serif text-3xl font-bold tracking-normal text-[#18201C]">
+        <h1 className="font-serif text-h1 text-ink">
           页面出现了问题
         </h1>
-        <p className="mt-4 text-base leading-7 text-[#4F5B53]">
-          如果问题持续出现，可前往「运行状态」页面查看服务诊断，或在「个人设置」中通过备份恢复。
+        <p className="mt-4 text-body leading-7 text-ink-secondary">
+          可以先重试。若仍无法打开，请到「运行状态」查看连接情况，或在「偏好设置」中恢复旅行备份。
         </p>
-        <button
+        <div className="mt-6 flex flex-wrap justify-center gap-3"><button
           type="button"
-          onClick={reset}
-          className="mt-6 rounded-md bg-[#1B362A] px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-[#12261D] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1B362A]"
+          onClick={retry}
+          className="app-primary-cta min-h-11 justify-center px-5 text-label"
         >
           重试
         </button>
+        <Link href="/trips" className="btn-secondary min-h-11 rounded-full">我的旅行</Link></div>
       </section>
     </main>
   );

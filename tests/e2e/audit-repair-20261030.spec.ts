@@ -147,7 +147,6 @@ test("画廊保存中锁定编辑，停止等待后保留草稿并能读取保�
   });
   try {
     await page.goto("/?rotation=off");
-    await page.locator(".home-rotation > summary").click();
     await page.locator('[data-review="open-studio"]').click();
     const place = destinationGallery[0];
     await page.getByRole("button", { name: `编辑风景：${place.name}`, exact: true }).click();
@@ -174,7 +173,7 @@ test("填入灵感可以撤销，长需求会自动增高", async ({ page }) => 
   const text = "我和家人计划去杭州，慢慢游览，每天保留休息时间。".repeat(15);
   await input.fill(text);
   expect((await input.boundingBox())!.height).toBeGreaterThan(100);
-  await page.getByRole("button", { name: "想去这里", exact: true }).click();
+  await page.locator('[aria-label="灵感风景切片"] article button').first().click();
   await expect(input).not.toHaveValue(text);
   await page.getByRole("button", { name: "还原", exact: true }).click();
   await expect(input).toHaveValue(text);
@@ -187,7 +186,8 @@ for (const width of [320, 390]) test(`${width}px 设置分类两列切换且不�
   await expect(tabs).toHaveCSS("display", "grid");
   await expect(tabs).toHaveCSS("grid-template-columns", /^\S+ \S+$/);
   const categoryTabs = tabs.getByRole("tab");
-  await expect(categoryTabs).toHaveCount(4);
+  await expect(categoryTabs).toHaveCount(5);
+  await expect(categoryTabs.last()).toHaveAttribute("aria-controls", "panel-runtime-logs");
   const layout = await tabs.evaluate(list => ({
     clientWidth: list.clientWidth, scrollWidth: list.scrollWidth,
     controls: [...list.querySelectorAll("[role=tab]")].map(tab => {
@@ -329,17 +329,19 @@ test("未定位活动保留非地理顺序图，预算左栏展示分类汇总�
   await page.screenshot({ path: test.info().outputPath("restored-budget.png"), fullPage: true });
 });
 
-test("首页铭牌、控制坞常驻，换景间隔按三档（保留隐藏选择器）", async ({ page }) => {
+test("首页通过切片与造景入口选景，不再显示旧换景控制坞", async ({ page }) => {
   await page.goto("/?rotation=off");
   await expect(page.locator(".home-cover-description")).toHaveText("山海、街巷与自在的节奏，都可以从一句话开始。");
-  await expect(page.locator(".home-place-note")).toBeVisible();
-  await expect(page.locator(".home-gallery-dock")).toBeVisible();
-  await expect(page.locator(".home-wallpaper, .home-place-story")).toHaveCount(0);
-  await page.locator(".home-rotation > summary").click();
-  const interval = page.getByLabel("换景间隔", { exact: true });
-  for (const [value, label] of [["60000", "1 分钟"], ["300000", "5 分钟"], ["30000", "30 秒"]]) {
-    await interval.selectOption(value);
-    await expect(interval.locator("option:checked")).toHaveText(label);
-    await expect(interval).toHaveValue(value);
-  }
+  await expect(page.locator(".home-place-note, .home-gallery-dock, .home-rotation, .home-wallpaper, .home-place-story")).toHaveCount(0);
+  const slices = page.locator('[aria-label="灵感风景切片"] article button');
+  await expect(slices).toHaveCount(4);
+  for (const slice of await slices.all()) await expect(slice).toBeVisible();
+  const studio = page.locator('[data-review="open-studio"]');
+  await expect(studio).toHaveCount(1);
+  await studio.click();
+  const dialog = page.locator('[data-review="studio-dialog"]');
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole("group", { name: "风景样式", exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(studio).toBeFocused();
 });

@@ -5,6 +5,21 @@ import { controlledBasemap, expectCompanionBasemap } from "./basemap-helpers";
 import { mockTimelineIntegrityAdvisories, seedTimelineIntegrityTrip } from "./timeline-integrity-helpers";
 
 async function expectUncompressedTimeline(timeline: Locator) {
+  // Newly selected days introduce new font subsets and async reminder content.
+  // Measure only after those fonts and row geometry settle, then keep every
+  // original size/containment assertion strict (a stable collapsed row fails).
+  await timeline.evaluate(async () => { await document.fonts.ready; });
+  await expect(timeline.locator(':scope > li > div > button').first()).toHaveCSS("display", "grid");
+  let previous = "", stableSamples = 0;
+  await expect.poll(async () => {
+    const geometry = await timeline.evaluate(list => JSON.stringify(Array.from(list.querySelectorAll(':scope > li, :scope > li > div > button, button[aria-label^="行程提醒："]'), element => {
+      const { x, y, width, height } = element.getBoundingClientRect();
+      return [element.id, x, y, width, height];
+    })));
+    stableSamples = geometry === previous ? stableSamples + 1 : 0;
+    previous = geometry;
+    return stableSamples;
+  }, { intervals: [50, 100, 150], timeout: 5000, message: "Timeline geometry settles after day/font/reminder updates" }).toBeGreaterThanOrEqual(2);
   const rows = await timeline.evaluate((list) => Array.from(list.children, (row) => {
     const card = row.firstElementChild as HTMLElement;
     const main = card.querySelector<HTMLButtonElement>(":scope > button")!;

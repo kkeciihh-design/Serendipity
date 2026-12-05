@@ -847,7 +847,7 @@ export function SettingsWorkspace({
           <WeatherSettings csrfToken={csrfToken}/>
           <section id="search-settings" className="settings-search">
             <div className="settings-search-heading settings-card-head">
-              <h2 className="text-xl font-semibold text-charcoal">来源搜索</h2>
+              <h3>来源搜索</h3>
               <span
                 className="settings-chip"
                 data-tone={settings.search.status === "connected" ? "success" : "neutral"}

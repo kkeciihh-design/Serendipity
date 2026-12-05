@@ -2,6 +2,7 @@
 
 import { ExternalLink, Images, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import Image from "next/image";
 import type { AttractionFact, AttractionImage, AttractionSource } from "@/lib/attraction-catalog";
 import type { AttractionCard } from "@/lib/attractions";
 import { safeReferenceUrl } from "@/lib/transit-reference";
@@ -49,7 +50,7 @@ export function Photo({ photo, sourcePhoto, candidate, compact = false }: { phot
   if (!displayed || failed) {
     return null;
   }
-  return <img src={displayed.url} alt={`${displayed.city}${displayed.entityName}的照片`} width={displayed.width} height={displayed.height}
+  return <Image unoptimized src={displayed.url} alt={`${displayed.city}${displayed.entityName}的照片`} width={displayed.width} height={displayed.height}
     loading="lazy" decoding="async" onError={() => setFailed(true)}
     className={compact ? "size-full rounded-md object-cover" : "aspect-[3/2] w-full rounded-xl object-cover"} />;
 }

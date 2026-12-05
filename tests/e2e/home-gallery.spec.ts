@@ -20,7 +20,7 @@ test("首页四张悬浮切片、灵感贴图和示范旅程均可用，1440×90
   await expect(sampleLinks).toHaveCount(3);
   await expect(composer).toBeInViewport({ ratio: 1 });
   await expect(submit).toBeInViewport({ ratio: 1 });
-  await expect(page.locator(".home-gallery-dock, .destination-nameplate, .home-place-note, .lowerHeading, footer")).toHaveCount(0);
+  await expect(page.locator(".home-gallery-dock, .destination-nameplate, .home-place-note, .lowerHeading, main > footer")).toHaveCount(0);
 
   const viewport = await page.evaluate(() => ({ width: document.documentElement.clientWidth, scrollWidth: document.documentElement.scrollWidth, height: document.documentElement.clientHeight, scrollHeight: document.documentElement.scrollHeight, y: window.scrollY }));
   expect(viewport.scrollWidth).toBeLessThanOrEqual(viewport.width);

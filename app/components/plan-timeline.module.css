@@ -159,5 +159,5 @@
 :global(.editorial-workspace) .eventCard { border-color:rgba(15,23,42,.07); border-radius:18px; background:rgba(255,255,255,.8); box-shadow:0 8px 24px -22px rgba(15,23,42,.24); backdrop-filter:blur(12px); }
 :global(.editorial-workspace) .eventCard[data-weight="transition"], :global(.editorial-workspace) .eventCard[data-weight="briefing"] { background:rgba(248,250,252,.64); box-shadow:none; }
 :global(.editorial-workspace) .timeRange { color:#64748b; font-family:ui-monospace,"SFMono-Regular",monospace; font-size:11px; }
-:global(.editorial-workspace) .visitBadge { border-color:rgba(14,165,233,.28); color:#0284c7; }
+:global(.editorial-workspace) .visitBadge { border-color:var(--accent-line); color:var(--fg-link); }
 :global(.editorial-workspace) .eventTitle { font-family:var(--ff-serif); font-weight:500; letter-spacing:.01em; }

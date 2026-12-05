@@ -1,13 +1,13 @@
 import { database as db } from "./database";
-// A temporary Playwright test that seeds the timeline-integrity trip and
-// asserts the section 三 timeline rules against the rendered detail page.
+// Verify the porcelain timeline hierarchy without losing category identity.
 import { test, expect } from "./fixtures";
 import { seedTimelineIntegrityTrip } from "./timeline-integrity-helpers";
 
 test("timeline cards follow the minimal three-part text layout", async ({ page, request }) => {
  const seed = await seedTimelineIntegrityTrip(request, db as never);
   await page.goto(`/trips/${seed.tripId}`);
-  await page.waitForTimeout(2500);
+  await expect(page.getByTestId("timeline-event-card").first()).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
 
   const probe = await page.evaluate(() => {
     const cards = [...document.querySelectorAll('[data-testid="timeline-event-card"]')];
@@ -129,8 +129,8 @@ test("timeline cards follow the minimal three-part text layout", async ({ page, 
     local_transport: "transit", return_transport: "transit", rest: "rest", preparation: "prep",
   };
   const inkByCategory = {
-    sight: "rgb(46, 111, 82)", food: "rgb(180, 86, 47)", stay: "rgb(74, 84, 128)",
-    transit: "rgb(44, 90, 115)", rest: "rgb(125, 133, 127)", prep: "rgb(125, 133, 127)",
+    sight: "rgb(15, 118, 110)", food: "rgb(194, 65, 12)", stay: "rgb(99, 102, 241)",
+    transit: "rgb(2, 132, 199)", rest: "rgb(100, 116, 139)", prep: "rgb(100, 116, 139)",
   };
   for (const card of probe.categories) {
     const event = seed.events.find((item) => item.id === card.eventId)!;
@@ -140,7 +140,7 @@ test("timeline cards follow the minimal three-part text layout", async ({ page, 
     expect(card.categoryLabels, `${event.title}: plain rail label shares the card category`).toEqual(card.briefing ? [] : [{
       category: expectedCategory,
       background: "rgba(0, 0, 0, 0)",
-      color: "rgb(98, 108, 102)",
+      color: "rgb(100, 116, 139)",
       radius: "0px",
       padding: "0px",
       fontSize: "12px",
@@ -148,19 +148,19 @@ test("timeline cards follow the minimal three-part text layout", async ({ page, 
     const mainCard = ["sight", "food", "stay"].includes(expectedCategory) || ["departure_transport", "return_transport"].includes(event.type);
     expect(card.leftBorderWidth, `${event.title}: main stops stand out from transition rows`).toBe("1px");
     expect(card.leftBorderColor, `${event.title}: category accent frames the card`).toBe(inkByCategory[expectedCategory]);
-    expect(card.selectedBorderColor, `${event.title}: selected journal frame uses the accent-line token`).toBe("rgb(181, 204, 190)");
-    expect(card.badgeAppearance, `${event.title}: white visit number identifies its category with an outlined border`).toEqual({
+    expect(card.selectedBorderColor, `${event.title}: selected journal frame retains its porcelain hairline`).toBe("rgba(15, 23, 42, 0.07)");
+    expect(card.badgeAppearance, `${event.title}: white visit number uses the shared outline and readable link ink`).toEqual({
       background: "rgb(255, 255, 255)",
-      borderColor: inkByCategory[expectedCategory],
+      borderColor: "rgba(14, 165, 233, 0.2)",
       borderWidth: "1px",
-      color: ["rest", "prep"].includes(expectedCategory) ? "rgb(82, 94, 86)" : inkByCategory[expectedCategory],
+      color: "rgb(3, 105, 161)",
     });
     expect(card.weight).toBe(card.briefing ? "briefing" : mainCard ? "experience" : "transition");
     expect(card.accentWidth).toBe("4px");
     expect(card.selectedAccentColor).toBe(card.leftBorderColor);
     expect(card.selectedBadgeAppearance, `${event.title}: selecting preserves the category number`).toEqual(card.badgeAppearance);
   }
-  expect(new Set(probe.categories.filter((card) => !card.briefing).map((card) => card.badgeAppearance.borderColor)).size, "sight, food, stay, transit and rest use distinct number borders").toBe(5);
+  expect(new Set(probe.categories.filter((card) => !card.briefing).map((card) => card.leftBorderColor)).size, "sight, food, stay, transit and rest retain distinct category strips").toBe(5);
   expect(probe.metaRows, "one metadata row per card").toBeGreaterThan(0);
   expect(probe.ruleRows, "metadata row has a hairline rule").toBeGreaterThan(0);
   expect(probe.separators, "metadata items have no separator dots").toBe(0);
@@ -170,5 +170,5 @@ test("timeline cards follow the minimal three-part text layout", async ({ page, 
     `every metadata row uses a gap: spacedMetaRows=${probe.spacedMetaRows} metaRows=${probe.metaRows}`,
   ).toBe(true);
   expect(probe.leadSize, "body text 15px").toBe("15px");
-  expect(probe.leadColor, "body ink uses the fg-primary token").toBe("rgb(24, 34, 29)");
+  expect(probe.leadColor, "body ink uses the fg-primary token").toBe("rgb(15, 23, 42)");
 });

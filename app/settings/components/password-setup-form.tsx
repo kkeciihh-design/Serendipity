@@ -15,17 +15,18 @@ export function PasswordSetupForm({ isLocal }: { isLocal: boolean }) {
   const [confirmation, setConfirmation] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [feedback, setFeedback] = useState<Feedback | null>(null);
+  const mismatch = confirmation.length > 0 && password !== confirmation;
 
   const submitPassword = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (isSubmitting) {
+    if (isSubmitting || password.length < 8 || password !== confirmation) {
       return;
     }
 
     setIsSubmitting(true);
     setFeedback({
       tone: "info",
-      message: "正在设置个人密码...",
+      message: "正在设置个人密码…",
     });
 
     try {
@@ -59,34 +60,23 @@ export function PasswordSetupForm({ isLocal }: { isLocal: boolean }) {
 
   if (!isLocal) {
     return (
-      <section className="rounded-lg border border-clay/50 bg-clay-soft p-5 sm:p-6">
-        <h2 className="text-xl font-semibold text-charcoal">
-          请在本机完成首次设置
-        </h2>
-        <p className="mt-3 text-base leading-7 text-charcoal">
-          首次个人密码只能从本机浏览器设置。完成后再从其他设备访问。
-        </p>
+      <section className="dashboard-card">
+        <div className="settings-card-head"><h2 className="text-title text-ink">请在本机完成首次设置</h2></div>
+        <p className="settings-help">首次个人密码只能从本机浏览器设置。完成后再从其他设备访问。</p>
       </section>
     );
   }
 
   return (
-    <form
-      onSubmit={submitPassword}
-      className="rounded-lg border border-sand/80 bg-white p-5 shadow-[0_1px_2px_rgba(35,42,38,0.06)] sm:p-6"
-    >
-      <h2 className="flex items-center gap-2 text-xl font-semibold text-charcoal">
-        <ShieldCheck aria-hidden="true" className="size-5 text-sage" />
+    <form onSubmit={submitPassword} className="dashboard-card">
+      <div className="settings-card-head"><h2 className="flex items-center gap-2 text-title text-ink">
+        <ShieldCheck aria-hidden="true" className="size-5 text-accent" />
         设置个人密码
-      </h2>
-      <p className="mt-3 text-sm leading-6 text-graphite">
-        本机直接访问默认免密直通；个人密码用于远程访问或本机锁定状态下的安全保护。
-      </p>
+      </h2></div>
+      <p className="settings-help">本机直接访问默认免密直通；个人密码用于远程访问或本机锁定状态下的安全保护。</p>
       <div className="mt-5 space-y-5">
-        <div>
-          <label htmlFor="settings-password" className="text-base font-semibold text-charcoal">
-            个人密码
-          </label>
+        <div className="settings-field">
+          <label htmlFor="settings-password">个人密码</label>
           <input
             id="settings-password"
             name="settings-password"
@@ -96,14 +86,14 @@ export function PasswordSetupForm({ isLocal }: { isLocal: boolean }) {
             minLength={8}
             maxLength={128}
             autoComplete="new-password"
+            aria-describedby="settings-password-help"
             required
-            className="mt-3 min-h-12 w-full rounded-md border border-sand bg-white px-4 py-3 text-base leading-7 text-charcoal focus:border-sage focus:outline-none"
+            className="settings-input"
           />
+          <p id="settings-password-help" className="settings-help">请使用至少 8 位、最多 128 位的密码。</p>
         </div>
-        <div>
-          <label htmlFor="settings-password-confirmation" className="text-base font-semibold text-charcoal">
-            确认个人密码
-          </label>
+        <div className="settings-field">
+          <label htmlFor="settings-password-confirmation">确认个人密码</label>
           <input
             id="settings-password-confirmation"
             name="settings-password-confirmation"
@@ -113,33 +103,21 @@ export function PasswordSetupForm({ isLocal }: { isLocal: boolean }) {
             minLength={8}
             maxLength={128}
             autoComplete="new-password"
+            aria-invalid={mismatch || undefined}
+            aria-describedby={mismatch ? "settings-password-mismatch" : undefined}
             required
-            className="mt-3 min-h-12 w-full rounded-md border border-sand bg-white px-4 py-3 text-base leading-7 text-charcoal focus:border-sage focus:outline-none"
+            className="settings-input"
           />
+          {mismatch ? <p id="settings-password-mismatch" className="settings-help" data-tone="error">两次输入的密码不一致，请再核对一次。</p> : null}
         </div>
       </div>
-      <button
-        type="submit"
-        disabled={isSubmitting || password !== confirmation || password.length < 8}
-        className="mt-6 inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-md bg-sage px-5 py-3 text-base font-semibold text-white transition-colors hover:bg-focus disabled:cursor-not-allowed disabled:bg-graphite/70 sm:w-auto"
-      >
-        <KeyRound aria-hidden="true" className="size-5" />
-        {isSubmitting ? "正在设置..." : "设置密码"}
-      </button>
-      {feedback ? (
-        <p
-          aria-live="polite"
-          className={`mt-4 rounded-md px-4 py-3 text-base leading-7 ${
-            feedback.tone === "error"
-              ? "bg-clay-soft text-clay-ink"
-              : feedback.tone === "success"
-                ? "bg-sage-soft text-sage"
-                : "bg-shell text-graphite"
-          }`}
-        >
-          {feedback.message}
-        </p>
-      ) : null}
+      <div className="settings-actions">
+        <button type="submit" disabled={isSubmitting || password !== confirmation || password.length < 8} aria-busy={isSubmitting} className="app-primary-cta settings-btn min-h-11">
+          <KeyRound aria-hidden="true" />
+          {isSubmitting ? "正在设置…" : "设置密码"}
+        </button>
+      </div>
+      {feedback ? <p role={feedback.tone === "error" ? "alert" : "status"} className="settings-feedback" data-tone={feedback.tone}>{feedback.message}</p> : null}
     </form>
   );
 }

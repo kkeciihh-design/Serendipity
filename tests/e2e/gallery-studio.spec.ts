@@ -182,6 +182,15 @@ test("Jiuzhaigou tuning persists the sketch and changes photography only after a
   const image = await page.request.get(regeneratedPlace.photo.src);
   expect(image.status()).toBe(200);
   expect(image.headers()["content-type"]).toContain("image/webp");
+  await page.reload();
+  await page.getByRole("button", { name: "编辑风景：九寨沟", exact: true }).click();
+  await editor.getByLabel("上传照片", { exact: true }).setInputFiles(path.resolve("public/images/gallery/changbai-lake.webp"));
+  const uploadPreview = editor.locator(".studio-editor-preview img");
+  await expect(uploadPreview).toHaveAttribute("src", /^data:image\/webp;base64,/);
+  await expect.poll(() => uploadPreview.evaluate(element => (element as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+  const previewBox = await uploadPreview.boundingBox();
+  expect(previewBox!.width).toBeGreaterThan(100);
+  expect(previewBox!.height).toBeGreaterThan(100);
 });
 
 async function openWallpaper(page: import("@playwright/test").Page) {

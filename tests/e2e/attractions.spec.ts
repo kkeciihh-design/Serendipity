@@ -62,8 +62,9 @@ test("real local photographs and trip reasons remain usable at three widths; a r
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByRole("heading", { name: "湖南博物院", level: 2, exact: true })).toBeVisible();
   await expect(dialog.getByText(/博物馆/).first()).toBeVisible();
-  const photo = dialog.locator('img[src^="/attractions/"]').first();
+  const photo = dialog.getByRole("img", { name: "长沙湖南博物院的照片", exact: true }).first();
   await expect(photo).toBeVisible();
+  await expect.poll(() => photo.evaluate(image => new URL((image as HTMLImageElement).src).pathname)).toBe("/attractions/hunan-museum.webp");
   await expect.poll(() => photo.evaluate((image) => (image as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
   for (const width of [390, 768, 1440]) {
     await page.setViewportSize({ width, height: 960 });
@@ -130,10 +131,12 @@ test("real local photographs and trip reasons remain usable at three widths; a r
 
 test("failed images degrade honestly and another city never borrows the Changsha photograph", async ({ page, request }) => {
   const trip = await seed(request);
-  await page.route("**/attractions/*.webp", (route) => route.abort("failed"));
+  let failedRequests = 0;
+  await page.route("**/attractions/*.webp", (route) => { failedRequests++; return route.abort("failed"); });
   await timeline(page, trip.id);
   await page.getByRole("button", { name: /景点详情.*湖南博物院/ }).click();
   const dialog = page.getByRole("dialog");
+  await expect.poll(() => failedRequests).toBeGreaterThan(0);
   await expect(dialog.getByRole("img")).toHaveCount(0);
   await expect(dialog.getByText("暂无可用图片", { exact: false })).toHaveCount(0);
   await expect(dialog.getByRole("heading", { name: "湖南博物院", exact: true })).toBeVisible();

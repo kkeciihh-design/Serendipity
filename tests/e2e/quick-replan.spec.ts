@@ -126,11 +126,9 @@ test("微调与撤销各只应用一次，新版本重挂载后仍保留成功�
   const calls = await mockReplan(page, original.tripId, async (body) => {
     if (body.action === "preview") {
       expect(body).toMatchObject({
-        reason: "下雨改室内", expectedPlanVersion: 1,
+        reason: "节奏松一点，减少赶路和密集安排，多留休息时间", expectedPlanVersion: 1,
         expectedEditRevision: original.editRevision, expectedRequestRevision: original.requestRevision,
       });
-      // The user authorized automatic adjustment; candidate confirmations are forwarded automatically.
-      activeCandidate.goalReview = { status: "needs_confirmation", replacementEventIds: [activityId], confirmationEventIds: [activityId], warnings: [] };
       return { json: { candidate: activeCandidate } };
     }
     if (body.action === "undo") {
@@ -151,8 +149,8 @@ test("微调与撤销各只应用一次，新版本重挂载后仍保留成功�
     await expect(bar(page).getByRole("button", { name, exact: true })).toBeVisible();
   }
   expect(calls.posts).toEqual([]); // Reading an old preview must not apply it.
-  await bar(page).getByRole("button", { name: "下雨改室内", exact: true }).click();
-  await expect(input(page)).toHaveValue("下雨改室内");
+  await bar(page).getByRole("button", { name: "节奏松一点", exact: true }).click();
+  await expect(input(page)).toHaveValue("节奏松一点，减少赶路和密集安排，多留休息时间");
   await submit(page).evaluate((button: HTMLButtonElement) => { button.click(); button.click(); });
   await expect(page.getByTestId("plan-version-select")).toHaveText("第 2 版");
   await expect(activity(page)).toContainText(adjustedTitle);
@@ -171,6 +169,146 @@ test("微调与撤销各只应用一次，新版本重挂载后仍保留成功�
   expect(calls.posts.map((body) => body.action)).toEqual(["preview", "apply", "undo", "apply"]);
   expect(await db.planVersion.count({ where: { tripId: original.tripId } })).toBe(3);
   expect((await db.trip.findUniqueOrThrow({ where: { id: original.tripId } })).currentPlanVersionId).toBe(savedPlan.id);
+});
+
+function indoorCandidate(base: PlanVersionRecord) {
+  const next = adjustedPlan(base);
+  const ids = [activityId, "d2-activity"];
+  next.events = next.events.map(event => ids.includes(event.id) ? {
+    ...event, exposure: "indoor", exposureSource: { kind: "model_suggested", quote: "展览主要位于馆内，开放区域需要用户核对。" },
+  } : event);
+  const preview = candidate(base, next);
+  preview.goalReview = { status: "needs_confirmation", replacementEventIds: ids, confirmationEventIds: ids, warnings: ["模型建议尚未核实，请确认两个活动均在室内。"] };
+  return preview;
+}
+
+for (const width of [1440, 390]) test(`${width}px 室内替换逐项确认，失焦保留预览，取消不改计划`, async ({ page, request }) => {
+  await page.setViewportSize({ width, height: 844 });
+  const original = await seed(request);
+  let preview = indoorCandidate(original);
+  const calls = await mockReplan(page, original.tripId, async body => {
+    if (body.action === "preview") return { json: { candidate: preview } };
+    expect(body).toMatchObject({ candidateId: preview.id, expectedCandidateRevision: preview.revision });
+    if (body.action === "cancel") return { json: { cancelled: true } };
+    expect(body).toEqual({ action: "apply", candidateId: preview.id, expectedCandidateRevision: preview.revision, exposureConfirmations: [activityId, "d2-activity"] });
+    return { json: { outcome: "applied", plan: await applyVersion(request, original, preview.plan) } };
+  });
+  await open(page, original.tripId);
+  await input(page).fill("下雨改室内");
+  await submit(page).click();
+  const confirmation = bar(page).getByRole("region", { name: "室内替换待确认" });
+  await expect(confirmation).toBeVisible();
+  await expect(confirmation).toContainText(preview.goalReview!.warnings[0]);
+  await expect(confirmation).toContainText("原活动：Example Museum");
+  await expect(confirmation).toContainText("展览主要位于馆内");
+  await expect(confirmation).toContainText(original.events.find(event => event.id === activityId)!.startTime);
+  const boxes = confirmation.getByRole("checkbox");
+  await expect(boxes).toHaveCount(2);
+  for (const box of await boxes.all()) await expect(box).not.toBeChecked();
+  const confirm = confirmation.getByRole("button", { name: "确认并应用" });
+  await expect(confirm).toBeDisabled();
+  await boxes.nth(0).check();
+  await expect(confirm).toBeDisabled();
+  await input(page).focus();
+  await input(page).blur();
+  await expect(confirmation).toBeVisible();
+  await expect(boxes.nth(0)).toBeChecked();
+  await expect(page.getByTestId("plan-version-select")).toHaveText("第 1 版");
+  expect(calls.posts.map(body => body.action)).toEqual(["preview"]);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  const bounds = await bar(page).boundingBox();
+  expect(bounds!.y).toBeGreaterThanOrEqual(0);
+  expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(width);
+  await confirmation.getByRole("button", { name: "放弃这次方案" }).click();
+  await expect(confirmation).toHaveCount(0);
+  expect(calls.posts.map(body => body.action)).toEqual(["preview", "cancel"]);
+  expect(await db.planVersion.count({ where: { tripId: original.tripId } })).toBe(1);
+  preview = indoorCandidate(original);
+  await submit(page).click();
+  await expect(boxes).toHaveCount(2);
+  for (const box of await boxes.all()) await expect(box).not.toBeChecked();
+  await boxes.nth(0).check();
+  await boxes.nth(1).check();
+  await confirm.evaluate((button: HTMLButtonElement) => { button.click(); button.click(); });
+  await expect(page.getByTestId("plan-version-select")).toHaveText("第 2 版");
+  expect(calls.posts.map(body => body.action)).toEqual(["preview", "cancel", "preview", "apply"]);
+  expect(await db.planVersion.count({ where: { tripId: original.tripId } })).toBe(2);
+});
+
+test("重提取消旧预览、过期不应用，重载不恢复旧勾选", async ({ page, request }) => {
+  const original = await seed(request);
+  const preview = indoorCandidate(original);
+  const calls = await mockReplan(page, original.tripId, body => body.action === "cancel"
+    ? { json: { cancelled: true } } : { json: { candidate: preview } });
+  await open(page, original.tripId);
+  await input(page).fill("下雨改室内");
+  await submit(page).click();
+  const confirmation = bar(page).getByRole("region", { name: "室内替换待确认" });
+  await expect(confirmation).toBeVisible();
+  await input(page).fill("明天也下雨改室内");
+  await submit(page).click();
+  await expect(bar(page)).toHaveAttribute("aria-busy", "false");
+  expect(calls.posts.map(body => body.action)).toEqual(["preview", "cancel", "preview"]);
+  for (const box of await confirmation.getByRole("checkbox").all()) await box.check();
+  await page.clock.setFixedTime(new Date(Date.parse(preview.validUntil) + 1));
+  await confirmation.getByRole("button", { name: "确认并应用" }).click();
+  await expect(bar(page).getByRole("alert")).toContainText("可行时间已过");
+  expect(calls.posts.map(body => body.action)).not.toContain("apply");
+  await page.reload();
+  await expect(confirmation).toHaveCount(0);
+  expect(await db.planVersion.count({ where: { tripId: original.tripId } })).toBe(1);
+});
+
+test("同版编辑使旧确认方案失效，并自动重读新 editRevision 的提醒", async ({ page, request }) => {
+  const original = await seed(request);
+  const preview = indoorCandidate(original);
+  const calls = await mockReplan(page, original.tripId, () => ({ json: { candidate: preview } }));
+  const advisoryRevisions: number[] = [];
+  await page.route(`**/api/trips/${original.tripId}/advisories?*`, async route => {
+    const response = await route.fetch();
+    const payload = await response.json();
+    advisoryRevisions.push(payload.advisories.editRevision ?? 0);
+    await route.fulfill({ response });
+  });
+  await open(page, original.tripId);
+  await expect.poll(() => advisoryRevisions).toContain(0);
+  await input(page).fill("下雨改室内"); await submit(page).click();
+  const confirmation = bar(page).getByRole("region", { name: "室内替换待确认" });
+  await expect(confirmation).toBeVisible();
+  await confirmation.getByRole("checkbox").first().check();
+  await activity(page).getByRole("button", { name: /^第 \d+ 项：/ }).click();
+  await page.getByLabel("备注", { exact: true }).fill("同版编辑后重新核对提醒和调整方案。");
+  await page.getByRole("button", { name: "保存修改", exact: true }).click();
+  await expect.poll(() => advisoryRevisions).toContain(1);
+  await expect(confirmation).toHaveCount(0);
+  await expect(page.getByTestId("plan-version-select")).toHaveText("第 1 版");
+  expect((await currentPlan(request, original.tripId)).editRevision).toBe(1);
+  expect(calls.posts.map(body => body.action)).toEqual(["preview"]);
+});
+
+test("确认时资料变更会清空勾选并呈现新修订，必须重新确认", async ({ page, request }) => {
+  const original = await seed(request);
+  let preview = indoorCandidate(original);
+  let applied = false;
+  const calls = await mockReplan(page, original.tripId, async body => {
+    if (body.action === "preview") return { json: { candidate: preview } };
+    expect(body.expectedCandidateRevision).toBe(preview.revision);
+    if (!applied) { applied = true; preview = { ...preview, revision: preview.revision + 1 }; return { json: { outcome: "review_required", candidate: preview } }; }
+    return { json: { outcome: "applied", plan: await applyVersion(request, original, preview.plan) } };
+  });
+  await open(page, original.tripId);
+  await input(page).fill("下雨改室内"); await submit(page).click();
+  const boxes = bar(page).getByRole("checkbox");
+  await expect(boxes).toHaveCount(2);
+  for (const box of await boxes.all()) await box.check();
+  const confirm = bar(page).getByRole("button", { name: "确认并应用" });
+  await confirm.click();
+  await expect(bar(page).getByRole("alert")).toContainText("方案已更新");
+  await expect(confirm).toBeDisabled();
+  for (const box of await boxes.all()) { await expect(box).not.toBeChecked(); await box.check(); }
+  await confirm.click();
+  await expect(page.getByTestId("plan-version-select")).toHaveText("第 2 版");
+  expect(calls.posts.map(body => body.action)).toEqual(["preview", "apply", "apply"]);
 });
 
 test("review_required 停止自动应用，不重试也不替换当前行程", async ({ page, request }) => {

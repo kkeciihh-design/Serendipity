@@ -107,7 +107,15 @@ test("configures a personal password and a working AI connection", async ({
   const settingsPanel = page.getByRole("tabpanel", { name: "AI 与偏好", exact: true });
   await expect(settingsPanel.getByText("输入密码后才能修改这里的设置。", { exact: true })).toBeVisible();
   await page.getByLabel("个人密码").first().fill("e2e-password-123");
-  await page.getByLabel("确认个人密码").fill("e2e-password-123");
+  await expect(page.locator("#settings-password-help")).toContainText("至少 8 位");
+  const confirmation = page.getByLabel("确认个人密码");
+  await confirmation.fill("different-password");
+  await expect(confirmation).toHaveAttribute("aria-invalid", "true");
+  await expect(page.locator("#settings-password-mismatch")).toBeVisible();
+  await expect(page.getByRole("button", { name: "设置密码", exact: true })).toBeDisabled();
+  await confirmation.fill("e2e-password-123");
+  await expect(confirmation).not.toHaveAttribute("aria-invalid", "true");
+  await expect(page.locator("#settings-password-mismatch")).toHaveCount(0);
   await page.getByRole("button", { name: "设置密码" }).click();
   const aiService = page.locator("#model-settings");
   await expect(aiService.getByRole("heading", { name: "AI 服务", exact: true })).toBeVisible();
@@ -262,6 +270,8 @@ test("logout reports network failure, retries, and preserves the fragment", asyn
   });
   await page.evaluate(() => { window.location.hash = "travel-backup"; });
   await expect(page.locator("#tab-data-management")).toHaveAttribute("aria-selected", "true");
+  // Legacy deep links normalize asynchronously even when this tab is selected.
+  await expect(page).toHaveURL(/\/settings\?locked=1#data-management$/);
   const urlBeforeLogout = page.url();
   const sessionCard = page.locator(".settings-session");
   const logoutButton = sessionCard.getByRole("button", { name: "锁定设置", exact: true });
@@ -283,6 +293,8 @@ test("logout reports network failure, retries, and preserves the fragment", asyn
   await page.getByLabel("个人密码").fill("wrong-password");
   await page.getByRole("button", { name: "进入设置" }).click();
   await expect(page.getByText("个人密码不正确。")).toBeVisible();
+  await expect(page.getByLabel("个人密码", { exact: true })).toBeFocused();
+  await expect(page.getByLabel("个人密码", { exact: true })).toHaveAttribute("aria-invalid", "true");
 
   await page.getByLabel("个人密码").fill("e2e-password-123");
   await page.getByRole("button", { name: "进入设置" }).click();

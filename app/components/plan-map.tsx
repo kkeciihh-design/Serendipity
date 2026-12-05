@@ -35,7 +35,7 @@ export type MapLinkTarget = "map" | "timeline" | "transport";
 export function PlanMap({ tripId, plan, onSaved, selectedDayNumber, onDayChange, selectedEventId, onEventSelect }: {
   tripId: string;
   plan: PlanVersionClient;
-  onSaved: (plan: PlanVersionClient) => void;
+  onSaved: (plan: PlanVersionClient, focusEventId?: string) => void;
   selectedDayNumber: number;
   onDayChange: (day: number) => void;
   selectedEventId: string | null;
@@ -108,14 +108,9 @@ export function PlanMap({ tripId, plan, onSaved, selectedDayNumber, onDayChange,
         setEditingId(null);
         setSaving(false);
         resetSearch();
-        onSaved(data.plan);
-        requestAnimationFrame(() => {
-          const selector = `button[aria-label="${CSS.escape(`定位：${editing.title}`)}"]`;
-          const trigger = [...document.querySelectorAll<HTMLButtonElement>(selector)]
-            .find((button) => button.isConnected && !button.disabled && button.getClientRects().length > 0);
-          locationTrigger.current = trigger ?? null;
-          trigger?.focus();
-        });
+        // The new version remounts this component. Its parent restores focus
+        // after React commits the replacement button, not in the old frame.
+        onSaved(data.plan, editing.id);
       }
     } catch (error) { if (!active.signal.aborted) setFeedback({ role: "alert", text: error instanceof Error ? error.message : "没能保存地点，原来的安排没有变。" }); }
     finally { if (!active.signal.aborted) { setBusy(false); setSaving(false); } }
@@ -283,7 +278,7 @@ export function PlanMap({ tripId, plan, onSaved, selectedDayNumber, onDayChange,
           </div>
           <div className="flex flex-col items-end gap-(--space-1)">
             <button type="button" aria-label={`查看日程：${visitLabel}${event.title}`} className={btnText} onClick={() => onEventSelect(event.id, "timeline", event.dayNumber)}>查看日程</button>
-            <button type="button" disabled={!plan.isCurrent || busy || event.locked || event.status === "confirmed"} aria-label={`定位：${event.title}`} className={btnText} onClick={(clickEvent) => openLocationEditor(event, clickEvent.currentTarget)}>定位</button>
+            <button type="button" data-location-event-id={event.id} disabled={!plan.isCurrent || busy || event.locked || event.status === "confirmed"} aria-label={`定位：${event.title}`} className={btnText} onClick={(clickEvent) => openLocationEditor(event, clickEvent.currentTarget)}>定位</button>
           </div>
         </li>;
       })}

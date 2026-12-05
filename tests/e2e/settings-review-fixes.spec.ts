@@ -164,3 +164,37 @@ test("settings tabs expose one tab stop and match keyboard arrows to the current
   await expect(page.locator("#tab-ai-service")).toBeFocused();
   await expect(tablist.locator('[role="tab"][tabindex="0"]')).toHaveCount(1);
 });
+
+
+test("map settings withhold the provider while loading and recover after a read failure", async ({ page }) => {
+  let releaseRead = () => {};
+  const readGate = new Promise<void>(resolve => { releaseRead = resolve; });
+  let reads = 0;
+  await page.route("**/api/settings/map", async route => {
+    reads++;
+    if (reads === 1) {
+      await readGate;
+      await route.fulfill({ status: 503, json: { error: "地图设置暂时无法读取。" } });
+    } else {
+      await route.fulfill({ json: { provider: "amap", configured: true, checkedAt: null, capabilities: null } });
+    }
+  });
+  try {
+    await page.goto("/settings#map-settings");
+    const map = page.locator("#map-settings");
+    await expect(map.locator("[data-review-loading]")).toBeVisible();
+    await expect(map.locator(".settings-chip")).toHaveCount(0);
+    releaseRead();
+    await expect(map.getByRole("alert")).toContainText("地图设置暂时无法读取。");
+    await expect(map.locator("[data-review-loading]")).toHaveCount(0);
+    await map.getByRole("button", { name: "重试读取地图设置", exact: true }).click();
+    await expect(map.locator(".settings-chip")).toHaveText("高德地图");
+    await expect(map.getByRole("alert")).toHaveCount(0);
+    await map.getByText("可选：高德地图", { exact: true }).click();
+    await expect(map.locator("#map-save-help")).toBeVisible();
+    await expect(map.getByRole("button", { name: "保存并使用高德", exact: true })).toBeDisabled();
+    expect(reads).toBe(2);
+  } finally {
+    releaseRead();
+  }
+});

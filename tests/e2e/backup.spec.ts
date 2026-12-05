@@ -102,7 +102,10 @@ test("all mutation routes reject missing/stale generations and show a live persi
     }
     await restoreTravelBackup(database, snapshot, previewRestore(database, snapshot), { afterBarrier: async () => {
       for (const [method, url] of endpoints) expect((await request.fetch(url, { method, data: {} })).status(), url).toBe(423);
-      await expect(page.getByRole("alert").first()).toContainText("写入已暂停", { timeout: 8000 });
+      const banner = page.locator("aside[role=status]");
+      await expect(banner).toContainText("写入已暂停", { timeout: 8000 });
+      await expect(banner).toHaveCSS("position", "fixed");
+      await expect(banner.getByRole("button", { name: "重新载入页面", exact: true })).toHaveCount(0);
       await page.locator("#data-management").screenshot({ path: path.join(output, "active-barrier.png") });
     } });
     await fs.writeFile(path.join(output, "mutation-audit.json"), JSON.stringify({ endpoints, missingGeneration: 409, staleGeneration: 409, activeBarrier: 423 }, null, 2));

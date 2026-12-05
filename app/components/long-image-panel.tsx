@@ -65,11 +65,11 @@ export function LongImagePanel({ tripId }: { tripId: string }) {
     </section>
     <section ref={preview} aria-labelledby={`${id}-preview`} aria-busy={loading} className="min-w-0 scroll-mt-6 rounded-xl bg-surface p-5 shadow-elev-1 sm:p-6 lg:sticky lg:top-6 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:self-start">
       <h2 id={`${id}-preview`} className="font-serif text-h3">预览</h2>
-      {loading ? <div aria-hidden="true" className="mt-4 aspect-[3/4] rounded-lg bg-sunken" /> : data && !data.plan ? <div className="my-20 text-center"><p className="text-body text-ink-secondary">这趟旅行还没有可导出的行程，先回到行程页生成一版。</p><a href={`/trips/${tripId}`} className="btn-secondary mt-4">回到行程</a></div> : file ? <><p className="mt-3 text-sm leading-7 text-graphite">共 {file.parts?.length} 张<br />{formatRedlineTime(file.generatedAt)} 生成</p>
+      {loading ? <div aria-hidden="true" className="mt-4 aspect-[3/4] rounded-lg bg-sunken" /> : data && !data.plan ? <div className="my-20 text-center"><p className="text-body text-ink-secondary">这趟旅行还没有可导出的行程，先回到行程页生成一版。</p><a href={`/trips/${tripId}`} className="btn-secondary mt-4">回到行程</a></div> : file ? <><p className="mt-3 text-sm leading-7 text-ink-secondary">共 {file.parts?.length} 张<br />{formatRedlineTime(file.generatedAt)} 生成</p>
         <p className="mt-2 text-small text-ink-tertiary">{describeExportOptions(file)}</p>
         {(changed || outdated) && <div role="status" className="mt-3 rounded-lg border border-warning-line bg-warning-bg p-3 text-small text-warning">{changed && <p>设置改过了，下面还是旧的图。点「生成长图」更新。</p>}{outdated && <p>行程在这之后改过，这份可能不是最新的。</p>}<button disabled={busy || !plan} onClick={generate} className="inline-flex min-h-11 items-center gap-1 text-label text-accent underline-offset-4 hover:underline disabled:cursor-not-allowed disabled:text-ink-disabled disabled:no-underline">重新生成</button></div>}
         <LongImageGallery key={file.id} endpoint={endpoint} file={file} />
-      </> : plan ? <p className="my-20 text-center leading-8 text-graphite">选好日期和内容，点「生成长图」，预览会出现在这里。</p> : null}
+      </> : plan ? <p className="my-20 text-center leading-8 text-ink-secondary">选好日期和内容，点「生成长图」，预览会出现在这里。</p> : null}
     </section>
     {!!data?.files.length && <section aria-labelledby={`${id}-history`} className="rounded-xl bg-surface p-5 shadow-elev-1 sm:p-6 lg:col-start-1 lg:row-start-2">
       <h2 id={`${id}-history`} className="text-title text-ink">最近生成</h2>

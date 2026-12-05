@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { chromium } from "playwright";
-import { review, clickReviewControl, selectReviewTab, openReviewStudio, openReviewSample, openReviewSavedTrips, reviewSampleFooter, visitReviewSample, visitReviewTimeline, openReviewCandidates, planReviewViews, reviewMobileExportOptions, reviewPreparationAdvisories, settingsReviewViews, reviewRuntimeLogs } from "./export-review-ui.mjs";
+import { review, prepareReviewDecorations, clickReviewControl, selectReviewTab, openReviewStudio, openReviewSample, openReviewSavedTrips, reviewSampleFooter, visitReviewSample, visitReviewTimeline, openReviewCandidates, planReviewViews, reviewMobileExportOptions, reviewPreparationAdvisories, settingsReviewViews, reviewRuntimeLogs } from "./export-review-ui.mjs";
 
 let browser;
 before(async () => {
@@ -15,6 +15,39 @@ async function fixture(html, check) {
   try { await page.setContent(html); await check(page); }
   finally { await page.close(); }
 }
+
+test("室内待确认截图只注入预览，保留未勾选与禁用提交状态", async () => {
+  const { openReviewRefinementPreview } = await import("./export-review-ui.mjs");
+  const page = await browser.newPage();
+  const requests = [];
+  await page.route("http://127.0.0.1/**", route => {
+    requests.push(route.request().url());
+    return route.fulfill({ contentType: "text/html; charset=utf-8", body: `<section data-review="refinement-dock"><form><input type="text"><button type="submit">调整</button></form></section><script>
+      document.querySelector('form').onsubmit=async event=>{event.preventDefault();const response=await fetch('/api/trips/example/replan',{method:'POST',body:JSON.stringify({action:'preview',expectedRequestRevision:2})});const body=await response.json();document.querySelector('section').insertAdjacentHTML('beforeend','<section data-review="refinement-confirmation"><p>'+body.candidate.plan.events[0].title+'</p><input type="checkbox"><button disabled>确认并应用</button></section>')};
+    </script>` });
+  });
+  try {
+    await page.goto("http://127.0.0.1/");
+    const result = await openReviewRefinementPreview(page, { tripId: "example", versionNumber: 1, events: [{ id: "activity", type: "activity", title: "原活动" }] });
+    assert.match(await result.preview.innerText(), /审阅演示/);
+    assert.deepEqual(requests, ["http://127.0.0.1/"]);
+    await result.dispose();
+  } finally { await page.close(); }
+});
+
+test("全长导出保留装饰背景且不推挤首页，功能浮层仍交给正常展开", async () => {
+  await fixture(`<style>body{margin:0}main{position:relative;min-height:100vh}.backdrop{position:fixed;inset:-12px;pointer-events:none;overflow:hidden}.backdrop svg{width:100%;height:100%}button{position:fixed;bottom:0}</style><main><div class="backdrop" aria-hidden="true"><svg viewBox="0 0 1440 900"><path d="M0 200L1440 400" stroke="blue"/></svg></div><header><h1>旅行首页</h1></header><button>微调行程</button></main>`, async page => {
+    const before = await page.locator("header").boundingBox();
+    const height = await page.evaluate(() => document.documentElement.scrollHeight);
+    await prepareReviewDecorations(page);
+    assert.deepEqual(await page.locator("header").boundingBox(), before);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollHeight), height);
+    assert.equal(await page.locator(".backdrop").evaluate(element => globalThis.getComputedStyle(element).position), "absolute");
+    assert.equal(await page.locator("button").evaluate(element => globalThis.getComputedStyle(element).position), "fixed");
+    assert.equal(await page.locator(".backdrop svg").isVisible(), true);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= globalThis.innerWidth), true);
+  });
+});
 
 test("运行日志属于设置收录范围，等待只读面板加载结束", async () => {
   assert.deepEqual(settingsReviewViews, ["ai-service", "sources", "gallery", "data-management", "runtime-logs"]);

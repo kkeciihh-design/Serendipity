@@ -71,7 +71,7 @@ export default async function TripsPage() {
               <FilePlus2 aria-hidden="true" size={14} />新建旅行
             </Link>
             <Link className="inline-flex h-(--control-h-sm) items-center gap-1.5 rounded-full border border-stage-line bg-stage-fill px-3 text-small text-stage-fg hover:bg-stage-fill-hover" href="/settings">
-              <Settings aria-hidden="true" size={14} />个人设置
+              <Settings aria-hidden="true" size={14} />偏好设置
             </Link>
           </>
         }

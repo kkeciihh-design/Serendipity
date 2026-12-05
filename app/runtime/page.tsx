@@ -29,12 +29,12 @@ export default async function RuntimePage() {
     <main className="runtime-page">
       {/* The same 220-260px photographic cover the other inner pages open with:
           the masthead row and the heading live inside the band, and its bottom
-          edge meets the warm-white work surface flat. */}
+          edge meets the porcelain work surface flat. */}
       <EditorialCover
         photo={pageCoverPhoto("runtime")}
         nav={
           <>
-            <Link className="inline-flex items-center gap-2 rounded-full bg-white/12 px-4 py-1.5 text-sm font-medium text-white transition hover:bg-white/20" href="/">
+            <Link className="editorial-cover-chip" href="/">
               ← 返回首页
             </Link>
             <span className="font-serif text-sm tracking-wide text-white/75">迹遇 · TraceMe</span>
@@ -43,7 +43,7 @@ export default async function RuntimePage() {
         title="运行状态与数据"
         note="旅途从容展开，每一程都有迹可循。"
         tags={[`● ${info.localOnly ? "本机实例" : "外网实例"}`, info.restoreActive ? "恢复处理中" : "运行正常"]}
-        actions={<Link className="inline-flex items-center gap-2 rounded-full bg-white/12 px-4 py-1.5 text-sm font-medium text-white transition hover:bg-white/20" href="/settings">个人设置 ↗</Link>}
+        actions={<Link className="editorial-cover-chip" href="/settings">偏好设置 ↗</Link>}
       />
 
       <div className="runtime-container runtime-shell">
@@ -87,7 +87,7 @@ export default async function RuntimePage() {
               <dt>旅行数据库</dt><dd className="select-all break-all">{info.databasePath}</dd>
               <dt>备份格式</dt><dd>JSON 完整快照</dd>
             </dl>
-            <p className="runtime-note">在个人设置中导出 JSON 备份，随时恢复你的旅行收藏。</p>
+            <p className="runtime-note">在偏好设置中导出 JSON 备份，随时恢复你的旅行收藏。</p>
           </section>
         </div>
 

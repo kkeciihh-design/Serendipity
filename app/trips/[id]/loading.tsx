@@ -1,14 +1,23 @@
 export default function TripDetailLoading() {
   return (
-    <main className="min-h-dvh bg-cream px-5 py-8 sm:px-10 sm:py-12 lg:px-16">
-      <div className="mx-auto max-w-4xl">
-        <p className="text-sm font-medium text-sage">旅行详情</p>
-        <h1 className="mt-2 text-3xl font-bold leading-9 text-charcoal">
-          正在打开旅行...
-        </h1>
-        <p className="mt-4 rounded-md bg-shell px-4 py-3 text-base leading-7 text-graphite">
-          正在读取旅行、需求确认和当前计划版本；内容加载前不会替换已有数据。
-        </p>
+    <main data-review-loading role="status" aria-label="正在打开旅行…" className="min-h-dvh bg-canvas py-8 sm:py-12">
+      <div className="page-container">
+        <h1 className="text-title text-ink">正在打开旅行…</h1>
+        <div aria-hidden="true" className="mt-6 space-y-6 motion-safe:animate-pulse">
+          <div className="rounded-2xl border border-line-hairline bg-surface p-6 sm:p-8">
+            <div className="h-5 w-28 rounded-full bg-sunken" />
+            <div className="mt-6 h-10 w-3/4 max-w-lg rounded-lg bg-sunken" />
+            <div className="mt-4 h-4 w-2/3 max-w-md rounded-full bg-sunken" />
+            <div className="mt-6 flex gap-3">{[0, 1, 2].map((item) => <div key={item} className="h-7 w-20 rounded-full bg-sunken" />)}</div>
+          </div>
+          <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_var(--w-aside)]">
+            <div className="rounded-xl border border-line-hairline bg-surface p-6">
+              <div className="mb-8 h-10 rounded-full bg-sunken" />
+              {[0, 1, 2].map((item) => <div key={item} className="mt-5 flex gap-4"><div className="size-10 shrink-0 rounded-full bg-sunken" /><div className="flex-1 space-y-3"><div className="h-5 w-2/3 rounded-full bg-sunken" /><div className="h-16 rounded-lg bg-sunken" /></div></div>)}
+            </div>
+            <div className="rounded-xl border border-line-hairline bg-surface p-6"><div className="h-5 w-28 rounded-full bg-sunken" /><div className="mt-5 aspect-square rounded-lg bg-sunken" /></div>
+          </div>
+        </div>
       </div>
     </main>
   );

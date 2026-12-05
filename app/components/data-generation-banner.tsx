@@ -17,7 +17,8 @@ export function DataGenerationBanner() {
   // requested a reload stays visible independently until the page is reloaded.
   const pollingMessage = state ? instanceStatusNotice(state, documentGeneration()) : "";
   const message = pollingMessage || eventMessage;
-  return message ? <aside role="alert" className="sticky top-0 z-[1000] flex flex-wrap items-center justify-center gap-3 border-b border-[#E4DDD0] bg-[#FBF4E8] px-5 py-3 text-sm text-charcoal">
-    <span>{message}</span><button className="min-h-11 rounded-lg bg-charcoal px-4 text-white" onClick={() => window.location.reload()}>重新载入页面</button>
+  const restoring = Boolean(state?.activeRestoreId);
+  return message ? <aside role={restoring ? "status" : "alert"} className="fixed inset-x-4 top-4 z-(--z-toast) mx-auto flex max-w-narrow flex-wrap items-center justify-center gap-3 rounded-xl border border-warning-line bg-warning-bg px-5 py-3 text-small text-warning shadow-elev-3">
+    <span>{message}</span>{!restoring && <button type="button" className="app-primary-cta min-h-11 rounded-full px-4 text-label" onClick={() => window.location.reload()}>重新载入页面</button>}
   </aside> : null;
 }

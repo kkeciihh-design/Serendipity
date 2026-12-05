@@ -6,6 +6,8 @@
   width: min(720px, calc(100vw - 48px));
   z-index: var(--z-overlay);
   min-width: 0;
+  max-height: calc(100dvh - 48px);
+  overflow-y: auto;
   padding: 9px;
   border: 1px solid rgba(15,23,42,.1);
   border-radius: 25px;
@@ -91,6 +93,18 @@
 .feedback { margin: 8px 10px 4px; max-height: 120px; overflow-y: auto; color: var(--fg-secondary); font-size: var(--fs-small); line-height: var(--lh-small); overflow-wrap: anywhere; }
 .error { color: var(--danger-fg); }
 .success { color: var(--success-fg); }
+.confirmation { margin-top: 8px; padding: 12px 10px 4px; border-top: 1px solid var(--line-hairline); overflow-wrap: anywhere; }
+.confirmation h3 { margin: 0 0 8px; color: var(--fg-primary); font-size: var(--fs-small); font-weight: 600; }
+.confirmationScroll { max-height: min(36dvh, 320px); overflow-y: auto; overscroll-behavior: contain; color: var(--fg-secondary); font-size: var(--fs-caption); line-height: 1.6; }
+.confirmationScroll p { margin: 0 0 8px; }
+.summary { padding: 8px; margin-bottom: 8px; border-radius: 12px; background: var(--bg-sunken); }
+.summary p:last-child { margin-bottom: 0; }
+.confirmationItem { display: flex; align-items: flex-start; gap: 10px; padding: 10px 4px; border-top: 1px solid var(--line-hairline); cursor: pointer; }
+.confirmationItem input { flex: none; width: 18px; height: 18px; margin-top: 3px; accent-color: var(--accent); }
+.confirmationItem > span { min-width: 0; }
+.confirmationItem span span, .confirmationItem strong { display: block; }
+.confirmationItem strong { color: var(--fg-primary); }
+.confirmationActions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; padding-top: 12px; }
 .spinner { animation: spin 1s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 
@@ -102,7 +116,7 @@
   .submit { min-height: var(--touch-min); padding-inline: var(--space-3); }
   .preset, .undo { min-height: var(--touch-min); }
 }
-@media (width < 40rem) { .bar { bottom: calc(var(--bottom-nav-h) + 12px + env(safe-area-inset-bottom)); } .footer { max-height: 140px; overflow-y: auto; } }
+@media (width < 40rem) { .bar { bottom: calc(var(--bottom-nav-h) + 12px + env(safe-area-inset-bottom)); max-height: calc(100dvh - var(--bottom-nav-h) - 36px - env(safe-area-inset-bottom)); } .footer { max-height: 140px; overflow-y: auto; } }
 @media (prefers-reduced-motion: reduce) {
   .spinner { animation: none; }
   .submit { transition: none; }

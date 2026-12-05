@@ -24,7 +24,11 @@ type ReplanResponse = {
   clarificationRequired?: boolean;
   requirementChange?: boolean;
 };
-type Busy = "preview" | "undo" | "apply" | null;
+type Busy = "preview" | "undo" | "apply" | "cancel" | null;
+
+function needsConfirmation(candidate: ReplanCandidateView) {
+  return candidate.goalReview?.status === "needs_confirmation" || !!candidate.goalReview?.confirmationEventIds.length;
+}
 
 const presets = [
   { label: "节奏松一点", reason: "节奏松一点，减少赶路和密集安排，多留休息时间" },
@@ -99,6 +103,8 @@ function QuickReplanBarContent(props: QuickReplanBarProps & {
   const [canUndo, setCanUndo] = useState(false);
   const [busy, setBusy] = useState<Busy>(null);
   const [expanded, setExpanded] = useState(false);
+  const [pending, setPending] = useState<ReplanCandidateView | null>(null);
+  const [checked, setChecked] = useState<string[]>([]);
   const dock = useRef<HTMLElement>(null);
   const active = useRef<AbortController | null>(null);
   const mounted = useRef(false);
@@ -107,6 +113,7 @@ function QuickReplanBarContent(props: QuickReplanBarProps & {
   const inputId = useId();
   const feedbackId = useId();
   const presetsId = useId();
+  const confirmationId = useId();
   const endpoint = `/api/trips/${encodeURIComponent(tripId)}/replan`;
   const ready = plan.isCurrent && requestState.confirmed && !requestState.hasUnsavedEdits;
   const unavailable = disabled || !ready || busy !== null;
@@ -167,7 +174,7 @@ function QuickReplanBarContent(props: QuickReplanBarProps & {
     };
   }, [busy, disabled, endpoint, ready]);
 
-  async function submit(action: "preview" | "undo") {
+  async function submit(action: Exclude<Busy, null>) {
     // The ref closes the gap before React renders disabled controls.
     if (active.current || unavailable || (action === "undo" && !canUndo)) return;
     const text = reason.trim();
@@ -176,6 +183,9 @@ function QuickReplanBarContent(props: QuickReplanBarProps & {
       input.current?.focus();
       return;
     }
+    if ((action === "apply" || action === "cancel") && !pending) return;
+    const confirmations = pending?.goalReview?.confirmationEventIds ?? [];
+    if (action === "apply" && (!confirmations.length || confirmations.some(id => !checked.includes(id)))) return;
     const controller = new AbortController();
     active.current = controller;
     setBusy(action);
@@ -198,7 +208,15 @@ function QuickReplanBarContent(props: QuickReplanBarProps & {
       }
     };
     try {
-      const initial = await post({
+      // Replacing a preview explicitly retires it before requesting another one.
+      if (pending && action !== "apply") {
+        await post({ action: "cancel", candidateId: pending.id, expectedCandidateRevision: pending.revision }, 15_000);
+        if (!stillActive()) return;
+        setPending(null);
+        setChecked([]);
+        if (action === "cancel") return;
+      }
+      const initial = action === "apply" ? { candidate: pending! } : await post({
         action, ...(action === "preview" ? { reason: text } : {}),
         expectedPlanVersion: plan.versionNumber,
         expectedEditRevision: plan.editRevision ?? 0,
@@ -209,11 +227,17 @@ function QuickReplanBarContent(props: QuickReplanBarProps & {
       const issue = candidateIssue(candidate, props, action === "undo" ? "undo" : "replan");
       if (issue) throw new Error(issue);
       if (!candidate) throw new Error("没有收到调整方案，请重新提交。");
+      if (action !== "apply" && needsConfirmation(candidate)) {
+        setPending(candidate);
+        setChecked([]);
+        setExpanded(false);
+        return;
+      }
       applying = true;
       setBusy(action === "undo" ? "undo" : "apply");
       const result = await post({
         action: "apply", candidateId: candidate.id, expectedCandidateRevision: candidate.revision,
-        exposureConfirmations: candidate.goalReview?.confirmationEventIds ?? [],
+        exposureConfirmations: action === "apply" ? checked.filter(id => confirmations.includes(id)) : [],
       }, 70_000);
       if (!stillActive()) return;
       if (result.outcome === "applied") {
@@ -221,6 +245,8 @@ function QuickReplanBarContent(props: QuickReplanBarProps & {
           throw new Error("保存结果不完整，请刷新当前行程核对最新版本。");
         }
         setCanUndo(true);
+        setPending(null);
+        setChecked([]);
         setReason("");
         setFeedback({ tone: "success", text: action === "undo" ? "已撤销上次调整。" : "行程已微调。" }, result.plan);
         onSaved(result.plan);
@@ -229,6 +255,14 @@ function QuickReplanBarContent(props: QuickReplanBarProps & {
       if (result.outcome === "review_required") {
         const reviewIssue = candidateIssue(result.candidate, props, action === "undo" ? "undo" : "replan");
         if (reviewIssue) throw new Error(reviewIssue);
+        if (result.candidate && needsConfirmation(result.candidate)) {
+          setPending(result.candidate);
+          setChecked([]);
+          setFeedback({ tone: "error", text: "方案已更新，本次未保存。请重新逐项核对室内活动。" });
+          return;
+        }
+        setPending(null);
+        setChecked([]);
         const changes = result.candidate ? [
           ...result.candidate.summary.removed.slice(0, 2).map((name) => `移除${name}`),
           ...result.candidate.summary.added.slice(0, 2).map((name) => `新增${name}`),
@@ -279,6 +313,38 @@ function QuickReplanBarContent(props: QuickReplanBarProps & {
         </button>)}
       </div>
     </div>
+    {pending && <section className={styles.confirmation} data-review="refinement-confirmation" aria-labelledby={confirmationId}>
+      <h3 id={confirmationId}>室内替换待确认</h3>
+      <div className={styles.confirmationScroll}>
+        <p>室内环境仍是建议，请逐项核对后确认。</p>
+        {pending.goalReview?.warnings.map((warning, index) => <p key={index}>{warning}</p>)}
+        <div className={styles.summary} aria-label="改动概览">
+          {!!pending.summary.removed.length && <p>替换前：{pending.summary.removed.join("、")}</p>}
+          {!!pending.summary.added.length && <p>调整后：{pending.summary.added.join("、")}</p>}
+        </div>
+        {pending.goalReview?.confirmationEventIds.map(eventId => {
+          const event = pending.plan.events.find(item => item.id === eventId);
+          const before = pending.changes.find(change => change.eventId === eventId)?.before;
+          return <label key={eventId} className={styles.confirmationItem}>
+            <input type="checkbox" checked={checked.includes(eventId)} disabled={unavailable || !event}
+              onChange={change => setChecked(previous => change.target.checked ? [...previous, eventId] : previous.filter(id => id !== eventId))} />
+            <span>
+              <strong>{event?.title ?? "活动信息缺失，请重新生成方案"}</strong>
+              {event && <><span>{event.date} {event.startTime}–{event.endTime} · {event.locationName}</span>
+                {before && <span>原活动：{before.title}</span>}
+                <span>建议依据：{event.exposureSource?.quote || "暂无具体依据，请自行核对活动环境。"}</span>
+                <span>我已核对，此活动为室内活动</span></>}
+            </span>
+          </label>;
+        })}
+      </div>
+      <div className={styles.confirmationActions}>
+        <button type="button" className={styles.preset} disabled={unavailable} onClick={() => { void submit("cancel"); }}>放弃这次方案</button>
+        <button type="button" className={styles.submit}
+          disabled={unavailable || !pending.goalReview?.confirmationEventIds.length || pending.goalReview.confirmationEventIds.some(id => !checked.includes(id))}
+          onClick={() => { void submit("apply"); }}>确认并应用</button>
+      </div>
+    </section>}
     {(feedback || hint) && <p id={feedbackId} className={`${styles.feedback} ${feedback?.tone === "error" ? styles.error : feedback?.tone === "success" ? styles.success : ""}`}
       role={feedback?.tone === "error" ? "alert" : "status"}>{feedback?.text ?? hint}</p>}
   </section>;

@@ -31,14 +31,14 @@ export function useAdvisories(tripId: string, plan: PlanVersionClient | null) {
     } catch (e) {
       if (controller.current === abort) setError(e instanceof Error && e.name !== "AbortError" ? e.message : "没收到结果，不确定有没有保存。点「重新读取」看一下。");
     } finally { window.clearTimeout(timeout); if (controller.current === abort) { controller.current = null; lock.current = false; setBusy(false); } }
-  }, [tripId, version, editRevision, isCurrent]);
+  }, [tripId, version, isCurrent]);
   useEffect(() => {
     setView(null); setError(""); setMessage(""); void request();
     const reload = () => { void request(undefined, true); };
     const interval = window.setInterval(reload, 60_000);
     window.addEventListener("focus", reload); window.addEventListener("serendipity:advisories-changed", reload);
     return () => { window.clearInterval(interval); window.removeEventListener("focus", reload); window.removeEventListener("serendipity:advisories-changed", reload); const active = controller.current; controller.current = null; active?.abort(); lock.current = false; };
-  }, [request]);
+  }, [request, editRevision]);
   useEffect(() => {
     const timer = window.setTimeout(() => setMessage(""), 3000);
     return () => window.clearTimeout(timer);

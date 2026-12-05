@@ -12,8 +12,8 @@ export const test = base.extend<object, { _databaseLifetime: void }>({
     await database.$connect();
     try { await use(); }
     finally {
-      const shared = globalThis as typeof globalThis & { serendipitySettingsPrisma?: typeof database };
-      try { await shared.serendipitySettingsPrisma?.$disconnect(); }
+      const { closeAllPrismaClients } = await import("../../lib/prisma");
+      try { await closeAllPrismaClients(); }
       finally { await database.$disconnect(); }
     }
   }, { scope: "worker", auto: true }],

@@ -5,6 +5,57 @@ import { setTimeout as delay } from "node:timers/promises";
 const timeout = 6000;
 export const review = (scope, name) => scope.locator(`[data-review=${JSON.stringify(name)}]`);
 
+// Browser-only fixture for screenshot coverage. Never send model/apply requests.
+export async function openReviewRefinementPreview(page, plan) {
+  const before = plan.events.find(event => event.type === "activity");
+  if (!before) throw new Error("所选计划缺少活动，无法展示室内确认演示。");
+  const after = { ...before, title: "城市博物馆室内展览（审阅演示）", locationName: "城市博物馆",
+    exposure: "indoor", exposureSource: { kind: "model_suggested", quote: "审阅演示：展厅位于馆内，需用户核对实际开放区域。" } };
+  const endpoint = `**/api/trips/${encodeURIComponent(plan.tripId)}/replan`;
+  const actions = [];
+  const handler = async route => {
+    if (route.request().method() === "GET") return route.fulfill({ json: { canUndo: false, candidate: null } });
+    const body = route.request().postDataJSON();
+    actions.push(body.action);
+    if (body.action !== "preview") return route.fulfill({ status: 409, json: { error: "审阅演示禁止提交计划。" } });
+    return route.fulfill({ json: { candidate: {
+      id: "review-indoor-preview", revision: 0, status: "preview", kind: "replan", reason: "审阅演示", goal: null,
+      baseVersion: plan.versionNumber, editRevision: plan.editRevision ?? 0, requestRevision: body.expectedRequestRevision,
+      goalReview: { status: "needs_confirmation", confirmationEventIds: [after.id], replacementEventIds: [after.id], warnings: ["这是界面审阅演示，未调用模型或改动旅行计划。"] },
+      summary: { removed: [before.title], added: [after.title] }, changes: [{ eventId: after.id, before, after }],
+      plan: { ...plan, events: plan.events.map(event => event.id === after.id ? after : event) },
+      verifiedAt: new Date().toISOString(), validUntil: new Date(Date.now() + 3600_000).toISOString(),
+    } } });
+  };
+  await page.route(endpoint, handler);
+  try {
+    const dock = review(page, "refinement-dock");
+    await dock.getByRole("textbox").fill("下雨改室内");
+    await dock.locator('button[type="submit"]').click();
+    const preview = review(dock, "refinement-confirmation");
+    await preview.waitFor({ state: "visible", timeout });
+    if (actions.join() !== "preview" || await preview.getByRole("checkbox").isChecked() ||
+        !await preview.getByRole("button", { name: "确认并应用", exact: true }).isDisabled()) {
+      throw new Error("室内待确认演示未停在用户确认边界。");
+    }
+    return { preview, dispose: () => page.unroute(endpoint, handler) };
+  } catch (error) { await page.unroute(endpoint, handler); throw error; }
+}
+
+// Full-page capture releases functional fixed controls into normal flow.
+// Decorative backgrounds must stay out of flow or they displace the page.
+export async function prepareReviewDecorations(page) {
+  await page.locator('[aria-hidden="true"]').evaluateAll(elements => {
+    for (const element of elements) {
+      if (!(element instanceof globalThis.HTMLElement)) continue;
+      const style = globalThis.getComputedStyle(element);
+      if (style.position !== "fixed" || style.pointerEvents !== "none") continue;
+      element.style.setProperty("position", "absolute", "important");
+      element.style.setProperty("inset", "0", "important");
+    }
+  });
+}
+
 export async function reviewStep(name, operation) {
   try { return await operation(); }
   catch (cause) {

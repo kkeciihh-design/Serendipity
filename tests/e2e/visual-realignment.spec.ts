@@ -45,10 +45,21 @@ test("首页取景框与四张切片在桌面首屏完整呈现，窄屏保持�
       const composer = await bounds(page.getByTestId("hero-composer"));
       expect(Math.abs((title.left + title.right) / 2 - (composer.left + composer.right) / 2)).toBeLessThanOrEqual(2);
       await expect(page.getByTestId("trip-request-input")).toHaveCSS("resize", "none");
+      const attach = page.getByRole("button", { name: "添加或粘贴图片", exact: true });
+      const link = page.getByRole("button", { name: "＋ 链接", exact: true });
+      await attach.click({ trial: true });
+      await link.click({ trial: true });
+      const submitBounds = await bounds(page.getByTestId("create-trip-submit"));
+      for (const tool of [attach, link]) {
+        const toolBounds = await bounds(tool);
+        expect(toolBounds.left).toBeGreaterThanOrEqual(composer.left);
+        expect(toolBounds.right).toBeLessThanOrEqual(composer.right);
+        expect(toolBounds.bottom <= submitBounds.top || toolBounds.right <= submitBounds.left).toBe(true);
+      }
       await expect(page.getByTestId("quick-prompt")).toHaveCount(3);
       await expect(page.locator('[data-testid="home-gallery"] article')).toHaveCount(4);
       await expect(page.locator("[data-review=\"open-sample\"]")).toHaveCount(3);
-      await expect(page.locator(".home-gallery-dock, .destination-nameplate, .home-place-note, footer")).toHaveCount(0);
+      await expect(page.locator(".home-gallery-dock, .destination-nameplate, .home-place-note, main > footer")).toHaveCount(0);
       const layout = await page.evaluate(() => ({ width: document.documentElement.clientWidth, scrollWidth: document.documentElement.scrollWidth, height: document.documentElement.clientHeight, scrollHeight: document.documentElement.scrollHeight, y: window.scrollY }));
       expect(layout.scrollWidth).toBeLessThanOrEqual(viewport.width);
       expect(layout.y).toBe(0);
@@ -61,7 +72,7 @@ test("首页取景框与四张切片在桌面首屏完整呈现，窄屏保持�
     }
   }
 });
-test("深色旅行横幅铺满摄影，标题无白框、操作胶囊克制，收藏数量保持行内比例", async ({ page, request }) => {
+test("瓷白旅行标题与操作胶囊清晰呈现，收藏数量保持行内比例", async ({ page, request }) => {
   const tripId = await seedLayoutTrip(request);
   try {
     for (const width of [1440, 390]) {
@@ -69,10 +80,8 @@ test("深色旅行横幅铺满摄影，标题无白框、操作胶囊克制，�
       await page.goto(`/trips/${tripId}`);
       const header = page.getByTestId("compact-trip-header");
       const media = header.locator('[class*="compactCoverMedia"]');
-      await expect(media).toBeVisible();
-      await expect(media).toHaveCSS("opacity", "1");
-      sameWidth(await bounds(header), await bounds(media));
-      await expect(header.locator("h1")).toHaveCSS("color", "rgb(247, 246, 241)");
+      await expect(media).toBeHidden();
+      await expect(header.locator("h1")).toHaveCSS("color", "rgb(15, 23, 42)");
       await expect(header.locator('[class*="compactCopy"]')).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
       const action = await bounds(header.getByRole("button", { name: "修改需求", exact: true }));
       expect(action.height).toBeGreaterThanOrEqual(width < 640 ? 36 : 40);
@@ -95,11 +104,6 @@ test("顶部横向导航释放整行宽度，预算不拆金额、清单有阅�
   try {
     await controlledBasemap(page);
     await page.setViewportSize({ width: 1440, height: 1000 });
-    await page.goto("/?rotation=off");
-    const homeContainer = page.getByTestId("home-gallery").locator(".home-navigation");
-    await expect(homeContainer).toBeVisible();
-    await page.evaluate(() => document.fonts.ready);
-    const home = await bounds(homeContainer);
     await page.goto(`/trips/${tripId}`);
     await page.evaluate(() => document.fonts.ready);
     const workspace = page.locator("#plan-views");
@@ -107,11 +111,14 @@ test("顶部横向导航释放整行宽度，预算不拆金额、清单有阅�
     await expect(tabs).toHaveAttribute("aria-orientation", "horizontal");
     const tabBoxes = await Promise.all((await tabs.getByRole("tab").all()).map(bounds));
     expect(Math.max(...tabBoxes.map((box) => box.top)) - Math.min(...tabBoxes.map((box) => box.top))).toBeLessThanOrEqual(1);
-    expect((await bounds(page.locator("#plan-tools"))).bottom).toBeLessThanOrEqual((await bounds(tabs)).top);
+    const tools = await bounds(page.locator("#plan-tools"));
+    const tabBounds = await bounds(tabs);
+    expect(Math.abs(tools.top - tabBounds.top)).toBeLessThanOrEqual(5);
+    expect(tools.left).toBeGreaterThanOrEqual(tabBounds.right);
     const workspaceBounds = await bounds(workspace);
-    expect(workspaceBounds.width).toBe(home.width);
-    expect(workspaceBounds.left).toBe(home.left);
-    expect(workspaceBounds.right).toBe(home.right);
+    expect(workspaceBounds.width).toBeGreaterThanOrEqual(1200);
+    expect(workspaceBounds.width).toBeLessThanOrEqual(1280);
+    sameWidth(workspaceBounds, await bounds(page.locator("main > [class*=editorialShell]")));
 
     await selectPlanView(page, "budget");
     sameWidth(await bounds(workspace), await bounds(page.locator("#plan-panel-budget")));

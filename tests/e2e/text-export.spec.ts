@@ -124,7 +124,7 @@ test("T29 stale requirements, single-day privacy opt-in, history selection and H
   await page.getByLabel("导出日期").selectOption(trip.snapshot.startDate!); await page.getByLabel("隐藏住址与座位号").uncheck();
   await page.getByRole("button", { name: "生成文字" }).click();
   await expect(page.getByLabel("行程文字")).toHaveValue(new RegExp(PRIVATE_ADDRESS));
-  const opted = await page.getByLabel("行程文字").inputValue(); expect(opted).toContain("08车06A"); expect(opted).not.toContain("第 2 天"); expect(opted).toContain("不是所选日期小计"); expect(opted).toContain("22:55");
+  const opted = await page.getByLabel("行程文字").inputValue(); expect(opted).toContain("08车06A"); expect(opted).toContain("【第 1 天 ·"); expect(opted).not.toMatch(/【第 [2-4] 天 ·/); expect(opted).toContain("不是所选日期小计"); expect(opted).toContain("22:55");
   await page.getByRole("region", { name: "最近生成" }).getByRole("button").last().click(); await expect(page.getByLabel("行程文字")).toHaveValue(old);
   const html = await request.post(`/api/trips/${trip.id}/exports`, { data: { expectedPlanVersion: 1, options: {} } }); expect(html.status()).toBe(201);
   const panel = await (await request.get(`/api/trips/${trip.id}/exports`)).json(); expect(panel.files).toHaveLength(1); expect(panel.files[0].format).toBe("mobile-html");

@@ -320,7 +320,7 @@ test("shows a generated basic plan and keeps costs visibly unverified", async ({
   await expect(
     page.getByRole("heading", { name: "你的旅行想法，已妥善收藏" }),
   ).toBeVisible();
-  await page.getByRole("button", { name: /^(生成基础行程|生成行程)$/ }).click();
+  await page.getByRole("button", { name: /^显影旅程$/ }).click();
 
   await expect(
     page.getByTestId("plan-version-select").filter({ hasText: "第 1 版" }),
@@ -480,7 +480,7 @@ test("overview switches days and plan versions without mixing request snapshots"
   });
 
   await page.goto(`/trips/${tripId}`);
-  await page.getByRole("button", { name: "生成行程", exact: true }).click();
+  await page.getByRole("button", { name: "显影旅程", exact: true }).click();
   await expect(page.getByTestId("plan-version-select")).toHaveText("第 1 版");
   const days = page.getByRole("group", { name: "选择行程日期", exact: true });
   await expect(days).toHaveAttribute("data-review", "plan-days");
@@ -535,7 +535,7 @@ test("overview switches days and plan versions without mixing request snapshots"
   await expect(page.getByRole("list", { name: "当天的行程" }).getByText("第4天返程", { exact: true })).toBeVisible();
 });
 
-test("generation failures keep the old preview and retry after cancel", async ({
+test("cancelled and failed generation preserve the confirmed idea and allow manual retry", async ({
   page,
 }) => {
   const tripId = await createConfirmedTrip(page);
@@ -559,24 +559,25 @@ test("generation failures keep the old preview and retry after cancel", async ({
   });
 
   await page.goto(`/trips/${tripId}`);
-  const generateButton = page.getByRole("button", { name: /^(生成基础行程|生成行程)$/ });
+  const generateButton = page.getByTestId("planning-recovery-card").getByRole("button", { name: /^(显影旅程|重新显影 →)$/ });
   await generateButton.click();
   const cancelButton = page.getByRole("button", { name: "停止等待" });
   await expect(cancelButton).toBeVisible();
-  await expect(page.getByRole("button", { name: /正在生成/ })).toBeDisabled();
+  await expect(page.getByTestId("plan-planning-progress").locator("..")).toBeDisabled();
   await cancelButton.click();
   releaseFirstRoute?.();
-  await expect(page.getByText("已停止等待。新的一版可能还在生成，稍后刷新页面看看。")).toBeVisible();
+  await expect(page.getByText("已停止等待。核对时尚未生成新版本，你可以手动重试。")).toBeVisible();
   await expect(
-    page.getByRole("heading", { name: "你的旅行想法，已妥善收藏" }),
+    page.getByRole("heading", { name: "已停止等待，向往已为你留好" }),
   ).toBeVisible();
 
   await generateButton.click();
-  await expect(page.getByText("AI 服务超时，请稍后重试。")).toBeVisible();
+  await expect(page.getByTestId("planning-recovery-card").getByRole("alert")).toHaveText("本次 AI 连接中断，已停止等待。旅行想法已保存，你可以手动重试。");
   await expect(
-    page.getByRole("heading", { name: "你的旅行想法，已妥善收藏" }),
+    page.getByRole("heading", { name: "显影暂时中断，向往已为你留好" }),
   ).toBeVisible();
   await expect(generateButton).toBeEnabled();
+  expect(calls).toBe(2);
 });
 
 test("timeline edits, locks, closing without saving, and cross-midnight times persist", async ({

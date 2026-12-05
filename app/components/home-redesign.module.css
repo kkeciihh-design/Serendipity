@@ -3793,9 +3793,9 @@
 @media(max-width:600px) {
   .navActions { gap:4px }
   .studioButton { min-height:35px; padding-inline:8px }
-  .actions { gap:5px; padding-top:8px }
-  .cabinTools { flex-wrap:nowrap; gap:0 }
-  .cabinTools>button { padding:5px 3px; font-size:9px }
+  .actions { flex-direction:column; align-items:stretch; gap:5px; padding-top:8px }
+  .cabinTools { flex:none; flex-direction:row; align-items:center; flex-wrap:wrap; gap:0; width:100% }
+  .cabinTools>button { flex:none; width:auto; padding:5px 3px; font-size:9px }
   .cabinTools>span { font-size:9px }
   .developButton { height:37px!important; padding-inline:11px!important; font-size:11px!important }
   .sliceLabel { gap:4px }

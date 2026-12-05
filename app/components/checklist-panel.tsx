@@ -88,7 +88,7 @@ export function ChecklistPanel({ tripId, plan, onEvent, advisories = [], onAdvis
       setView(body.checklist); setFailed(null); setMessage("");
     } catch (e) { if (controller.current === abort) setError(e instanceof Error && e.name !== "AbortError" ? e.message : "清单读得太久，稍后再试。"); }
     finally { window.clearTimeout(timeout); if (controller.current === abort) { lock.current = false; setBusy(false); setMessage(""); } }
-  }, [plan.isCurrent, plan.versionNumber, plan.editRevision, url]);
+  }, [plan.isCurrent, plan.versionNumber, url]);
 
   useEffect(() => { void load(); return () => { const pending = controller.current; controller.current = null; pending?.abort(); lock.current = false; }; }, [load]);
   useEffect(() => {

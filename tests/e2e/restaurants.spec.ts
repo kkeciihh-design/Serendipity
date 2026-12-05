@@ -46,7 +46,8 @@ async function openMeal(page: Page, id: string, title = restaurantCatalog[0].nam
 
 test("real meal photograph, sources and one-person/multi-person budgets render at three widths and persist after reopening", async ({ page, request }) => {
   const trip = await seed(request); await fs.mkdir(evidence, { recursive: true }); await fs.writeFile(path.join(evidence, "demo-seed.json"), JSON.stringify(trip.data, null, 2));
-  await openMeal(page, trip.id); const dialog = page.getByRole("dialog"), photo = dialog.locator('img[src^="/restaurants/"]').first();
+  await openMeal(page, trip.id); const dialog = page.getByRole("dialog"), photo = dialog.getByRole("img", { name: /的照片$/ }).first();
+  await expect.poll(() => photo.evaluate(image => new URL((image as HTMLImageElement).src).pathname)).toBe("/restaurants/huogongdian-pozi.webp");
   await photo.scrollIntoViewIfNeeded(); await expect.poll(() => photo.evaluate((image) => (image as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
   for (const width of [390, 768, 1440]) {
     await page.setViewportSize({ width, height: 1000 }); await photo.scrollIntoViewIfNeeded();
@@ -127,10 +128,14 @@ test("replacement changes the map point and time in one version, with unavailabl
 });
 
 test("missing images, wrong branches and empty cities never borrow another venue's photograph", async ({ page, request }) => {
-  const trip = await seed(request); await page.route("**/restaurants/*.webp", (route) => route.abort()); await openMeal(page, trip.id);
-  const photos = page.getByRole("dialog").locator('img[src^="/restaurants/"]');
+  const trip = await seed(request);
+  let failedRequests = 0;
+  await page.route("**/restaurants/*.webp", (route) => { failedRequests++; return route.abort(); });
+  await openMeal(page, trip.id);
+  const photos = page.getByRole("dialog").getByRole("img", { name: /的照片$/ });
   await photos.evaluateAll(images => images.forEach(image => { (image as HTMLImageElement).loading = "eager"; }));
-  await expect.poll(() => photos.evaluateAll(images => images.every(image => (image as HTMLImageElement).complete && (image as HTMLImageElement).naturalWidth === 0))).toBe(true);
+  await expect.poll(() => failedRequests).toBeGreaterThan(0);
+  await expect(photos).toHaveCount(0);
   const dialog = page.getByRole("dialog"); await expect(dialog.getByText("暂无可用图片", { exact: true })).toHaveCount(0);
   await page.screenshot({ path: path.join(evidence, "restaurant-missing-photo.png") }); await page.keyboard.press("Escape"); await expect(dialog).not.toBeVisible();
   const wrongBranch = await seed(request, { branch: "火宫殿东塘店" }); await openMeal(page, wrongBranch.id, "火宫殿东塘店");

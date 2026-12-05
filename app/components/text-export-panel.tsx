@@ -95,8 +95,8 @@ export function TextExportPanel({ tripId }: { tripId: string }) {
   function renderHistoryFile(historyFile: ExportFileSummary) {
     const active = file?.id === historyFile.id;
     return <li key={historyFile.id}><button disabled={busy || copying} onClick={() => selectFile(historyFile)} aria-pressed={active} className="flex min-h-11 w-full items-center justify-between gap-3 rounded-lg px-3 py-2 text-left hover:bg-hover active:bg-pressed aria-pressed:bg-selected aria-pressed:text-accent disabled:cursor-not-allowed disabled:text-ink-disabled">
-      <span className="min-w-0"><span className="block text-label text-ink">{formatMoment(historyFile.generatedAt)}</span><span className="block truncate text-small text-ink-tertiary">{describeExportOptions(historyFile)}</span></span>
-      <span className="flex shrink-0 items-center gap-2 text-small text-ink-tertiary">{exportFormatLabels[historyFile.format]}{active && <Check className="size-4" aria-hidden="true" />}</span>
+      <span className="min-w-0"><span className="block text-label text-ink">{formatMoment(historyFile.generatedAt)}</span><span className="block truncate text-small text-ink-secondary">{describeExportOptions(historyFile)}</span></span>
+      <span className="flex shrink-0 items-center gap-2 text-small text-ink-secondary">{exportFormatLabels[historyFile.format]}{active && <Check className="size-4" aria-hidden="true" />}</span>
     </button>{error && error.kind === "file" && openingFileId === historyFile.id && <p role="alert" className="mt-3 rounded-lg border border-danger-line bg-danger-bg p-3 text-small text-danger">{error.message}</p>}</li>;
   }
   return <div className="mt-6 grid grid-cols-1 items-start gap-6 lg:grid-cols-[var(--w-aside)_minmax(0,1fr)] lg:grid-rows-[auto_1fr]">
@@ -110,13 +110,13 @@ export function TextExportPanel({ tripId }: { tripId: string }) {
     <section ref={previewRegion} aria-labelledby={`${id}-preview`} aria-busy={previewLoading} className="min-w-0 scroll-mt-6 rounded-xl bg-surface p-5 shadow-elev-1 sm:p-6 lg:sticky lg:top-6 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:self-start">
       <h2 id={`${id}-preview`} className="font-serif text-h3">预览</h2>
       {previewLoading ? <div aria-hidden="true" className="mt-4 aspect-[3/4] rounded-lg bg-sunken" /> : data && !data.plan ? <div className="my-20 text-center leading-8 text-ink-secondary"><p>这趟旅行还没有可导出的行程，先回到行程页生成一版。</p><a href={`/trips/${tripId}`} className="btn-secondary mt-4">回到行程</a></div> : preview && file ? <>
-        <p className="mt-3 text-sm leading-6 text-graphite">{exportFormatLabels[file.format]}，{formatRedlineTime(file.generatedAt)} 生成</p>
-        <p className="mt-1 text-sm text-graphite">{describeExportOptions(file)}</p>
+        <p className="mt-3 text-sm leading-6 text-ink-secondary">{exportFormatLabels[file.format]}，{formatRedlineTime(file.generatedAt)} 生成</p>
+        <p className="mt-1 text-sm text-ink-secondary">{describeExportOptions(file)}</p>
         {(changed || outdated) && <div role="status" className="mt-3 rounded-lg border border-warning-line bg-warning-bg p-3 text-small text-warning">{changed && <p>设置改过了，下面还是旧的文字。点「重新生成」更新。</p>}{outdated && <p>行程在这之后改过，这份文字可能不是最新的。</p>}<button disabled={busy || copying || !plan} onClick={generate} className="inline-flex min-h-11 items-center gap-1 text-label text-accent underline-offset-4 hover:underline disabled:cursor-not-allowed disabled:text-ink-disabled disabled:no-underline">重新生成</button></div>}
         <div className="mt-4 flex flex-wrap gap-2"><button disabled={busy || copying} onClick={copy} className="btn-secondary disabled:cursor-not-allowed">{copying ? "正在复制…" : "复制全文"}</button><button onClick={selectAll} className="btn-secondary disabled:cursor-not-allowed">全选文字</button><a href={`${endpoint}/${file.id}?download=1`} download={file.filename} className="app-primary-cta inline-flex h-10 items-center justify-center gap-2 px-4 text-label">下载文件</a></div>
-        <p role="status" aria-live="polite" className="mt-3 min-h-6 text-sm leading-6 text-sage">{copyStatus}</p>
-        <textarea ref={textarea} aria-label="行程文字" readOnly spellCheck={false} value={preview.text} className="mt-3 h-[70dvh] min-h-[480px] w-full resize-y rounded-xl border border-sand bg-white p-4 text-base leading-8 text-charcoal focus:outline-2 focus:outline-sage" />
-      </> : plan ? <p className="my-20 text-center leading-8 text-graphite">选好日期和隐私设置，点「生成文字」，内容会出现在这里。</p> : null}
+        <p role="status" aria-live="polite" className="mt-3 min-h-6 text-sm leading-6 text-accent">{copyStatus}</p>
+        <textarea ref={textarea} aria-label="行程文字" readOnly spellCheck={false} value={preview.text} className="mt-3 h-[70dvh] min-h-[480px] w-full resize-y rounded-xl border border-line bg-surface p-4 text-base leading-8 text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--focus-color)" />
+      </> : plan ? <p className="my-20 text-center leading-8 text-ink-secondary">选好日期和隐私设置，点「生成文字」，内容会出现在这里。</p> : null}
     </section>
     {!!data?.files.length && <section aria-labelledby={`${id}-history`} aria-busy={pending === "file"} className="rounded-xl bg-surface p-5 shadow-elev-1 sm:p-6 lg:col-start-1 lg:row-start-2"><h2 id={`${id}-history`} className="text-title text-ink">最近生成</h2><ul className="mt-3 space-y-1">{data.files.slice(0, 3).map(renderHistoryFile)}</ul></section>}
   </div>;

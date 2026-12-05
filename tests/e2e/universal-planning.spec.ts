@@ -6,7 +6,9 @@ import { controlledBasemap, expectCompanionBasemap } from "./basemap-helpers";
 import { requestFixture } from "../helpers/plan-fixtures";
 import { verificationEvidenceDirectory } from "../helpers/evidence-directory";
 import { assertTestDataPath } from "../../scripts/test-data-safety.mjs";
-import { nextPlanDate, type PlanEvent } from "../../lib/plan";
+import { type PlanEvent } from "../../lib/plan";
+import { compactCost } from "../helpers/staged-plan-fixtures";
+import type { CompactEvent } from "../../lib/plan-generation-contract";
 import type { AIProvider } from "../../lib/ai-adapter";
 import type { RequestSnapshot } from "../../lib/trip-request";
 
@@ -25,17 +27,15 @@ function detailedPlan(snapshot: RequestSnapshot) {
   const place = scenic ? "九寨沟沟口" : coastal ? "霞浦北岐村" : "青岛栈桥";
   const latitude = scenic ? 33.272 : coastal ? 26.883 : 36.061;
   const longitude = scenic ? 103.917 : coastal ? 120.042 : 120.316;
-  const events: Record<string, unknown>[] = [];
+  const events: (CompactEvent & { dayNumber: number })[] = [];
   const add = (day: number, type: PlanEvent["type"], start: string, end: string, title: string, note: string, cost: number) => {
     const index = events.length;
     events.push({
-      id: `day${day}-${index}`, dayNumber: String(day), date: day === 1 ? snapshot.startDate : nextPlanDate(snapshot.startDate!),
-      startTime: start.replace(/^0/, "").replace(":", "："), endTime: end,
-      type: type === "activity" ? "景区" : type === "meal" ? "用餐" : type,
+      key: `day${day}-${index}`, dayNumber: day,
+      startTime: start, endTime: end, endsNextDay: false, type,
       title, locationName: type === "accommodation" ? scenic ? "沟口彭丰村" : `${snapshot.destination}老城住宿片区` : place,
-      note, costDraftCents: `${cost}元`, costStatus: null,
-      // Missing coordinates remain unlocated sequence nodes beside the basemap.
-      ...(index % 3 ? { latitude: String(latitude + index * .001), longitude: String(longitude + index * .001) } : {}),
+      note, generatedCosts: [compactCost(type === "meal" ? "meal" : type === "activity" ? "ticket" : type === "accommodation" ? "accommodation" : type.endsWith("transport") ? "transport" : "other", cost * 100, type === "accommodation" ? "per_room_per_night" : "one_time")],
+      latitude: latitude + index * .001, longitude: longitude + index * .001,
     });
   };
   add(1, "preparation", "06:00", "06:20", "出发前 · 检查身份证与预约凭证", "将实名预约二维码保存到手机，带上身份证、充电宝和轻便雨具。", 0);
@@ -54,7 +54,16 @@ function detailedPlan(snapshot: RequestSnapshot) {
   add(2, "meal", "12:15", "13:00", scenic ? "午餐 · 漳扎镇牦牛肉炒饭" : "午餐 · 老城鱼丸汤与手工面", "在取行李前吃一份热食，人均约40元，餐后补足返程饮用水。", 80);
   add(2, "rest", "13:15", "13:30", "返程缓冲 · 前台取行李", "取回寄存行李，提前到达接驳巴士乘车点。", 0);
   add(2, "return_transport", "14:00", "18:00", scenic ? "九寨沟沟口 → 黄龙九寨站 → 成都东站" : `${place} → ${snapshot.destination}站 → 出发地`, "按预约地点乘接驳车至高铁站，预留至少45分钟安检候车时间，再乘动车返回；两人合计参考约400元。", 400);
-  return { events, pendingItems: null };
+  const stay = events.find(event => event.type === "accommodation")!;
+  const anchors = events.filter(event => event.type.endsWith("transport"));
+  const days = [1, 2].map(dayNumber => ({ events: events.filter(event => event.dayNumber === dayNumber && event.type !== "accommodation" && !event.type.endsWith("transport")), anchorNotes: [], pendingItems: [] }));
+  const skeleton = {
+    stays: [{ key: stay.key, locationName: stay.locationName, latitude: stay.latitude, longitude: stay.longitude, billing: "per_night", generatedCosts: stay.generatedCosts, note: stay.note }],
+    transportAnchors: anchors.map(anchor => ({ ...anchor, dayNumber: String(anchor.dayNumber) })),
+    days: days.map((day, index) => ({ region: place, route: "车站 → 景区步道 → 老街 → 住宿片区", coreAnchors: day.events.filter(event => event.type === "activity").map(event => event.title), startTime: index === 0 ? "06:00" : "07:00", endTime: index === 0 ? "20:00" : "18:00", budgetCents: day.events.reduce((sum, event) => sum + event.generatedCosts.reduce((cost, item) => cost + (item.amount.maxCents ?? 0), 0), 0), eventLimit: events.filter(event => event.dayNumber === index + 1).length, ...(index === 0 ? { stay: { key: stay.key, startTime: stay.startTime, endTime: stay.endTime, endsNextDay: false } } : {}) })),
+    pendingItems: [],
+  };
+  return { skeleton, days };
 }
 
 test.beforeAll(async () => {
@@ -66,8 +75,11 @@ test.beforeAll(async () => {
     const body = JSON.parse(Buffer.concat(chunks).toString());
     capturedRequests.push(body);
     const prompt: string = body.input ?? body.messages.at(-1).content;
-    const line = prompt.split("\n").find((item) => item.startsWith("已确认需求快照："));
-    const output = line ? detailedPlan(JSON.parse(line.slice("已确认需求快照：".length))) : {
+    const prefix = "已确认需求及字段来源是规划依据：";
+    const line = prompt.split("\n").find((item) => item.startsWith(prefix));
+    const fixture = line ? detailedPlan(JSON.parse(line.slice(prefix.length))) : null;
+    const dayNumber = prompt.match(/仅细化第 (\d+) 天/)?.[1];
+    const output = fixture ? dayNumber ? fixture.days[Number(dayNumber) - 1] : fixture.skeleton : {
       request: { ...requestFixture(2, { destination, travelerCount: 1 }), budgetAmountCents: "¥3000", fieldSources: null },
       openQuestions: null, defaultAssumptions: null,
     };
@@ -109,8 +121,8 @@ for (const [provider, city] of [
     expect(response.ok()).toBe(true);
     const data = await response.json();
     expect(data.plans[0].events).toEqual(expect.arrayContaining([
-      expect.objectContaining({ id: "day1-0", latitude: null, longitude: null }),
-      expect.objectContaining({ id: "day1-1", latitude: expect.any(Number), longitude: expect.any(Number) }),
+      expect.objectContaining({ title: "出发前 · 检查身份证与预约凭证", latitude: expect.any(Number), longitude: expect.any(Number) }),
+      expect.objectContaining({ type: "meal", latitude: expect.any(Number), longitude: expect.any(Number) }),
     ]));
     await fs.writeFile(path.join(evidence, `${city}-saved-plan.json`), JSON.stringify(data, null, 2));
     const timeline = page.getByRole("list", { name: "当天的行程" });
@@ -137,10 +149,13 @@ for (const [provider, city] of [
       const instructions = [...element.querySelectorAll('[data-testid="timeline-event-note"], [data-testid="timeline-note-full-text"]')];
       return instructions.length > 0 && instructions.every((note) => note.clientHeight >= note.scrollHeight);
     })).toBe(true);
-    expect(capturedRequests.slice(requestStart)).toHaveLength(2);
-    for (const body of capturedRequests.slice(requestStart)) {
+    expect(capturedRequests.slice(requestStart)).toHaveLength(4);
+    for (const [index, body] of capturedRequests.slice(requestStart).entries()) {
       expect(body.response_format).toBeUndefined();
-      expect(Number(body.max_tokens ?? body.max_completion_tokens ?? body.max_output_tokens)).toBeGreaterThanOrEqual(4096);
+      // Request extraction is bounded separately from skeleton/day generation.
+      const maxTokens = Number(body.max_tokens ?? body.max_completion_tokens ?? body.max_output_tokens);
+      if (index === 0) expect(maxTokens).toBe(2048);
+      else expect(maxTokens).toBeGreaterThanOrEqual(4096);
     }
     await page.evaluate(() => document.fonts.ready);
     await page.screenshot({ path: path.join(evidence, `${city}-desktop@2x.png`), fullPage: true });

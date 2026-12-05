@@ -14,7 +14,7 @@ import {
 import Link from "next/link";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { PlanCostItem } from "@/lib/budget";
 import {
   buildPlanOverviewDays,
@@ -165,6 +165,16 @@ export function PlanOverview({
   const generatedCallbackRef = useRef(onPlanGenerated);
   const autoGenerationStartedRef = useRef<number | null>(null);
   const workspaceRef = useRef<HTMLElement>(null);
+  const mapFocusAfterSave = useRef<{ planId: string; eventId: string } | null>(null);
+
+  useLayoutEffect(() => {
+    const target = mapFocusAfterSave.current;
+    if (!target || target.planId !== displayPlan?.id) return;
+    mapFocusAfterSave.current = null;
+    if (activeTab === "map") {
+      workspaceRef.current?.querySelector<HTMLButtonElement>(`[data-location-event-id="${CSS.escape(target.eventId)}"]`)?.focus();
+    }
+  }, [displayPlan, activeTab]);
 
   useEffect(() => {
     if (activeTab === "timeline") {
@@ -348,13 +358,16 @@ export function PlanOverview({
     }
   };
 
+  const startRequestedGeneration = useEffectEvent((traceId?: string) => {
+    onRequestRegenerationHandled?.();
+    void generatePlan(traceId);
+  });
   useEffect(() => {
     const revision = requestRegeneration?.revision;
-    if (revision == null || revision !== requestState.requestRevision || !requestState.confirmed || requestState.hasUnsavedEdits || autoGenerationStartedRef.current === revision) return;
+    if (!canGenerate || revision == null || revision !== requestState.requestRevision || !requestState.confirmed || requestState.hasUnsavedEdits || autoGenerationStartedRef.current === revision) return;
     autoGenerationStartedRef.current = revision;
-    onRequestRegenerationHandled?.();
-    void generatePlan(requestRegeneration?.traceId);
-  }, [requestRegeneration, requestState.requestRevision, requestState.confirmed, requestState.hasUnsavedEdits, generatePlan, onRequestRegenerationHandled]);
+    startRequestedGeneration(requestRegeneration?.traceId);
+  }, [requestRegeneration, requestState.requestRevision, requestState.confirmed, requestState.hasUnsavedEdits, canGenerate]);
 
   const cancelGeneration = async () => {
     const expectation = generationRef.current;
@@ -566,7 +579,10 @@ export function PlanOverview({
             </div>
             <div id="plan-panel-map" hidden={activeTab !== "map"} role="tabpanel" aria-labelledby="plan-tab-map" tabIndex={0}>
               {hasOpenedMap || activeTab === "map" ? (
-              <PlanMap key={`${displayPlan.id}/${displayPlan.editRevision ?? 0}`} tripId={tripId} plan={displayPlan} onSaved={handlePlanSaved} selectedDayNumber={selectedDayNumber} onDayChange={handleDayChange} selectedEventId={selectedEventId} onEventSelect={handleEventSelect} />
+              <PlanMap key={`${displayPlan.id}/${displayPlan.editRevision ?? 0}`} tripId={tripId} plan={displayPlan} onSaved={(saved, eventId) => {
+                if (eventId) mapFocusAfterSave.current = { planId: saved.id, eventId };
+                handlePlanSaved(saved);
+              }} selectedDayNumber={selectedDayNumber} onDayChange={handleDayChange} selectedEventId={selectedEventId} onEventSelect={handleEventSelect} />
               ) : null}
             </div>
             <div id="plan-panel-checklist" className="plan-checklist-panel" hidden={activeTab !== "checklist"} role="tabpanel" aria-labelledby="plan-tab-checklist" tabIndex={0}>

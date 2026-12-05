@@ -361,8 +361,7 @@ test("新建旅行锚点、首页样本与 404 返回路径仍可用", async ({ 
   await expect(page.locator("#trip-request")).toBeEditable();
 
   await page.goto("/");
-  const firstSample = page.getByTestId("sample-trip-card").first();
-  await firstSample.getByRole("button", { name: /查看完整规划/ }).click();
+  await page.locator('[data-review="open-sample"]').first().click();
   await expect(page.getByRole("dialog").getByTestId("sample-trip-details")).toBeVisible();
 
   await page.goto("/missing");

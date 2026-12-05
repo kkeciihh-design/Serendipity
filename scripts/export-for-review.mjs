@@ -12,7 +12,7 @@ import sharp from "sharp";
 import { readConfig } from "./desktop-runtime.mjs";
 import { SOURCE_LIMIT_BYTES, UPLOAD_SOURCE_LIMIT_BYTES, assertUploadFileLimit, collectSources, createRunDirectory, packReadingBatches, packSourceVolumes, planUploadPackage, selectTrip, shanghaiClock } from "./export-review-core.mjs";
 
-import { review, reviewStep, openReviewStudio, openReviewSample, openReviewSavedTrips, openReviewCandidates, reviewMobileExportOptions, reviewPreparationAdvisories, reviewRuntimeLogs, visitReviewSample, visitReviewTimeline, selectReviewTab, planReviewViews, checkReviewUI } from "./export-review-ui.mjs";
+import { review, reviewStep, prepareReviewDecorations, openReviewStudio, openReviewSample, openReviewSavedTrips, openReviewCandidates, reviewMobileExportOptions, reviewPreparationAdvisories, reviewRuntimeLogs, visitReviewSample, visitReviewTimeline, selectReviewTab, planReviewViews, checkReviewUI, openReviewRefinementPreview } from "./export-review-ui.mjs";
 
 const root = path.resolve(import.meta.dirname, "..");
 const execute = promisify(execFile);
@@ -45,13 +45,13 @@ const boards = [
   },
   {
     filename: "08-全站总览-5-地图与出行准备.jpg",
-    keys: ["plan-map", "plan-checklist", "mobile-export-options", "trip-desktop-viewport"],
-    labels: ["地图 Tab 全长", "行前准备 · 天气与清单全长", "手机 HTML · 日期与隐私设置（默认含离线地图）", "旅行详情 · 桌面首屏原态"],
+    keys: ["plan-map", "plan-checklist", "mobile-export-options", "trip-desktop-viewport", "refinement-desktop-preview"],
+    labels: ["地图 Tab 全长", "行前准备 · 天气与清单全长", "手机 HTML · 日期与隐私设置（默认含离线地图）", "旅行详情 · 桌面首屏原态", "1440px 室内待确认 · 本地响应演示（未调用模型）"],
   },
   {
     filename: "09-全站总览-6-手机首屏原态.jpg",
-    keys: ["home-mobile", "trip-mobile", "settings-mobile", "sample-mobile", "settings-logs-mobile"],
-    labels: ["390px 首页首屏", "390px 旅行详情首屏", "390px 设置首屏", "390px 精选样本弹窗首屏", "390px 运行日志首屏"],
+    keys: ["home-mobile", "trip-mobile", "settings-mobile", "sample-mobile", "settings-logs-mobile", "refinement-mobile-preview"],
+    labels: ["390px 首页首屏", "390px 旅行详情首屏", "390px 设置首屏", "390px 精选样本弹窗首屏", "390px 运行日志首屏", "390px 室内待确认 · 本地响应演示（未调用模型）"],
   },
 ];
 
@@ -190,6 +190,7 @@ const expandCss = `
 
 async function freezeLayout(page, { dialog = false } = {}) {
   await page.addStyleTag({ content: expandCss });
+  await prepareReviewDecorations(page);
   await page.evaluate((isDialog) => {
     const target = isDialog ? document.querySelector("dialog[open]") : document.body;
     if (!target) throw new Error("找不到已打开的弹窗。");
@@ -427,6 +428,9 @@ async function captureScreenshots(browser, baseURL, selection, temporary, log) {
     await capture(page, "mobile-export-options", temporary, captures, log, { expected: mobileExportOptions });
     await open(detail);
     await captureViewport(page, "trip-desktop-viewport", temporary, captures, log);
+    const desktopPreview = await openReviewRefinementPreview(page, selection.plan);
+    try { await captureViewport(page, "refinement-desktop-preview", temporary, captures, log); }
+    finally { await desktopPreview.dispose(); }
     await page.setViewportSize({ width: 390, height: 844 });
     await home();
     await captureViewport(page, "home-mobile", temporary, captures, log);
@@ -434,6 +438,9 @@ async function captureScreenshots(browser, baseURL, selection, temporary, log) {
     await captureViewport(page, "sample-mobile", temporary, captures, log);
     await open(detail);
     await captureViewport(page, "trip-mobile", temporary, captures, log);
+    const mobilePreview = await openReviewRefinementPreview(page, selection.plan);
+    try { await captureViewport(page, "refinement-mobile-preview", temporary, captures, log); }
+    finally { await mobilePreview.dispose(); }
     await open("/settings");
     await page.locator("#panel-ai-service").waitFor({ state: "visible" });
     await captureViewport(page, "settings-mobile", temporary, captures, log);
@@ -441,6 +448,7 @@ async function captureScreenshots(browser, baseURL, selection, temporary, log) {
     await reviewRuntimeLogs(page);
     await captureViewport(page, "settings-logs-mobile", temporary, captures, log);
     notes.push("手机 HTML 设置收录日期、隐藏住址与座位号开关和生成入口；离线地图默认包含。兼容检查只读日期与隐私勾选状态，不改变选项、不生成文件。");
+    notes.push("室内待确认截图使用浏览器内标注的演示响应，仅验证真实组件呈现；未调用模型、未提交计划，不计为真实模型验收。强校验入口范围不变。");
     notes.push("全长截图会静态展开日期与折叠内容；首屏原态截图保留真实布局与弹窗边界。时间轴伴随地图保留最后一天。截图包含所选旅行内容，分享前请核对私人地址与备注。");
     return { captures, notes };
   } finally { await context.close(); }

@@ -4,10 +4,11 @@ import type { APIRequestContext } from "@playwright/test";
 import path from "node:path";
 import { database as db } from "./database";
 import { test, expect } from "./fixtures";
+import { controlledBasemap } from "./basemap-helpers";
 import { openRequirements, useUnavailableAI } from "./workspace-helpers";
 import { emptyRequestSnapshot, type RequestSnapshot } from "../../lib/trip-request";
 import { completeAutoPlanningRequest } from "../../lib/trip-auto-planning";
-import { planFixture } from "../helpers/plan-fixtures";
+import { compactEvent, stagedFixture } from "../helpers/staged-plan-fixtures";
 import { verificationEvidenceDirectory } from "../helpers/evidence-directory";
 import { assertTestDataPath } from "../../scripts/test-data-safety.mjs";
 
@@ -17,6 +18,10 @@ let settings: typeof import("../../lib/settings");
 const evidence = verificationEvidenceDirectory("one-click-workspace");
 test.use({ deviceScaleFactor: 2 });
 
+test.beforeEach(async ({ page }) => {
+  await controlledBasemap(page);
+});
+
 test.beforeAll(async () => {
   await fs.mkdir(evidence, { recursive: true });
   modelServer = http.createServer(async (req, res) => {
@@ -24,20 +29,26 @@ test.beforeAll(async () => {
     for await (const chunk of req) chunks.push(Buffer.from(chunk));
     const body = JSON.parse(Buffer.concat(chunks).toString());
     const prompt: string = body.messages.at(-1).content;
-    const snapshotLine = prompt.split("\n").find((line) => line.startsWith("已确认需求快照："));
+    const prefix = "已确认需求及字段来源是规划依据：";
+    const snapshotLine = prompt.split("\n").find((line) => line.startsWith(prefix));
     let result: unknown;
     if (snapshotLine) {
-      const snapshot: RequestSnapshot = JSON.parse(snapshotLine.slice("已确认需求快照：".length));
-      const plan = planFixture(snapshot);
-      for (const event of plan.events) {
-        if (event.type === "activity") {
-          event.title = ["西湖湖畔漫步", "龙井村寻茶", "运河边的老街时光"][event.dayNumber - 1];
-          event.locationName = event.title;
-          event.note = "放慢脚步，沿途感受杭州的自然与日常。";
-        }
-        if (event.id === "departure") event.title = "出发，去杭州";
+      const snapshot: RequestSnapshot = JSON.parse(snapshotLine.slice(prefix.length));
+      const fixture = stagedFixture(snapshot);
+      fixture.skeleton.stays[0].destinationContext.city = snapshot.destination ?? "杭州";
+      fixture.skeleton.transportAnchors[0].title = "出发，去杭州";
+      fixture.skeleton.days[0].startTime = "06:00";
+      fixture.days[0].events.unshift({ ...compactEvent("prep", "preparation", "06:00", "06:15"), title: "出行准备", note: "核对证件与车票。" });
+      for (const [index, day] of fixture.days.entries()) {
+        const title = ["西湖湖畔漫步", "龙井村寻茶", "运河边的老街时光"][index];
+        const activity = day.events.find(event => event.type === "activity")!;
+        activity.title = title;
+        activity.locationName = title;
+        activity.note = "放慢脚步，沿途感受杭州的自然与日常。";
+        fixture.skeleton.days[index].coreAnchors = [title];
       }
-      result = plan;
+      const dayNumber = prompt.match(/仅细化第 (\d+) 天/)?.[1];
+      result = dayNumber ? fixture.days[Number(dayNumber) - 1] : fixture.skeleton;
     } else {
       const snapshot = { ...emptyRequestSnapshot(), destination: "杭州", travelerCount: 2, budgetAmountCents: 300000, interests: ["自然风景", "老街"], constraints: ["行程轻松，注意休息"], pace: "relaxed" };
       result = { request: snapshot, openQuestions: [], defaultAssumptions: [] };
@@ -90,7 +101,7 @@ test("one click persists the confirmed revision and complete plan, with compact 
     await expect(page.getByTestId("trip-planning-progress")).toHaveAttribute("data-stage", "planning");
     await expect(page.getByTestId("trip-planning-progress")).toContainText("正在为你排布每日行程");
   } finally { releasePlanning(); }
-  await expect(page).toHaveURL(/\/trips\/[^/?]+$/, { timeout: 30000 });
+  await expect(page).toHaveURL(url => /^\/trips\/[^/]+$/.test(url.pathname), { timeout: 30000 });
   await expect(page.getByTestId("plan-version-select")).toHaveText(/第 1 版/);
   await expect(page.getByRole("heading", { name: "修改旅行标题：杭州 · 三日轻松漫游", exact: true })).toBeVisible();
   await expect(page.getByTestId("compact-trip-header")).toContainText(originalIdea);
