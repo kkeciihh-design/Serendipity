@@ -14,7 +14,8 @@ next-env.d.ts
 npm-debug.log*
 
 # Local development notes, handoffs and acceptance reports.
-docs/
+docs/*
+!docs/review-export-contract.md
 PROJECT_STATUS.md
 Serendipity-*.md
 
