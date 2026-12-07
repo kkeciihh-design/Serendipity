@@ -182,7 +182,61 @@ function indoorCandidate(base: PlanVersionRecord) {
   return preview;
 }
 
-for (const width of [1440, 390]) test(`${width}px 室内替换逐项确认，失焦保留预览，取消不改计划`, async ({ page, request }) => {
+for (const width of [390, 767, 768]) test(`${width}px 快捷微调有稳定名称并支持键盘展开关闭`, async ({ page, request }, testInfo) => {
+  await page.setViewportSize({ width, height: 844 });
+  const original = await seed(request);
+  const calls = await mockReplan(page, original.tripId, () => ({ json: {} }));
+  await page.goto("/trips/" + original.tripId + "?view=timeline&day=1");
+  await expect(input(page)).toBeEnabled();
+  await expect(bar(page)).toHaveAttribute("data-review", "refinement-dock");
+  const toggle = bar(page).getByRole("button", { name: "快捷微调", exact: true });
+  await expect(toggle).toBeVisible();
+  // The dock's stacking context must not let its backdrop cover the header.
+  await page.getByRole("link", { name: "返回首页", exact: true }).click({ trial: true });
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  const controls = await toggle.getAttribute("aria-controls");
+  expect(controls).toBeTruthy();
+  const panel = page.locator(`[id="${controls}"]`);
+  await expect(panel).toHaveCount(1);
+  await expect(panel).toBeHidden();
+
+  await input(page).focus();
+  await page.keyboard.press("Tab");
+  await expect(toggle).toBeFocused();
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  await expect(panel).toBeVisible();
+  expect(await toggle.evaluate(element => {
+    const style = getComputedStyle(element);
+    return element.matches(":focus-visible") && style.outlineStyle !== "none" && parseFloat(style.outlineWidth) >= 2 && style.outlineColor !== "rgba(0, 0, 0, 0)";
+  })).toBe(true);
+  const bounds = await toggle.boundingBox();
+  expect(bounds!.width).toBeGreaterThanOrEqual(44);
+  expect(bounds!.height).toBeGreaterThanOrEqual(44);
+  await page.screenshot({ path: testInfo.outputPath(`quick-replan-focus-${width}.png`) });
+
+  await page.keyboard.press("Enter");
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await expect(panel).toBeHidden();
+  await expect(toggle).toBeFocused();
+  await page.keyboard.press("Space");
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  await expect(panel).toBeVisible();
+  await page.keyboard.press("Tab");
+  await expect(bar(page).getByRole("button", { name: "节奏松一点", exact: true })).toBeFocused();
+  await page.keyboard.press("Space");
+  await expect(input(page)).toHaveValue("节奏松一点，减少赶路和密集安排，多留休息时间");
+  await expect(input(page)).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(toggle).toBeFocused();
+  await expect(panel).toBeHidden();
+  await page.keyboard.press("Enter");
+  await expect(panel).toBeVisible();
+  await page.getByTestId("plan-version-select").focus();
+  await expect(panel).toBeHidden();
+  expect(calls.posts).toEqual([]);
+});
+
+for (const width of [1440, 390, 767, 768]) test(`${width}px 室内替换逐项确认，失焦保留预览，取消不改计划`, async ({ page, request }, testInfo) => {
   await page.setViewportSize({ width, height: 844 });
   const original = await seed(request);
   let preview = indoorCandidate(original);
@@ -198,6 +252,7 @@ for (const width of [1440, 390]) test(`${width}px 室内替换逐项确认，失
   await submit(page).click();
   const confirmation = bar(page).getByRole("region", { name: "室内替换待确认" });
   await expect(confirmation).toBeVisible();
+  await expect(confirmation).toHaveAttribute("data-review", "refinement-confirmation");
   await expect(confirmation).toContainText(preview.goalReview!.warnings[0]);
   await expect(confirmation).toContainText("原活动：Example Museum");
   await expect(confirmation).toContainText("展览主要位于馆内");
@@ -209,6 +264,16 @@ for (const width of [1440, 390]) test(`${width}px 室内替换逐项确认，失
   await expect(confirm).toBeDisabled();
   await boxes.nth(0).check();
   await expect(confirm).toBeDisabled();
+  const toggle = bar(page).getByRole("button", { name: "快捷微调", exact: true });
+  await input(page).focus();
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  await page.screenshot({ path: testInfo.outputPath(`quick-replan-confirmation-${width}.png`), animations: "disabled" });
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await expect(confirmation).toBeVisible();
+  await expect(boxes.nth(0)).toBeChecked();
+  await toggle.press("Space");
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
   await input(page).focus();
   await input(page).blur();
   await expect(confirmation).toBeVisible();

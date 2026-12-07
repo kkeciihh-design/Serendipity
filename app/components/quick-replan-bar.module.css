@@ -1,4 +1,9 @@
- .bar {
+/* Share a stacking context with the header so tall confirmation controls stay
+   clickable; keep the decorative backdrop behind both header and itinerary. */
+:global(main):has(.bar) { isolation: isolate; }
+:global(main) > :has(.bar) { isolation: auto; }
+
+.bar {
   position: fixed;
   left: 50%;
   bottom: max(22px, env(safe-area-inset-bottom));
@@ -63,10 +68,10 @@
 .footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-4); margin-top: var(--space-2); }
 .footer[hidden] { display: none; }
 .footer { padding: 8px 6px 3px; border-top: 1px solid rgba(15,23,42,.06); animation: expand-in 180ms ease-out; }
-.expand { display: inline-flex; align-items: center; justify-content: center; gap: 5px; padding: 0 12px; border-radius: 999px; color: #64748b; font-size: 12px; white-space: nowrap; }
+.expand { display: inline-flex; flex: none; align-items: center; justify-content: center; min-width: var(--touch-min); min-height: var(--touch-min); gap: 5px; padding: 0 12px; border-radius: 999px; color: #64748b; font-size: 12px; white-space: nowrap; cursor: pointer; }
 .expand:hover { background: #f1f5f9; }
 .expand[aria-expanded="true"] svg { transform: rotate(180deg); }
-.expand:focus-visible { outline: 2px solid #0ea5e9; outline-offset: -2px; }
+.expand:focus-visible { outline: 2px solid var(--focus-color); outline-offset: -2px; }
 @keyframes expand-in { from { opacity: 0; transform: translateY(4px); } }
 .presets { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-2); }
 .preset {

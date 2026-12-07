@@ -110,6 +110,7 @@ function QuickReplanBarContent(props: QuickReplanBarProps & {
   const mounted = useRef(false);
   const stateRead = useRef<AbortController | null>(null);
   const input = useRef<HTMLInputElement | null>(null);
+  const expandButton = useRef<HTMLButtonElement | null>(null);
   const inputId = useId();
   const feedbackId = useId();
   const presetsId = useId();
@@ -287,7 +288,7 @@ function QuickReplanBarContent(props: QuickReplanBarProps & {
   // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- Escape from a focused child collapses this disclosure region.
   return <section ref={dock} className={styles.bar} data-review="refinement-dock" data-expanded={expanded} aria-label="AI 微调行程" aria-busy={busy !== null}
     onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setExpanded(false); }}
-    onKeyDown={event => { if (event.key === "Escape") { setExpanded(false); input.current?.blur(); } }}>
+    onKeyDown={event => { if (event.key === "Escape") { setExpanded(false); expandButton.current?.focus(); } }}>
     <form className={styles.form} onSubmit={(event) => { event.preventDefault(); void submit("preview"); }}>
       <label className="sr-only" htmlFor={inputId}>跟 AI 说一句怎么调</label>
       <div className={styles.inputWrap}>
@@ -298,7 +299,7 @@ function QuickReplanBarContent(props: QuickReplanBarProps & {
           placeholder="跟 AI 说一句，给旅程一点微调…"
           aria-describedby={feedback || hint ? feedbackId : undefined} className={styles.input} />
       </div>
-      <button type="button" className={styles.expand} aria-expanded={expanded} aria-controls={presetsId} onClick={() => setExpanded(value => !value)}><ChevronUp size={15} aria-hidden="true" /><span>快捷微调</span></button>
+      <button ref={expandButton} type="button" className={styles.expand} aria-label="快捷微调" aria-expanded={expanded} aria-controls={presetsId} onClick={() => setExpanded(value => !value)}><ChevronUp size={15} aria-hidden="true" /><span>快捷微调</span></button>
       {canUndo && <button type="button" disabled={unavailable} className={styles.undo} aria-label="撤销上次调整" title="撤销上次调整" onClick={() => { void submit("undo"); }}><RotateCcw size={16} aria-hidden="true" /></button>}
       <button type="submit" disabled={unavailable || reason.trim().length < 2} className={styles.submit}>
         {busy ? <LoaderCircle size={16} aria-hidden="true" className={styles.spinner} /> : <Sparkles size={16} aria-hidden="true" />}
