@@ -73,6 +73,29 @@ function save(capture: PlanCapture, plan = planFixture(capture.requestSnapshot))
 }
 
 describe("confirmed generation inputs and protected user facts", () => {
+  it("normalizes new lunch-before-hotel advice without rewriting historical plans", async () => {
+    const { trip, capture } = await createConfirmed();
+    const historical = await save(capture);
+    const before = await prisma.planVersion.findUniqueOrThrow({ where: { id: historical.id } });
+    const draft = planFixture(capture.requestSnapshot);
+    draft.events = draft.events.filter(event => event.dayNumber !== 1 || !["preparation", "rest"].includes(event.type) && event.id !== "d1-breakfast");
+    Object.assign(draft.events.find(event => event.id === "departure")!, { endTime: "12:00", note: "12:00到站后先在附近午餐，晚上入住。" });
+    Object.assign(draft.events.find(event => event.id === "d1-activity")!, { startTime: "14:00", endTime: "16:00" });
+    const saved = await generation.generatePlanVersion({ tripId: trip.id,
+      expectedRequestRevision: capture.expectedRequestRevision, expectedPlanVersion: historical.versionNumber,
+      completion: async () => ({ ok: true, content: JSON.stringify(draft) }) });
+    const arrival = saved.events.find(event => event.id === "departure")!;
+    expect(arrival.note).toContain("先在附近午餐，晚上入住");
+    expect(arrival.note).toMatch(/如需寄存.*核实/);
+    expect(arrival.note).not.toMatch(/酒店前台|车站寄存柜/);
+    for (const original of draft.events.filter(event => event.type.endsWith("transport") || event.type === "accommodation")) {
+      expect(saved.events.find(event => event.id === original.id)).toMatchObject({ startTime: original.startTime,
+        endTime: original.endTime, locationName: original.locationName, costDraftCents: original.costDraftCents });
+    }
+    await plans.getPlanVersion(trip.id, historical.versionNumber);
+    expect(await prisma.planVersion.findUniqueOrThrow({ where: { id: historical.id } })).toEqual(before);
+  });
+
   it("repairs legacy generated Chinese when reading without changing stored snapshots or confirmed copy", async () => {
     const { trip, capture, originalRequest } = await createConfirmed();
     const saved = await save(capture);

@@ -55,7 +55,86 @@ describe("Quanzhou date and hard constraints regression", () => {
 });
 
 describe("generated timing and narrative costs", () => {
-  it("protects Kaiyuan closing hours and flags a late lunch after noon arrival", () => {
+  it("keeps lunch-before-hotel advice consistent without inventing luggage facilities", () => {
+    const plan = planFixture(request);
+    Object.assign(plan.events.find(event => event.id === "departure")!, { endTime: "12:00", note: "12:00到达泉州站，先在西街吃午餐，晚上入住。" });
+    const before = structuredClone(plan);
+    const normalized = normalizeGeneratedQuality(plan, request);
+    const note = normalized.events.find(event => event.id === "departure")!.note!;
+    expect(note).toContain("先在西街吃午餐，晚上入住");
+    expect(note).not.toMatch(/先将行李寄存于酒店前台|车站寄存柜/);
+    expect(note).toMatch(/如需寄存.*核实/);
+    expect(normalized.events.map(({ note: _note, ...event }) => event)).toEqual(before.events.map(({ note: _note, ...event }) => event));
+    expect(plan).toEqual(before);
+    expect(normalizeGeneratedQuality(normalized, request)).toEqual(normalized);
+  });
+
+  it.each([
+    ["hotel before lunch", "11:30", "12:30", null],
+    ["station storage", "20:00", "12:30", "如需车站寄存，请先核实是否有服务及营业时间。"],
+    ["existing advice on another event", "20:00", "12:30", "已确认不提供寄存，请随身携带行李。"],
+  ])("respects %s and preserves existing advice", (_label, hotelTime, lunchTime, advice) => {
+    const plan = planFixture(request);
+    plan.events.find(event => event.id === "departure")!.endTime = "11:00";
+    Object.assign(plan.events.find(event => event.id === "d1-hotel")!, { startTime: hotelTime, endTime: hotelTime === "11:30" ? "12:00" : "22:00", note: advice });
+    plan.events.find(event => event.id === "d1-lunch")!.startTime = lunchTime;
+    const normalized = normalizeGeneratedQuality(plan, request);
+    const arrivalNote = normalized.events.find(event => event.id === "departure")!.note;
+    expect(arrivalNote ?? "").not.toMatch(/先吃午餐|酒店前台|车站寄存柜/);
+    if (advice) expect(arrivalNote).toBeNull();
+    else expect(arrivalNote).toMatch(/如需寄存.*核实/);
+    expect(normalized.events.find(event => event.id === "d1-hotel")).toEqual(plan.events.find(event => event.id === "d1-hotel"));
+  });
+
+  it("does not assume a hotel on a day trip or borrow luggage advice from the departure date", () => {
+    const dayRequest = requestFixture(1);
+    // The app's full-trip fixture requires two days; the quality rule must also
+    // handle an isolated same-day excursion with no accommodation.
+    const dayTrip = planFixture(requestFixture());
+    dayTrip.events = dayTrip.events.filter(event => event.dayNumber === 1 && event.type !== "accommodation");
+    dayTrip.events.push({ ...dayTrip.events.find(event => event.id === "departure")!, id: "return", type: "return_transport", startTime: "17:00", endTime: "18:30" });
+    dayTrip.events.find(event => event.id === "departure")!.endTime = "12:00";
+    expect(normalizeGeneratedQuality(dayTrip, dayRequest).events.find(event => event.id === "departure")!.note).not.toMatch(/酒店|入住|寄存柜/);
+    const overnight = planFixture(request);
+    const arrival = overnight.events.find(event => event.id === "departure")!;
+    Object.assign(arrival, { startTime: "20:00", endTime: "12:00", endDate: "2026-11-08" });
+    overnight.events.find(event => event.id === "d1-lunch")!.note = "出发前在车站寄存行李。";
+    expect(normalizeGeneratedQuality(overnight, request).events.find(event => event.id === "departure")!.note).toMatch(/如需寄存.*核实/);
+    expect(validateArrivalLunch(overnight.events)).toEqual([]);
+    overnight.events.find(event => event.id === "d2-lunch")!.startTime = "15:00";
+    expect(validateArrivalLunch(overnight.events)).toHaveLength(1);
+    expect(validateArrivalLunch(overnight.events)[0]).not.toMatch(/先寄存|再开始/);
+    overnight.events.find(event => event.id === "d2-lunch")!.note = "到达后如需寄存，先核实服务。";
+    expect(normalizeGeneratedQuality(overnight, request).events.find(event => event.id === "departure")!.note).toBeNull();
+  });
+
+  it.each(["confirmed", "locked"])("keeps %s events, locations, accommodation and costs intact", protection => {
+    const plan = planFixture(request);
+    Object.assign(plan.events.find(event => event.id === "departure")!, { endTime: "12:00", note: "原始已确认交通备注" });
+    Object.assign(plan.events.find(event => event.id === "d1-activity")!, { title: "开元寺", startTime: "17:00", endTime: "18:30" });
+    plan.events.forEach(event => Object.assign(event, protection === "locked" ? { locked: true } : { status: "confirmed" }));
+    expect(normalizeGeneratedQuality(plan, request)).toEqual(plan);
+  });
+
+  it.each([
+    ["开元寺", "17:30", "18:00", true],
+    ["开元寺", "17:45", "18:00", true],
+    ["开元寺", "18:00", "18:30", false],
+    ["泉州博物馆", "17:00", "17:30", true],
+    ["泉州博物馆", "17:30", "18:00", false],
+  ])("uses one internal cutoff for %s %s–%s", (title, startTime, endTime, valid) => {
+    const event = { ...planFixture(request).events.find(event => event.id === "d1-activity")!, title, locationName: title, startTime, endTime };
+    expect(validateVisitHours([event], request)).toHaveLength(valid ? 0 : 1);
+  });
+
+  it.each([["开元寺", "17:45", "18:00"], ["泉州博物馆", "17:15", "17:30"]])("clips %s at the same boundary used by validation", (title, startTime, cutoff) => {
+    const event = { ...planFixture(request).events.find(event => event.id === "d1-activity")!, title, locationName: title, startTime, endTime: "18:30" };
+    const normalized = normalizeGeneratedQuality({ events: [event], pendingItems: [] }, request);
+    expect(normalized.events[0].endTime).toBe(cutoff);
+    expect(validateVisitHours(normalized.events, request)).toEqual([]);
+  });
+
+  it("uses internal visit planning cutoffs and flags a late lunch after noon arrival", () => {
     const plan = planFixture(request);
     Object.assign(plan.events.find((event) => event.id === "d1-activity")!, { title: "开元寺参观", locationName: "泉州开元寺", startTime: "16:30", endTime: "18:30" });
     expect(validateVisitHours(plan.events, request).length).toBe(1);
@@ -65,7 +144,9 @@ describe("generated timing and narrative costs", () => {
     plan.events.find((event) => event.id === "departure")!.endTime = "12:30";
     plan.events.find((event) => event.id === "d1-lunch")!.startTime = "15:30";
     expect(validateArrivalLunch(plan.events).length).toBe(1);
-    expect(normalizeGeneratedQuality(plan, request).events.find((event) => event.id === "departure")?.note).toContain("酒店前台");
+    expect(normalized.events.find(event => event.id === "d1-activity")?.note).toContain("内部日间规划边界");
+    expect(normalized.events.find(event => event.id === "d1-activity")?.note).toContain("实际开放时间尚未核实");
+    expect(normalizeGeneratedQuality(plan, request).events.find((event) => event.id === "departure")?.note).toMatch(/如需寄存.*核实/);
   });
   it("retains two nightly ranges and a stated arrival taxi without duplicating a dedicated transfer", () => {
     const plan = planFixture(request);

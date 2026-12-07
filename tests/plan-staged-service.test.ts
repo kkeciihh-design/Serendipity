@@ -38,6 +38,25 @@ function response(text: string) {
 }
 
 describe("staged engine isolated SQLite acceptance", () => {
+  it("keeps arrival advice consistent with lunch before the frozen hotel in staged generation", async () => {
+    const f = await fixture(2);
+    const anchor = f.skeleton.transportAnchors[0];
+    Object.assign(anchor, { endTime: "12:00", note: `12:00到站后先午餐，晚上入住。${anchor.note}` });
+    f.skeleton.days[0].startTime = "12:00";
+    f.days[0].events = f.days[0].events.filter(event => event.key !== "breakfast");
+    Object.assign(f.days[0].events.find(event => event.key === "park")!, { startTime: "14:00", endTime: "16:00" });
+    const saved = await generation.generatePlanVersion({ ...f.input, completion: f.completion });
+    const arrival = saved.events.find(event => event.type === "departure_transport")!;
+    expect(arrival).toMatchObject({ startTime: anchor.startTime, endTime: "12:00", locationName: anchor.locationName });
+    expect(arrival.note).toContain("先午餐，晚上入住");
+    expect(arrival.note).toMatch(/如需寄存.*核实/);
+    expect(arrival.note).not.toMatch(/酒店前台|车站寄存柜/);
+    expect(saved.events.find(event => event.type === "accommodation")).toMatchObject({
+      startTime: "20:00", endTime: "22:00", locationName: f.skeleton.stays[0].locationName, costDraftCents: 10000,
+    });
+    expect(saved.validationResults.errors).toEqual([]);
+  });
+
   it("persists daily, normalization and cost warnings together and marks the trip for review", async () => {
     const f = await fixture(2);
     f.skeleton.days[0].coreAnchors.push("未落实的博物馆");

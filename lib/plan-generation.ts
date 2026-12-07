@@ -328,6 +328,8 @@ async function generateLegacyPlan(capture: PlanCapture, configuration: NonNullab
         stage = attempt === 1 ? "plan.validate" : "plan.repair.validate";
         startedAt = startRuntimeStep(stage);
         const parsed = validateAIPlanDraft(normalized);
+        // Apply shared advice only to this new draft, with its full arrival-day
+        // context. Reading existing versions must not run this normalization.
         const output = normalizePlanOutput(normalizeGeneratedQuality(parsed.output, capture.requestSnapshot));
         output.events = calibrateSuggestedCoordinates(output.events, capture.requestSnapshot.destination);
         const validation = validateGeneratedPlan(output, capture.requestSnapshot);

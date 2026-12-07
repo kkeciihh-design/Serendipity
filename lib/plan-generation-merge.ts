@@ -185,6 +185,8 @@ export function normalizeStagedPlan(input: MergeInput, assembled: ReturnType<typ
       : costs.reduce((sum, cost) => sum + (cost.unitAmountMaxCents ?? cost.unitAmountCents ?? 0) * (cost.generation!.input.amount.kind === "total" ? 1 : cost.generation!.derivedQuantity), 0);
     event.costStatus = event.costDraftCents === null ? "pending_confirmation" : "estimated";
   }
+  // Wait for the full new plan: an overnight arrival's luggage advice can live
+  // in the following day's events. Never normalize stored historical versions.
   const guidance = normalizeStagedGuidance(normalizeGeneratedQuality(parsed, input.requestSnapshot), new Set(assembled.frozen.map(event => event.id)));
   const plan = normalizePlanOutput(guidance.plan);
   plan.events = calibrateSuggestedCoordinates(plan.events, input.requestSnapshot.destination);
