@@ -37,7 +37,9 @@ for (const days of [2, 4]) test(`${days} days: real clipboard paste, UTF-8 downl
   const trip = await seed(request, days);
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   const text = await generate(page, trip.id);
-  for (const value of ["22:55", "前一天", "4 人", "1500 元", trip.money, "1 项金额待确认", "已确认", '中文“旅行” & 特展 🧳', "停止检票", "车票待确认", "G123", "测试出发站 → 长沙南站", "建议确认", "特展需预约"]) expect(text).toContain(value);
+  for (const value of ["22:55", "前一天", "4 人", "1500 元", trip.money, "另 1 项未计入（金额待确认）", "已确认", '中文“旅行” & 特展 🧳', "停止检票", "车票待确认", "G123", "测试出发站 → 长沙南站", "建议确认", "特展需预约"]) expect(text).toContain(value);
+  expect(text).toContain("全程费用：已知小计");
+  expect(text).toContain("金额不完整，暂无法判断是否超预算");
   expect(text).not.toContain(PRIVATE_ADDRESS); expect(text).not.toContain("08车06A");
   await expect(page.getByRole("region", { name: "预览", exact: true }).locator("img")).toHaveCount(0);
   await page.getByRole("button", { name: "复制全文", exact: true }).click();

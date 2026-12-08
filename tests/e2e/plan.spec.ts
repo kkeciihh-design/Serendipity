@@ -328,9 +328,10 @@ test("shows a generated basic plan and keeps costs visibly unverified", async ({
   await expect(page.getByText(/已生成第 1 版/)).toBeVisible();
   await selectPlanView(page, "budget");
   const budget = page.locator("#plan-panel-budget");
-  await expect(budget.getByRole("heading", { name: "预计花费", exact: true })).toBeVisible();
+  await expect(budget.getByRole("heading", { name: "已知小计", exact: true })).toBeVisible();
   await expect(budget.getByText("120 元", { exact: true }).first()).toBeVisible();
-  await expect(budget.getByText("有未知金额，暂不能判断", { exact: true })).toBeVisible();
+  await expect(budget.getByText("另 4 项未计入（金额待确认）", { exact: true })).toBeVisible();
+  await expect(budget.getByText("金额不完整，暂无法判断是否超预算", { exact: true })).toBeVisible();
   await expect(budget.getByTestId("budget-category-bar")).toBeVisible();
   await expect(budget.getByTestId("budget-cost-list").getByText("待确认", { exact: true }).first()).toBeVisible();
   await selectPlanView(page, "timeline");
@@ -908,12 +909,14 @@ test("budget tab shows totals from the plan snapshot and persists confirmed amou
     await page.goto(`/trips/${tripId}`);
     await expect(page.getByText("需求改过了，这一版还是按原来的需求排的。", { exact: false })).toBeVisible();
     await selectPlanView(page, "budget");
-    await expect(page.getByRole("heading", { name: "预计花费", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "已知小计", exact: true })).toBeVisible();
     await expect(page.getByText("1286 元").first()).toBeVisible();
     const budgetSummary = page.locator('[aria-labelledby="plan-budget-summary-title"]');
     await expect(budgetSummary.locator("dl > div")).toHaveText([
-      "人均643 元", "人数2 人", "房间按 1 间房估算", "晚数1 晚", "总预算1500 元", "已付0 元",
+      "已知人均643 元", "人数2 人", "房间按 1 间房估算", "晚数1 晚", "总预算1500 元", "已付暂无已付记录",
     ]);
+    await expect(budgetSummary.getByText("另 9 项未计入（金额待确认）", { exact: true })).toBeVisible();
+    await expect(budgetSummary.getByText("金额不完整，暂无法判断是否超预算", { exact: true })).toBeVisible();
     await expect(page.getByText("9 笔待确认", { exact: true })).toBeVisible();
 
     await page.getByRole("button", { name: /可选城市展览/ }).click();
