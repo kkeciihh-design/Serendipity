@@ -105,7 +105,9 @@ describe("Quanzhou offline export regression", () => {
       expect(document).toContain("当日动线");
       expect(document).toContain('<span class="route-arrow" aria-hidden="true">→</span>');
       expect(document).not.toContain("➡️");
-      expect(document).toContain("已知费用");
+      expect(document).toContain("全程费用：");
+      expect(document).toContain("人均：");
+      expect(document).toContain("未超预算");
     }
   });
 });

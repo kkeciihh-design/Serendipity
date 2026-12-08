@@ -114,6 +114,35 @@ describe("preparation reminder coverage", () => {
     expect(note).toContain("23:59");
     expect(note).not.toContain("example.invalid");
   });
+  it.each([
+    { linked: true, acknowledged: true }, { linked: false, acknowledged: true },
+    { linked: true, acknowledged: false }, { linked: false, acknowledged: false },
+  ])("preserves advisory acknowledgment independently of a checklist: $linked / $acknowledged", async ({ linked, acknowledged }) => {
+    const { snapshot, dates, selected } = await quanzhouPreparation();
+    snapshot.advisories = { revision: 1, items: [advisoryItemSchema.parse({
+      id: "weather-acknowledgment", category: "weather", severity: "action", status: "known", validity: "valid",
+      date: dates[1], title: "合成降水提醒", targetName: "合成场馆", reason: "合成预报降水概率较高。",
+      recommendation: "携带雨具。", aiExplanation: null,
+      eventId: linked ? "flower" : null, eventIds: linked ? ["flower"] : [], checklistItemId: null,
+      sourceLabel: "合成来源", sourceUrl: null, retrievedAt: "2026-10-16T08:00:00.000Z",
+      applicableFrom: "2026-10-16T00:00:00.000Z", applicableUntil: "2026-10-16T12:00:00.000Z",
+      signature: "b".repeat(64), acknowledged, acknowledgedAt: acknowledged ? "2026-10-16T08:05:00.000Z" : null,
+    })] };
+    const entry = projectPreparation(snapshot, dates, selected, dates).find((row) => row.title === (linked ? "蟳埔村预约核对" : "合成降水提醒"))!;
+    const note = entry.note.join(" ");
+    expect(note).toContain("携带雨具");
+    expect(note).toContain("合成来源");
+    expect(entry.completed).toBe(false);
+    expect(entry.checkbox).toBe(linked);
+    if (acknowledged) {
+      expect(note).toContain("用户标记已知于");
+      expect(note).toContain("16:05");
+      expect(note).toContain("不表示风险解除");
+    } else {
+      expect(note).not.toContain("用户标记已知");
+      expect(note).not.toContain("16:05");
+    }
+  });
   it("combines overlapping hotel checks without repeating luggage storage", async () => {
     const { snapshot, dates, selected } = await quanzhouPreparation();
     snapshot.checklist.items.find((item) => item.id === "stay1")!.note = "核对预订、入住及行李寄存条件。";

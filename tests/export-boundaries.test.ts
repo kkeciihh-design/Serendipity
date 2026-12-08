@@ -258,6 +258,10 @@ describe("shared export privacy and saved advisories", () => {
     for (const document of await documents(snapshot)) {
       for (const text of [advisory.title, advisory.reason, advisory.recommendation, "已知", "第二天过期资料提醒"]) expect(document).toContain(text);
       expect(document.split(advisory.title)).toHaveLength(2);
+      expect(document).toContain("用户标记已知于");
+      expect(document).toContain("11:30");
+      expect(document).toContain("不表示风险解除");
+      expect(document).toContain(advisory.sourceLabel);
       expect(document).not.toContain("weather.test");
     }
     for (const document of await documents(snapshot, { ...options, dates: [date] })) {

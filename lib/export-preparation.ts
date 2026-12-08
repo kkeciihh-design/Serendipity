@@ -4,6 +4,7 @@ import type { ExportSnapshot } from "./export-snapshot";
 import { sanitizeTravelerText } from "./content-sanitizer";
 import { projectExportAdvisorySource } from "./export-advisories";
 import { projectExportDays, stayDepartureSummary } from "./export-projection";
+import { formatRedlineTime } from "./redlines";
 
 export type PreparationEntry = {
   checkbox: boolean;
@@ -194,6 +195,8 @@ export function projectPreparation(
   for (const advisory of snapshot.advisories?.items ?? []) {
     if (!dates.includes(advisory.date)) continue;
     const source = projectExportAdvisorySource(advisory);
+    const acknowledgment = advisory.acknowledged
+      ? `用户标记已知${advisory.acknowledgedAt ? `于 ${formatRedlineTime(advisory.acknowledgedAt)}` : ""}；仅作备忘，不表示风险解除。` : null;
     const target = advisory.checklistItemId ? byId.get(advisory.checklistItemId) :
       advisory.eventIds.map((id) => byEventId.get(id)).find(Boolean);
     const entry = target ? entryBySource.get(target.id) : undefined;
@@ -204,12 +207,14 @@ export function projectPreparation(
       if (!generic || !entry.note.length) appendUnique(entry.note, advisory.recommendation);
       if (advisory.severity === "action") appendUnique(entry.note, advisory.reason);
       if (source) appendUnique(entry.note, source);
+      if (acknowledgment) appendUnique(entry.note, acknowledgment);
       continue;
     }
     const notes: string[] = [];
     appendUnique(notes, advisory.recommendation || advisory.reason);
     if (advisory.severity === "action") appendUnique(notes, advisory.reason);
     if (source) appendUnique(notes, source);
+    if (acknowledgment) appendUnique(notes, acknowledgment);
     entries.push({
       checkbox: false,
       completed: false,
