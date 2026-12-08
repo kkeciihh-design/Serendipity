@@ -6,10 +6,58 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { SOURCE_LIMIT_BYTES, UPLOAD_SOURCE_LIMIT_BYTES, assertNoSecrets, assertUploadFileLimit, collectSources, createRunDirectory, isForbiddenSource, packReadingBatches, packSourceVolumes, packUploadSources, selectTrip, shanghaiClock, splitUtf8 } from "./export-review-core.mjs";
+import { REVIEW_RESOURCE_LIMITS, assertReviewImage, planReviewSegments, planReviewBoard, packReviewLogText } from "./export-review-core.mjs";
 
 function readingSource(filename, text) {
   return { filename, text, bytes: Buffer.byteLength(text), sha256: createHash("sha256").update(text).digest("hex") };
 }
+
+test("超过旧 Sharp 像素上限的长页面在截图前规划连续有重叠的有限分段", () => {
+  const height = 120_000; // 2880 × 240000 = 691 MP, above the old 268 MP decoder limit.
+  const segments = planReviewSegments({ width: 1440, height, scale: 2 });
+  assert.equal(segments[0].startCss, 0);
+  assert.equal(segments.at(-1).endCss, height);
+  for (const [index, segment] of segments.entries()) {
+    assert.ok(segment.pixels <= REVIEW_RESOURCE_LIMITS.imagePixels);
+    if (index) assert.equal(segment.startCss, segments[index - 1].endCss - REVIEW_RESOURCE_LIMITS.overlapCss);
+  }
+  assert.throws(() => planReviewSegments({ width: 1440, height: 2_000_000 }), error => error.code === "REVIEW_RESOURCE_CAPACITY");
+  assert.throws(() => assertReviewImage(2880, 240000), /资源超限/);
+  assert.throws(() => planReviewSegments({ width: 50000, height: 900 }), /资源超限|无法容纳/);
+});
+
+test("总览在解码前校验总像素、单边和可读缩放，不靠 JPEG 高度判断", () => {
+  const cell = { width: 2880, height: 3000, scale: 2, key: "logs" };
+  const layout = planReviewBoard(Array.from({ length: 48 }, () => cell));
+  assert.ok(layout.width * layout.height <= REVIEW_RESOURCE_LIMITS.boardPixels);
+  assert.ok(layout.cells.every(item => item.cssScale >= 0.75));
+  assert.throws(() => planReviewBoard(Array.from({ length: 200 }, () => cell)), /资源超限/);
+  assert.throws(() => planReviewBoard([{ ...cell, width: 4000 }]), /可读下限/);
+});
+
+test("46/200 条脱敏日志含多日长 JSON，原文分片完整重建且容量不足不部分返回", () => {
+  const long = JSON.stringify({ token: "[REDACTED]", days: Array.from({ length: 14 }, (_, day) => ({ day: day + 1,
+    events: Array.from({ length: 60 }, (_, index) => ({ index, description: "脱敏演示行程 😀，地点与联系人已移除。".repeat(8) })) })) }, null, 2);
+  assert.ok(Buffer.byteLength(long) > REVIEW_RESOURCE_LIMITS.rawPartBytes);
+  for (const count of [46, 200]) {
+    const entries = Array.from({ length: count }, (_, index) => ({ rawJson: index === 0 ? long : JSON.stringify({ ordinal: index + 1, message: "已脱敏" }, null, 2) }));
+    const packed = packReviewLogText(entries);
+    assert.equal(packed.length, count);
+    for (const [index, entry] of packed.entries()) {
+      assert.equal(entry.parts.map(part => part.content).join(""), entries[index].rawJson);
+      assert.equal(entry.parts[0].startByte, 0);
+      assert.equal(entry.parts.at(-1).endByte, entry.bytes);
+      assert.equal(entry.sha256, createHash("sha256").update(entries[index].rawJson).digest("hex"));
+      for (const [part, item] of entry.parts.entries()) {
+        assert.ok(Buffer.byteLength(item.content) <= REVIEW_RESOURCE_LIMITS.rawPartBytes);
+        if (part) assert.equal(item.startByte, entry.parts[part - 1].endByte);
+      }
+    }
+    assert.throws(() => packReviewLogText(entries, { ...REVIEW_RESOURCE_LIMITS, rawTotalBytes: 1000 }), /未删减日志/);
+  }
+  assert.deepEqual(packReviewLogText([]), []);
+  assert.throws(() => packReviewLogText([{ rawJson: '"sk-' + "A".repeat(40) + '"' }]), /疑似硬编码密钥/);
+});
 
 function readingFixture() {
   const sharedConfig = readingSource("tailwind.config.cjs", 'module.exports = { content: ["旅行😀"] };\r\n');

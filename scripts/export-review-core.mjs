@@ -9,6 +9,90 @@ export const SOURCE_LIMIT_BYTES = 300_000;
 // Upload attachments use a separate, strict UTF-8 byte budget, including wrappers.
 export const UPLOAD_SOURCE_LIMIT_BYTES = 280_000;
 
+// Bounds apply before allocation, at capture, decode, resize AND composite.
+// 2x capture preserves small UI text; no giant intermediate bitmap is created.
+export const REVIEW_RESOURCE_LIMITS = Object.freeze({
+  imagePixels: 24_000_000, imageDimension: 16_000, segmentCssHeight: 1500,
+  overlapCss: 80, maxSegments: 400, totalCapturePixels: 1_200_000_000,
+  boardPixels: 80_000_000, boardDimension: 30_000, boardColumnWidth: 1080,
+  boardGap: 24, labelHeight: 112, minOverviewScale: 0.75,
+  rawPartBytes: 80_000, rawTotalBytes: 32_000_000,
+});
+
+function resourceError(message, details = {}) {
+  return Object.assign(new Error(message), { code: "REVIEW_RESOURCE_CAPACITY", details });
+}
+
+export function assertReviewImage(width, height, { pixels = REVIEW_RESOURCE_LIMITS.imagePixels, dimension = REVIEW_RESOURCE_LIMITS.imageDimension } = {}) {
+  if (![width, height].every(value => Number.isSafeInteger(value) && value > 0)
+    || width > dimension || height > dimension || width * height > pixels) {
+    throw resourceError(`图像资源超限：${width} × ${height}；上限 ${pixels} 像素、单边 ${dimension}。未创建或缩小裁掉内容。`, { width, height, pixels, dimension });
+  }
+}
+
+export function planReviewSegments({ width, height, scale = 2, viewport = false }, limits = REVIEW_RESOURCE_LIMITS) {
+  if (![width, height, scale].every(value => Number.isSafeInteger(value) && value > 0)) throw resourceError("截图尺寸或倍率不合法。");
+  const segmentHeight = viewport ? height : Math.min(limits.segmentCssHeight,
+    Math.floor(limits.imageDimension / scale), Math.floor(limits.imagePixels / (width * scale * scale)));
+  if (segmentHeight <= limits.overlapCss) throw resourceError("截图宽度无法容纳可读分段。", { width, height, scale });
+  const segments = [];
+  let totalPixels = 0;
+  for (let start = 0; start < height;) {
+    const end = Math.min(height, start + segmentHeight);
+    const pixels = width * scale * (end - start) * scale;
+    assertReviewImage(width * scale, (end - start) * scale, { pixels: limits.imagePixels, dimension: limits.imageDimension });
+    totalPixels += pixels;
+    if (segments.length >= limits.maxSegments || totalPixels > limits.totalCapturePixels) {
+      throw resourceError("完整页面超过截图分段/总像素预算；未截取部分页面。", { width, height, totalPixels, maxSegments: limits.maxSegments });
+    }
+    segments.push({ part: segments.length + 1, startCss: start, endCss: end, width: width * scale, height: (end - start) * scale,
+      scale, pixels, overlapCss: start ? limits.overlapCss : 0 });
+    if (end === height) break;
+    start = end - limits.overlapCss;
+  }
+  return segments;
+}
+
+// Every source segment becomes a labelled cell, never a reconstructed tall PNG.
+// If the fixed number of upload boards cannot hold these cells at readable scale,
+// fail with the complete supplementary captures still available.
+export function planReviewBoard(cells, limits = REVIEW_RESOURCE_LIMITS) {
+  if (!cells.length) throw resourceError("总览缺少截图分段。");
+  const columns = Math.min(4, cells.length);
+  const scaled = cells.map(cell => {
+    assertReviewImage(cell.width, cell.height, { pixels: limits.imagePixels, dimension: limits.imageDimension });
+    const cssWidth = cell.width / cell.scale;
+    const cssScale = limits.boardColumnWidth / cssWidth;
+    if (cssScale < limits.minOverviewScale) throw resourceError("总览文字缩放低于可读下限。", { key: cell.key, cssScale });
+    return { ...cell, cssScale, scaledHeight: Math.round(cell.height * limits.boardColumnWidth / cell.width) };
+  });
+  let height = 0;
+  for (let index = 0; index < scaled.length; index += columns) {
+    const row = scaled.slice(index, index + columns);
+    for (const [column, cell] of row.entries()) Object.assign(cell, { left: column * (limits.boardColumnWidth + limits.boardGap), top: height });
+    height += limits.labelHeight + Math.max(...row.map(cell => cell.scaledHeight)) + limits.boardGap;
+  }
+  height -= limits.boardGap;
+  const width = columns * limits.boardColumnWidth + (columns - 1) * limits.boardGap;
+  assertReviewImage(width, height, { pixels: limits.boardPixels, dimension: limits.boardDimension });
+  return { width, height, columns, rows: Math.ceil(cells.length / columns), cells: scaled };
+}
+
+export function packReviewLogText(entries, limits = REVIEW_RESOURCE_LIMITS) {
+  const totalBytes = entries.reduce((sum, entry) => sum + Buffer.byteLength(entry.rawJson), 0);
+  if (totalBytes > limits.rawTotalBytes) throw resourceError("默认页脱敏技术原文超过补充材料预算；未删减日志。", { totalBytes, limit: limits.rawTotalBytes });
+  return entries.map((entry, index) => {
+    assertNoSecrets(entry.rawJson, `运行日志第 ${index + 1} 条`);
+    let startByte = 0;
+    const parts = splitUtf8(entry.rawJson, limits.rawPartBytes).map((content, part) => {
+      const start = startByte;
+      startByte += Buffer.byteLength(content);
+      return { part: part + 1, content, startByte: start, endByte: startByte };
+    });
+    return { ordinal: index + 1, bytes: startByte, sha256: createHash("sha256").update(entry.rawJson).digest("hex"), parts };
+  });
+}
+
 export function shanghaiClock(date = new Date()) {
   const parts = new Intl.DateTimeFormat("en-GB", {
     timeZone: "Asia/Shanghai", year: "numeric", month: "2-digit", day: "2-digit",

@@ -10,9 +10,9 @@ import { promisify } from "node:util";
 import { chromium } from "playwright";
 import sharp from "sharp";
 import { readConfig } from "./desktop-runtime.mjs";
-import { SOURCE_LIMIT_BYTES, UPLOAD_SOURCE_LIMIT_BYTES, assertUploadFileLimit, collectSources, createRunDirectory, packReadingBatches, packSourceVolumes, planUploadPackage, selectTrip, shanghaiClock } from "./export-review-core.mjs";
+import { SOURCE_LIMIT_BYTES, UPLOAD_SOURCE_LIMIT_BYTES, REVIEW_RESOURCE_LIMITS, assertReviewImage, assertUploadFileLimit, collectSources, createRunDirectory, packReadingBatches, packReviewLogText, packSourceVolumes, planReviewBoard, planReviewSegments, planUploadPackage, selectTrip, shanghaiClock } from "./export-review-core.mjs";
 
-import { review, reviewStep, prepareReviewDecorations, openReviewStudio, openReviewSample, openReviewSavedTrips, openReviewCandidates, reviewMobileExportOptions, reviewPreparationAdvisories, reviewRuntimeLogs, visitReviewSample, visitReviewTimeline, selectReviewTab, planReviewViews, checkReviewUI, openReviewRefinementPreview } from "./export-review-ui.mjs";
+import { review, reviewStep, prepareReviewDecorations, openReviewStudio, openReviewSample, openReviewSavedTrips, openReviewCandidates, observeReviewRuntimeLogs, prepareReviewRuntimeLogs, reviewMobileExportOptions, reviewPreparationAdvisories, reviewRuntimeLogs, visitReviewSample, visitReviewTimeline, selectReviewTab, planReviewViews, checkReviewUI, openReviewRefinementPreview } from "./export-review-ui.mjs";
 
 const root = path.resolve(import.meta.dirname, "..");
 const execute = promisify(execFile);
@@ -210,7 +210,7 @@ async function freezeLayout(page, { dialog = false } = {}) {
     }
     for (const details of target.querySelectorAll("details")) {
       const menu = /(?:versionMenu|actionMenu|snapshot)/.test(details.className) || details.getAttribute("name") === "trip-plan-actions" || details.querySelector('[role="menu"]');
-      details.open = !menu;
+      details.open = !menu && !details.hasAttribute("data-review-technical-export");
     }
     for (const element of [target, ...target.querySelectorAll("*")]) {
       if (!(element instanceof globalThis.HTMLElement) || !element.getClientRects().length) continue;
@@ -263,36 +263,67 @@ async function imageReadiness(page) {
   return counts.reduce((total, item) => ({ pending: total.pending + item.pending, failed: total.failed + item.failed }), { pending: 0, failed: 0 });
 }
 
-async function capture(page, key, temporary, captures, log, { dialog = false, expected } = {}) {
+export async function capture(page, key, temporary, captures, log, { dialog = false, expected } = {}) {
   if (expected) await expected.waitFor({ state: "visible", timeout: 30_000 });
   await freezeLayout(page, { dialog });
   const before = await geometry(page, dialog);
   if (before.internalScrollContainers.length) throw new Error(`${key} 仍有内部纵向滚动区，已停止，避免裁底。`);
   if (before.horizontalOverflow) throw new Error(`${key} 存在横向溢出，已停止，避免缺失内容。`);
   if (before.contentBottom > before.documentHeight + 2) throw new Error(`${key} 页面高度未包含全部内容。`);
-  const filename = path.join(temporary, `${key}.png`);
-  await page.screenshot({ path: filename, fullPage: true, animations: "disabled", timeout: 180_000 });
-  const metadata = await sharp(filename).metadata();
-  const after = await geometry(page, dialog);
-  if (Math.abs(after.documentHeight - before.documentHeight) > 2 || Math.abs(metadata.height / 2 - after.documentHeight) > 2) throw new Error(`${key} 截图时页面高度变化，请重试。`);
-  if (metadata.width !== page.viewportSize().width * 2) throw new Error(`${key} 截图宽度不正确。`);
-  const item = { key, filename, width: metadata.width, height: metadata.height, geometry: after, images: await imageReadiness(page) };
-  captures.set(key, item);
-  log(`已截取 ${key}：${metadata.width} × ${metadata.height}，全长检查通过`);
-  return item;
+  return captureSegments(page, key, temporary, captures, log, { geometry: before, dialog });
 }
 
-async function captureViewport(page, key, temporary, captures, log) {
+export async function captureViewport(page, key, temporary, captures, log) {
   await settle(page);
   // Preserve the actual viewport, sticky elements, scroll limits and dialog
   // framing as a counterpart to the expanded documentation screenshots.
   await page.locator('input[type="password"]').evaluateAll((inputs) => inputs.forEach((input) => { input.value = ""; }));
-  const filename = path.join(temporary, `${key}.png`);
-  await page.screenshot({ path: filename, animations: "disabled" });
-  const metadata = await sharp(filename).metadata();
-  const item = { key, filename, width: metadata.width, height: metadata.height, viewport: page.viewportSize(), representation: "actual-viewport", images: await imageReadiness(page) };
-  captures.set(key, item);
-  log(`已截取 ${key}：${metadata.width} × ${metadata.height}，首屏原态`);
+  return captureSegments(page, key, temporary, captures, log, { viewportOnly: true });
+}
+
+export async function captureSegments(page, key, temporary, captures, log, { geometry: before, dialog = false, viewportOnly = false } = {}) {
+  const viewportSize = page.viewportSize();
+  const scale = await page.evaluate(() => globalThis.devicePixelRatio);
+  const viewportOrigin = await page.evaluate(() => ({ x: globalThis.scrollX, y: globalThis.scrollY }));
+  const item = { key, viewport: viewportSize, representation: viewportOnly ? "actual-viewport" : "expanded-static-segments", geometry: before,
+    viewportOrigin: viewportOnly ? viewportOrigin : undefined, status: "capturing", segments: [], images: { pending: 0, failed: 0 } };
+  captures.set(key, item); // Kept in the failure report even if preflight fails.
+  try {
+    const planned = planReviewSegments({ width: viewportSize.width, height: viewportOnly ? viewportSize.height : before.documentHeight, scale, viewport: viewportOnly });
+    const previousPixels = [...captures.values()].filter(value => value !== item).reduce((sum, value) => sum + value.segments.reduce((total, segment) => total + segment.pixels, 0), 0);
+    if (previousPixels + planned.reduce((sum, segment) => sum + segment.pixels, 0) > REVIEW_RESOURCE_LIMITS.totalCapturePixels) throw Object.assign(new Error("本次全部截图超出总像素预算，未继续生成部分材料。"), { code: "REVIEW_RESOURCE_CAPACITY" });
+    item.segments = planned.map(segment => ({ ...segment, startCss: segment.startCss + (viewportOnly ? viewportOrigin.y : 0),
+      endCss: segment.endCss + (viewportOnly ? viewportOrigin.y : 0), status: "planned" }));
+    for (const segment of item.segments) {
+      try {
+        const loading = await page.locator("[data-review-loading]:visible").count();
+        segment.loading = { pendingControls: loading, fonts: await page.evaluate(() => document.fonts.status), images: await imageReadiness(page) };
+        if (loading || segment.loading.fonts !== "loaded") throw new Error(`${key} 截图时仍在加载。`);
+        assertReviewImage(segment.width, segment.height);
+        segment.filename = path.join(temporary, `${key}-${String(segment.part).padStart(3, "0")}.png`);
+        // fullPage supplies document coordinates for clip, never an unbounded
+        // bitmap: every screenshot call has a preflighted clip rectangle.
+        await page.screenshot({ path: segment.filename, ...(viewportOnly ? {} : { fullPage: true, clip: { x: 0, y: segment.startCss, width: viewportSize.width, height: segment.endCss - segment.startCss } }),
+          animations: "disabled", scale: "device", timeout: 60_000 });
+        const metadata = await sharp(segment.filename, { limitInputPixels: REVIEW_RESOURCE_LIMITS.imagePixels }).metadata();
+        if (metadata.width !== segment.width || metadata.height !== segment.height) throw new Error(`${key} 第 ${segment.part} 段尺寸与预检不一致。`);
+        if (!viewportOnly) {
+          const after = await geometry(page, dialog);
+          if (Math.abs(after.documentHeight - before.documentHeight) > 2 || after.documentWidth !== before.documentWidth) throw new Error(`${key} 截图时页面尺寸变化。`);
+        }
+        const pendingAfter = await page.locator("[data-review-loading]:visible").count();
+        if (pendingAfter) throw new Error(`${key} 截图期间重新进入加载态。`);
+        segment.loading.afterImages = await imageReadiness(page);
+        item.images.pending = Math.max(item.images.pending, segment.loading.afterImages.pending);
+        item.images.failed = Math.max(item.images.failed, segment.loading.afterImages.failed);
+        segment.readability = { cssScale: scale, overlapCss: segment.overlapCss, horizontalOverflow: before?.horizontalOverflow ?? false, status: "native-resolution" };
+        segment.status = "success";
+      } catch (error) { segment.status = "failed"; segment.error = error.message; throw error; }
+    }
+    item.status = "success";
+    log(`已截取 ${key}：${item.segments.length} 段，每段不超过 ${REVIEW_RESOURCE_LIMITS.imagePixels} 像素，范围完整`);
+    return item;
+  } catch (error) { item.status = "failed"; item.error = error.message; throw error; }
 }
 
 // Visit lazy React tabs/days before combining their rendered snapshots. This
@@ -339,11 +370,50 @@ async function expandTimeline(page) {
   return result;
 }
 
-async function captureScreenshots(browser, baseURL, selection, temporary, log) {
+export async function preserveRuntimeLogs(page, response, key, directory, report, { expanded = true } = {}) {
+  const snapshot = await prepareReviewRuntimeLogs(page, response, { expanded });
+  const manifest = { ...snapshot, captureKey: key, technicalPlacement: "supplementary-only", rawStatus: "planned",
+    entries: snapshot.entries.map(entry => ({ ordinal: entry.ordinal, bytes: Buffer.byteLength(entry.rawJson), status: "planned", parts: [] })) };
+  (report.runtimeLogs ??= []).push(manifest);
+  try {
+    const packed = packReviewLogText(snapshot.entries);
+    const folder = `${supplementaryFolder}/运行日志/${key}`;
+    await mkdir(path.join(directory, folder), { recursive: true });
+    for (const entry of packed) {
+      const record = manifest.entries[entry.ordinal - 1];
+      record.sha256 = entry.sha256;
+      for (const part of entry.parts) {
+        const filename = `${folder}/record-${String(entry.ordinal).padStart(3, "0")}-${String(part.part).padStart(3, "0")}.txt`;
+        await writeFile(path.join(directory, filename), part.content, { encoding: "utf8", flag: "wx" });
+        const bytes = Buffer.byteLength(part.content);
+        report.artifacts.push({ filename, bytes, kind: "runtime-log-raw", sha256: createHash("sha256").update(part.content).digest("hex") });
+        record.parts.push({ part: part.part, filename, startByte: part.startByte, endByte: part.endByte, bytes });
+      }
+      record.status = "success";
+    }
+    manifest.rawStatus = "success";
+    return manifest;
+  } catch (error) { manifest.rawStatus = "failed"; manifest.error = error.message; throw error; }
+}
+
+export async function mapRuntimeLogSummaries(page, capture, manifest) {
+  const ranges = await review(page, "runtime-logs").locator("ol > li").evaluateAll(rows => rows.map(row => {
+    const rect = row.getBoundingClientRect();
+    return { startCss: Math.floor(rect.top + globalThis.scrollY), endCss: Math.ceil(rect.bottom + globalThis.scrollY) };
+  }));
+  if (ranges.length !== manifest.entryCount) throw new Error("日志摘要行数与默认页条数不一致。");
+  manifest.entries.forEach((entry, index) => {
+    if (capture.representation !== "actual-viewport" && (ranges[index].startCss < 0 || ranges[index].endCss > capture.segments.at(-1).endCss + 2)) throw new Error("日志摘要超出截图分段范围。");
+    entry.summary = { ...ranges[index], captureKey: capture.key, parts: capture.segments.filter(segment => segment.startCss < ranges[index].endCss && segment.endCss > ranges[index].startCss).map(segment => segment.part),
+      coverage: capture.representation === "actual-viewport" ? "viewport-intersection-only" : "complete" };
+  });
+}
+
+async function captureScreenshots(browser, baseURL, selection, temporary, log, directory, report, captures) {
   const context = await browser.newContext({ viewport, deviceScaleFactor: 2, locale: "zh-CN", timezoneId: "Asia/Shanghai", reducedMotion: "reduce", colorScheme: "light" });
   context.setDefaultTimeout(30_000);
-  const captures = new Map();
   const page = await context.newPage();
+  const logs = observeReviewRuntimeLogs(page);
   const notes = [];
   try {
     const open = async (route) => reviewStep(`打开页面 ${route}`, async () => {
@@ -409,10 +479,13 @@ async function captureScreenshots(browser, baseURL, selection, temporary, log) {
     await page.locator("#panel-ai-service").waitFor({ state: "visible" });
     await capture(page, "settings", temporary, captures, log, { expected: page.locator("#panel-ai-service") });
     for (const [hash, key] of [["sources", "settings-sources"], ["gallery", "settings-gallery"], ["data-management", "settings-data"], ["runtime-logs", "settings-logs"]]) {
+      logs.reset();
       await open(`/settings#${hash}`);
       await page.locator(`#panel-${hash}`).waitFor({ state: "visible" });
       if (hash === "runtime-logs") await reviewRuntimeLogs(page);
-      await capture(page, key, temporary, captures, log, { expected: page.locator(`#panel-${hash}`) });
+      const logManifest = hash === "runtime-logs" ? await preserveRuntimeLogs(page, await logs.read(), key, directory, report) : null;
+      const captured = await capture(page, key, temporary, captures, log, { expected: page.locator(`#panel-${hash}`) });
+      if (logManifest) await mapRuntimeLogSummaries(page, captured, logManifest);
     }
     await open("/runtime");
     await capture(page, "runtime", temporary, captures, log, { expected: page.locator("main") });
@@ -444,9 +517,13 @@ async function captureScreenshots(browser, baseURL, selection, temporary, log) {
     await open("/settings");
     await page.locator("#panel-ai-service").waitFor({ state: "visible" });
     await captureViewport(page, "settings-mobile", temporary, captures, log);
+    logs.reset();
     await open("/settings#runtime-logs");
     await reviewRuntimeLogs(page);
-    await captureViewport(page, "settings-logs-mobile", temporary, captures, log);
+    const mobileLogs = await preserveRuntimeLogs(page, await logs.read(), "settings-logs-mobile", directory, report, { expanded: false });
+    const mobileCapture = await captureViewport(page, "settings-logs-mobile", temporary, captures, log);
+    await mapRuntimeLogSummaries(page, mobileCapture, mobileLogs);
+    notes.push("运行日志仅覆盖每次打开时默认日期的第一页（最多 200 条）；桌面摘要全部展开、技术原文仅在补充材料，手机保留首屏。日期、分页未访问范围、原文字节及摘要分段见导出报告 runtimeLogs。");
     notes.push("手机 HTML 设置收录日期、隐藏住址与座位号开关和生成入口；离线地图默认包含。兼容检查只读日期与隐私勾选状态，不改变选项、不生成文件。");
     notes.push("室内待确认截图使用浏览器内标注的演示响应，仅验证真实组件呈现；未调用模型、未提交计划，不计为真实模型验收。强校验入口范围不变。");
     notes.push("全长截图会静态展开日期与折叠内容；首屏原态截图保留真实布局与弹窗边界。时间轴伴随地图保留最后一天。截图包含所选旅行内容，分享前请核对私人地址与备注。");
@@ -460,13 +537,16 @@ async function renderLabels(browser, temporary, labels, clock) {
     const escape = (text) => text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
     await page.setContent(`<!doctype html><meta charset="utf-8"><style>
       *{margin:0;box-sizing:border-box}body{font-family:"Microsoft YaHei",sans-serif;color:#1e2b24}
-      .label{width:1080px;height:112px;padding:24px 28px;background:#EBF1EE;border-bottom:2px solid #D5E0DA}
-      h2{font-size:23px;font-weight:600;margin-bottom:9px}p{font-size:13px;color:#6d7a6d}
+      .label{width:1080px;height:112px;padding:16px 24px;background:#EBF1EE;border-bottom:2px solid #D5E0DA}
+      h2{font-size:18px;line-height:1.35;font-weight:600;margin-bottom:6px}p{font-size:13px;color:#6d7a6d}
     </style>${labels.map((label, index) => `<div class="label" id="label-${index}"><h2>${String(index + 1).padStart(2, "0")}  ${escape(label)}</h2><p>生成时间 ${clock.display}（北京时间） · ${clock.stamp}</p></div>`).join("")}`);
     await settle(page);
     const files = [];
     for (let index = 0; index < labels.length; index++) {
       const filename = path.join(temporary, `label-${index}.png`);
+      const box = await page.locator(`#label-${index}`).boundingBox();
+      assertReviewImage(Math.ceil(box.width), Math.ceil(box.height));
+      if (await page.locator(`#label-${index}`).evaluate(element => element.scrollHeight > element.clientHeight)) throw new Error("总览分段标题溢出，未裁切标签。");
       await page.locator(`#label-${index}`).screenshot({ path: filename });
       files.push(filename);
     }
@@ -474,63 +554,75 @@ async function renderLabels(browser, temporary, labels, clock) {
   } finally { await page.close(); }
 }
 
-async function buildBoard(browser, captures, board, temporary, outputDirectory, clock) {
-  const labelFiles = await renderLabels(browser, temporary, board.labels, clock);
-  const images = [];
-  for (const key of board.keys) {
+export function planOverviewBoards(captures, boards) {
+  const cells = boards.flatMap(board => board.keys.flatMap((key, index) => {
     const item = captures.get(key);
-    if (!item) throw new Error(`缺少截图 ${key}，无法生成完整总览。`);
-    // Width only: never crop or constrain height when scaling screenshots.
-    const { data, info } = await sharp(item.filename).resize({ width: columnWidth, kernel: "lanczos3" }).png().toBuffer({ resolveWithObject: true });
-    images.push({ data, height: info.height });
+    if (!item || item.status !== "success") throw new Error(`缺少完整截图 ${key}，无法生成总览。`);
+    return item.segments.map(segment => ({ ...segment, key, label: `${board.labels[index]} · ${segment.part}/${item.segments.length} · y ${segment.startCss}–${segment.endCss}` }));
+  }));
+  // Balance complete cells across the existing image attachment slots.
+  const bins = boards.map(board => ({ filename: board.filename, cells: [] }));
+  for (const cell of cells) {
+    const options = bins.map(bin => {
+      try { return { bin, layout: planReviewBoard([...bin.cells, cell]) }; }
+      catch (error) { if (error.code !== "REVIEW_RESOURCE_CAPACITY") throw error; return null; }
+    }).filter(Boolean).sort((a, b) => a.layout.width * a.layout.height - b.layout.width * b.layout.height || a.bin.cells.length - b.bin.cells.length);
+    if (!options.length) throw Object.assign(new Error(`十附件中的 ${boards.length} 张总览无法容纳全部 ${cells.length} 段可读截图。每图上限 ${REVIEW_RESOURCE_LIMITS.boardPixels} 像素；补充原图完整保留，未删页面、日志或源码。`), { code: "REVIEW_RESOURCE_CAPACITY", details: { cells: cells.length, boards: boards.length, limits: REVIEW_RESOURCE_LIMITS } });
+    options[0].bin.cells.push(cell);
   }
-  const columns = Math.min(4, images.length);
-  const rows = Array.from({ length: Math.ceil(images.length / columns) }, (_, index) => images.slice(index * columns, (index + 1) * columns));
-  const rowHeights = rows.map((row) => 112 + Math.max(...row.map((item) => item.height)));
-  const width = columnWidth * columns + columnGap * (columns - 1);
-  const height = rowHeights.reduce((sum, rowHeight) => sum + rowHeight, 0) + columnGap * (rows.length - 1);
-  if (height > 65_500) throw new Error(`${board.filename} 高度超过 JPG 支持范围，已停止，未裁剪底部。`);
-  const composite = [];
-  let top = 0;
-  for (const [rowIndex, row] of rows.entries()) {
-    for (const [column, item] of row.entries()) {
-      const index = rowIndex * columns + column;
-      const left = column * (columnWidth + columnGap);
-      composite.push({ input: labelFiles[index], left, top }, { input: item.data, left, top: top + 112 });
-    }
-    top += rowHeights[rowIndex] + columnGap;
-  }
-  const filename = path.join(outputDirectory, board.filename);
-  await sharp({ create: { width, height, channels: 3, background: boardBackground } }).composite(composite).jpeg({ quality: 92, chromaSubsampling: "4:4:4", mozjpeg: true }).toFile(filename);
-  return { filename: board.filename, bytes: (await stat(filename)).size, width, height, columnWidth, columnGap, gridColumns: columns, gridRows: rows.length, columns: board.keys.map((key, index) => ({ key, label: board.labels[index], row: Math.floor(index / columns), column: index % columns, scaledHeight: images[index].height })) };
+  return bins.map(bin => ({ ...bin, layout: planReviewBoard(bin.cells), keys: bin.cells.map(cell => cell.key), labels: bin.cells.map(cell => cell.label) }));
 }
 
-async function preserveCaptures(captures, directory, report) {
-  const imageDirectory = path.join(directory, supplementaryFolder, "页面截图");
-  const tileDirectory = path.join(imageDirectory, "阅读分段");
-  await mkdir(tileDirectory, { recursive: true });
-  for (const [index, item] of [...captures.values()].entries()) {
-    const stem = `${String(index + 1).padStart(2, "0")}-${item.key}`;
-    const filename = `${supplementaryFolder}/页面截图/${stem}.png`;
-    await copyFile(item.filename, path.join(directory, filename));
-    report.artifacts.push({ filename, bytes: (await stat(path.join(directory, filename))).size, width: item.width, height: item.height });
-    const resized = await sharp(item.filename).resize({ width: Math.min(1440, item.width) }).png().toBuffer({ resolveWithObject: true });
-    const tiles = [];
-    if (item.representation !== "actual-viewport" && resized.info.height > 1600) {
-      for (let top = 0, part = 1; top < resized.info.height; part++) {
-        const height = Math.min(1500, resized.info.height - top);
-        const tile = `${supplementaryFolder}/页面截图/阅读分段/${stem}-${String(part).padStart(2, "0")}.png`;
-        await sharp(resized.data).extract({ left: 0, top, width: resized.info.width, height }).png().toFile(path.join(directory, tile));
-        report.artifacts.push({ filename: tile, bytes: (await stat(path.join(directory, tile))).size });
-        tiles.push(tile);
-        if (top + height >= resized.info.height) break;
-        top += height - 80;
-      }
-    }
-    if (item.images.pending || item.images.failed) report.notes.push(`${item.key} 有 ${item.images.pending} 张仍在加载、${item.images.failed} 张未能加载的图片（含联网地图瓦片），请结合原图判断。`);
-    report.captures.push({ key: item.key, filename, tiles, width: item.width, height: item.height, viewport: item.viewport ?? viewport,
-      representation: item.representation ?? "expanded-static", geometry: item.geometry, expansion: item.expansion, images: item.images });
+export async function buildBoard(browser, captures, board, temporary, outputDirectory, clock) {
+  const layout = planReviewBoard(board.cells); // Preflight before labels/decoding.
+  const labelFiles = await renderLabels(browser, temporary, board.labels, clock);
+  const composite = [];
+  for (const [index, cell] of layout.cells.entries()) {
+    assertReviewImage(columnWidth, cell.scaledHeight);
+    const resized = path.join(temporary, `board-cell-${index}.png`);
+    await sharp(cell.filename, { limitInputPixels: REVIEW_RESOURCE_LIMITS.imagePixels })
+      .resize({ width: columnWidth, kernel: "lanczos3" }).png().toFile(resized);
+    composite.push({ input: labelFiles[index], left: cell.left, top: cell.top }, { input: resized, left: cell.left, top: cell.top + REVIEW_RESOURCE_LIMITS.labelHeight });
   }
+  const filename = path.join(outputDirectory, board.filename);
+  await sharp({ create: { width: layout.width, height: layout.height, channels: 3, background: boardBackground }, limitInputPixels: REVIEW_RESOURCE_LIMITS.boardPixels })
+    .composite(composite).jpeg({ quality: 92, chromaSubsampling: "4:4:4", mozjpeg: true }).toFile(filename);
+  return { filename: board.filename, bytes: (await stat(filename)).size, width: layout.width, height: layout.height, columnWidth, columnGap, gridColumns: layout.columns, gridRows: layout.rows,
+    cells: layout.cells.map(({ filename: source, ...cell }) => ({ ...cell, source: path.basename(source) })) };
+}
+
+export async function preserveCaptures(captures, directory, report) {
+  // Publish every planned/failed range before file I/O, so a disk or decoder
+  // failure cannot erase later pages from the failure manifest.
+  const records = [...captures.values()].map(item => ({ ...item, tiles: [], segments: item.segments.map(({ filename, ...metadata }) => ({ ...metadata, temporaryFilename: filename && metadata.status === "success" ? path.relative(directory, filename).replaceAll(path.sep, "/") : undefined })) }));
+  report.captures.push(...records);
+  try {
+    const imageDirectory = path.join(directory, supplementaryFolder, "页面截图");
+    await mkdir(imageDirectory, { recursive: true });
+    for (const item of captures.values()) {
+      const record = records.find(record => record.key === item.key);
+      for (const segment of item.segments) {
+        const temporaryFilename = segment.filename;
+        const saved = record.segments.find(saved => saved.part === segment.part);
+        if (segment.status !== "success") continue;
+        assertReviewImage(segment.width, segment.height);
+        const filename = `${supplementaryFolder}/页面截图/${item.key}-${String(segment.part).padStart(3, "0")}.png`;
+        await copyFile(temporaryFilename, path.join(directory, filename));
+        saved.filename = filename;
+        report.artifacts.push({ filename, bytes: (await stat(path.join(directory, filename))).size, width: segment.width, height: segment.height, kind: "capture-segment" });
+        const reading = `${supplementaryFolder}/页面截图/${item.key}-${String(segment.part).padStart(3, "0")}-阅读.png`;
+        const readingWidth = Math.min(item.viewport.width, segment.width);
+        const readingHeight = Math.round(segment.height * readingWidth / segment.width);
+        assertReviewImage(readingWidth, readingHeight);
+        await sharp(temporaryFilename, { limitInputPixels: REVIEW_RESOURCE_LIMITS.imagePixels }).resize({ width: readingWidth }).png().toFile(path.join(directory, reading));
+        saved.reading = { filename: reading, width: readingWidth, height: readingHeight, cssScale: readingWidth / item.viewport.width };
+        record.tiles.push(reading);
+        report.artifacts.push({ filename: reading, bytes: (await stat(path.join(directory, reading))).size, kind: "capture-reading-segment" });
+        delete saved.temporaryFilename;
+      }
+      if (item.images.pending || item.images.failed) report.notes.push(`${item.key} 有 ${item.images.pending} 张仍在加载、${item.images.failed} 张未能加载的图片（含联网地图瓦片），请结合原图判断。`);
+    }
+  } catch (error) { report.preservationError = error.message; throw error; }
 }
 
 async function writeReadingBatches(directory, groups, clock, report, limit) {
@@ -571,16 +663,16 @@ async function writeReviewGuide(directory, report) {
     `上传版源码来自全部 app CSS/TSX、客户端视觉钩子、界面展示与导出模板相关 lib 文件及公开构建配置；不递归带入服务层、数据库、网络代理或静态 JSON。源码保持原文，不删减、不摘要。按 FILE 路径读取源码，PART 1/1 表示完整文件，BYTES 表示原始源码字节数。上传包共 ${report.uploadSourceFiles.length} 个唯一源码文件，补充材料另含 ${report.sourceFiles.length} 个完整源码文件。文件完整导出不代表 AI 已完整读取。\n\n` +
     `若 AI 只能读到前半卷，请改用「补充材料/分批审阅」：共 ${report.readingBatches.length} 批，每卷≤${report.readingVolumeLimitBytes} 字节，每批1～2卷，附本版源码指纹、逐文件/分片/行号/字节范围读取清单和卷尾边界标记。每批使用新会话，不要一次上传所有批次；按说明返回读取回执后再汇总。小分卷不能保证完整读取，仍截断时继续减小。未读内容必须补读本版，不得用旧版“交叉印证”代替。原≤300000字节分卷仍保留在「补充材料/源码分卷」。\n\n` +
     `审阅范围：视觉、响应式布局、前端交互与可访问性实现。材料不包含 API 路由、单元/E2E 测试、环境文件、数据库或运行时密钥，不能据此判断后端安全和业务正确性。静态截图不能验证点击、键盘及网络错误行为。\n\n` +
-    `截图中「expanded-static」会展开全部日期与折叠区域，适合检查内容完整性；「actual-viewport」保留桌面/390px 手机真实首屏与滚动边界。密码输入框已清空，旅行内容仍取自所选计划，分享前请查看地址、姓名、联系方式与备注。\n\n` +
+    `截图中「expanded-static-segments」会展开日期与普通折叠区域，按 CSS y 连续分段；运行日志仅展开默认页全部摘要，技术原文只在补充材料/运行日志，绝不进入总览图。日期、默认页范围、未访问日期/后续页及逐条原文字节范围见导出报告.json 的 runtimeLogs；「actual-viewport」保留桌面/390px 手机真实首屏与滚动边界。密码输入框已清空，旅行内容仍取自所选计划，分享前请查看地址、姓名、联系方式与备注。\n\n` +
     `请先确认是否已读取全部源码附件${report.captures.length ? `和 ${uploadOverviews.length} 张总览` : ""}，再按严重程度提出可复现问题，注明页面/截图 key、源码 FILE 路径和建议；区分静态证据与需要运行验证的推测。对于无法读取或因上下文限制未读完的附件，请明确标注，不要声称已审阅。\n\n## 上传源码\n\n` +
     uploadSources.map((item) => `- ${path.basename(item.filename)}（${item.bytes} 字节；${item.sources.length} 个完整原文件）`).join("\n") +
     `\n\n## 上传源码收录清单\n\n` + uploadSources.map((item) => `### ${path.basename(item.filename)} · ${item.bytes} 字节\n\n${item.sources.map((source) => `- ${source.filename}（原文 ${source.originalBytes} 字节，SHA256 ${source.sha256}）`).join("\n")}`).join("\n\n") +
     `\n\n## 总览图内容\n\n` + (report.captures.length ? overviewBoards.map((board) => `- ${board.filename}\n${board.keys.map((key, index) => `  ${index + 1}. ${board.labels[index]} · ${key}`).join("\n")}`).join("\n") : "本次未导出截图。") +
-    `\n\n## 截图索引\n\n` + report.captures.map((item) => `- ${item.key} · ${item.representation} · ${item.viewport.width}px · ${item.filename}（${item.tiles.length} 个阅读分段）`).join("\n") +
+    `\n\n## 截图索引\n\n` + report.captures.map((item) => `- ${item.key} · ${item.representation} · ${item.viewport.width}px · ${item.segments.map(segment => `${segment.filename} [${segment.startCss},${segment.endCss})`).join("；")}（${item.tiles.length} 个阅读分段）`).join("\n") +
     `\n\n## 本次说明\n\n${report.notes.map((note) => `- ${note}`).join("\n") || "- 本次仅导出源码，未包含截图。"}\n`;
   const escape = (value) => String(value).replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
   const relativeHref = (filename) => encodeURI(path.posix.relative(supplementaryFolder, filename));
-  const html = `<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>Serendipity 审阅索引</title><style>body{max-width:1200px;margin:32px auto;padding:0 20px;background:#F5F8F7;color:#263C30;font:16px/1.7 system-ui}img{display:block;max-width:100%;height:auto}section{margin:32px 0;padding:20px;background:#FFFFFF;border:1px solid #D5E0DA;border-radius:12px}a{color:#2E5A44}li{margin:6px 0}</style><h1>Serendipity 界面审阅索引</h1><p>${escape(report.generatedAtBeijing)} · 默认上传材料：<a href="${relativeHref(`${uploadFolder}/00-审阅说明.txt`)}">${escape(uploadFolder)}</a>，共 ${uploadCount} 个文件。此索引及下列原图留作本机细读，无需全部上传。</p><p>先读 <a href="00-审阅说明.md">审阅说明</a>；点击图片打开原图。长图可按阅读分段逐页审阅。</p>${report.captures.map((item) => `<section><h2>${escape(item.key)}</h2><p>${escape(item.representation)} · ${item.viewport.width}px</p><p>${item.tiles.map((tile, index) => `<a href="${relativeHref(tile)}">分段 ${index + 1}</a>`).join(" · ")}</p><a href="${relativeHref(item.filename)}"><img loading="lazy" src="${relativeHref(item.filename)}" alt="${escape(item.key)}"></a></section>`).join("")}</html>`;
+  const html = `<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>Serendipity 审阅索引</title><style>body{max-width:1200px;margin:32px auto;padding:0 20px;background:#F5F8F7;color:#263C30;font:16px/1.7 system-ui}img{display:block;max-width:100%;height:auto}section{margin:32px 0;padding:20px;background:#FFFFFF;border:1px solid #D5E0DA;border-radius:12px}a{color:#2E5A44}li{margin:6px 0}</style><h1>Serendipity 界面审阅索引</h1><p>${escape(report.generatedAtBeijing)} · 默认上传材料：<a href="${relativeHref(`${uploadFolder}/00-审阅说明.txt`)}">${escape(uploadFolder)}</a>，共 ${uploadCount} 个文件。此索引及下列原图留作本机细读，无需全部上传。</p><p>先读 <a href="00-审阅说明.md">审阅说明</a> 与 <a href="../导出报告.json">完整 manifest（含日志原文位置及范围）</a>；点击图片打开原图。长图可按阅读分段逐页审阅。</p>${report.captures.map((item) => `<section><h2>${escape(item.key)}</h2><p>${escape(item.representation)} · ${item.viewport.width}px</p><p>${item.tiles.map((tile, index) => `<a href="${relativeHref(tile)}">分段 ${index + 1}</a>`).join(" · ")}</p>${item.segments.map(segment => `<p>第 ${segment.part} 段 CSS y [${segment.startCss}, ${segment.endCss})</p><a href="${relativeHref(segment.filename)}"><img loading="lazy" src="${relativeHref(segment.reading.filename)}" alt="${escape(item.key)} 第 ${segment.part} 段"></a>`).join("")}</section>`).join("")}</html>`;
   for (const [filename, content, kind] of [[`${uploadFolder}/00-审阅说明.txt`, guide, "upload-guide"], [`${supplementaryFolder}/00-审阅说明.md`, guide, "local-guide"], [`${supplementaryFolder}/00-材料索引.html`, html, "local-index"]]) {
     await writeFile(path.join(directory, filename), content, { encoding: "utf8", flag: "wx" });
     report.artifacts.push({ filename, bytes: Buffer.byteLength(content), kind });
@@ -607,8 +699,9 @@ export async function main(argv = process.argv.slice(2)) {
   const supplementaryDirectory = path.join(directory, supplementaryFolder);
   const messages = [];
   const log = (message) => { const line = `[${shanghaiClock().display} 北京时间] ${message}`; messages.push(line); console.log(line); };
-  const report = { formatVersion: 3, status: "running", mode: options.checkUI ? "ui-check" : options.sourcesOnly ? "sources-only" : "full", generatedAtBeijing: clock.display, outputDirectory: directory, uploadDirectory, supplementaryDirectory, uploadFileLimit: 10, sourceLimitBytes: SOURCE_LIMIT_BYTES, uploadSourceLimitBytes: UPLOAD_SOURCE_LIMIT_BYTES, artifacts: [], captures: [], notes: [] };
+  const report = { formatVersion: 4, resourceLimits: REVIEW_RESOURCE_LIMITS, runtimeLogs: [], status: "running", mode: options.checkUI ? "ui-check" : options.sourcesOnly ? "sources-only" : "full", generatedAtBeijing: clock.display, outputDirectory: directory, uploadDirectory, supplementaryDirectory, uploadFileLimit: 10, sourceLimitBytes: SOURCE_LIMIT_BYTES, uploadSourceLimitBytes: UPLOAD_SOURCE_LIMIT_BYTES, artifacts: [], captures: [], notes: [] };
   let browser;
+  const captures = new Map();
   try {
     await writeFile(reportPath, JSON.stringify(report, null, 2), "utf8");
     if (options.checkUI) {
@@ -664,9 +757,12 @@ export async function main(argv = process.argv.slice(2)) {
       await mkdir(temporary);
       browser = await launchBrowser();
       report.uiChecks = await checkReviewUI(browser, baseURL, selection, log);
-      const { captures, notes } = await captureScreenshots(browser, baseURL, selection, temporary, log);
+      const { notes } = await captureScreenshots(browser, baseURL, selection, temporary, log, directory, report, captures);
       report.notes.push(...notes);
-      for (const board of uploadPlan.boards) {
+      await preserveCaptures(captures, directory, report);
+      const overviewPlan = planOverviewBoards(captures, uploadPlan.boards);
+      report.uploadOverviewBoards = overviewPlan.map(({ filename, keys, labels }) => ({ filename, keys, labels }));
+      for (const board of overviewPlan) {
         const artifact = await buildBoard(browser, captures, board, temporary, uploadDirectory, clock);
         artifact.filename = `${uploadFolder}/${artifact.filename}`;
         artifact.kind = "upload-overview";
@@ -674,7 +770,6 @@ export async function main(argv = process.argv.slice(2)) {
         log(`总览 ${artifact.filename}：${artifact.width} × ${artifact.height}，${artifact.bytes} 字节`);
       }
       if (new Set(uploadPlan.boards.flatMap((board) => board.keys)).size !== captures.size) throw new Error("截图数量不完整。");
-      await preserveCaptures(captures, directory, report);
     }
     await writeReviewGuide(directory, report);
     for (const artifact of report.artifacts) {
@@ -697,17 +792,31 @@ export async function main(argv = process.argv.slice(2)) {
     const fingerprint = (groups) => createHash("sha256").update(JSON.stringify(manifest(groups))).digest("hex");
     if (fingerprint(latestSources) !== report.sourceFingerprint || fingerprint(latestUpload) !== report.uploadSourceFingerprint) throw new Error("导出期间源码发生变化（新增、删除或编辑）。请先保存编辑，再重新导出。");
     report.status = "success";
+    report.uploadReady = true;
     log(`导出完成：默认上传 ${report.uploadFileCount} 个文件，位于 ${uploadDirectory}；原图、小分卷和阅读索引另存补充材料。`);
   } catch (error) {
     report.status = "failed";
     report.error = error.message;
+    if (error.details) report.resourceFailure = error.details;
+    if (!report.captures.length && captures.size) {
+      await preserveCaptures(captures, directory, report).catch(preserveError => { report.preservationError = preserveError.message; });
+    }
+    report.uploadReady = false;
+    report.uploadFileCount = 0;
+    // Never present an incomplete source/image set as an uploadable package.
+    const failedFolder = path.join(supplementaryDirectory, "未完成上传材料-请勿上传");
+    await rename(uploadDirectory, failedFolder).then(() => {
+      report.incompleteUploadDirectory = failedFolder;
+      for (const artifact of report.artifacts) if (artifact.filename.startsWith(uploadFolder + "/")) artifact.filename = supplementaryFolder + "/未完成上传材料-请勿上传/" + artifact.filename.slice(uploadFolder.length + 1);
+    }).catch(moveError => { if (moveError.code !== "ENOENT") report.incompleteUploadMoveError = moveError.message; });
     if (error.uiChecks) report.uiChecks = error.uiChecks;
     if (error.code) report.errorCode = error.code;
     log(`导出失败：${error.message}`);
     throw Object.assign(new Error(`${error.message}\n详情见：${reportPath}`, { cause: error }), { outputDirectory: directory });
   } finally {
     if (browser) await browser.close().catch(() => null);
-    await cleanupTemporary(temporary, directory).catch((error) => {
+    if (report.preservationError) report.retainedTemporaryDirectory = temporary;
+    else await cleanupTemporary(temporary, directory).catch((error) => {
       if (error.code !== "ENOENT") log(`临时文件清理未完成：${error.message}`);
     });
     report.finishedAt = new Date().toISOString();

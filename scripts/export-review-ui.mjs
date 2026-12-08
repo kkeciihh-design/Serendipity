@@ -228,6 +228,59 @@ export async function reviewRuntimeLogs(page) {
   });
 }
 
+// Only the response already requested by the default page is observed. No
+// pagination, refresh, search or additional log API request is performed.
+export function observeReviewRuntimeLogs(page) {
+  let response;
+  page.on("response", incoming => {
+    if (new URL(incoming.url()).pathname !== "/api/settings/logs") return;
+    response = (async () => incoming.ok()
+      ? { status: "ready", payload: await incoming.json() }
+      : { status: "error", httpStatus: incoming.status() })().catch(() => ({ status: "error", reason: "日志响应不可读取" }));
+  });
+  page.on("requestfailed", request => {
+    if (new URL(request.url()).pathname === "/api/settings/logs") response = Promise.resolve({ status: "error", reason: "日志网络请求失败" });
+  });
+  return { reset: () => { response = undefined; }, read: async () => {
+    if (!response) throw new Error("默认日志页没有可核对的读取响应。");
+    return response;
+  } };
+}
+
+export async function prepareReviewRuntimeLogs(page, response, { expanded = true } = {}) {
+  const board = review(page, "runtime-logs");
+  if (await board.count() !== 1 || await board.getAttribute("data-review-loading") !== null) throw new Error("运行日志未完成加载或看板不唯一。");
+  const raw = await board.locator('pre[aria-label="已脱敏的原始日志"]').allTextContents();
+  if (response.status === "error") {
+    if (raw.length || !await board.locator('[role="alert"]').isVisible()) throw new Error("运行日志错误态与读取响应不一致。");
+    return { state: "error", httpStatus: response.httpStatus, entryCount: 0, entries: [], coverage: "default-page-only", unvisited: "日志读取失败，无法确定日期与分页范围" };
+  }
+  const data = response.payload;
+  if (!data || !Array.isArray(data.entries) || !Array.isArray(data.dates) || data.dates.some(date => typeof date !== "string")
+    || !["ready", "no-logs", "date-missing"].includes(data.status) || raw.length !== data.entries.length
+    || data.entries.some((entry, index) => typeof entry.rawJson !== "string" || entry.rawJson !== raw[index])
+    || ![data.total, data.matched, data.offset, data.limit, data.skippedLines].every(value => Number.isSafeInteger(value) && value >= 0)
+    || data.offset !== 0 || data.limit !== 200 || data.entries.length > data.limit
+    || data.matched > data.total || data.entries.length !== Math.min(data.matched, data.limit)
+    || data.hasMore !== (data.entries.length < data.matched)) throw new Error("默认日志页的原文、条数或分页范围无法核对。");
+  await board.evaluate((element, shouldExpand) => {
+    for (const pre of element.querySelectorAll('pre[aria-label="已脱敏的原始日志"]')) {
+      const technical = pre.closest("details");
+      if (!technical || !technical.parentElement.closest("details")) throw new Error("日志技术明细缺少分层结构。");
+      technical.dataset.reviewTechnicalExport = "true";
+      technical.open = false;
+      pre.textContent = "脱敏技术原文另存补充材料；位置与字节范围见导出报告。";
+      technical.parentElement.closest("details").open = shouldExpand;
+    }
+  }, expanded);
+  return { state: data.status, date: data.date, dates: data.dates, total: data.total, matched: data.matched,
+    offset: data.offset, limit: data.limit, hasMore: data.hasMore, skippedLines: data.skippedLines,
+    entryCount: data.entries.length, startOrdinal: data.entries.length ? 1 : 0, endOrdinal: data.entries.length,
+    coverage: "default-page-only", summary: expanded ? "all-default-page-summaries" : "actual-viewport",
+    unvisited: { otherDates: data.dates.filter(date => date !== data.date), remainingMatched: Math.max(0, data.matched - data.entries.length), nextOffset: data.hasMore ? data.limit : null },
+    entries: data.entries.map((entry, index) => ({ ordinal: index + 1, rawJson: entry.rawJson })) };
+}
+
 export async function reviewPreparationAdvisories(panel) {
   return reviewStep("行前天气与提示", async () => {
     const card = review(panel, "preparation-advisories");

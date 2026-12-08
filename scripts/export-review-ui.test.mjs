@@ -1,6 +1,13 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { chromium } from "playwright";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import sharp from "sharp";
+import { capture, captureSegments, captureViewport, preserveCaptures, preserveRuntimeLogs, mapRuntimeLogSummaries, planOverviewBoards, buildBoard } from "./export-for-review.mjs";
+import { REVIEW_RESOURCE_LIMITS, shanghaiClock } from "./export-review-core.mjs";
+import { observeReviewRuntimeLogs, prepareReviewRuntimeLogs } from "./export-review-ui.mjs";
 import { review, prepareReviewDecorations, clickReviewControl, selectReviewTab, openReviewStudio, openReviewSample, openReviewSavedTrips, reviewSampleFooter, visitReviewSample, visitReviewTimeline, openReviewCandidates, planReviewViews, reviewMobileExportOptions, reviewPreparationAdvisories, settingsReviewViews, reviewRuntimeLogs } from "./export-review-ui.mjs";
 
 let browser;
@@ -15,6 +22,165 @@ async function fixture(html, check) {
   try { await page.setContent(html); await check(page); }
   finally { await page.close(); }
 }
+
+function runtimeFixture(count, state = "ready") {
+  const long = JSON.stringify({ redacted: true, marker: "TECHNICAL_ONLY_SENTINEL", days: Array.from({ length: 14 }, (_, day) => ({ day: day + 1,
+    events: Array.from({ length: 60 }, (_, event) => ({ event, location: "[REDACTED]", notes: "已脱敏的多日行程 😀".repeat(12) })) })) }, null, 2);
+  const entries = Array.from({ length: count }, (_, index) => ({ rawJson: index === 0 ? long : JSON.stringify({ ordinal: index + 1, actor: "system", note: "[REDACTED]" }, null, 2) }));
+  const escape = value => value.replaceAll("&", "&amp;").replaceAll("<", "&lt;");
+  const total = count === 200 ? 246 : count;
+  return {
+    response: state === "error" ? { status: "error", httpStatus: 500 } : { status: "ready", payload: { entries, date: count ? "2026-12-07" : null,
+      dates: count ? ["2026-12-07", "2026-12-06"] : [], total, matched: total, offset: 0, limit: 200, hasMore: total > count, skippedLines: 0, status: count ? "ready" : "no-logs" } },
+    html: `<style>body{margin:0;font:16px/1.6 sans-serif}main{padding:24px}li{min-height:220px;padding:16px;border-top:1px solid #aaa}pre{white-space:pre-wrap;max-height:480px;overflow:auto}details{padding:8px}dd{margin:0}</style><main><section data-review="runtime-logs"><h1>运行日志</h1><p>默认日期：2026-12-07，显示 1–${count} / ${total}</p>${state === "error" ? '<p role="alert">读取运行日志失败，请稍后刷新。</p>' : count ? `<ol>${entries.map((entry, index) => `<li><p>第 ${index + 1} 条 · 生成旅行路书 · 系统操作</p><details><summary>查看详情</summary><dl><dt>结果</dt><dd>第 ${index + 1} 条摘要已完整保留</dd></dl><details><summary>技术明细（供排查/Agent 使用）</summary><pre aria-label="已脱敏的原始日志">${escape(entry.rawJson)}</pre></details></details></li>`).join("")}</ol><nav aria-label="日志分页">第 1 页 ${total > count ? '<button onclick="throw new Error(\'禁止翻页\')">下一页</button>' : ""}</nav>` : '<p>还没有运行日志。</p>'}</section></main>`, entries,
+  };
+}
+
+for (const count of [46, 200]) test(`${count} 条日志默认页：长 JSON 分层、有限截图、阅读图及总览保留所有段`, { timeout: 180_000 }, async () => {
+  const data = runtimeFixture(count);
+  const directory = await mkdtemp(path.join(os.tmpdir(), "review-log-resources-"));
+  const page = await browser.newPage({ viewport: { width: 1440, height: 960 }, deviceScaleFactor: 2 });
+  const report = { artifacts: [], captures: [], notes: [] }, captures = new Map(), calls = [];
+  const screenshot = page.screenshot.bind(page);
+  page.screenshot = async options => { calls.push(options); assert.ok(options.clip); assert.ok(options.clip.width * options.clip.height * 4 <= REVIEW_RESOURCE_LIMITS.imagePixels); return screenshot(options); };
+  try {
+    await page.setContent(data.html);
+    // Reproduce the old expand-all geometry without ever allocating that PNG.
+    const oldHeight = await page.evaluate(() => {
+      for (const details of document.querySelectorAll("details")) details.open = true;
+      for (const pre of document.querySelectorAll("pre")) pre.style.maxHeight = "none";
+      const height = document.documentElement.scrollHeight;
+      for (const details of document.querySelectorAll("details")) details.open = false;
+      for (const pre of document.querySelectorAll("pre")) pre.style.maxHeight = "";
+      return height;
+    });
+    assert.ok(1440 * oldHeight * 4 > 268_402_689, "长 JSON 夹具必须超过旧解码像素边界");
+    const manifest = await preserveRuntimeLogs(page, data.response, "settings-logs", directory, report);
+    assert.equal(manifest.entryCount, count);
+    assert.equal(manifest.unvisited.remainingMatched, count === 200 ? 46 : 0);
+    assert.deepEqual(manifest.unvisited.otherDates, ["2026-12-06"]);
+    assert.equal(await page.locator('pre').allTextContents().then(values => values.some(value => value.includes("TECHNICAL_ONLY_SENTINEL"))), false);
+    assert.ok(!JSON.stringify(report).includes("TECHNICAL_ONLY_SENTINEL"));
+    for (const entry of manifest.entries) {
+      const rebuilt = (await Promise.all(entry.parts.map(part => readFile(path.join(directory, part.filename), "utf8")))).join("");
+      assert.equal(rebuilt, data.entries[entry.ordinal - 1].rawJson);
+    }
+    const captured = await capture(page, "settings-logs", directory, captures, () => {});
+    await mapRuntimeLogSummaries(page, captured, manifest);
+    assert.ok(manifest.entries.every(entry => entry.summary.coverage === "complete" && entry.summary.parts.length > 0));
+    assert.ok(captured.segments.length > 1);
+    assert.equal(calls.length, captured.segments.length);
+    assert.equal(captured.segments.at(-1).endCss, captured.geometry.documentHeight);
+    assert.equal(await page.locator('[data-review-technical-export][open]').count(), 0);
+    assert.equal(await page.locator('ol > li').count(), count);
+    assert.equal(captured.status, "success");
+    await preserveCaptures(captures, directory, report);
+    assert.equal(report.captures[0].segments.length, calls.length);
+    for (const segment of report.captures[0].segments) {
+      assert.equal(segment.status, "success");
+      assert.equal(segment.loading.pendingControls, 0);
+      const metadata = await sharp(path.join(directory, segment.reading.filename)).metadata();
+      assert.ok(metadata.height <= 1500);
+      assert.equal(metadata.width, 1440);
+    }
+    const planned = planOverviewBoards(captures, [{ filename: "overview.jpg", keys: ["settings-logs"], labels: ["运行日志 · 默认页摘要"] }]);
+    assert.equal(planned[0].cells.length, calls.length);
+    const output = await buildBoard(browser, captures, planned[0], directory, directory, shanghaiClock());
+    assert.ok(output.width * output.height <= REVIEW_RESOURCE_LIMITS.boardPixels);
+    assert.equal(output.cells.length, calls.length);
+  } finally { await page.close(); await rm(directory, { recursive: true, force: true }); }
+});
+
+test("总览容量不足在截图解码前失败，全部分段及源码附件槽位不减少", () => {
+  const segments = Array.from({ length: 200 }, (_, index) => ({ part: index + 1, width: 2880, height: 3000, scale: 2, startCss: index * 1420, endCss: index * 1420 + 1500 }));
+  const captures = new Map([["logs", { status: "success", segments }]]);
+  assert.throws(() => planOverviewBoards(captures, [{ filename: "only-slot.jpg", keys: ["logs"], labels: ["全部日志"] }]), error => error.code === "REVIEW_RESOURCE_CAPACITY" && /全部 200 段/.test(error.message));
+  assert.equal(captures.get("logs").segments.length, 200);
+});
+
+test("补充图保存失败仍报告全部页面范围并留下临时路径", async () => {
+  const directory = await mkdtemp(path.join(os.tmpdir(), "review-preserve-failure-"));
+  try {
+    const captures = new Map(["first", "second"].map(key => [key, { key, status: "success", viewport: { width: 1440 }, images: { pending: 0, failed: 0 },
+      segments: [{ part: 1, startCss: 0, endCss: 1500, width: 2880, height: 3000, status: "success", filename: path.join(directory, key + ".missing.png") }] }]));
+    const report = { artifacts: [], captures: [], notes: [] };
+    await assert.rejects(preserveCaptures(captures, directory, report), /ENOENT/);
+    assert.ok(report.preservationError);
+    assert.equal(report.captures.length, 2);
+    assert.equal(report.captures[1].segments[0].temporaryFilename, "second.missing.png");
+  } finally { await rm(directory, { recursive: true, force: true }); }
+});
+
+for (const state of ["empty", "error"]) test(`日志${state}保留明确状态及完整首屏`, async () => {
+  const data = runtimeFixture(0, state);
+  const directory = await mkdtemp(path.join(os.tmpdir(), "review-log-state-"));
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
+  try {
+    await page.setContent(data.html);
+    const report = { artifacts: [] };
+    const manifest = await preserveRuntimeLogs(page, data.response, "logs-mobile", directory, report, { expanded: false });
+    assert.equal(manifest.state, state === "error" ? "error" : "no-logs");
+    assert.equal(manifest.entries.length, 0);
+    const captured = await captureViewport(page, "logs-mobile", directory, new Map(), () => {});
+    assert.equal(captured.segments.length, 1);
+    assert.equal(captured.representation, "actual-viewport");
+  } finally { await page.close(); await rm(directory, { recursive: true, force: true }); }
+});
+
+test("默认日志观察器不额外请求，网络错误也保留明确错误态", async () => {
+  const page = await browser.newPage();
+  let requests = 0;
+  const observer = observeReviewRuntimeLogs(page);
+  try {
+    await page.route("http://127.0.0.1/**", route => {
+      if (route.request().url().includes("/api/settings/logs")) { requests++; return route.abort(); }
+      return route.fulfill({ contentType: "text/html", body: runtimeFixture(0, "error").html });
+    });
+    await page.goto("http://127.0.0.1/");
+    await page.evaluate(() => fetch("/api/settings/logs?level=all&actor=all&limit=200&offset=0").catch(() => null));
+    const snapshot = await prepareReviewRuntimeLogs(page, await observer.read());
+    assert.equal(snapshot.state, "error");
+    assert.equal(requests, 1);
+    observer.reset();
+    await assert.rejects(observer.read(), /没有可核对/);
+  } finally { await page.close(); }
+});
+
+test("默认日志漏行或技术原文与响应不同须失败，不能把残缺摘要当作完整默认页", async () => {
+  const data = runtimeFixture(46);
+  await fixture(data.html, async page => {
+    await page.locator('pre').first().evaluate(element => { element.textContent = "被截断"; });
+    await assert.rejects(prepareReviewRuntimeLogs(page, data.response), /无法核对/);
+    await page.locator('ol > li').last().evaluate(element => element.remove());
+    await assert.rejects(prepareReviewRuntimeLogs(page, data.response), /无法核对/);
+  });
+});
+
+test("截图预检拒绝容量、加载态；中段失败仍记录全部计划范围及失败位置", async () => {
+  const page = await browser.newPage({ viewport: { width: 1440, height: 960 }, deviceScaleFactor: 2 });
+  const directory = await mkdtemp(path.join(os.tmpdir(), "review-capture-failure-"));
+  try {
+    await page.setContent('<main style="height:6000px">完整正文</main>');
+    const captures = new Map();
+    let calls = 0;
+    const screenshot = page.screenshot.bind(page);
+    page.screenshot = async options => { calls++; if (calls === 2) throw new Error("模拟截图失败"); return screenshot(options); };
+    await assert.rejects(captureSegments(page, "oversize", directory, captures, () => {}, { geometry: { documentHeight: 2_000_000 } }), /预算/);
+    assert.equal(calls, 0);
+    const geometry = await page.evaluate(() => ({ documentHeight: document.documentElement.scrollHeight, documentWidth: document.documentElement.scrollWidth }));
+    await assert.rejects(captureSegments(page, "failed", directory, captures, () => {}, { geometry }), /模拟截图失败/);
+    assert.equal(captures.get("failed").segments[0].status, "success");
+    assert.equal(captures.get("failed").segments.at(-1).endCss, geometry.documentHeight);
+    assert.equal(captures.get("failed").segments[1].status, "failed");
+    assert.equal(captures.get("failed").segments[2].status, "planned");
+    const report = { artifacts: [], captures: [], notes: [] };
+    await preserveCaptures(captures, directory, report);
+    assert.ok(report.captures.find(item => item.key === "failed").segments[0].filename);
+    await page.locator("main").evaluate(element => { element.dataset.reviewLoading = "pending"; });
+    await assert.rejects(captureSegments(page, "loading", directory, new Map(), () => {}, { geometry: { documentHeight: 6000 } }), /仍在加载/);
+    assert.equal(calls, 2);
+  } finally { await page.close(); await rm(directory, { recursive: true, force: true }); }
+});
 
 test("室内待确认截图只注入预览，保留未勾选与禁用提交状态", async () => {
   const { openReviewRefinementPreview } = await import("./export-review-ui.mjs");
