@@ -22,11 +22,11 @@ import {
   costUnitLabels,
   formatMoneyRange,
   formatMoneyValue,
-  overspendStatusLabels,
   type CostPaymentStatus,
   type CostPricingUnit,
   type PlanCostItem,
 } from "@/lib/budget";
+import { presentBudgetSummary, presentCostAmounts } from "@/lib/budget-presentation";
 import type { PlanVersionClient } from "./plan-overview";
 import { useVersionedDraft } from "./use-versioned-draft";
 import styles from "./plan-workspace.module.css";
@@ -143,6 +143,8 @@ export function PlanBudget({
     [plan.costs, plan.requestSnapshot],
   );
   const chartCategories = summary.categories.filter((category) => category.maxTotalCents > 0);
+  const presentation = presentBudgetSummary(summary);
+  const paid = presentCostAmounts(plan.costs.filter((cost) => cost.paymentStatus === "paid"), summary.factors);
   const eventsById = useMemo(
     () => new Map(plan.events.map((event) => [event.id, event])),
     [plan.events],
@@ -229,14 +231,6 @@ export function PlanBudget({
     }
   };
 
-  const totalRange = formatMoneyRange(
-    summary.totalMinCents,
-    summary.totalMaxCents,
-  );
-  const perPersonRange =
-    summary.perPersonMinCents === null
-      ? null
-      : formatMoneyRange(summary.perPersonMinCents, summary.perPersonMaxCents);
   const costEditor = selectedCost && draft ? (
     <section aria-labelledby="plan-cost-edit-title" className="grid gap-4 px-3 pb-4 pt-1">
       <div className="flex items-center justify-between gap-2">
@@ -329,32 +323,34 @@ export function PlanBudget({
       {!canEdit ? <p className="lg:col-span-12 flex items-center gap-2 rounded-lg bg-info-bg px-4 py-3 text-small text-info">这是旧版本，只能查看。</p> : null}
       <div className="min-w-0 space-y-6 lg:col-span-5">
         <section aria-labelledby="plan-budget-summary-title" className="rounded-xl border border-line bg-surface p-6">
-          <div className="flex items-center justify-between gap-3">
-            <h3 id="plan-budget-summary-title" className="text-label text-ink-secondary">预计花费</h3>
-            <span className={`inline-flex h-(--chip-h) items-center gap-1.5 rounded-full px-2.5 text-label ${
-              summary.overspendStatus === "confirmed"
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h3 id="plan-budget-summary-title" className="text-label text-ink-secondary">{presentation.total.label}</h3>
+            <span className={`inline-flex min-h-(--chip-h) items-center gap-1.5 rounded-full px-2.5 py-1 text-label ${
+              presentation.comparison.tone === "danger"
                 ? "bg-danger-bg text-danger"
-                : summary.overspendStatus === "possible"
+                : presentation.comparison.tone === "warning"
                   ? "bg-warning-bg text-warning"
-                  : summary.overspendStatus === "unknown_amounts"
-                    ? "bg-info-bg text-info"
+                  : presentation.comparison.tone === "neutral"
+                    ? "bg-sunken text-ink-secondary"
                     : "bg-success-bg text-success"
             }`}>
-              {summary.overspendStatus === "none" ? <BadgeCheck aria-hidden="true" className="size-4" /> : summary.overspendStatus === "unknown_amounts" ? <CircleHelp aria-hidden="true" className="size-4" /> : <CircleAlert aria-hidden="true" className="size-4" />}
-              {overspendStatusLabels[summary.overspendStatus]}
+              {presentation.comparison.tone === "success" ? <BadgeCheck aria-hidden="true" className="size-4 shrink-0" /> : presentation.comparison.tone === "neutral" ? <CircleHelp aria-hidden="true" className="size-4 shrink-0" /> : <CircleAlert aria-hidden="true" className="size-4 shrink-0" />}
+              {presentation.comparison.label}
             </span>
           </div>
           {plan.costs.length === 0 ? <p className="mt-2 text-title text-ink-secondary">还没有费用</p> : <p className="mt-2 flex flex-wrap items-baseline gap-x-2 text-h1 font-semibold text-ink tabular-nums">
-            <span className="whitespace-nowrap">{totalRange}</span>
+            <span>{presentation.total.amountText}</span>
             {summary.totalMinCents !== summary.totalMaxCents ? <span className="whitespace-nowrap text-body font-medium text-ink-secondary">（区间）</span> : null}
           </p>}
+          {presentation.total.detail ? <p className="mt-2 text-small text-ink-secondary">{presentation.total.detail}</p> : null}
+          {presentation.comparison.tone === "neutral" ? <p className="mt-2 text-small text-ink-secondary">{presentation.comparison.description}</p> : null}
           <dl className="mt-4 grid grid-cols-2 gap-x-6 gap-y-2 text-small sm:grid-cols-4">
-            <div><dt className="text-caption text-ink-tertiary">人均</dt><dd className="text-body text-ink tabular-nums">{perPersonRange ?? "人数未定"}</dd></div>
+            <div><dt className="text-caption text-ink-tertiary">{presentation.total.state === "partial" ? "已知人均" : "人均"}</dt><dd className="text-body text-ink tabular-nums">{presentation.perPerson.amountText}</dd></div>
             <div><dt className="text-caption text-ink-tertiary">人数</dt><dd className="text-body text-ink tabular-nums">{summary.factors.travelerCount} 人</dd></div>
             <div><dt className="text-caption text-ink-tertiary">房间</dt><dd className="text-body text-ink tabular-nums">{plan.costs.some((cost) => cost.roomCount !== undefined) ? "按每笔住宿计" : `按 ${summary.factors.roomCount} 间房估算`}</dd></div>
             <div><dt className="text-caption text-ink-tertiary">晚数</dt><dd className="text-body text-ink tabular-nums">{summary.factors.nightCount} 晚</dd></div>
             <div><dt className="text-caption text-ink-tertiary">总预算</dt><dd className="text-body text-ink tabular-nums">{summary.budgetTargetCents === null ? "还没定预算" : formatMoneyRange(summary.budgetTargetCents, summary.budgetTargetCents)}</dd></div>
-            <div><dt className="text-caption text-ink-tertiary">已付</dt><dd className="text-body text-ink tabular-nums">{formatMoneyRange(summary.paidMinCents, summary.paidMinCents)}</dd></div>
+            <div className="col-span-2"><dt className="text-caption text-ink-tertiary">已付</dt><dd className="text-body text-ink tabular-nums">{paid.state === "empty" ? "暂无已付记录" : paid.text}</dd></div>
           </dl>
           {plan.costs.length > 0 && chartCategories.length > 0 ? <div className={styles.budgetBar} aria-hidden="true" data-testid="budget-category-bar">{chartCategories.map((category) => <span key={category.category} className="budget-category-swatch" data-category={category.category} style={{ flex: category.maxTotalCents }} />)}</div> : null}
           {summary.pendingItemCount > 0 ? <span className={`mt-3 ${pendingBadge}`}>{summary.pendingItemCount} 笔待确认</span> : null}
@@ -363,14 +359,16 @@ export function PlanBudget({
         {plan.costs.length > 0 ? <section aria-labelledby="plan-budget-categories-title" className="rounded-xl border border-line bg-surface p-6">
           <h3 id="plan-budget-categories-title" className="text-title font-semibold text-ink">各类花费</h3>
           <dl className="mt-3 grid grid-cols-2 gap-x-6 gap-y-3">
-            {summary.categories.map((category) => (
+            {presentation.categories.map((category) => (
               <div key={category.category} className="min-w-0">
                 <dt className="flex flex-wrap items-center gap-2 text-small font-semibold text-ink">
                   <span aria-hidden="true" className="budget-category-swatch size-2 shrink-0 rounded-full" data-category={category.category} />
                   {costCategoryLabels[category.category]}
                   <span className="font-normal text-ink-tertiary">{category.itemCount} 笔</span>
                 </dt>
-                <dd className="mt-2 text-body font-semibold text-ink tabular-nums">{formatMoneyRange(category.minTotalCents, category.maxTotalCents)}</dd>
+                <dd className="mt-2 text-body font-semibold text-ink tabular-nums">{category.amount.valueText}
+                  {category.amount.detail ? <span className="mt-1 block text-caption font-normal text-ink-secondary">{category.amount.detail}</span> : null}
+                </dd>
               </div>
             ))}
           </dl>
@@ -385,14 +383,16 @@ export function PlanBudget({
               .map((category) => ({
                 category,
                 costs: plan.costs.filter((cost) => cost.category === category),
-                subtotal: summary.categories.find((item) => item.category === category)!,
+                subtotal: presentation.categories.find((item) => item.category === category)!,
               }))
               .filter((group) => group.costs.length > 0)
               .map((group) => (
                 <div key={group.category}>
                   <h4 className="flex flex-wrap items-center justify-between gap-2 pt-6 pb-2 text-title font-semibold text-ink">
                     <span className="flex items-center gap-2"><span aria-hidden="true" className="budget-category-swatch h-4 w-1 rounded-full" data-category={group.category} />{costCategoryLabels[group.category]}</span>
-                    <span className="ml-auto text-body text-right text-ink-secondary tabular-nums">{formatMoneyRange(group.subtotal.minTotalCents, group.subtotal.maxTotalCents)}</span>
+                    <span className="ml-auto text-body text-right text-ink-secondary tabular-nums">{group.subtotal.amount.valueText}
+                      {group.subtotal.amount.detail ? <span className="block text-caption font-normal">{group.subtotal.amount.detail}</span> : null}
+                    </span>
                   </h4>
                   <ul className="budget-cost-list mt-1 divide-y divide-line-hairline" data-testid="budget-cost-list">
                     {group.costs.map((cost) => {

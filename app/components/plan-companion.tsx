@@ -2,8 +2,8 @@
 
 import { Bell, Check, ChevronDown, MapPin, Maximize2, Wallet } from "lucide-react";
 import { useMemo } from "react";
-import { calculateBudgetSummary, formatMoneyRange } from "@/lib/budget";
-import { travelBudgetCategories } from "@/lib/budget-presentation";
+import { calculateBudgetSummary } from "@/lib/budget";
+import { presentBudgetSummary, travelBudgetCategories } from "@/lib/budget-presentation";
 import { numberPlanEvents } from "@/lib/map-link";
 import { buildDailyRouteLinks, buildDailyRouteMarkers } from "@/lib/route-illustration";
 import { cityRouteOriginIssue } from "@/lib/route-origin";
@@ -46,7 +46,8 @@ export function PlanCompanion({ plan, day, selectedEventId, highlightedEventId, 
   const visibleActive = active.slice(0, 3);
   const remainingActive = active.slice(3);
   const categories = travelBudgetCategories(budget);
-  const hasKnownCosts = categories.some((item) => item.knownItemCount > 0);
+  const presentation = presentBudgetSummary(budget);
+  const hasKnownCosts = presentation.total.state === "complete" || presentation.total.state === "partial";
   const chartCategories = categories.filter((item) => item.maxTotalCents > 0);
   const pendingLimit = Math.max(0, 3 - visibleActive.length);
   const visiblePending = plan.pendingItems.slice(0, pendingLimit);
@@ -72,17 +73,18 @@ export function PlanCompanion({ plan, day, selectedEventId, highlightedEventId, 
 
     <section aria-labelledby="companion-budget-title" className={`${panel} grid gap-(--space-3) p-(--space-4)`}>
       <header className="flex items-center justify-between gap-(--space-2)">
-        <h3 id="companion-budget-title" className="flex items-center gap-(--space-2) text-title text-ink"><Wallet aria-hidden className="size-(--icon-sm) text-accent" />预计花费</h3>
+        <h3 id="companion-budget-title" className="flex items-center gap-(--space-2) text-title text-ink"><Wallet aria-hidden className="size-(--icon-sm) text-accent" />{presentation.total.label}</h3>
         <button type="button" className={btnText} onClick={onBudget}>查看明细</button>
       </header>
-      <p data-testid="companion-budget-total" className={hasKnownCosts ? "font-serif text-h1 text-ink tabular-nums" : "text-title text-ink-secondary"}>{hasKnownCosts ? formatMoneyRange(budget.totalMinCents, budget.totalMaxCents) : "还没有价格"}</p>
-      <p data-testid="companion-budget-per-person" className="text-small text-ink-secondary tabular-nums">人均 {hasKnownCosts ? formatMoneyRange(budget.perPersonMinCents, budget.perPersonMaxCents) : "待定"} · {budget.factors.travelerCount} 人</p>
+      <p data-testid="companion-budget-total" className={hasKnownCosts ? "font-serif text-h1 text-ink tabular-nums" : "text-title text-ink-secondary"}>{presentation.total.amountText}</p>
+      {presentation.total.detail && <p className="text-small text-ink-secondary">{presentation.total.detail}</p>}
+      <p className={presentation.comparison.tone === "danger" ? "text-small text-danger" : presentation.comparison.tone === "warning" ? "text-small text-warning" : "text-small text-ink-secondary"}>{presentation.comparison.description}</p>
+      <p data-testid="companion-budget-per-person" className="text-small text-ink-secondary tabular-nums">{presentation.total.state === "partial" ? "已知人均" : "人均"} {presentation.perPerson.amountText} · {budget.factors.travelerCount} 人</p>
       {chartCategories.length > 0 && <div className={styles.budgetBar} aria-hidden="true" data-testid="companion-budget-bar">{chartCategories.map((item) => <span key={item.category} data-category={item.category} style={{ flex: item.maxTotalCents }} />)}</div>}
-      {hasKnownCosts && <dl className={styles.budgetCategories}>{categories.map((item) => <div key={item.category} className="flex min-w-0 items-center justify-between gap-(--space-2) text-small">
+      <dl className={styles.budgetCategories}>{categories.map((item) => <div key={item.category} className="flex min-w-0 flex-wrap items-baseline justify-between gap-(--space-2) text-small">
         <dt className="flex items-center gap-(--space-2) text-ink-tertiary"><span aria-hidden data-category={item.category} className="size-2 shrink-0 rounded-full bg-(--cat-transit)" />{item.label}</dt>
-        <dd className="font-medium text-ink tabular-nums">{!item.knownItemCount && item.unknownItemCount ? "待定" : formatMoneyRange(item.minTotalCents, item.maxTotalCents)}</dd>
-      </div>)}</dl>}
-      {budget.unknownItemCount > 0 && <p className="text-caption text-ink-tertiary">{budget.unknownItemCount} 项还没有价格，没算进去。</p>}
+        <dd className="ml-auto text-right font-medium text-ink tabular-nums">{item.amount.valueText}{item.amount.detail && <span className="block text-caption font-normal text-ink-secondary">{item.amount.detail}</span>}</dd>
+      </div>)}</dl>
     </section>
 
     <section aria-labelledby="companion-notes-title" className={`${panel} grid gap-(--space-3) p-(--space-4)`}>

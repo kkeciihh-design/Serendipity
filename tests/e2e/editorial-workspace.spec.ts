@@ -6,6 +6,7 @@ import { derivePlanCosts, planCostItemSchema } from "../../lib/budget";
 import { preparePlanForStorage, validatePlan } from "../../lib/plan";
 import { placeSchema } from "../../lib/places";
 import { planFixture, requestFixture } from "../helpers/plan-fixtures";
+import { mountainBudgetFixture } from "../helpers/budget-fixtures";
 
 
 async function seedEditorialTrip(request: APIRequestContext) {
@@ -149,23 +150,57 @@ test("companion budget distinguishes unknown amounts from free items and charts 
   await db.planVersion.update({ where: { id: plan.id }, data: { costs: JSON.stringify(unknown) } });
   await controlledBasemap(page);
   await page.goto(`/trips/${tripId}`);
-  const budget = page.getByRole("complementary", { name: "当天概览", exact: true }).getByRole("region", { name: "预计花费" });
-  await expect(budget.getByText("还没有价格", { exact: true })).toBeVisible();
+  const budget = page.getByRole("complementary", { name: "当天概览", exact: true }).locator('section[aria-labelledby="companion-budget-title"]');
+  await expect(budget.getByTestId("companion-budget-total")).toHaveText("金额待确认");
   await expect(budget.getByText("0 元", { exact: true })).toHaveCount(0);
   await expect(budget.getByTestId("companion-budget-bar")).toHaveCount(0);
 
   const free = costs.map((cost) => ({ ...cost, unitAmountCents: 0, unitAmountMaxCents: 0 }));
   await db.planVersion.update({ where: { id: plan.id }, data: { costs: JSON.stringify(free) } });
   await page.reload();
-  await expect(budget.getByText("还没有价格", { exact: true })).toHaveCount(0);
+  await expect(budget.getByTestId("companion-budget-total")).toHaveText("0 元");
   await expect(budget.getByText("0 元", { exact: true }).first()).toBeVisible();
   await expect(budget.getByTestId("companion-budget-bar")).toHaveCount(0);
 
   const mixed = unknown.map((cost) => cost.category === "accommodation" ? { ...cost, unitAmountCents: 26000, unitAmountMaxCents: 26000 } : cost);
   await db.planVersion.update({ where: { id: plan.id }, data: { costs: JSON.stringify(mixed) } });
   await page.reload();
-  await expect(budget.getByText("还没有价格", { exact: true })).toHaveCount(0);
+  await expect(budget.getByTestId("companion-budget-total")).not.toHaveText("金额待确认");
   await expect(budget.getByTestId("companion-budget-bar").locator("span")).toHaveCount(1);
   await expect(budget.getByTestId("companion-budget-bar").locator("span")).toHaveAttribute("data-category", "accommodation");
-  await expect(budget).toContainText("项还没有价格，没算进去。");
+  await expect(budget).toContainText("项未计入（金额待确认）");
+});
+
+test("synthetic mountain budget stays readable on desktop and mobile without a target", async ({ page, request }) => {
+  const tripId = await seedEditorialTrip(request);
+  const saved = await db.planVersion.findUniqueOrThrow({ where: { tripId_versionNumber: { tripId, versionNumber: 1 } } });
+  const fixture = mountainBudgetFixture();
+  await db.planVersion.update({ where: { id: saved.id }, data: {
+    events: JSON.stringify(fixture.events), costs: JSON.stringify(fixture.costs), requestSnapshot: JSON.stringify(fixture.requestSnapshot),
+  } });
+  await controlledBasemap(page);
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 960 });
+    await page.goto(`/trips/${tripId}?view=budget`);
+    const panel = page.locator("#plan-panel-budget");
+    await expect(panel).toBeVisible();
+    await expect(panel).toContainText("未设置预算，暂无法比较");
+    await expect(panel).toContainText("560–800 元");
+    await expect(panel).toContainText("另 9 项未计入");
+    const tickets = panel.locator("h4").filter({ hasText: "门票" });
+    await expect(tickets).toContainText("金额待确认");
+    await expect(tickets).not.toContainText("0 元");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    const clipped = await panel.locator("h3, h4, dt, dd").evaluateAll((elements) => elements.filter((element) => element.scrollWidth > element.clientWidth + 1).map((element) => element.textContent));
+    expect(clipped).toEqual([]);
+    await panel.screenshot({ path: test.info().outputPath(`budget-${width}.png`) });
+    if (width === 1440) {
+      await page.locator("#plan-tab-timeline").click();
+      const companion = page.locator('section[aria-labelledby="companion-budget-title"]');
+      await expect(companion).toContainText("另 9 项未计入");
+      await expect(companion).toContainText("未设置预算，暂无法比较");
+      await companion.screenshot({ path: test.info().outputPath("companion-budget.png") });
+    }
+  }
+  expect((await db.planVersion.findUniqueOrThrow({ where: { id: saved.id } })).costs).toBe(JSON.stringify(fixture.costs));
 });

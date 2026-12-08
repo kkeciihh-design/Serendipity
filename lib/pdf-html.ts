@@ -1,8 +1,8 @@
 import { renderLongImageHtml } from "./long-image-html";
 import { exportPrivacy } from "./export-privacy";
 import { sortPlanEvents } from "./plan";
-import { projectExportDays } from "./export-projection";
-import { calculateBudgetSummary, costCategoryOrder, costCategoryLabels, costItemLineTotals, formatMoneyRange } from "./budget";
+import { projectExportBudget, projectExportDays } from "./export-projection";
+import { costCategoryOrder, costCategoryLabels, costItemLineTotals, formatMoneyRange } from "./budget";
 import { evidenceFieldLabels, evidenceStatusLabels } from "./evidence";
 import { formatRedlineTime } from "./redlines";
 import { type ExportSnapshot, type MobileExportOptions } from "./export-snapshot";
@@ -34,10 +34,9 @@ export async function renderPdfHtml(snapshot: ExportSnapshot, options: MobileExp
       return `<article class="recommendation"><h3>${t(`${label(e.id)} · ${e.locationName || e.title}`)}</h3>${p(stay ? `${stay.areaName} · ${stay.kind === "area" ? "住宿区域参考，非已订酒店" : "用户记录酒店，预订情况请核对"}。${stay.checkIn} 至 ${stay.checkOut}，${stay.roomCount} 间 / ${stay.nightCount} 晚；入住 ${stay.checkInFrom ?? "待确认"}，退房 ${stay.checkOutBy ?? "待确认"}，寄存 ${stay.luggageStorage === "available" ? "用户记录可用" : stay.luggageStorage === "unavailable" ? "不可用" : "待确认"}。${stay.conditionNote}` : choice ? "用户已从推荐入口选择，开放、预约、价格请以适用来源及本人确认结果为准。" : "尚未保存具体推荐选择，当前为计划安排。")}${p(`详情与交通见每日时间轴 ${label(e.id)}。`)}</article>`;
     }).join("") : p("所选安排已列在每日时间轴；出发前核对开放、预约与价格。")}</section>`;
   }).join("");
-  const budget = calculateBudgetSummary(plan.costs, plan.requestSnapshot);
+  const budget = projectExportBudget(plan);
   const overviewCategoriesHtml = '<div class="budget-category-strip">' + budget.categories.map((category) =>
-    p(costCategoryLabels[category.category] + "：" + formatMoneyRange(category.minTotalCents, category.maxTotalCents)
-      + (category.unknownItemCount ? "，" + category.unknownItemCount + " 项金额未知" : ""))).join("") + "</div>";
+    p(`${costCategoryLabels[category.category]}：${category.amount.text}`)).join("") + "</div>";
   const eventOrder = new Map(events.map((event, index) => [event.id, index]));
   const orderedCosts = [...plan.costs].sort((left, right) =>
     (eventOrder.get(left.linkedEventId) ?? Number.MAX_SAFE_INTEGER) -
@@ -46,14 +45,14 @@ export async function renderPdfHtml(snapshot: ExportSnapshot, options: MobileExp
     left.id.localeCompare(right.id));
   const costDescription = (c: (typeof plan.costs)[number]) => {
     const certainty = c.certainty === "estimated" ? "估算" : c.certainty === "user_confirmed" ? "已确认" : "待确认";
-    if (c.category === "accommodation") return `${costCategoryLabels[c.category]} · ${(c.nightCount ?? budget.factors.nightCount)}晚${certainty}`;
-    if (c.unit === "per_person") return `${costCategoryLabels[c.category]} · ${(c.dinerCount ?? budget.factors.travelerCount)}人${certainty}`;
+    if (c.category === "accommodation") return `${costCategoryLabels[c.category]} · ${(c.nightCount ?? budget.summary.factors.nightCount)}晚${certainty}`;
+    if (c.unit === "per_person") return `${costCategoryLabels[c.category]} · ${(c.dinerCount ?? budget.summary.factors.travelerCount)}人${certainty}`;
     if (c.unit === "per_ticket") return `${costCategoryLabels[c.category]} · ${(c.quantity ?? 1)}张${certainty}`;
     return `${costCategoryLabels[c.category]} · ${certainty}`;
   };
-  const budgetHtml = `<section class="chapter"><h2>全程预算与费用明细</h2>${p(`全程已知费用合计 ${formatMoneyRange(budget.totalMinCents, budget.totalMaxCents)}；另有 ${budget.unknownItemCount} 项金额待确认。${options.dates ? "即使仅选部分日期，以下仍为全程口径。" : ""}`)}${p(`已支付已知下限 ${formatMoneyRange(budget.paidMinCents, budget.paidMinCents)}；退款待处理 ${budget.refundPendingItemCount} 项。未知金额不按零计算，取消活动不代表退款。`)}<div class="budget-category-strip">${budget.categories.map((c) => p(`${costCategoryLabels[c.category]}：${formatMoneyRange(c.minTotalCents, c.maxTotalCents)}；${c.unknownItemCount} 项金额待确认。`)).join("")}</div><div class="cost-grid">${orderedCosts.map((c) => {
-    const total = costItemLineTotals(c, budget.factors), event = events.find((e) => e.id === c.linkedEventId);
-    return `<article class="cost"><p><strong>${t(`${label(c.linkedEventId)} · ${event?.title ?? costCategoryLabels[c.category]}`)}</strong><span class="cost-amount">${t(formatMoneyRange(total.minCents, total.maxCents))}</span></p>${p(costDescription(c))}</article>`;
+  const budgetHtml = `<section class="chapter"><h2>全程预算与费用明细</h2>${p(`全程费用：${budget.total.text}。${options.dates ? "即使仅选部分日期，以下仍为全程口径。" : ""}`)}${p(budget.comparison.description)}${p(`已支付：${budget.paid.state === "empty" ? "暂无已付记录" : budget.paid.text}；退款待处理 ${budget.summary.refundPendingItemCount} 项。未知金额不按零计算，取消活动不代表退款。`)}${overviewCategoriesHtml}<div class="cost-grid">${orderedCosts.map((c) => {
+    const total = costItemLineTotals(c, budget.summary.factors), event = events.find((e) => e.id === c.linkedEventId);
+    return `<article class="cost"><p><strong>${t(`${label(c.linkedEventId)} · ${event?.title ?? costCategoryLabels[c.category]}`)}</strong><span class="cost-amount">${t(formatMoneyRange(total.minCents, total.maxCents))}</span></p>${p(costDescription(c))}${c.note ? p(c.note) : ""}</article>`;
   }).join("")}</div></section>`;
   const sources = `<section class="chapter"><h2>资料来源与适用范围</h2>${p("编号与每日时间轴一致；来源状态仅对应导出时的资料。地图署名与照片许可附在对应图下。未列出的开放、价格、预约信息仍待确认。")}${snapshot.evidence.filter((f) => selected.some((e) => e.id === f.eventId)).map((f, i) => p(`来源 ${i + 1} · ${label(f.eventId)} · ${evidenceFieldLabels[f.field]}：${f.source}；${evidenceStatusLabels[f.status]}，获取 ${formatRedlineTime(f.retrievedAt)}。详细内容见对应时间轴。`)).join("")}${p("票面、座位、住宿条件、清单与完成状态来自用户记录；交通路线的来源及获取时间见相应时间轴，时间红线为程序按保存条件计算，估算不等于承诺。")}${p("地图按实际来源和所选日期预检；未生成地图的日期保留原因与访问顺序，未将原地点改标为其他来源。已绘制地图的署名见当日图下，不用于导航。中文字体 Noto Sans SC / SIL Open Font License 1.1。")}</section>`;
   return renderLongImageHtml(printSnapshot, options, { includeMap, includePhotos: content.includePhotos }, {

@@ -5,6 +5,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import type { RefObject } from "react";
 import { BedDouble, ChevronDown, CircleAlert, Lock, MapPin, MapPinOff } from "lucide-react";
 import { formatMoneyRange } from "@/lib/budget";
+import { presentBudgetSummary } from "@/lib/budget-presentation";
 import { formatDayDate } from "@/lib/trip-format";
 import { sanitizeTravelerText } from "@/lib/content-sanitizer";
 import { nightsBetween, type StayInput, type StayPreview, type StayRecommendations } from "@/lib/accommodations";
@@ -191,9 +192,8 @@ function StayEditor({ tripId, plan, eventId, onSaved }: { tripId: string; plan: 
       <h4 id={previewTitleId} tabIndex={-1} className="text-title font-semibold text-ink">调整后的样子</h4>
       <ul className="grid list-disc gap-1 pl-5 text-small text-ink">{preview.changes.map((c) => <li key={c}>{c}</li>)}</ul>
       <div className="grid grid-cols-2 gap-3">
-        <div className="rounded-lg bg-sunken p-3"><p className="text-caption text-ink-tertiary">现在</p><p className="text-title font-semibold tabular-nums">{formatMoneyRange(preview.beforeBudget.totalMinCents, preview.beforeBudget.totalMaxCents)}</p></div>
-        <div className="rounded-lg bg-sunken p-3"><p className="text-caption text-ink-tertiary">调整后</p><p className={`text-title font-semibold tabular-nums ${preview.beforeBudget.totalMinCents !== preview.afterBudget.totalMinCents || preview.beforeBudget.totalMaxCents !== preview.afterBudget.totalMaxCents ? "text-accent" : ""}`}>{formatMoneyRange(preview.afterBudget.totalMinCents, preview.afterBudget.totalMaxCents)}</p></div>
-        {preview.afterBudget.unknownItemCount > 0 ? <p className="col-span-2 text-caption text-warning">另有 {preview.afterBudget.unknownItemCount} 项金额未知</p> : null}
+        <div className="rounded-lg bg-sunken p-3"><p className="text-caption text-ink-tertiary">现在</p><p className="text-title font-semibold tabular-nums">{presentBudgetSummary(preview.beforeBudget).total.text}</p></div>
+        <div className="rounded-lg bg-sunken p-3"><p className="text-caption text-ink-tertiary">调整后</p><p className={`text-title font-semibold tabular-nums ${preview.beforeBudget.totalMinCents !== preview.afterBudget.totalMinCents || preview.beforeBudget.totalMaxCents !== preview.afterBudget.totalMaxCents ? "text-accent" : ""}`}>{presentBudgetSummary(preview.afterBudget).total.text}</p></div>
       </div>
       <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-small">{preview.routes.map((r, i) => <div key={i} className="col-span-2 grid grid-cols-subgrid"><dt className="text-ink-tertiary">{formatDayDate(r.date)} {r.label}：</dt><dd className="text-ink tabular-nums">{r.durationSeconds === null ? "耗时待确认" : `约 ${Math.ceil(r.durationSeconds / 60)} 分钟`}</dd></div>)}</dl>
       {preview.conflicts.length > 0 ? <ul className="grid list-disc gap-1 rounded-lg border border-danger-line bg-danger-bg px-4 py-3 pl-5 text-small text-danger">{preview.conflicts.map((c) => <li role="alert" key={c}>{c}</li>)}</ul> : null}

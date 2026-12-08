@@ -3,9 +3,10 @@ import { getTripHardTimeConstraints } from "./trip-hard-constraints";
 import { exportPrivacy } from "./export-privacy";
 import { projectExportWeather } from "./export-advisories";
 import { projectPreparation } from "./export-preparation";
-import { projectExportDays, projectionRoleLabel, stayDepartureSummary, type ExportDayVisit } from "./export-projection";
+import { projectExportBudget, projectExportDays, projectionRoleLabel, stayDepartureSummary, type ExportDayVisit } from "./export-projection";
 import { exportMapDayCapability } from "./export-capability";
-import { calculateBudgetSummary, costCategoryLabels, eventCostSummary, formatMoneyRange } from "./budget";
+import { costCategoryLabels, eventCostSummary } from "./budget";
+import { presentEventCost } from "./budget-presentation";
 import { evidenceFieldLabels, evidenceStatusLabels } from "./evidence";
 import { formatPlanDate, sortPlanEvents } from "./plan";
 import { formatBudgetTarget, formatRequestDateRange, formatTravelerCount } from "./plan-overview";
@@ -18,11 +19,6 @@ export const MOBILE_HTML_CSP = "default-src 'none'; style-src 'unsafe-inline'; b
 const escape = (v: string) => v.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
 const modeLabel = (mode: string | null) => mode === "walking" ? "步行" : mode === "driving" ? "驾车 / 打车" : mode === "public_transit" ? "公共交通" : "交通方式待确认";
 const minutes = (seconds: number | null) => seconds === null ? "耗时待确认" : `约 ${Math.ceil(seconds / 60)} 分钟`;
-const eventCostLabel = (minCents: number | null, maxCents: number | null) => {
-  if (minCents === null) return "以现场为准";
-  if (minCents === 0 && (maxCents ?? 0) === 0) return "免费";
-  return `¥${formatMoneyRange(minCents, maxCents).replace(/ 元$/, "")}`;
-};
 
 export type ExportDocumentLayout = {
   includeMap?: boolean; staticDocument?: boolean; compactTimeline?: boolean;
@@ -58,7 +54,7 @@ export function renderMobileHtml(snapshot: ExportSnapshot, rawOptions: MobileExp
   const executionNote = progress.endedAt ? "截至导出，已手动记录全部完成。" : progress.startedAt ?
     `截至导出，已手动记录完成 ${allEvents.filter((e) => done.has(e.id)).length} / ${allEvents.length} 项；当时当前步骤：${current?.title ?? "待选择"}。` : "";
   const hardTimes = getTripHardTimeConstraints(plan.requestSnapshot).filter((constraint) => dates.includes(constraint.date));
-  const budget = calculateBudgetSummary(plan.costs, plan.requestSnapshot);
+  const budget = projectExportBudget(plan);
   const redlines = snapshot.redlines.filter((r) => selected.some((e) => e.id === r.input.eventId) || r.suggestedAt && dates.includes(formatPlanDate(new Date(r.suggestedAt))));
   const renderRedline = (r: ExportSnapshot["redlines"][number]) => {
     const event = allEvents.find((e) => e.id === r.input.eventId), date = event?.date;
@@ -101,7 +97,7 @@ export function renderMobileHtml(snapshot: ExportSnapshot, rawOptions: MobileExp
     return `<li class="event" data-event="${escape(e.id)}"><div class="event-head"><span class="number">${visit.label}</span><p class="time">${t(visit.timeLabel)}</p></div>
       <h3>${t(e.title)}</h3>${p(location, "location")}
       ${role === "start" ? "" : p(`原始安排 ${e.date}；本日为${projectionRoleLabel[role]}资料，原费用仅计一次。`, "muted")}
-      ${p(`${cost ? eventCostLabel(cost.minCents, cost.maxCents) : "以现场为准"}${e.locked ? " · 已锁定" : ""}`, "cost-line")}
+      ${p(`${cost ? presentEventCost(cost.amount) : "费用待确认"}${e.locked ? " · 已锁定" : ""}`, "cost-line")}
       ${record?.completedAt ? p(`已手动完成 · ${formatRedlineTime(record.completedAt)}`, "record") : record?.arrivedAt ? p(`已手动到达 · ${formatRedlineTime(record.arrivedAt)}`, "record") : ""}
       ${e.note ? p(e.note) : ""}${routes}${ticketDetails}
       ${accommodation ? p(`住宿 ${accommodation.checkIn} 至 ${accommodation.checkOut}，${accommodation.roomCount} 间 / ${accommodation.nightCount} 晚；入住 ${accommodation.checkInFrom ?? "待确认"}，退房 ${accommodation.checkOutBy ?? "待确认"}；寄存${accommodation.luggageStorage === "available" ? "用户记录可用" : accommodation.luggageStorage === "unavailable" ? "不可用" : "待确认"}。${accommodation.conditionNote}`) : ""}
@@ -125,15 +121,15 @@ export function renderMobileHtml(snapshot: ExportSnapshot, rawOptions: MobileExp
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="${escape(visuals.csp ?? MOBILE_HTML_CSP)}"><meta name="referrer" content="no-referrer"><title>${t(title)}</title>
 <style>${MOBILE_CSS}
 ${visuals.styles ?? ""}</style></head><body${visuals.pdfMode ? ` data-pdf-mode="${escape(visuals.pdfMode)}"` : ""}><header id="top">${visuals.kind ? `<p class="document-kind">${t(visuals.kind)}</p>` : ""}<p class="eyebrow">SERENDIPITY / 随身旅行路书</p><h1>${t(title)}</h1>
-<div class="cover-meta"><span>${t(formatRequestDateRange(plan.requestSnapshot))}</span><span>${t(formatTravelerCount(plan.requestSnapshot))}</span><span>${t(formatBudgetTarget(plan.requestSnapshot))}</span><span>已知费用 ${t(formatMoneyRange(budget.totalMinCents, budget.totalMaxCents))}</span></div>
+<div class="cover-meta"><span>${t(formatRequestDateRange(plan.requestSnapshot))}</span><span>${t(formatTravelerCount(plan.requestSnapshot))}</span><span>${t(formatBudgetTarget(plan.requestSnapshot))}</span><span>全程费用：${t(budget.total.text)}</span></div>
 ${hardTimes.map((constraint) => `<p class="deadline-pill">${t(`${constraint.date} ${constraint.label}`)}</p>`).join("")}
 <p class="cover-note">生成于 ${t(formatRedlineTime(snapshot.generatedAt))}（北京时间） · 离线静态资料，不会自动更新</p>
 ${!snapshot.requirementUpToDate ? p("计划待更新：最新需求尚未应用。本文件日期、人数和预算仍使用这份计划自己的需求依据。", "warning") : ""}
 ${privateNotice ? p(privateNotice) : ""}${publicLabel ? p(publicLabel) : ""}${seatNotice ? p(seatNotice, "muted") : ""}
 ${visuals.headerHtml ?? ""}</header>${visuals.staticDocument ? "" : `<nav aria-label="日期导航">${days.map((day) => `<a href="#day-${day.date}">${t(`${day.date.slice(5)} · 第${day.dayNumber}天`)}</a>`).join("")}<a href="#redlines">红线</a><a href="#preparation">行前核对</a></nav>`}
 <main><section aria-label="${t(visuals.overviewTitle ?? "出发前速读")}"><h2>${t(visuals.overviewTitle ?? "出发前速读")}</h2>${executionNote ? p(executionNote) : ""}${p(`本文件含 ${dates.length} 天，${visuals.readHint ?? "可向下滚动或按日期跳转。"}`)}
-${p(formatBudgetTarget(plan.requestSnapshot))}${p(`全程已知费用合计 ${formatMoneyRange(budget.totalMinCents, budget.totalMaxCents)}；另有 ${budget.unknownItemCount} 项金额待确认。${options.dates ? "此金额仍为全程口径，不是所选日期小计。" : ""}`)}
-${visuals.overviewCategoriesHtml ?? (list(budget.categories.filter((category) => category.itemCount).map((category) => `${costCategoryLabels[category.category]}：${formatMoneyRange(category.minTotalCents, category.maxTotalCents)}${category.unknownItemCount ? `，${category.unknownItemCount} 项待确认` : ""}`)))}
+${p(formatBudgetTarget(plan.requestSnapshot))}${p(`全程费用：${budget.total.text}。${options.dates ? "此金额仍为全程口径，不是所选日期小计。" : ""}`)}${p(`人均：${budget.perPerson.text}。`)}${p(budget.comparison.description)}
+${visuals.overviewCategoriesHtml ?? (list(budget.categories.filter((category) => category.itemCount).map((category) => `${costCategoryLabels[category.category]}：${category.amount.text}`)))}
 </section>
 <section id="redlines"><h2>关键时间红线</h2>${hardTimes.map((constraint) => `<article class="redline"><h3>${t(constraint.label)}</h3>${p(`${constraint.date} ${constraint.time} · 用户明确时间，须严格遵守；请提前完成接驳与安检。`)}</article>`).join("")}${redlines.map(renderRedline).join("")}</section>
 ${days.map(({date: d, dayNumber, visits}) => `<section id="day-${d}" class="day"><h2>第 ${dayNumber} 天 <span>${t(d)}</span></h2>${dayRoute(d)}${visuals.includeMap === false ? "" : renderDayMap(d)}${projectExportWeather(snapshot, [d]).map((line) => p(line, "weather")).join("")}${visuals.dayVisualsHtml?.[d] ?? ""}<ol class="timeline">${visits.map(renderEvent).join("")}</ol>${visuals.staticDocument ? "" : '<a class="back" href="#top">回到日期导航 ↑</a>'}</section>`).join("")}

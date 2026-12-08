@@ -3,11 +3,25 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ChecklistPanel, PreparationAdvisories } from "../app/components/checklist-panel";
 import { PlanBudget } from "../app/components/plan-budget";
+import { PlanCompanion } from "../app/components/plan-companion";
+import { budgetMatrix, budgetMatrixFixture, mountainBudgetFixture } from "./helpers/budget-fixtures";
 import type { PlanVersionClient } from "../app/components/plan-overview";
 import type { AdvisoryItem } from "../lib/advisories";
 import { derivePlanCosts } from "../lib/budget";
 import type { ChecklistItem } from "../lib/checklist";
 import { planFixture, requestFixture } from "./helpers/plan-fixtures";
+
+vi.mock("../app/components/map-canvas", () => ({ MapCanvas: () => null }));
+
+function renderBudgetViews(data: ReturnType<typeof mountainBudgetFixture>) {
+  const plan = { ...planFixtureClient(), ...data };
+  return [renderToStaticMarkup(createElement(PlanBudget, { tripId: plan.tripId, plan, onSaved() {} })),
+    renderToStaticMarkup(createElement(PlanCompanion, {
+      plan, day: { dayNumber: 1, date: data.requestSnapshot.startDate!, theme: "合成山城", events: data.events },
+      selectedEventId: null, highlightedEventId: null, onEventHover() {}, onEventSelect() {}, onMap() {}, onBudget() {}, onAdvisories() {},
+      advisories: { view: null, busy: false, error: "", message: "", load: async () => {}, refresh: () => null, acknowledge: () => null },
+    }))];
+}
 
 const now = "2026-11-27T04:00:00.000Z";
 function advisory(id: string, overrides: Partial<AdvisoryItem> = {}): AdvisoryItem {
@@ -39,6 +53,29 @@ const renderSummary = (advisories: AdvisoryItem[], checklistItems: ChecklistItem
 afterEach(() => vi.useRealTimers());
 
 describe("budget and preparation UI simplification", () => {
+  it.each(budgetMatrix)("detail and companion agree for $name", (row) => {
+    const views = renderBudgetViews(budgetMatrixFixture(row));
+    for (const html of views) {
+      expect(html).toContain(row.amount);
+      if (row.state === "partial") { expect(html).toContain("已知小计"); expect(html).toContain(`另 ${row.unknown} 项未计入`); }
+      if (row.status !== "none") expect(html).not.toContain("未超预算");
+      if (row.status === "no_target") expect(html).toContain("未设置预算，暂无法比较");
+      if (row.status === "confirmed") expect(html).toContain("已知费用已超预算");
+      if (row.status === "possible") expect(html).toContain("可能超支");
+      if (row.min === null) expect(html).not.toContain(">0 元<");
+    }
+    if (row.tone === "neutral") expect(views[0]).not.toContain("bg-success-bg text-success");
+  });
+
+  it("shows the mountain-trip category cards and group titles without turning unknown tickets into zero", () => {
+    const [detail, companion] = renderBudgetViews(mountainBudgetFixture());
+    for (const html of [detail, companion]) {
+      expect(html).toContain("560–800 元"); expect(html).toContain("另 9 项未计入");
+      expect(html).toContain("3 项金额待确认"); expect(html).not.toContain(">0 元<");
+    }
+    expect(detail).toMatch(/<h4[^>]*>[\s\S]*?门票[\s\S]*?金额待确认[\s\S]*?3 项金额待确认[\s\S]*?<\/h4>/);
+  });
+
   it("keeps totals, category bar and editable cost rows without the independent adoption panel", () => {
     const plan = planFixtureClient();
     plan.costs[0] = { ...plan.costs[0], roomCount: 1, paymentStatus: "paid" };

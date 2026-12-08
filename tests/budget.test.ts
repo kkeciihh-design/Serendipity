@@ -15,6 +15,7 @@ import {
   type RequestSnapshot,
 } from "../lib/trip-request";
 import type { PlanEvent } from "../lib/plan";
+import { budgetMatrix, budgetMatrixFixture } from "./helpers/budget-fixtures";
 
 function snapshot(input: Partial<RequestSnapshot> = {}): RequestSnapshot {
   return normalizeRequestSnapshot({
@@ -68,6 +69,12 @@ function event(id: string): PlanEvent {
 }
 
 describe("budget calculation", () => {
+  it.each(budgetMatrix)("compares $name without changing amount arithmetic", (row) => {
+    const plan = budgetMatrixFixture(row);
+    const summary = calculateBudgetSummary(plan.costs, plan.requestSnapshot);
+    expect(summary).toMatchObject({ overspendStatus: row.status, totalMinCents: row.min ?? 0, totalMaxCents: row.max ?? 0, unknownItemCount: row.unknown });
+    expect(summary.categories.reduce((sum, c) => sum + c.knownItemCount, 0)).toBe(row.min === null ? 0 : 1);
+  });
   it("sums the 1286 yuan demo case into matching totals and categories", () => {
     const costs = [
       cost({

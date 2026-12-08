@@ -18,7 +18,7 @@ describe.each<TextExportFormat>(["plain-text", "markdown"])("%s snapshot export"
     const before = JSON.stringify(s), raw = renderTextExport(s, options, format), text = readable(raw);
     const budget = calculateBudgetSummary(s.plan.costs, s.plan.requestSnapshot), money = formatMoneyRange(budget.totalMinCents, budget.totalMaxCents);
     expect(text).toContain(money); expect(renderMobileHtml(s, options)).toContain(money);
-    expect(text).toContain("1 项金额待确认，未知不等于零");
+    expect(text).toContain("另 1 项未计入（金额待确认）");
     for (const field of ["4 人", "1500 元", "计划待更新", "前一天", "22:55", "停止检票", "周一闭馆", "车票待确认", "下一步"]) expect(text).toContain(field);
     expect(text).not.toContain("计划 V");
     expect(text).not.toContain("需求修订");

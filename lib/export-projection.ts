@@ -1,6 +1,18 @@
 import { formatPlanDate, nextPlanDate, planEventEnd, planEventStart, sortPlanEvents, type PlanEvent } from "./plan";
 import { isValidTripDate, tripRangeDates } from "./trip-range";
 import { ExportError } from "./export-snapshot";
+import { calculateBudgetSummary, type PlanCostItem } from "./budget";
+import { presentBudgetSummary, presentCostAmounts } from "./budget-presentation";
+import type { RequestSnapshot } from "./trip-request";
+
+/** Full-trip amounts from the captured plan; never rewrites stored exports. */
+export function projectExportBudget(plan: { costs: PlanCostItem[]; requestSnapshot: RequestSnapshot }) {
+  const summary = calculateBudgetSummary(plan.costs, plan.requestSnapshot);
+  return {
+    summary, ...presentBudgetSummary(summary),
+    paid: presentCostAmounts(plan.costs.filter((cost) => cost.paymentStatus === "paid"), summary.factors),
+  };
+}
 
 export type ExportVisitRole = "start" | "continue" | "end" | "checkout" | "arrival";
 

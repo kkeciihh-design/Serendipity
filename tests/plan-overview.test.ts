@@ -98,7 +98,7 @@ describe("plan overview formatting", () => {
       "预算目标 4500 元（人均预算）",
     );
     expect(formatBudgetTarget(snapshot({ budgetAmountCents: null }))).toBe(
-      "预算目标未确认",
+      "未设置预算",
     );
   });
 

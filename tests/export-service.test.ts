@@ -19,6 +19,28 @@ async function seed() {
   return trip.id;
 }
 describe("durable coherent export records", () => {
+  it("reads historical budget wording byte-for-byte while new files use the current presentation", async () => {
+    const id = await seed();
+    const file = await service.createMobileExport(id, { expectedPlanVersion: 1, options: {} });
+    const legacyBytes = "<!doctype html>\r\n<p>未超预算；门票：0 元</p>\r\n<!-- 历史原始文件，不重算 -->";
+    const legacyHash = createHash("sha256").update(legacyBytes).digest("hex");
+    await db.exportFile.update({ where: { id: file.id }, data: { html: legacyBytes, sha256: legacyHash } });
+    const historical = await db.exportFile.findUniqueOrThrow({ where: { id: file.id } });
+    const saved = await db.planVersion.findFirstOrThrow({ where: { tripId: id } });
+    const costs = JSON.parse(saved.costs).map((cost: Record<string, unknown>) => ({ ...cost, unitAmountCents: null, unitAmountMaxCents: null }));
+    const requestSnapshot = { ...JSON.parse(saved.requestSnapshot), budgetAmountCents: null, budgetScope: null };
+    await db.planVersion.update({ where: { id: saved.id }, data: { costs: JSON.stringify(costs), requestSnapshot: JSON.stringify(requestSnapshot) } });
+    const next = await service.createMobileExport(id, { expectedPlanVersion: 1, options: {} });
+    expect((await service.getExportFile(id, next.id)).html).toContain("未设置预算，暂无法比较");
+    expect((await service.getExportFile(id, next.id)).html).toContain("全程费用：金额待确认");
+    await service.getExportPanel(id);
+    await service.closeExportStore();
+    const reread = await service.getExportFile(id, file.id);
+    expect(Buffer.from(reread.html)).toEqual(Buffer.from(legacyBytes));
+    expect(reread.sha256).toBe(legacyHash);
+    expect(await db.exportFile.findUniqueOrThrow({ where: { id: file.id } })).toEqual(historical);
+  });
+
   it("PDF commits its original snapshot when a new plan and execution update during rendering", async () => {
     const id = await seed(), original = pdfRenderer.printPdf;
     const spy = vi.spyOn(pdfRenderer, "printPdf").mockImplementation(async (html, signal) => {

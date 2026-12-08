@@ -144,6 +144,7 @@ export type BudgetCategorySummary = {
 };
 
 export type BudgetOverspendStatus =
+  | "no_target"
   | "none"
   | "unknown_amounts"
   | "possible"
@@ -301,11 +302,12 @@ function overspendStatusFor(input: {
   totalMinCents: number;
   totalMaxCents: number;
   unknownItemCount: number;
+  knownItemCount: number;
   budgetTargetCents: number | null;
 }): BudgetOverspendStatus {
   const target = input.budgetTargetCents;
   if (target === null) {
-    return "none";
+    return "no_target";
   }
   if (input.totalMinCents > target) {
     return "confirmed";
@@ -313,7 +315,7 @@ function overspendStatusFor(input: {
   if (input.totalMaxCents > target) {
     return "possible";
   }
-  if (input.unknownItemCount > 0) {
+  if (input.unknownItemCount > 0 || input.knownItemCount === 0) {
     return "unknown_amounts";
   }
   return "none";
@@ -383,6 +385,7 @@ export function calculateBudgetSummary(
       totalMinCents,
       totalMaxCents,
       unknownItemCount,
+      knownItemCount: knownCosts.length,
       budgetTargetCents,
     }),
     paidMinCents,
@@ -420,12 +423,19 @@ export function eventCostSummary(
   if (related.length === 0) return null;
   const factors = budgetFactorsFromSnapshot(snapshot);
   const lines = related.map((cost) => costItemLineTotals(cost, factors));
+  const knownLines = lines.filter((line) => line.minCents !== null);
   const unknown = lines.some((line) => line.minCents === null || line.maxCents === null);
   const certainty: CostCertainty = unknown || related.some((cost) => cost.certainty === "pending_confirmation")
     ? "pending_confirmation" : related.some((cost) => cost.certainty === "estimated") ? "estimated" : "user_confirmed";
   const paymentStatus: CostPaymentStatus = related.some((cost) => cost.paymentStatus === "refund_pending")
     ? "refund_pending" : related.every((cost) => cost.paymentStatus === "paid") ? "paid" : "not_paid";
   return {
+    amount: {
+      knownItemCount: knownLines.length,
+      unknownItemCount: lines.length - knownLines.length,
+      minTotalCents: knownLines.reduce((sum, line) => sum + line.minCents!, 0),
+      maxTotalCents: knownLines.reduce((sum, line) => sum + line.maxCents!, 0),
+    },
     quantity: lines.reduce((sum, line) => sum + line.quantity, 0),
     minCents: unknown ? null : lines.reduce((sum, line) => sum + line.minCents!, 0),
     maxCents: unknown ? null : lines.reduce((sum, line) => sum + line.maxCents!, 0),
@@ -437,11 +447,12 @@ export function eventCostSummary(
 export function budgetWarnings(costs: PlanCostItem[], snapshot: RequestSnapshot): string[] {
   const summary = calculateBudgetSummary(costs, snapshot);
   const warnings: string[] = [];
+  const unknownNote = summary.unknownItemCount > 0 ? `；另 ${summary.unknownItemCount} 项未计入（金额待确认）` : "";
   if (summary.budgetTargetCents !== null) {
     if (summary.overspendStatus === "confirmed") {
-      warnings.push(`当前费用合计 ${formatMoneyRange(summary.totalMinCents, summary.totalMaxCents)}，超过确认预算 ${formatMoneyValue(summary.budgetTargetCents)} 元；请调整安排或预算。`);
+      warnings.push(`已知费用已超预算：${formatMoneyRange(summary.totalMinCents, summary.totalMaxCents)}，超过确认预算 ${formatMoneyValue(summary.budgetTargetCents)} 元${unknownNote}；请调整安排或预算。`);
     } else if (summary.overspendStatus === "possible") {
-      warnings.push(`当前费用区间 ${formatMoneyRange(summary.totalMinCents, summary.totalMaxCents)}，可能超过确认预算 ${formatMoneyValue(summary.budgetTargetCents)} 元；请逐项确认费用。`);
+      warnings.push(`已知费用区间 ${formatMoneyRange(summary.totalMinCents, summary.totalMaxCents)}，可能超过确认预算 ${formatMoneyValue(summary.budgetTargetCents)} 元${unknownNote}；请逐项确认费用。`);
     }
   }
   if (snapshot.budgetAmountCents !== null && snapshot.budgetAmountCents <= 1000) {
@@ -633,8 +644,9 @@ export function formatMoneyRange(
 }
 
 export const overspendStatusLabels: Record<BudgetOverspendStatus, string> = {
+  no_target: "未设置预算",
   none: "未超预算",
-  unknown_amounts: "有未知金额，暂不能判断",
+  unknown_amounts: "金额待确认",
   possible: "可能超支",
-  confirmed: "确定超支",
+  confirmed: "已知费用已超预算",
 };

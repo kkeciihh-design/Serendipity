@@ -25,6 +25,7 @@ import {
   type PlanOverviewDay,
 } from "@/lib/plan-overview";
 import { eventCostSummary } from "@/lib/budget";
+import { presentEventCost } from "@/lib/budget-presentation";
 import {
   planEventEnd,
   planEventStart,
@@ -79,15 +80,6 @@ function formatGap(minutes: number) {
   if (minutes < 60) return `${minutes} 分钟`;
   const wholeHours = Math.floor(minutes / 60), restMinutes = minutes % 60;
   return restMinutes ? `${wholeHours} 小时 ${restMinutes} 分钟` : `${wholeHours} 小时`;
-}
-
-function formatCardCost(minCents: number | null, maxCents: number | null) {
-  if (minCents === null) return "费用待确认";
-  if (minCents === 0 && (maxCents ?? 0) === 0) return "免费";
-  const min = minCents / 100;
-  const max = maxCents === null || maxCents === minCents ? null : maxCents / 100;
-  const amount = (value: number) => Number.isInteger(value) ? `${value}` : value.toFixed(2);
-  return max === null ? `¥${amount(min)}` : `¥${amount(min)}–${amount(max)}`;
 }
 
 function connectionLabel(current: PlanEvent, next: PlanEvent) {
@@ -428,7 +420,7 @@ export function PlanTimeline({
                 <EventNoteDetails note={event.note} eventTitle={event.title} compact={compact} />
                 {!compact ? <div className={styles.cardMetaRow}>
                   <span className={styles.factFooter}>
-                    <span data-testid="timeline-event-cost" className={styles.factCost}>{eventCost ? <strong>{formatCardCost(eventCost.minCents, eventCost.maxCents)}</strong> : "费用待确认"}</span>
+                    <span data-testid="timeline-event-cost" className={styles.factCost}>{eventCost ? <strong>{presentEventCost(eventCost.amount)}</strong> : "费用待确认"}</span>
                     {locked ? <span className={styles.factLocked}><Lock aria-hidden="true" className="size-4" />已锁定</span> : null}
                   </span>
                   <span className={styles.cardMetaRight}>

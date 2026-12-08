@@ -1,11 +1,11 @@
 import { getTripHardTimeConstraints } from "./trip-hard-constraints";
-import { calculateBudgetSummary, costCategoryLabels, formatMoneyRange } from "./budget";
+import { costCategoryLabels } from "./budget";
 import { evidenceFieldLabels, evidenceStatusLabels } from "./evidence";
 import { exportPrivacy } from "./export-privacy";
 import { projectExportWeather } from "./export-advisories";
 import { projectPreparation } from "./export-preparation";
 import { mobileExportOptionsSchema, type ExportSnapshot, type MobileExportOptions, type TextExportFormat } from "./export-snapshot";
-import { projectExportDays, projectionRoleLabel, stayDepartureSummary } from "./export-projection";
+import { projectExportBudget, projectExportDays, projectionRoleLabel, stayDepartureSummary } from "./export-projection";
 import { formatPlanDate, planEventEnd, sortPlanEvents } from "./plan";
 import { formatBudgetTarget, formatRequestDateRange, formatTravelerCount } from "./plan-overview";
 import { formatRedlineTime } from "./redlines";
@@ -50,14 +50,13 @@ export function renderTextExport(snapshot: ExportSnapshot, rawOptions: MobileExp
   if (hasSeats) paragraph(options.includeSeats ? "已选择带出座位。" : "座位已隐藏。");
 
   heading("预算摘要（全程）");
-  const budget = calculateBudgetSummary(plan.costs, plan.requestSnapshot);
+  const budget = projectExportBudget(plan);
   paragraph(formatBudgetTarget(plan.requestSnapshot));
-  paragraph(`全程已知费用合计 ${formatMoneyRange(budget.totalMinCents, budget.totalMaxCents)}；另有 ${budget.unknownItemCount} 项金额待确认，未知不等于零。${options.dates ? "此金额仍为全程口径，不是所选日期小计。" : ""}`);
-  if (budget.perPersonMinCents !== null && budget.perPersonMaxCents !== null) paragraph(`已知费用人均 ${formatMoneyRange(budget.perPersonMinCents, budget.perPersonMaxCents)}。`);
-  for (const category of budget.categories.filter((c) => c.itemCount)) item(`${costCategoryLabels[category.category]}：已知 ${formatMoneyRange(category.minTotalCents, category.maxTotalCents)}；${category.unknownItemCount} 项金额待确认。`);
+  paragraph(`全程费用：${budget.total.text}。${options.dates ? "此金额仍为全程口径，不是所选日期小计。" : ""}`);
+  paragraph(`人均：${budget.perPerson.text}。`);
+  paragraph(budget.comparison.description);
+  for (const category of budget.categories.filter((c) => c.itemCount)) item(`${costCategoryLabels[category.category]}：${category.amount.text}。`);
   lines.push("");
-  if (budget.overspendStatus === "confirmed") paragraph("预算提醒：已知费用已超过预算目标。");
-  else if (budget.overspendStatus === "possible") paragraph("预算提醒：费用区间可能超过预算目标。");
 
   heading("关键时间红线");
   for (const constraint of getTripHardTimeConstraints(plan.requestSnapshot).filter((value) => dates.includes(value.date))) paragraph(`硬时间红线：${constraint.date} ${constraint.label}；须严格遵守。`);

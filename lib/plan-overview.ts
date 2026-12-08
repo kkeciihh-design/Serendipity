@@ -1,5 +1,7 @@
 import { planEventStart, type PlanEvent } from "./plan";
 import type { RequestSnapshot } from "./trip-request";
+import { readBudgetPolicy } from "./budget-policy";
+import { formatMoneyRange } from "./budget";
 
 export type PlanOverviewDay = {
   dayNumber: number;
@@ -29,16 +31,15 @@ export function formatRequestDateRange(snapshot: RequestSnapshot) {
 }
 
 export function formatBudgetTarget(snapshot: RequestSnapshot) {
-  if (snapshot.budgetAmountCents === null) {
-    return "预算目标未确认";
+  const target = readBudgetPolicy(snapshot).target;
+  if (target === null) {
+    return "未设置预算";
   }
   const scope =
-    snapshot.budgetScope === "per_person"
+    target.scope === "per_person"
       ? "人均预算"
-      : snapshot.budgetScope === "total"
-        ? "全程总预算"
-        : "预算口径未确认";
-  return `预算目标 ${formatMoneyAmount(snapshot.budgetAmountCents)}（${scope}）`;
+      : "全程总预算";
+  return `预算目标 ${formatMoneyRange(target.amountCents, target.amountCents)}（${scope}）`;
 }
 
 export function formatTravelerCount(snapshot: RequestSnapshot) {
