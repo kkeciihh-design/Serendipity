@@ -29,11 +29,34 @@ npm run start -- -p 3003
 
 `dev` 和 `start` 会先执行数据库迁移，再启动 Next.js。默认只监听 `127.0.0.1`，不对外网开放。
 
+## 目录结构与日常维护
+
+```text
+app/          页面、路由和 API
+lib/          领域逻辑、服务与共享组件
+prisma/       数据模型与迁移
+public/       静态资源
+scripts/      构建、导出、测试和工作区维护脚本
+tests/        单元、集成、端到端与回放测试
+test-data/    保留的 phase16-samples 与本机临时测试数据
+docs/         受控审阅契约及本机文档归档
+```
+
+预览清理清单并运行工作区清理：
+
+```powershell
+npm.cmd run clean -- --dry-run
+npm.cmd run clean
+npm.cmd run test:clean
+```
+
+清理脚本处理项目根目录的 Next.js 构建缓存、`output/`、`test-results/`、`playwright-report/`、`tsconfig.tsbuildinfo`，以及 `test-data/` 中除 `phase16-samples/` 外的直接子项。脚本会逐层检查 Junction 并只移除联接点本身。它不会操作环境文件、正式数据目录或 `Serendipity 日常使用/`。旧审计材料与验收截图应先归档文字报告，再按阶段治理方案清理。
+
 Windows 日常使用可双击“启动旅行助手”。启动器会先验证新版，再切换服务；更新失败时继续使用原版。每次启动成功后会自动清理项目中的旧 Next 构建，保留当前版本、最近两个可回退版本和最近一次失败构建。运行中的版本、带锁的开发目录及当前类型检查引用的目录会保留，旅行数据库与备份不参与清理。“运行状态”会显示最近清理的目录数和回收空间。
 
 本机正式启动使用项目根目录的 `.env.production.local`，其中已固定 `SERENDIPITY_PLAN_ENGINE=staged`。直接双击 `Serendipity 日常使用/启动旅行助手.lnk` 即可，无需手动设置环境变量。配置范本为 `.env.example`；本地 `.env.production.local` 不提交到 Git。以后需要回退规划引擎时，由维护者将该值改为 `legacy`，先停止应用，再从同一快捷方式启动；无需改动旅行数据库。恢复代码版本时也应核对这个本地配置。
 
-`test-data/` 存放隔离测试库、样本和临时证据，`audit/` 存放阶段报告与最终审阅材料，两者均只保留本机。`output/`、`Serendipity 日常使用/AAA/` 和 `ui-audit-shots*/` 也不进入 Git。清理前核对引用并归档需要保留的证据；不要删除 `audit/`、日常使用目录中的运行/回退构建或仍被测试引用的 `test-data/phase16-samples`。
+`test-data/phase16-samples/` 是票据与 OCR 测试使用的静态样本，必须保留。其余测试运行副本可用 `npm run clean` 清理。审计和阶段验收的历史文字归档留在本机 `docs/archive/`，`output/`、`Serendipity 日常使用/AAA/` 和 `ui-audit-shots*/` 不进入 Git。
 
 ## 数据目录
 
@@ -79,6 +102,7 @@ API Key 只保存在本机数据库，并使用本机 `security.key` 加密；�
 
 ```bash
 npm test
+npm run test:clean
 npm run typecheck
 npm run lint
 npm run test:export-ui
@@ -89,6 +113,7 @@ npm run test:e2e
 | 命令 | 实际行为与隔离约定 |
 | --- | --- |
 | `npm test` | `run-isolated-tests.mjs` 经受保护的 runner 创建临时数据根，执行单元/集成测试；全量运行成功后还执行审阅源码打包契约测试。筛选时传明确的测试文件路径。 |
+| `npm run test:clean` | 在临时目录验证工作区清理脚本的白名单、干跑预览和 Junction 保护。 |
 | `npm run typecheck` | `tsc --noEmit`，检查源码类型，不启动服务、不调用模型。 |
 | `npm run lint` | `eslint .`；交付要求 0 error、0 warning。 |
 | `npm run test:export-ui` | Node 测试运行器启动浏览器夹具，检查稳定标记、折叠关系及缺失/重复/禁用控件；不启动日常桌面服务。 |

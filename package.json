@@ -7,6 +7,8 @@
     "build": "next build --webpack",
     "start": "node scripts/ensure-database.mjs && node scripts/serve.mjs start",
     "start:test": "node scripts/start-test-server.mjs",
+    "clean": "node scripts/clean-workspace.mjs",
+    "test:clean": "node --test scripts/clean-workspace.test.mjs",
     "db:migrate": "node scripts/ensure-database.mjs",
     "export:review": "node scripts/export-for-review.mjs",
     "export:check": "node scripts/export-for-review.mjs --check-ui",
