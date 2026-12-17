@@ -28,7 +28,7 @@ export function LogRow({ entry, onTrace }: { entry: RuntimeLogEvent; onTrace: (t
       setCopyStatus("复制未成功，请展开技术明细并选中文字复制。");
     }
   }
-  return <li className={styles.entry}>
+  return <li className={styles.entry} data-level={entry.level}>
     <div className={styles.meta}>
       <time dateTime={entry.timestamp}>{formatRuntimeTime(entry.timestamp)}</time>
       <span className={styles.level} data-level={entry.level}>{levels.find(level => level.value === entry.level)?.label}</span>
@@ -59,6 +59,7 @@ export function LogRow({ entry, onTrace }: { entry: RuntimeLogEvent; onTrace: (t
 
 export function RuntimeLogs() {
   const [filters, setFilters] = useState<Filters>(initialFilters);
+  const [hideProcess, setHideProcess] = useState(false);
   const [search, setSearch] = useState("");
   const [refresh, setRefresh] = useState(0);
   const [state, setState] = useState<{ data: RuntimeLogResult | null; loading: boolean; error: string }>({ data: null, loading: true, error: "" });
@@ -81,6 +82,10 @@ export function RuntimeLogs() {
     return () => controller.abort();
   }, [filters, refresh]);
   const { data, loading, error } = state;
+  const visibleEntries = data?.entries
+    .map((entry, index) => ({ entry, index }))
+    .filter(({ entry }) => !hideProcess || entry.level !== "info") ?? [];
+  const hiddenProcessCount = (data?.entries.length ?? 0) - visibleEntries.length;
   function update(patch: Partial<Filters>) { setFilters(current => ({ ...current, ...patch, offset: 0 })); }
   function selectTrace(traceId: string) {
     setSearch("");
@@ -110,6 +115,11 @@ export function RuntimeLogs() {
       {levels.map(level => <button key={level.value} type="button" aria-pressed={filters.level === level.value}
         onClick={() => update({ level: level.value })}>{level.label}<span>{data ? level.value === "all" ? data.total : data.counts[level.value] : "—"}</span></button>)}
     </div></fieldset>
+    <fieldset className={`${styles.filters} ${styles.processFilter}`}><legend>记录显示</legend><div>
+      <button type="button" aria-pressed={hideProcess} onClick={() => setHideProcess(value => !value)}>
+        {hideProcess ? "显示过程记录" : "隐藏过程记录（仅看结果与异常）"}
+      </button>
+    </div></fieldset>
     <fieldset className={styles.filters}><legend>操作来源</legend><div>
       {actors.map(actor => <button key={actor.value} type="button" aria-pressed={filters.actor === actor.value}
         onClick={() => update({ actor: actor.value })}>{actor.label}</button>)}
@@ -119,14 +129,17 @@ export function RuntimeLogs() {
         setSearch(""); update({ traceId: "", level: "all", actor: "all", q: "" });
       }}><X aria-hidden="true" />返回全部记录</button></div>}
     <div role="status" aria-live="polite" className={`settings-help ${styles.status}`}>
-      {loading ? "正在读取运行日志…" : error ? "" : data && `当前日期 ${data.total} 条 · 匹配 ${data.matched} 条${data.entries.length ? ` · 显示 ${data.offset + 1}–${data.offset + data.entries.length} 条` : ""}`}
+      {loading ? "正在读取运行日志…" : error ? "" : data && `当前日期 ${data.total} 条 · 匹配 ${data.matched} 条${data.entries.length ? hideProcess
+        ? ` · 本页显示 ${visibleEntries.length} 条${hiddenProcessCount ? `（隐藏过程记录 ${hiddenProcessCount} 条）` : ""}`
+        : ` · 显示 ${data.offset + 1}–${data.offset + data.entries.length} 条`
+        : ""}`}
     </div>
     {!loading && error && <p className="settings-feedback" data-tone="error" role="alert">{error}</p>}
     {!loading && !error && data && <>
       {data.skippedLines > 0 && <p className="settings-feedback" data-tone="warning">有 {data.skippedLines} 条记录暂时无法显示，其余记录可正常查看。</p>}
-      {data.entries.length ? <ol className={styles.list}>{data.entries.map((entry, index) =>
+      {visibleEntries.length ? <ol className={styles.list}>{visibleEntries.map(({ entry, index }) =>
         <LogRow key={`${data.date}:${data.offset + index}:${entry.timestamp}`} entry={entry} onTrace={selectTrace} />)}</ol>
-        : <p className={styles.empty}>{data.status === "no-logs" ? "还没有运行日志。产生新的操作记录后，可点击刷新查看。"
+        : <p className={styles.empty}>{hideProcess && data.entries.length ? "当前结果中只有过程记录，已按你的选择隐藏。可点击上方按钮重新显示。" : data.status === "no-logs" ? "还没有运行日志。产生新的操作记录后，可点击刷新查看。"
           : data.status === "date-missing" ? "所选日期的记录已不可用，请选择其他日期。"
             : data.total === 0 ? "此日期暂无可读取的运行记录。" : "没有符合当前筛选条件的日志。"}</p>}
       {(data.offset > 0 || data.hasMore) && <nav className={styles.pagination} aria-label="日志分页">

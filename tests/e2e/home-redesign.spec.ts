@@ -5,11 +5,13 @@ test.beforeEach(async ({ page }) => useUnavailableAI(page));
 
 test("桌面 1440 与 1280 的灵感切片不遮挡取景框，窄屏降级为横向灵感条", async ({ page }) => {
   const browserErrors: string[] = [];
+  const capsuleRail = page.getByRole("group", { name: "轻量旅程灵感" });
   page.on("pageerror", error => browserErrors.push(error.message));
   page.on("console", message => { if (message.type() === "error") browserErrors.push(message.text()); });
   for (const width of [1440, 1280, 390]) {
     await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
     await page.goto("/?rotation=off&mode=photo");
+    await expect(page.locator('[data-review="open-studio"]')).toHaveText("首页风景");
     const input = page.getByTestId("trip-request-input");
     const submit = page.getByTestId("create-trip-submit");
     await expect(input).toBeVisible();
@@ -33,6 +35,20 @@ test("桌面 1440 与 1280 的灵感切片不遮挡取景框，窄屏降级为�
       expect(box!.x).toBeGreaterThanOrEqual(0);
       expect(box!.x + box!.width).toBeLessThanOrEqual(width);
     }
+    if (width === 390) {
+      await expect(page.locator(".brand span")).toBeHidden();
+      await expect(page.locator(".pasteHint")).toBeHidden();
+      const quickPromptLayout = await capsuleRail.evaluate(element => {
+        const buttons = [...element.querySelectorAll("button")];
+        const tops = buttons.map(button => button.getBoundingClientRect().top);
+        return {
+          oneRow: Math.max(...tops) - Math.min(...tops) <= 1,
+          scrollbarWidth: getComputedStyle(element).scrollbarWidth,
+          overflowX: getComputedStyle(element).overflowX,
+        };
+      });
+      expect(quickPromptLayout).toEqual({ oneRow: true, scrollbarWidth: "none", overflowX: "auto" });
+    }
     const dimensions = await page.evaluate(() => ({ width: document.documentElement.clientWidth, scroll: document.documentElement.scrollWidth, viewportHeight: window.innerHeight, documentHeight: document.documentElement.scrollHeight }));
     expect(dimensions.scroll).toBeLessThanOrEqual(dimensions.width);
     if (width === 1440) expect(dimensions.documentHeight).toBeLessThanOrEqual(dimensions.viewportHeight);
@@ -47,7 +63,6 @@ test("桌面 1440 与 1280 的灵感切片不遮挡取景框，窄屏降级为�
     }
     await expect(page.getByTestId("home-slice-beacons").locator("g")).toHaveCount(4);
     const sampleLinks = page.locator('[aria-label="示范旅程"]');
-    const capsuleRail = page.getByRole("group", { name: "轻量旅程灵感" });
     const sampleBox = await sampleLinks.boundingBox();
     const capsuleBox = await capsuleRail.boundingBox();
     expect(sampleBox).not.toBeNull();

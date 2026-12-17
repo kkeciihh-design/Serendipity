@@ -27,6 +27,29 @@ test("settings visit panels lazily and preserve unsaved map keys across categori
   expect(mapReads).toBe(1);
 });
 
+test("AI provider presets fill connection details and keep protocol choices advanced", async ({ page }) => {
+  await page.goto("/settings");
+  const ai = page.locator("#model-settings");
+  const advanced = ai.locator(".settings-connection-advanced");
+
+  await ai.getByTestId("ai-preset-deepseek").click();
+  await expect(ai.getByLabel("服务地址", { exact: true })).toHaveValue("https://api.deepseek.com");
+  await expect(ai.getByLabel("模型", { exact: true })).toHaveValue("deepseek-flash");
+  await expect(advanced).not.toHaveAttribute("open", "");
+  await expect(ai.getByLabel("连接方式", { exact: true })).toBeHidden();
+
+  await ai.getByTestId("ai-preset-anthropic").click();
+  await expect(ai.getByLabel("服务地址", { exact: true })).toHaveValue("https://api.anthropic.com");
+  await expect(ai.getByLabel("模型", { exact: true })).toHaveValue("claude-sonnet-5-5");
+  await expect(ai.getByLabel("连接方式", { exact: true })).toBeHidden();
+
+  await ai.getByTestId("ai-preset-custom").click();
+  await expect(advanced).toHaveAttribute("open", "");
+  await expect(ai.getByLabel("服务地址", { exact: true })).toHaveValue("http://127.0.0.1:1234/v1");
+  await expect(ai.getByLabel("模型", { exact: true })).toHaveValue("local-model");
+  await expect(ai.getByLabel("连接方式", { exact: true })).toHaveValue("openai-chat-completions");
+});
+
 test("settings section fragments activate their category and focus the requested section", async ({ page }) => {
   for (const [fragment, tab, section] of [
     ["map-settings", "sources", "map-settings"],
@@ -157,12 +180,107 @@ test("settings tabs expose one tab stop and match keyboard arrows to the current
 
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(tablist).toHaveAttribute("aria-orientation", "horizontal");
+  await expect(tablist).toHaveCSS("display", "flex");
+  await expect.poll(() => tablist.evaluate(element => element.scrollWidth > element.clientWidth)).toBe(true);
+  await expect(page.getByRole("link", { name: "已存旅程", exact: true })).toBeVisible();
   await page.keyboard.press("ArrowRight");
   await expect(page.locator("#tab-sources")).toBeFocused();
   await expect(page.locator("#tab-sources")).toHaveAttribute("aria-selected", "true");
   await page.keyboard.press("ArrowLeft");
   await expect(page.locator("#tab-ai-service")).toBeFocused();
   await expect(tablist.locator('[role="tab"][tabindex="0"]')).toHaveCount(1);
+});
+
+test("phase5 settings keeps the provider presets polished and the runtime date arrow single at desktop and mobile widths", async ({ page }, testInfo) => {
+  await page.route("**/api/settings/logs**", async route => route.fulfill({ json: {
+    dates: ["2026-12-17"], date: "2026-12-17", status: "ready", entries: [],
+    counts: { info: 0, success: 0, warn: 0, error: 0 }, total: 0, matched: 0,
+    skippedLines: 0, limit: 200, offset: 0, hasMore: false,
+  } }));
+  for (const viewport of [
+    { width: 1440, height: 900 },
+    { width: 390, height: 844 },
+  ]) {
+    await page.setViewportSize(viewport);
+    await page.goto("/settings");
+    const ai = page.locator("#model-settings");
+    await expect(ai).toBeVisible();
+    await ai.getByTestId("ai-preset-deepseek").click();
+    await expect(ai.locator(".settings-connection-advanced")).not.toHaveAttribute("open", "");
+    await expect(ai.getByText("通常只需粘贴 API Key，再点测试连接。", { exact: false })).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await page.screenshot({ path: testInfo.outputPath(`settings-ai-${viewport.width}.png`), animations: "disabled", fullPage: true });
+
+    await page.locator("#tab-runtime-logs").click();
+    const board = page.locator('[data-review="runtime-logs"]');
+    await expect(board).toBeVisible();
+    const date = board.locator("select.settings-input");
+    await expect(date).toBeVisible();
+    const selectStyle = await date.evaluate(element => ({
+      appearance: getComputedStyle(element).appearance,
+      webkitAppearance: getComputedStyle(element).webkitAppearance,
+      image: getComputedStyle(element).backgroundImage,
+    }));
+    expect(selectStyle.appearance).toBe("none");
+    expect(selectStyle.webkitAppearance).toBe("none");
+    expect(selectStyle.image).toContain("url(");
+    if (viewport.width === 390) {
+      const tablist = page.getByRole("tablist", { name: "设置分类", exact: true });
+      await expect(tablist).toHaveCSS("display", "flex");
+      await expect(page.getByRole("link", { name: "已存旅程", exact: true })).toBeVisible();
+      expect(await tablist.evaluate(element => element.scrollWidth > element.clientWidth)).toBe(true);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    }
+    await page.screenshot({ path: testInfo.outputPath(`settings-logs-${viewport.width}.png`), animations: "disabled", fullPage: true });
+  }
+});
+
+test("runtime log process shortcut keeps the default page read and nested disclosure contract", async ({ page }) => {
+  const requests: URL[] = [];
+  const entries = [
+    { timestamp: "2026-12-17T08:00:00.000Z", level: "info", actor: "system", stage: "request.lookup", traceId: "trace-a", tripId: "trip-a", tripTitle: "杭州慢游", elapsedMs: 42, rawJson: '{"stage":"request.lookup","level":"info"}' },
+    { timestamp: "2026-12-17T08:01:00.000Z", level: "success", actor: "system", stage: "plan.persist", traceId: "trace-b", tripId: "trip-b", tripTitle: "成都漫步", elapsedMs: 4200, rawJson: '{"stage":"plan.persist","level":"success"}' },
+    { timestamp: "2026-12-17T08:02:00.000Z", level: "warn", actor: "user", stage: "connection_test", traceId: "trace-c", tripId: null, tripTitle: "系统级操作", elapsedMs: 2900, rawJson: '{"stage":"connection_test","level":"warn"}' },
+    { timestamp: "2026-12-17T08:03:00.000Z", level: "error", actor: "system", stage: "plan.generate", traceId: "trace-d", tripId: "trip-d", tripTitle: "青岛海岸", elapsedMs: 7000, rawJson: '{"stage":"plan.generate","level":"error"}' },
+  ];
+  await page.route("**/api/settings/logs**", async route => {
+    requests.push(new URL(route.request().url()));
+    await route.fulfill({ json: {
+      dates: ["2026-12-17"], date: "2026-12-17", status: "ready", entries,
+      counts: { info: 1, success: 1, warn: 1, error: 1 }, total: 4, matched: 4,
+      skippedLines: 0, limit: 200, offset: 0, hasMore: false,
+    } });
+  });
+
+  await page.goto("/settings#runtime-logs");
+  const board = page.locator('[data-review="runtime-logs"]');
+  await expect(board).toBeVisible();
+  await expect(board).not.toHaveAttribute("data-review-loading", "runtime-logs");
+  await expect.poll(() => requests.length).toBe(1);
+  expect(Object.fromEntries(requests[0].searchParams.entries())).toEqual({
+    level: "all", actor: "all", limit: "200", offset: "0",
+  });
+
+  const list = board.locator("ol > li");
+  await expect(list).toHaveCount(4);
+  const firstRow = list.first();
+  const summary = firstRow.locator(":scope > details");
+  await expect(summary).toHaveCount(1);
+  await expect(summary.locator(":scope > summary")).toHaveText("查看详情");
+  const technical = summary.locator('details[class*="technical"]');
+  await expect(technical.locator(":scope > summary")).toHaveText("技术明细（供排查/Agent 使用）");
+  await expect(technical).not.toHaveAttribute("open", "");
+
+  await board.getByRole("button", { name: "隐藏过程记录（仅看结果与异常）", exact: true }).click();
+  await expect(list).toHaveCount(3);
+  await expect(list.filter({ hasText: "读取旅行需求" })).toHaveCount(0);
+  await expect(list.filter({ hasText: "保存行程方案" })).toHaveCount(1);
+  await expect(board.getByRole("status").filter({ hasText: "本页显示 3 条（隐藏过程记录 1 条）" })).toBeVisible();
+  await expect.poll(() => requests.length).toBe(1);
+  await board.getByRole("button", { name: "显示过程记录", exact: true }).click();
+  await expect(list).toHaveCount(4);
+  await expect(list.filter({ hasText: "读取旅行需求" })).toHaveCount(1);
+  await expect.poll(() => requests.length).toBe(1);
 });
 
 

@@ -71,7 +71,7 @@ export function PasswordSetupForm({ isLocal }: { isLocal: boolean }) {
     <form onSubmit={submitPassword} className="dashboard-card">
       <div className="settings-card-head"><h2 className="flex items-center gap-2 text-title text-ink">
         <ShieldCheck aria-hidden="true" className="size-5 text-accent" />
-        设置个人密码
+        设置访问密码
       </h2></div>
       <p className="settings-help">本机直接访问默认免密直通；个人密码用于远程访问或本机锁定状态下的安全保护。</p>
       <div className="mt-5 space-y-5">

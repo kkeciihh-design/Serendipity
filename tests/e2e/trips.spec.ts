@@ -13,6 +13,41 @@ process.env.SERENDIPITY_DATA_DIR = assertTestDataPath(path.resolve("test-data/e2
 
 const evidenceDirectory = "test-results/phase10r-responsive";
 
+test("空白旅程页在桌面与手机完整显示首个入口和两条轻量引导", async ({ page }, testInfo) => {
+  await db.trip.deleteMany();
+  for (const viewport of [
+    { width: 1440, height: 900 },
+    { width: 390, height: 844 },
+  ]) {
+    await page.setViewportSize(viewport);
+    await page.goto("/trips");
+    await expect(page.getByRole("heading", { level: 1, name: "已存旅程", exact: true })).toBeVisible();
+    await expect(page.getByText("行程与历史版本保存在本机。", { exact: true })).toBeVisible();
+
+    const emptyState = page.locator('[class*="emptyState"]');
+    const primary = emptyState.getByRole("link", { name: "写下第一趟旅行", exact: true });
+    const secondary = emptyState.locator('[class*="emptySecondaryLinks"]');
+    await expect(primary).toBeVisible();
+    await expect(secondary.getByRole("link")).toHaveText(["先翻看示范旅程", "导入旅行备份"]);
+    await expect(secondary.getByRole("link", { name: "导入旅行备份", exact: true })).toHaveAttribute("href", "/settings#data-management");
+    const [cardBounds, primaryBounds] = await Promise.all([emptyState.boundingBox(), primary.boundingBox()]);
+    expect(cardBounds).not.toBeNull();
+    expect(primaryBounds).not.toBeNull();
+    expect(primaryBounds!.x).toBeGreaterThanOrEqual(cardBounds!.x);
+    expect(primaryBounds!.x + primaryBounds!.width).toBeLessThanOrEqual(cardBounds!.x + cardBounds!.width);
+    expect(await primary.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+
+    await page.screenshot({ path: testInfo.outputPath(`trips-empty-${viewport.width}.png`), animations: "disabled", fullPage: true });
+    if (viewport.width === 1440) await primary.click();
+    else {
+      await secondary.getByRole("link", { name: "先翻看示范旅程", exact: true }).click();
+      await expect(page).toHaveURL("/#featured-samples");
+      await expect(page.locator('[aria-label="示范旅程"]')).toBeInViewport();
+    }
+  }
+});
+
 test("旅行列表与详情共用精简标题，原始想法只作为引文", async ({ page, request }) => {
   const originalRequest = "想去杭州西湖过一个3天的慢周末，两个人从上海出发，沿湖走走、喝茶、看看老街，不想把行程排得太满。";
   const created = await request.post("/api/trips", { data: { originalRequest } });

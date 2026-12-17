@@ -30,6 +30,7 @@ for (const days of [2, 4]) test(`T22/T26: ${days}-day actual download opens offl
   await request.post(`/api/trips/${trip.id}/execution`, { data: { expectedPlanVersion: 1, expectedRevision: 1, change: { action: "complete", eventId: "d1-activity" } } });
   await page.setViewportSize({ width: 390, height: 844 }); await page.goto(`/trips/${trip.id}/mobile`);
   const settings = page.getByRole("region", { name: "导出设置", exact: true });
+  await expect(settings.getByText("外出断网也能随身翻看，手机离线 HTML 首选。", { exact: true })).toBeVisible();
   await expect(settings.getByRole("combobox")).toHaveCount(1);
   await expect(settings.getByRole("checkbox")).toHaveCount(1);
   await expect(settings.getByRole("checkbox", { name: "隐藏住址与座位号" })).toBeChecked();

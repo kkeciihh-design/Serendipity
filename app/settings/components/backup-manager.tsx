@@ -74,7 +74,7 @@ export function BackupManager({ csrfToken }: { csrfToken: string }) {
   return <section id="data-management" aria-labelledby="backup-heading" className="dashboard-card settings-backup">
     <div className="settings-card-head"><h3 id="backup-heading">旅行备份</h3></div>
     <p className="settings-help">保存旅行需求、计划历史、票据必要信息、费用、来源、清单和执行进度。升级或换电脑后，可用同一份文件恢复。</p>
-    <p className="settings-help">备份包含旅行资料，请妥善保管；服务密钥、会话、票据原图与画廊照片不在旅行 JSON 中。恢复文件最大为 64 MiB。</p>
+    <p className="settings-help">备份包含旅行资料，请妥善保管；服务密钥、登录状态、票据原图与画廊照片不在旅行备份文件（JSON）中。恢复文件最大为 64 MiB。</p>
     <div className="settings-actions">
       <button type="button" className="app-primary-cta settings-btn" disabled={!!busy || !!state?.activeRestoreId} onClick={download}><Download aria-hidden="true" />下载旅行备份</button>
       <label className="settings-btn settings-file-btn" data-variant="secondary"><FileJson aria-hidden="true" />从备份恢复

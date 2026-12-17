@@ -86,9 +86,30 @@ test("390px sample dialogs show the first complete stop immediately and the seco
     await page.getByRole("button", { name: `查看完整规划：${title}`, exact: true }).click();
     const dialog = page.getByRole("dialog", { name: title, exact: true });
     await expect(dialog).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     const mask = await edges(dialog, true);
     expect(mask.width).toBe(await page.evaluate(() => document.documentElement.getBoundingClientRect().width));
     expect(mask.height).toBe(844);
+    const overview = dialog.locator('[class*="overview"]');
+    await expect(overview).toHaveCSS("display", "grid");
+    await expect(overview).toHaveCSS("overflow-x", "visible");
+    const overviewItems = overview.locator(":scope > div");
+    await expect(overviewItems).toHaveCount(3);
+    const [itemOne, itemTwo, itemThree, overviewBounds] = await Promise.all([
+      edges(overviewItems.nth(0), true),
+      edges(overviewItems.nth(1), true),
+      edges(overviewItems.nth(2), true),
+      edges(overview, true),
+    ]);
+    expect(itemTwo.left).toBeGreaterThan(itemOne.left);
+    expect(itemThree.top).toBeGreaterThan(Math.max(itemOne.bottom, itemTwo.bottom));
+    const overviewPadding = await overview.evaluate(element => {
+      const style = getComputedStyle(element);
+      return { left: parseFloat(style.paddingLeft), right: parseFloat(style.paddingRight) };
+    });
+    expect(itemThree.left).toBeGreaterThanOrEqual(overviewBounds.left + overviewPadding.left - 1);
+    expect(itemThree.right).toBeLessThanOrEqual(overviewBounds.right - overviewPadding.right + 1);
+    expect(overviewBounds.right).toBeLessThanOrEqual(mask.right);
     const close = await edges(dialog.getByRole("button", { name: "关闭完整规划", exact: true }), true);
     expect(close.width).toBeGreaterThanOrEqual(44);
     expect(close.height).toBeGreaterThanOrEqual(44);
@@ -179,8 +200,11 @@ test("settings cards stack, model input remains usable, and primary actions alig
   const connectionFields = ai.locator(".settings-connection-fields");
   const gridColumns = await connectionFields.evaluate(element => getComputedStyle(element).gridTemplateColumns.split(" ").length);
   expect(gridColumns).toBe(1);
+  const connectionAdvanced = ai.locator(".settings-connection-advanced");
+  await expect(connectionAdvanced).not.toHaveAttribute("open", "");
+  await connectionAdvanced.getByText("高级连接选项", { exact: true }).click();
+  await expect(connectionAdvanced.getByLabel("连接方式", { exact: true })).toBeVisible();
   const orderedFields = [
-    ai.getByLabel("连接方式", { exact: true }),
     ai.getByLabel("服务地址", { exact: true }),
     ai.getByLabel("密钥", { exact: true }),
     ai.getByLabel("模型", { exact: true }),
@@ -191,6 +215,7 @@ test("settings cards stack, model input remains usable, and primary actions alig
     expect(Math.abs(fieldBoxes[index].left - fieldBoxes[0].left)).toBeLessThanOrEqual(1);
   }
   const modelInput = ai.locator("#ai-model");
+  await ai.getByTestId("ai-preset-deepseek").click();
   const modelRow = modelInput.locator("..");
   await expect(modelRow).toHaveClass(/settings-field-row/);
   await expect(modelInput).toBeEditable();

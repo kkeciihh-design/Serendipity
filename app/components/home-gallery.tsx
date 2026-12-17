@@ -101,7 +101,7 @@ export function HomeGallery() {
           <nav className={styles.navActions} aria-label="主导航">
             <SavedTripsDrawer triggerClassName={styles.navSummary} />
             <Link href="/settings" className={styles.navLink} aria-label="偏好设置"><Settings size={14} aria-hidden="true"/>偏好设置</Link>
-            <button type="button" data-review="open-studio" aria-haspopup="dialog" className={`${styles.navLink} ${styles.studioButton}`} onClick={() => setStudioOpen(true)}><Compass size={14} aria-hidden="true"/>造景</button>
+            <button type="button" data-review="open-studio" aria-haspopup="dialog" className={`${styles.navLink} ${styles.studioButton}`} onClick={() => setStudioOpen(true)}><Compass size={14} aria-hidden="true"/>首页风景</button>
           </nav>
         </header>
         <div className={styles.stageContent}>
@@ -109,7 +109,7 @@ export function HomeGallery() {
           <h1 id="home-title" className={styles.headline}><span>从一句向往出发，</span><span>显影一趟笃定的旅程。</span></h1>
           <p className={`${styles.lede} home-cover-description`}>山海、街巷与自在的节奏，都可以从一句话开始。</p>
           <TripDraftForm ref={formRef} featuredPrompt={destination.prompt}/>
-          <div className={styles.sampleLinks} aria-label="示范旅程">
+          <div id="featured-samples" className={styles.sampleLinks} aria-label="示范旅程">
             <span className={styles.sampleLinksLead}>或先翻看示范旅程：</span>
             {sampleTrips.map((trip, index) => <span className={styles.sampleLinkItem} key={trip.destination}>
               {index > 0 && <span className={styles.sampleLinkSeparator} aria-hidden="true">·</span>}

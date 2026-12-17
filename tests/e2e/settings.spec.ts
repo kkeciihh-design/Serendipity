@@ -121,6 +121,7 @@ test("configures a personal password and a working AI connection", async ({
   await expect(aiService.getByRole("heading", { name: "AI 服务", exact: true })).toBeVisible();
   await expect(settingsPanel.getByText("连接 AI 服务，告诉它你喜欢怎么玩。", { exact: true })).toBeVisible();
 
+  await aiService.getByText("高级连接选项", { exact: true }).click();
   const connectionMode = aiService.getByLabel("连接方式", { exact: true });
   await expect(connectionMode.locator("option")).toHaveText([
     "多数服务通用：Chat Completions",

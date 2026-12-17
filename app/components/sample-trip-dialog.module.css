@@ -105,8 +105,9 @@
 .dayContext > summary, .transferDetails > summary { display: none; }
 @media (width < 48rem) {
   .cover { padding: var(--space-6) var(--space-16) var(--space-6) var(--space-5); }
-  .overview { display: flex; gap: var(--space-6); overflow-x: auto; overscroll-behavior-x: contain; padding: var(--space-3) var(--space-5); }
-  .overview > div { flex: none; }
+  .overview { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-4); overflow: visible; padding: var(--space-3) var(--space-5); }
+  .overview > div { min-width: 0; }
+  .overview > div:last-child { grid-column: 1 / -1; }
   .sectionTabs { justify-content: space-between; gap: var(--space-2); padding-inline: var(--space-5) calc(var(--touch-min) + var(--space-4)); }
   .content { padding: var(--space-5) var(--space-5) 64px; }
   .timeline > li { grid-template-columns: minmax(0, 1fr); gap: var(--space-1); }

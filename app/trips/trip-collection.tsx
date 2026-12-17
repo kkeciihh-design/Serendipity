@@ -172,7 +172,11 @@ export function TripCollection({ trips }: { trips: TripCard[] }) {
           <MapPinned aria-hidden="true" className="size-(--icon-lg)" />
           <h2>还没有旅行计划</h2>
           <p>说一句想去哪儿，从这里开始。</p>
-          <Link href="/#trip-input" className="app-primary-cta">写下第一趟旅行<ArrowRight aria-hidden="true" className="size-(--icon-sm)" /></Link>
+          <Link href="/#trip-input" className={`app-primary-cta ${styles.emptyPrimaryLink}`}>写下第一趟旅行<ArrowRight aria-hidden="true" className="size-(--icon-sm)" /></Link>
+          <div className={styles.emptySecondaryLinks}>
+            <Link href="/#featured-samples">先翻看示范旅程</Link>
+            <Link href="/settings#data-management">导入旅行备份</Link>
+          </div>
         </div>
       ) : (
         <ul className={styles.tripGrid}>

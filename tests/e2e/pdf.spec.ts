@@ -22,6 +22,7 @@ for (const days of [2, 4]) test(`${days} day PDF: simple privacy switch, exact d
   const trip = await seed(request, days), endpoint = `/api/trips/${trip.id}/exports`;
   await page.goto(`/trips/${trip.id}/pdf`);
   const settings = page.getByRole("region", { name: "导出设置", exact: true });
+  await expect(settings.getByText("适合打印纸质路书，或归档留存。", { exact: true })).toBeVisible();
   await expect(settings.getByRole("combobox")).toHaveCount(1);
   await expect(settings.getByRole("checkbox")).toHaveCount(1);
   await expect(page.getByLabel("隐藏住址与座位号")).toBeChecked();
@@ -121,11 +122,19 @@ test("unsupported PDF viewers show file details and working open/download action
     await expect(page).toHaveURL(new RegExp("/trips/" + trip.id + "/" + route + "$"));
     const settings = page.getByRole("region", { name: "导出设置", exact: true });
     await expect(settings).toHaveAttribute("aria-busy", "false");
+    if (route === "mobile") await expect(settings.getByText("外出断网也能随身翻看，手机离线 HTML 首选。", { exact: true })).toBeVisible();
+    if (route === "image") await expect(settings.getByText("适合发给微信好友，或存进手机相册。", { exact: true })).toBeVisible();
+    if (route === "text") await expect(settings.getByText("方便复制到备忘录或笔记软件。", { exact: true })).toBeVisible();
+    if (route === "pdf") await expect(settings.getByText("适合打印纸质路书，或归档留存。", { exact: true })).toBeVisible();
     await expect(settings.getByRole("combobox")).toHaveCount(1);
     await expect(settings.getByRole("checkbox")).toHaveCount(1);
     await expect(settings.getByRole("checkbox", { name: "隐藏住址与座位号", exact: true })).toBeChecked();
-    await expect(settings.getByRole("button")).toHaveCount(1);
-    await expect(settings.getByRole("button")).toBeEnabled();
+    await expect(settings.getByRole("button")).toHaveCount(route === "text" ? 3 : 1);
+    await expect(settings.getByRole("button", { name: /^生成/ }).first()).toBeEnabled();
+    if (route === "text") {
+      await expect(settings.getByTestId("text-format-plain-text")).toBeVisible();
+      await expect(settings.getByTestId("text-format-markdown")).toBeVisible();
+    }
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   }
 });

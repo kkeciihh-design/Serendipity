@@ -3801,3 +3801,30 @@
   .sliceLabel { gap:4px }
   .sliceLabel strong,.sliceLabel>span { font-size:9px }
 }
+
+.pasteHint { white-space: nowrap; }
+@media (width < 40rem), (hover: none) {
+  .pasteHint { display: none; }
+}
+@media (width < 40rem) {
+  .brand span { display: none; }
+  .navActions { gap: 4px; }
+  .studioButton { padding-inline: 8px; }
+  .promptRail {
+    width: 100%;
+    max-width: 100%;
+    flex-wrap: nowrap;
+    justify-content: flex-start;
+    gap: 6px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    margin-top: 12px;
+    padding: 2px 3px 6px;
+    overscroll-behavior-x: contain;
+    scroll-snap-type: x proximity;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+  .promptRail::-webkit-scrollbar { display: none; }
+  .promptRail button { flex: 0 0 auto; min-height: var(--touch-min); padding: 7px 10px; white-space: nowrap; scroll-snap-align: start; }
+}

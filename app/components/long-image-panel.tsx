@@ -1,35 +1,27 @@
 "use client";
-import { exportDraftMatches, appendExportFile, describeExportOptions, exportChangeReason, type ExportPlanState } from "@/lib/export-client-state";
+import { exportDraftMatches, describeExportOptions } from "@/lib/export-client-state";
 import { readJson, useExportRequest } from "./use-export-request";
 import { businessFetch } from "@/lib/business-fetch";
 import { ExportSettings } from "./export-settings";
 import { LongImageGallery } from "./long-image-gallery";
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { Check, RotateCw } from "lucide-react";
 import { formatMoment } from "@/lib/trip-format";
 import type { ExportFileSummary } from "@/lib/export-snapshot";
 import { formatRedlineTime } from "@/lib/redlines";
+import { useExportPanelState, type ExportPanelData } from "./use-export-panel-state";
 
-type Panel = { plan: ExportPlanState & { requestRevision: number; dates: string[] } | null; files: ExportFileSummary[] };
 export function LongImagePanel({ tripId }: { tripId: string }) {
   const id = useId();
   const endpoint = `/api/trips/${tripId}/exports`;
-  const [data, setData] = useState<Panel | null>(null), [file, setFile] = useState<ExportFileSummary | null>(null);
+  const { pending, busy, error, run, cancel } = useExportRequest();
+  const {
+    data, file, setFile, plan, outdated, loading, read, stopped, setStopped,
+    generatedMessage, setGeneratedMessage, appendGeneratedFile,
+  } = useExportPanelState<ExportPanelData>({ endpoint, kind: "long-image", run, cancel, error });
   const [date, setDate] = useState("all"), [hidePrivate, setHidePrivate] = useState(true);
   const includePrivateAddress = !hidePrivate, includeSeats = !hidePrivate, publicLandmark = "", includeMap = true, includePhotos = true;
-  const { pending, busy, error, run, cancel } = useExportRequest();
-  const [stopped, setStopped] = useState(false);
-  const [generatedMessage, setGeneratedMessage] = useState("");
   const preview = useRef<HTMLElement | null>(null);
-  const read = useCallback(async () => {
-    setStopped(false);
-    await run("read", 15_000, async (controller) => {
-      const response = await businessFetch(`${endpoint}?kind=long-image`, { cache: "no-store", signal: controller.signal });
-      const body = await readJson<Panel>(response, "没能载入导出记录，请点「刷新」再试。");
-      if (!controller.signal.aborted) { setData(body); setFile(body.files[0] ?? null); setGeneratedMessage(""); }
-    });
-  }, [endpoint, run]);
-  useEffect(() => { void read(); return cancel; }, [read, cancel]);
   async function generate() {
     setStopped(false);
     if (!data?.plan) return;
@@ -38,17 +30,14 @@ export function LongImagePanel({ tripId }: { tripId: string }) {
     await run("generate", 75_000, async (controller) => {
       const response = await businessFetch(endpoint, { method: "POST", headers: { "Content-Type": "application/json" }, signal: controller.signal,
         body: JSON.stringify({ expectedPlanVersion: versionNumber, expectedEditRevision: editRevision, format: "long-image", options: { dates: date === "all" ? null : [date], includePrivateAddress, includeSeats, publicLandmark }, imageContent: { includeMap, includePhotos } }) });
-      const body = await readJson<{ file: ExportFileSummary; plan?: Panel["plan"] }>(response, "没能生成，请重试。");
+      const body = await readJson<{ file: ExportFileSummary; plan?: ExportPanelData["plan"] }>(response, "没能生成，请重试。");
       if (controller.signal.aborted) return;
-      setFile(body.file); setData((old) => old ? { ...old, plan: body.plan === undefined ? old.plan : body.plan, files: appendExportFile(old.files, body.file) } : old);
+      appendGeneratedFile(body.file, body.plan);
       setGeneratedMessage(`已生成 ${body.file.parts?.length ?? 0} 张图`);
       preview.current?.scrollIntoView({ block: "start" });
     });
   }
-  const plan = data && data.plan;
   const changed = file && !exportDraftMatches(file, { date, includePrivateAddress, includeSeats, publicLandmark, imageContent: { includeMap, includePhotos } });
-  const outdated = file && exportChangeReason(file, plan);
-  const loading = !data && !error;
   function renderHistoryFile(f: ExportFileSummary) {
     return <li key={f.id}><button disabled={busy} aria-pressed={f.id === file?.id} onClick={() => { setFile(f); setGeneratedMessage(""); if (window.matchMedia("(width < 64rem)").matches) preview.current?.scrollIntoView({ block: "start" }); }} className="flex min-h-11 w-full items-center justify-between gap-3 rounded-lg px-3 py-2 text-left hover:bg-hover active:bg-pressed aria-pressed:bg-selected aria-pressed:text-accent disabled:cursor-not-allowed disabled:text-ink-disabled">
       <span className="min-w-0"><span className="block text-label text-ink">{formatMoment(f.generatedAt)}</span><span className="block truncate text-small text-ink-tertiary">{describeExportOptions(f)}</span></span>
@@ -58,6 +47,7 @@ export function LongImagePanel({ tripId }: { tripId: string }) {
   return <div className="mt-6 grid grid-cols-1 items-start gap-6 lg:grid-cols-[var(--w-aside)_minmax(0,1fr)] lg:grid-rows-[auto_1fr]">
     <section aria-labelledby={`${id}-settings`} aria-busy={pending === "read" || loading} className="rounded-xl bg-surface p-5 shadow-elev-1 sm:p-6 lg:col-start-1 lg:row-start-1">
       <h2 id={`${id}-settings`} className="font-serif text-h3">导出设置</h2>
+      <p className="mt-1 text-small text-ink-tertiary">适合发给微信好友，或存进手机相册。</p>
       {pending === "read" || loading ? <div aria-hidden="true" className="mt-4 space-y-4"><div className="h-11 rounded-lg bg-sunken" /><div className="h-11 rounded-lg bg-sunken" /><div className="h-11 rounded-lg bg-sunken" /></div> : error && error.kind === "read" ? <div role="alert" className="mt-3 rounded-lg border border-danger-line bg-danger-bg p-3 text-small text-danger"><p>{error.message}</p><button disabled={busy} onClick={read} className="btn-secondary mt-2 disabled:cursor-not-allowed"><RotateCw className="size-4" aria-hidden="true" />刷新</button></div> : <p className="mt-1 text-small text-ink-tertiary">{plan ? `基于第 ${plan.versionNumber} 版行程` : data ? "这趟旅行还没有可导出的行程，先回到行程页生成一版。" : "正在载入…"}</p>}
       {!(pending === "read" || loading) && <ExportSettings dates={plan?.dates ?? []} date={date} onDateChange={setDate} hidePrivate={hidePrivate} onHidePrivateChange={setHidePrivate} disabled={busy || !plan} generating={pending === "generate"} generateLabel="生成长图" onGenerate={generate} />}
       <p role="status" aria-live="polite" className="mt-3 flex min-h-6 flex-wrap items-center justify-between gap-2 text-small text-ink-secondary"><span>{stopped && <>已停止等待。文件可能仍在生成。<button onClick={read} disabled={busy} className="ml-2 min-h-11 text-accent hover:underline">重新载入</button></>}{!stopped && (pending === "generate" ? "正在生成长图，内容多时要一分钟左右…" : !pending && !error ? generatedMessage : "")}</span>{pending === "generate" && <button onClick={() => { cancel(); setStopped(true); }} className="inline-flex min-h-11 items-center gap-1 text-label text-accent underline-offset-4 hover:underline">停止等待</button>}</p>

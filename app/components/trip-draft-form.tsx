@@ -116,7 +116,7 @@ export function TripDraftForm({ ref, featuredPrompt = exampleRequest }: { ref?: 
   const presets = ["慢慢走，不赶景点", "自然风景和在地小店", "留出午休与自由时间"];
 
   return <div className={`${styles.studio} ${homeStyles.cabin}`}>
-    <form ref={formRef} onSubmit={submitDraft} className={`${styles.card} ${homeStyles.cabinCard}`} data-testid="hero-composer" aria-label="新建旅行" aria-busy={isSaving} onPaste={(event) => { const pasted = Array.from(event.clipboardData.items).map(item => item.kind === "file" ? item.getAsFile() : null).find((file): file is File => Boolean(file?.type.startsWith("image/"))); if (pasted) { event.preventDefault(); void readImage(pasted); } }} onDragOver={(event) => event.preventDefault()} onDrop={(event) => { event.preventDefault(); acceptFiles(event.dataTransfer.files); }}>
+    <form id="trip-input" ref={formRef} onSubmit={submitDraft} className={`${styles.card} ${homeStyles.cabinCard}`} data-testid="hero-composer" aria-label="新建旅行" aria-busy={isSaving} onPaste={(event) => { const pasted = Array.from(event.clipboardData.items).map(item => item.kind === "file" ? item.getAsFile() : null).find((file): file is File => Boolean(file?.type.startsWith("image/"))); if (pasted) { event.preventDefault(); void readImage(pasted); } }} onDragOver={(event) => event.preventDefault()} onDrop={(event) => { event.preventDefault(); acceptFiles(event.dataTransfer.files); }}>
       <span className={homeStyles.focusCornerTopLeft} aria-hidden="true"/><span className={homeStyles.focusCornerTopRight} aria-hidden="true"/><span className={homeStyles.focusCornerBottomLeft} aria-hidden="true"/><span className={homeStyles.focusCornerBottomRight} aria-hidden="true"/>
       <div className={homeStyles.cabinMeta}><span><i/>AI JOURNEY VIEWFINDER</span><button type="button" className={homeStyles.cabinReady} aria-label="随手遇一处" onClick={() => fillInspiration(featuredPrompt)}><Compass size={13} aria-hidden="true"/>随手遇一处</button></div>
       <label className="sr-only" htmlFor="trip-request">开始一段新旅程</label>
@@ -129,7 +129,7 @@ export function TripDraftForm({ ref, featuredPrompt = exampleRequest }: { ref?: 
         <p id="trip-request-hint" className={`${styles.keyboardHint} ${homeStyles.hiddenHint}`}>使用设置中选择的 AI 服务规划；保存后可在已存旅程继续查看。</p>
         <span data-testid="trip-character-count" hidden aria-hidden="true">{characterCount} / {MAX_DRAFT_LENGTH}</span>
         <div className={homeStyles.cabinTools}>
-          <button type="button" aria-label="添加或粘贴图片" onClick={() => fileInputRef.current?.click()}>＋ 图片 / Ctrl+V</button>
+          <button type="button" aria-label="添加或粘贴图片" onClick={() => fileInputRef.current?.click()}>＋ 图片<span className={homeStyles.pasteHint}> / Ctrl+V</span></button>
           <button type="button" onClick={() => setShowLink(value => !value)}>＋ 链接</button>
           <span id="trip-request-keyboard-hint">按 Enter 显影</span>
         </div>

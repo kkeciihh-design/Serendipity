@@ -56,7 +56,7 @@ export default async function TripsPage() {
       <EditorialCover
         photo={pageCoverPhoto("trips")}
         title="已存旅程"
-        note="行程只存在这台电脑上。"
+        note="行程与历史版本保存在本机。"
         nav={
           <>
             <Link className="inline-flex h-(--control-h-sm) items-center gap-1.5 rounded-full border border-stage-line bg-stage-fill px-3 text-small text-stage-fg hover:bg-stage-fill-hover" href="/">

@@ -29,6 +29,10 @@ async function seed(request: APIRequestContext, days = 2) {
 }
 async function generate(page: Page, id: string) {
   await page.goto(`/trips/${id}/text`);
+  await expect(page.getByText("方便复制到备忘录或笔记软件。", { exact: true })).toBeVisible();
+  await page.getByTestId("text-format-markdown").click();
+  await expect(page.getByRole("note")).toContainText("部分手机自带阅读器不支持离线打开 Markdown（.md）");
+  await page.getByTestId("text-format-plain-text").click();
   await page.getByRole("button", { name: "生成文字" }).click();
   await expect(page.getByLabel("行程文字")).toBeVisible();
   return page.getByLabel("行程文字").inputValue();

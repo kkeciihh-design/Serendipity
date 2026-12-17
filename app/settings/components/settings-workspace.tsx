@@ -44,6 +44,43 @@ type SearchConfigurationSnapshot = {
   language: string;
 };
 
+type AiPresetId = "deepseek" | "kimi" | "qwen" | "siliconflow" | "openai" | "anthropic" | "custom";
+const aiPresets = [
+  { id: "deepseek", label: "DeepSeek", note: "DeepSeek Flash", provider: "openai-chat-completions", baseUrl: "https://api.deepseek.com", model: "deepseek-flash" },
+  { id: "kimi", label: "Kimi", note: "月之暗面 · K3.1 Pro", provider: "openai-chat-completions", baseUrl: "https://api.moonshot.ai/v1", model: "kimi-k3.1-pro" },
+  { id: "qwen", label: "通义千问", note: "Qwen 4 Max", provider: "openai-chat-completions", baseUrl: "https://dashscope.aliyuncs.com/compatible-mode/v1", model: "qwen4-max" },
+  { id: "siliconflow", label: "硅基流动", note: "DeepSeek V4.1 Flash", provider: "openai-chat-completions", baseUrl: "https://api.siliconflow.cn/v1", model: "deepseek-ai/DeepSeek-V4.1-Flash" },
+  { id: "openai", label: "OpenAI", note: "GPT-6.2 Sol", provider: "openai-responses", baseUrl: "https://api.openai.com/v1", model: "gpt-6.2-sol" },
+  { id: "anthropic", label: "Anthropic", note: "Claude Sonnet 5.5", provider: "anthropic-messages", baseUrl: "https://api.anthropic.com", model: "claude-sonnet-5-5" },
+  { id: "custom", label: "自定义 / 本地模型", note: "本地 OpenAI 兼容示例", provider: "openai-chat-completions", baseUrl: "http://127.0.0.1:1234/v1", model: "local-model" },
+] as const satisfies ReadonlyArray<{
+  id: AiPresetId;
+  label: string;
+  note: string;
+  provider: string;
+  baseUrl: string;
+  model: string;
+}>;
+
+function presetForBaseUrl(baseUrl: string): AiPresetId | null {
+  if (!baseUrl.trim()) return null;
+  try {
+    const hostname = new URL(baseUrl).hostname.toLowerCase();
+    if (hostname === "api.deepseek.com") return "deepseek";
+    if (hostname === "api.moonshot.ai" || hostname === "api.moonshot.cn") return "kimi";
+    if (hostname.endsWith("dashscope.aliyuncs.com")) return "qwen";
+    if (hostname === "api.siliconflow.cn" || hostname === "api.siliconflow.com") return "siliconflow";
+    if (hostname === "api.openai.com") return "openai";
+    if (hostname === "api.anthropic.com") return "anthropic";
+  } catch { /* Custom URLs can still be selected and edited directly. */ }
+  return "custom";
+}
+
+function sameUrlOrigin(first: string, second: string) {
+  try { return new URL(first).origin === new URL(second).origin; }
+  catch { return false; }
+}
+
 const readApiError = async (response: Response, fallback: string) => {
   const payload = (await response.json().catch(() => null)) as {
     error?: string;
@@ -63,6 +100,12 @@ export function SettingsWorkspace({
   const [provider, setProvider] = useState(initialSettings.ai.provider);
   const [baseUrl, setBaseUrl] = useState(initialSettings.ai.baseUrl);
   const [model, setModel] = useState(initialSettings.ai.model);
+  const [selectedAiPreset, setSelectedAiPreset] = useState<AiPresetId | null>(
+    () => presetForBaseUrl(initialSettings.ai.baseUrl),
+  );
+  const [connectionOptionsOpen, setConnectionOptionsOpen] = useState(
+    () => presetForBaseUrl(initialSettings.ai.baseUrl) === "custom",
+  );
   const [models, setModels] = useState<string[]>([]);
   const modelsRequest = useRef<AbortController | null>(null);
   const modelsRequestVersion = useRef(0);
@@ -183,17 +226,36 @@ export function SettingsWorkspace({
 
   const updateProvider = (value: string) => {
     setProvider(value);
+    setSelectedAiPreset("custom");
+    setConnectionOptionsOpen(true);
     invalidateModels();
   };
 
   const updateBaseUrl = (value: string) => {
     setBaseUrl(value);
+    setSelectedAiPreset("custom");
+    setConnectionOptionsOpen(true);
     invalidateModels();
   };
 
   const updateApiKey = (value: string) => {
     setApiKey(value);
     invalidateModels();
+  };
+
+  const selectAiPreset = (preset: (typeof aiPresets)[number]) => {
+    if (!sameUrlOrigin(baseUrl, preset.baseUrl)) {
+      setApiKey("");
+      setShowApiKey(false);
+    }
+    updateProvider(preset.provider);
+    updateBaseUrl(preset.baseUrl);
+    setModel(preset.model);
+    setSelectedAiPreset(preset.id);
+    setConnectionOptionsOpen(preset.id === "custom");
+    setTestToken(null);
+    setTestedSnapshot(null);
+    setConnectionFeedback(null);
   };
 
   const fetchModels = async () => {
@@ -570,7 +632,33 @@ export function SettingsWorkspace({
           </span>
         </div>
 
-        <div className="settings-connection-fields">
+        <div className="settings-provider-presets" role="group" aria-label="选择 AI 服务商">
+          {aiPresets.map((preset) => <button
+            key={preset.id}
+            type="button"
+            data-testid={`ai-preset-${preset.id}`}
+            aria-pressed={selectedAiPreset === preset.id}
+            className="settings-provider-preset"
+            onClick={() => selectAiPreset(preset)}
+          >
+            <span className="settings-provider-name">{preset.label}</span>
+            <span className="settings-provider-note">{preset.note}</span>
+          </button>)}
+        </div>
+        <p role="status" aria-live="polite" className="settings-help settings-provider-guidance">
+          {selectedAiPreset === "custom"
+            ? "已填入本机 OpenAI 兼容服务示例；如使用其他模型，请修改服务地址和模型名。"
+            : selectedAiPreset
+              ? "服务地址、连接方式和推荐模型已填好。通常只需粘贴 API Key，再点测试连接。"
+              : "选择一个服务商，自动填写连接信息；也可以选自定义或本地模型。"}
+        </p>
+
+        <details
+          className="settings-advanced settings-connection-advanced"
+          open={connectionOptionsOpen}
+          onToggle={(event) => setConnectionOptionsOpen(event.currentTarget.open)}
+        >
+          <summary>高级连接选项</summary>
           <div className="settings-field">
             <label htmlFor="ai-provider">连接方式</label>
             <select
@@ -585,7 +673,7 @@ export function SettingsWorkspace({
               <option value="anthropic-messages">Claude 专用：Anthropic Messages</option>
             </select>
             <p className="settings-help">
-              按服务商文档选择；拿不准就选第一项。{" "}
+              通常无需调整。{" "}
               <a
                 href={providerHelp.href}
                 target="_blank"
@@ -598,6 +686,9 @@ export function SettingsWorkspace({
               </a>
             </p>
           </div>
+        </details>
+
+        <div className="settings-connection-fields">
           <div className="settings-field">
             <label htmlFor="ai-base-url">服务地址</label>
             <input
@@ -700,7 +791,11 @@ export function SettingsWorkspace({
         </div>
 
         {connectionIncomplete ? (
-          <p id="ai-connection-hint" className="settings-help">填好服务地址、密钥和模型名，就能测试和保存。</p>
+          <p id="ai-connection-hint" className="settings-help">
+            {!baseUrl.trim() || !model.trim()
+              ? "先选择服务商自动填写，或补上服务地址和模型名。"
+              : "粘贴 API Key 后点“测试连接”即可。"}
+          </p>
         ) : null}
         <div className="settings-card-actions settings-actions">
           <button
@@ -929,6 +1024,13 @@ export function SettingsWorkspace({
           <Link href="/runtime" className="settings-btn settings-actions-start" data-variant="text">
             查看运行情况
           </Link>
+          {!settings.passwordConfigured && <Link
+            href="/settings?locked=1#data-management"
+            className="app-primary-cta settings-btn"
+          >
+            <LockKeyhole aria-hidden="true" />
+            设置访问密码
+          </Link>}
           <button
             type="button"
             onClick={logout}
