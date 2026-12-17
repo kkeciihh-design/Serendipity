@@ -1,6 +1,6 @@
 import { planValidationStatus } from "../plan-review-level";
 import { normalizeGeneratedChineseText } from "../ai-normalizer";
-import { isScheduleReviewWarning } from "../plan-schedule-review";
+import { isScheduleReviewWarning, planScheduleWarnings } from "../plan-schedule-review";
 import crypto from "node:crypto";
 import { executionEventChangeConflict, parseExecution } from "../execution";
 import { Prisma } from "@prisma/client";
@@ -172,11 +172,13 @@ export function serializePlan(original: PlanVersionRow, selectedEditRevision?: n
     // previously saved success must not hide a newly detected timing conflict.
     // This projection never rewrites historical facts or stored validation.
     const currentValidation = validatePlan({ events, pendingItems }, requestSnapshot, costs, storedValidation.scope);
+    const scheduleWarnings = planScheduleWarnings(events, { pace: requestSnapshot.pace });
     // Derived display metadata may be refreshed without rewriting historical
     // snapshots. Preserve any non-budget findings from the stored validation.
     const warnings = [...new Set([
       ...storedValidation.warnings.filter((warning) => !isScheduleReviewWarning(warning) && !/^(当前费用(?:草稿合计|合计|区间)|确认预算非常低)/.test(warning)),
       ...currentValidation.warnings,
+      ...scheduleWarnings,
       ...routeWarnings,
       ...coverageProjection.warnings,
     ])];

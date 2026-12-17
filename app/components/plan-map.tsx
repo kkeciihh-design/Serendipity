@@ -173,7 +173,7 @@ export function PlanMap({ tripId, plan, onSaved, selectedDayNumber, onDayChange,
     <div className="mt-(--space-2) flex flex-wrap items-center gap-x-(--space-4) gap-y-(--space-1) text-caption text-ink-tertiary">
       <ul aria-label="图例" className="flex flex-wrap gap-x-(--space-4) gap-y-(--space-1)">
         <li className="inline-flex items-center gap-(--space-1)"><span aria-hidden="true" className="size-2 rounded-full bg-accent" />已确认</li>
-        <li className="inline-flex items-center gap-(--space-1)"><span aria-hidden="true" className="size-2 rounded-full border border-dashed border-accent" />建议位置</li>
+        <li className="inline-flex items-center gap-(--space-1)"><span aria-hidden="true" className="size-2 rounded-full border border-dashed border-accent opacity-80" />AI 估算参考位置</li>
         <li className="inline-flex items-center gap-(--space-1)"><span aria-hidden="true" className="w-4 border-t-2 border-dashed border-cat-other" />示意路线</li>
         {hasCarryOver && <li>宿：前一晚的住处</li>}
       </ul>

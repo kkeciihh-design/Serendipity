@@ -60,7 +60,7 @@ test("地图全瓦片失败立即降级，设置入口和重试可用", async ({
   const panel = await openMap(page, trip.id);
   const warning = panel.getByRole("alert");
   await expect(warning).toContainText("没能加载底图", { timeout: 5000 });
-  await expect(warning.getByRole("link", { name: "切换高德地图", exact: true })).toHaveAttribute("href", "/settings#map-settings");
+  await expect(warning.getByRole("link", { name: "配置免费高德地图 Key", exact: true })).toHaveAttribute("href", "/settings#sources");
   await expect(panel.getByTestId("daily-route-diagram")).toBeVisible();
   await expect(panel.locator("[data-review-loading]")).toHaveCount(0);
   basemap.restore();

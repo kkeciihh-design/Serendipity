@@ -28,7 +28,7 @@ declare global { interface Window { AMap?: AMapApi; _AMapSecurityConfig?: { serv
 
 export function mapMarkerPresentation(marker: MapMarker) {
   const status = marker.illustrative ? "ai-suggested" : marker.confirmation === "user_confirmed" ? "user-confirmed" : marker.confirmation === "source_resolved" ? "source-resolved" : "unconfirmed";
-  const statusLabel = status === "ai-suggested" ? "建议位置，还没确认"
+  const statusLabel = status === "ai-suggested" ? "AI 估算参考位置"
     : status === "user-confirmed" ? "已确认"
     : status === "source-resolved" ? "找到了地址，入口还要确认" : "还没确认";
   return {
@@ -113,7 +113,8 @@ export function MapFrame() {
       if (controller.signal.aborted) return;
       window.parent.postMessage({ type: "serendipity-map", state: "event-hovered", preview, eventId }, window.location.origin);
     };
-    let timer = window.setTimeout(() => send("error", "地图加载太慢，地点安排不受影响，可以点「重试地图」。"), 18000);
+    let slowMessage = "地图加载较慢，地点安排不受影响。";
+    let timer = window.setTimeout(() => send("error", slowMessage), 18000);
     const ready = () => { window.clearTimeout(timer); send("ready"); };
     const receive = (event: MessageEvent) => {
       if (event.origin !== window.location.origin || event.source !== window.parent) return;
@@ -146,6 +147,7 @@ export function MapFrame() {
       if (!response.ok) throw new Error(config.error ?? "没能读取地图设置，地点安排不受影响。");
       if (controller.signal.aborted || !container.current) return;
       if (config.provider === "osm") {
+        slowMessage = "当前免费国际底图加载较慢或不可用，行程示意图仍可查看。建议在偏好设置配置免费高德地图 Key。";
         const L = await import("leaflet");
         if (controller.signal.aborted || !container.current) return;
         const map = L.map(container.current, { zoomControl: true, scrollWheelZoom: false }).setView([35, 105], 4);
@@ -158,7 +160,7 @@ export function MapFrame() {
           if (failedBatch) return;
           failedBatch = true;
           window.clearTimeout(timer);
-          send("error", "没能加载底图，已显示行程示意图。");
+          send("error", "当前免费国际底图加载较慢或不可用，行程示意图仍可查看。建议在偏好设置配置免费高德地图 Key 获得国内高清底图与真实路线。");
         };
         const checkFailedTiles = () => {
           // Camera updates can abort one batch and start another synchronously.
@@ -175,7 +177,7 @@ export function MapFrame() {
           loaded = 0; failed = 0; failedBatch = false; pendingTiles.clear();
           send("loading", "正在加载地图…");
           window.clearTimeout(timer);
-          timer = window.setTimeout(() => send("error", "地图加载太慢，地点安排不受影响，可以点「重试地图」。"), 18000);
+          timer = window.setTimeout(() => send("error", slowMessage), 18000);
         });
         tiles.on("tileloadstart", (event: L.TileEvent) => { pendingTiles.add(event.tile); });
         tiles.on("tileload", (event: L.TileEvent) => { pendingTiles.delete(event.tile); loaded++; });

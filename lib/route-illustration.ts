@@ -11,6 +11,14 @@ type ReferencePoint = Coordinate & { name: string; city: string; radius: number 
 // Smaller radii keep schematic nodes within scenic areas rather than spreading
 // them across the nearest prefecture. AI and confirmed coordinates take priority.
 const referencePoints: ReferencePoint[] = [
+  { name: "无锡", city: "无锡", latitude: 31.4912, longitude: 120.3119, radius: .025 },
+  { name: "扬州", city: "扬州", latitude: 32.3942, longitude: 119.4129, radius: .025 },
+  { name: "宁波", city: "宁波", latitude: 29.8683, longitude: 121.5440, radius: .025 },
+  { name: "绍兴", city: "绍兴", latitude: 30.0303, longitude: 120.5800, radius: .025 },
+  { name: "嘉兴", city: "嘉兴", latitude: 30.7467, longitude: 120.7555, radius: .025 },
+  { name: "湖州", city: "湖州", latitude: 30.8944, longitude: 120.0868, radius: .025 },
+  { name: "常州", city: "常州", latitude: 31.8107, longitude: 119.9741, radius: .025 },
+  { name: "珠海", city: "珠海", latitude: 22.2710, longitude: 113.5767, radius: .025 },
   { name: "黄龙九寨站", city: "松潘", latitude: 32.952, longitude: 103.599, radius: .008 },
   { name: "九寨沟沟口|彭丰村|漳扎镇", city: "九寨沟", latitude: 33.277, longitude: 103.919, radius: .012 },
   { name: "五花海", city: "九寨沟", latitude: 33.220, longitude: 103.906, radius: .004 },
@@ -79,6 +87,25 @@ export function destinationReferenceCoordinate(text: string | null | undefined):
   return referencePoints.find((point) => point.name.split("|").some((name) => text.includes(name))) ?? null;
 }
 
+function median(values: number[]) {
+  const sorted = [...values].sort((a, b) => a - b);
+  const middle = Math.floor(sorted.length / 2);
+  return sorted.length % 2 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
+}
+
+function haversineKm(left: Coordinate, right: Coordinate) {
+  const radians = (degrees: number) => degrees * Math.PI / 180;
+  const latitudeDelta = radians(right.latitude - left.latitude);
+  const longitudeDelta = radians(right.longitude - left.longitude);
+  const value = Math.sin(latitudeDelta / 2) ** 2 + Math.cos(radians(left.latitude)) * Math.cos(radians(right.latitude)) * Math.sin(longitudeDelta / 2) ** 2;
+  return 6371 * 2 * Math.atan2(Math.sqrt(value), Math.sqrt(1 - value));
+}
+
+function explicitlyNamedRemotePlace(event: PlanEvent) {
+  const text = `${event.locationName ?? ""} ${event.title}`;
+  return /昆山|常熟|太湖东山|东山镇|西山镇|周庄|同里|甪直|南浔|乌镇|西塘|千岛湖|桐庐|淳安|莫干山|天目山|普陀山|机场|航站楼|九寨沟|黄龙景区|三清山|武夷山|峨眉山|庐山|黄山/.test(text);
+}
+
 function eventCoordinate(event: PlanEvent): Coordinate | null {
   const candidate = event as PlanEvent & { latitude?: number | null; longitude?: number | null; coordinateSystem?: "WGS84" | "GCJ-02" };
   if (typeof candidate.latitude !== "number" || !Number.isFinite(candidate.latitude) || Math.abs(candidate.latitude) > 90 ||
@@ -90,17 +117,27 @@ function eventCoordinate(event: PlanEvent): Coordinate | null {
 export function buildDailyRouteMarkers(events: (PlanEvent & { routeCarryOver?: boolean })[], places: Place[], destination?: string | null): MapMarker[] {
   const confirmed = buildMapMarkers(events, places);
   const confirmedIds = new Set(confirmed.flatMap((marker) => marker.events.map((event) => event.id)));
+  const confirmedCoordinates = confirmed.flatMap(marker => {
+    if (marker.latitude === null || marker.longitude === null) return [];
+    return [toWgs84({ latitude: marker.latitude, longitude: marker.longitude }, marker.coordinateSystem)];
+  });
+  const center = confirmedCoordinates.length
+    ? { latitude: median(confirmedCoordinates.map(point => point.latitude)), longitude: median(confirmedCoordinates.map(point => point.longitude)) }
+    : destinationReferenceCoordinate(destination);
   const numbered = numberPlanEvents(events);
   const markers: MapMarker[] = [...confirmed];
   for (const item of numbered) {
     if (confirmedIds.has(item.event.id)) continue;
-    const eventPoint = eventCoordinate(item.event);
+    const candidatePoint = eventCoordinate(item.event);
+    const crossCityTransport = item.event.type === "departure_transport" || item.event.type === "return_transport";
+    const dropOutlier = Boolean(candidatePoint && center && !crossCityTransport && !explicitlyNamedRemotePlace(item.event) && haversineKm(candidatePoint, center) > 25);
+    const eventPoint = dropOutlier ? null : candidatePoint;
     const reference = destinationReferenceCoordinate(item.event.locationName) ?? destinationReferenceCoordinate(item.event.title);
     markers.push({
       placeId: `illustration-${item.event.id}`,
       name: item.event.locationName || item.event.title,
       city: reference?.city ?? destination ?? "行程示意",
-      address: eventPoint ? "AI 建议位置 · 每日动线参考" : "尚无自身地理依据 · 仅按行程顺序显示",
+      address: dropOutlier ? "待核对具体位置 · 暂不在地图标点" : eventPoint ? "AI 建议位置 · 每日动线参考" : "尚无自身地理依据 · 仅按行程顺序显示",
       precision: "area_reference",
       coordinateSystem: "WGS84",
       illustrative: true,

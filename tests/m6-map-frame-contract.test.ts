@@ -22,8 +22,7 @@ describe("M6 screen map source presentation", () => {
 
   it("retains AI and area reference warnings without upgrading suggested coordinates", () => {
     const suggested = mapMarkerPresentation({ ...marker, illustrative: true, precision: "area_reference", confirmation: "user_confirmed" });
-    expect(suggested.title).toContain("建议位置");
-    expect(suggested.title).toContain("还没确认");
+    expect(suggested.title).toContain("AI 估算参考位置");
     expect(suggested.title).toContain("大致区域");
     expect(suggested.title).not.toContain("已确认");
     expect(suggested.className).toContain("serendipity-map-pin-area");

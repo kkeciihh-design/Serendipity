@@ -464,7 +464,7 @@ export function validatePlan(
     }
   }
 
-  warnings.push(...budgetWarnings(costs ?? derivePlanCosts(plan.events), snapshot), ...planScheduleWarnings(plan.events));
+  warnings.push(...budgetWarnings(costs ?? derivePlanCosts(plan.events), snapshot), ...planScheduleWarnings(plan.events, { pace: snapshot.pace }));
   errors.push(...validateTripHardTimes(plan.events, snapshot));
   const effortConstraints = effortConstraintsFromText(snapshot.constraints.join("；"));
   if (Object.keys(effortConstraints).length) for (const event of plan.events.filter(item => item.type === "activity")) {

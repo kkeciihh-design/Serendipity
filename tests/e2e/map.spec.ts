@@ -170,7 +170,8 @@ test("map loading timeout keeps the itinerary readable", async ({ page, request 
   const mapPanel = page.getByRole("region", { name: "地图定位", exact: true });
   await mapPanel.getByRole("heading", { name: "行程地点", exact: true }).scrollIntoViewIfNeeded();
   await mapPanel.locator('iframe[title="行程地点地图"]').scrollIntoViewIfNeeded();
-  await expect(mapPanel.getByText("地图加载太慢，地点安排不受影响，可以点「重试地图」。", { exact: true })).toBeVisible({ timeout: 25_000 });
+  await expect(mapPanel.getByText("当前免费国际底图加载较慢或不可用，行程示意图仍可查看。建议在偏好设置配置免费高德地图 Key。", { exact: true })).toBeVisible({ timeout: 25_000 });
+  await expect(mapPanel.getByRole("link", { name: "配置免费高德地图 Key", exact: true })).toHaveAttribute("href", "/settings#sources");
   await expect(mapPanel.getByRole("button", { name: "重试地图", exact: true })).toBeVisible();
   await expect(mapPanel.getByRole("button", { name: "定位：Example Museum", exact: true })).toBeVisible();
   expect(await prisma.planVersion.count({ where: { tripId: trip.id } })).toBe(1);

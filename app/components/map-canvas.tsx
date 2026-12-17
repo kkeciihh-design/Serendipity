@@ -59,7 +59,7 @@ export function MapCanvas({ markers, routes = [], focusEventId, highlightedEvent
   useEffect(() => {
     if (isEmpty || diagramOnly || !activated) return;
     frameTimer.current = setTimeout(() => {
-      setError("地图加载太慢，地点安排不受影响，可以点「重试地图」。");
+      setError("地图加载较慢，行程示意图仍可查看。请检查地图服务设置或重试。");
       onReady?.(false);
     }, 20_000);
     return () => { if (frameTimer.current) clearTimeout(frameTimer.current); };
@@ -116,9 +116,9 @@ export function MapCanvas({ markers, routes = [], focusEventId, highlightedEvent
             {activated && <iframe ref={frame} key={attempt} title={title ?? (preview ? "地图预览" : "行程地点地图")} src={frameUrl} className="absolute inset-0 size-full" referrerPolicy="strict-origin-when-cross-origin" />}
             {!ready && !error && <div aria-hidden data-review-loading={activated || undefined} className="absolute inset-0 grid place-items-center bg-sunken transition-opacity duration-(--dur-base) delay-(--delay-loading) starting:opacity-0 motion-reduce:transition-none"><MapPin className="size-(--icon-lg) text-ink-disabled" /></div>}
             {error && markers.length > 0 && <div className="absolute inset-0">{diagram}</div>}
-            {error && <div role="alert" className="absolute inset-x-(--space-3) bottom-(--space-3) z-(--z-raised) flex flex-wrap items-center justify-between gap-(--space-2) rounded-lg border border-danger-line bg-danger-bg px-(--space-3) py-(--space-2) text-small text-danger"><span>{error}</span><div className="flex flex-wrap items-center gap-(--space-2)"><Link href="/settings#map-settings" className="btn-secondary">切换高德地图</Link><button type="button" className="btn-secondary" onClick={retry}>重试地图</button></div></div>}
+            {error && <div role="alert" className="absolute inset-x-(--space-3) bottom-(--space-3) z-(--z-raised) flex flex-wrap items-center justify-between gap-(--space-2) rounded-lg border border-danger-line bg-danger-bg px-(--space-3) py-(--space-2) text-small text-danger"><span>{error}</span><div className="flex flex-wrap items-center gap-(--space-2)"><Link href="/settings#sources" className="btn-secondary">配置免费高德地图 Key</Link><button type="button" className="btn-secondary" onClick={retry}>重试地图</button></div></div>}
           </>}
     </div>
-    {unlocatedCount > 0 && <p className="mt-(--space-2) text-caption text-ink-tertiary">{unlocatedCount} 个地方还没定位，没画在地图上。</p>}
+    {unlocatedCount > 0 && <section className="mt-(--space-2) rounded-lg bg-sunken p-(--space-3) text-caption text-ink-tertiary" aria-label="尚未定位的地点"><p>{unlocatedCount} 个地方还没定位，没画在地图上。可以直接用高德地图查看。</p><ul className="mt-(--space-1) grid gap-(--space-1)">{markers.filter(marker => !isGeographicMapMarker(marker)).map(marker => <li key={marker.placeId} className="flex flex-wrap items-center justify-between gap-(--space-2)"><span>{marker.name}</span><a href={`https://www.amap.com/search?query=${encodeURIComponent(`${marker.city} ${marker.name}`)}`} target="_blank" rel="noopener noreferrer" className="text-accent underline">高德查看</a></li>)}</ul></section>}
   </div>;
 }

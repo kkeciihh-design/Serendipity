@@ -52,6 +52,30 @@ describe("generated daily route illustrations", () => {
     expect(selected.illustrative).toBeUndefined();
   });
 
+  it("drops AI coordinates more than 25 km from Suzhou while keeping plausible city points", () => {
+    const source = events("苏州").slice(0, 2);
+    Object.assign(source[0], { title: "平江路漫步", locationName: "平江路", latitude: 31.31, longitude: 120.59, coordinateSystem: "WGS84" as const });
+    Object.assign(source[1], { title: "午餐", locationName: "合成餐厅", latitude: 31.39, longitude: 120.98, coordinateSystem: "WGS84" as const });
+    const markers = buildDailyRouteMarkers(source, [], "苏州");
+    expect(markers.find(marker => marker.events[0].id === source[0].id)).toMatchObject({ latitude: 31.31, longitude: 120.59, geographic: true, illustrative: true });
+    expect(markers.find(marker => marker.events[0].id === source[1].id)).toMatchObject({
+      latitude: null, longitude: null, geographic: false, illustrative: true,
+      address: "待核对具体位置 · 暂不在地图标点",
+    });
+  });
+
+  it("keeps a far coordinate from a real selected map source", () => {
+    const source = { ...events("苏州")[0], placeId: "confirmed-far" };
+    const place: Place = {
+      id: "confirmed-far", provider: "osm", poiId: "node:confirmed-far", name: "昆山来源地点", city: "昆山市", district: "", address: "来源地址", adcode: "", category: "amenity",
+      coordinateSystem: "WGS84", latitude: 31.39, longitude: 120.98, precision: "poi", confirmation: "source_resolved", confirmedAt: null,
+      retrievedAt: new Date().toISOString(), source: "OpenStreetMap / Nominatim",
+    };
+    const marker = buildDailyRouteMarkers([source], [place], "苏州")[0];
+    expect(marker).toMatchObject({ placeId: place.id, latitude: place.latitude, longitude: place.longitude });
+    expect(marker.illustrative).toBeUndefined();
+  });
+
   it("preserves searched navigation geometry and fills missing adjacent links as illustrations", () => {
     const source = events().slice(0, 3).sort((a, b) => a.startTime.localeCompare(b.startTime));
     const markers = buildDailyRouteMarkers(source, [], "九寨沟");

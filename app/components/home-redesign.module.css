@@ -3827,4 +3827,7 @@
   }
   .promptRail::-webkit-scrollbar { display: none; }
   .promptRail button { flex: 0 0 auto; min-height: var(--touch-min); padding: 7px 10px; white-space: nowrap; scroll-snap-align: start; }
+  .slice img { object-position: center 44%; filter: brightness(1.08) saturate(1.05); }
+  .slice:nth-child(4) img { object-position: center 48%; }
+  .slice { background: rgba(255,255,255,.94); }
 }

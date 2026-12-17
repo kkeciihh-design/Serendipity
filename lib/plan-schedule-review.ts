@@ -2,10 +2,10 @@ import { formatPlanDate, planEventEnd, planEventStart, type PlanEvent } from "./
 
 const stationName = (name: string) => name.normalize("NFKC").replace(/\s|火车|高铁|铁路/g, "")
   .replace(/(?:t\d+|第?[一二三四\d]+号?)?航站楼|t\d+/gi, "").replace(/(?:方向|站)$/, "");
-export const isScheduleReviewWarning = (message: string) => /\(SCHEDULE_(?:DAY_GAP|EARLY_ARRIVAL)\)$/.test(message);
+export const isScheduleReviewWarning = (message: string) => /\(SCHEDULE_(?:DAY_GAP|EARLY_ARRIVAL|LONG_COMMUTE)\)$/.test(message);
 
 /** Read timestamps only; this check neither fills gaps nor moves any node. */
-export function planScheduleWarnings(events: PlanEvent[]): string[] {
+export function planScheduleWarnings(events: PlanEvent[], options?: { pace?: "relaxed" | "balanced" | "packed" | null }): string[] {
   const sorted = [...events].sort((a, b) => +planEventStart(a) - +planEventStart(b));
   const warnings: string[] = [];
   let previous: PlanEvent | undefined;
@@ -24,20 +24,41 @@ export function planScheduleWarnings(events: PlanEvent[]): string[] {
     const target = stationName(location);
     // Use the last actual access transfer, allowing a meal/rest between arrival
     // and departure. A transfer leaving this station is not an arrival there.
-    const arrival = sorted.filter(event => {
+    let arrival = sorted.filter(event => {
       if (event.ticketTimingPending || event.type !== "local_transport" || +planEventEnd(event) > +planEventStart(departure)) return false;
       if (event.ticketAccessForEventId) return event.ticketAccessForEventId === departure.id;
       const route = event.title.split(/前往|到达|抵达|返回|至|到|→/);
       const destination = route.length > 1 ? route.at(-1)! : event.locationName ?? "";
       return stationName(destination) === target;
     }).sort((a, b) => +planEventEnd(a) - +planEventEnd(b)).at(-1);
+    const preceding = sorted.filter(event => !event.ticketTimingPending && event.id !== departure.id && +planEventEnd(event) <= +planEventStart(departure))
+      .sort((a, b) => +planEventEnd(a) - +planEventEnd(b)).at(-1);
+    const preparationAtStation = preceding?.type === "preparation" && [preceding.locationName ?? "", preceding.title]
+      .some(name => stationName(name).includes(target) || target.includes(stationName(name)));
+    if (preparationAtStation) arrival = preceding;
     if (!arrival) continue;
     // If the itinerary leaves the terminal again, the earlier visit is not the
     // final arrival for this departure. Do not infer travel from prose.
     if (sorted.some(event => event.type === "local_transport" && +planEventStart(event) >= +planEventEnd(arrival)
       && +planEventEnd(event) <= +planEventStart(departure) && event.id !== arrival.id)) continue;
-    const early = (+planEventStart(departure) - +planEventEnd(arrival)) / 60_000;
-    if (early > 90) warnings.push(`第 ${departure.dayNumber} 天 ${arrival.endTime} 到达${location}，距 ${departure.startTime} 发车/起飞提前 ${early} 分钟，超过 90 分钟，请复核到站时间。(SCHEDULE_EARLY_ARRIVAL)`);
+    const arrivalAt = preparationAtStation ? planEventStart(arrival) : planEventEnd(arrival);
+    const early = (+planEventStart(departure) - +arrivalAt) / 60_000;
+    const arrivalTime = preparationAtStation ? arrival.startTime : arrival.endTime;
+    if (early > 90) warnings.push(`第 ${departure.dayNumber} 天 ${arrivalTime} 到达${location}，距 ${departure.startTime} 发车/起飞提前 ${early} 分钟，超过 90 分钟，请复核到站时间。(SCHEDULE_EARLY_ARRIVAL)`);
+  }
+  if (options?.pace === "relaxed") {
+    const days = new Map<number, PlanEvent[]>();
+    for (const event of sorted.filter(item => item.type === "local_transport" && !item.ticketTimingPending)) {
+      const day = days.get(event.dayNumber) ?? [];
+      day.push(event);
+      days.set(event.dayNumber, day);
+      const minutes = (+planEventEnd(event) - +planEventStart(event)) / 60_000;
+      if (minutes > 90) warnings.push(`第 ${event.dayNumber} 天单程市内/周边通勤 ${Math.round(minutes)} 分钟，超过 90 分钟，与轻松节奏不符，建议就近调整或考虑在远郊住一晚。(SCHEDULE_LONG_COMMUTE)`);
+    }
+    for (const [dayNumber, transports] of days) {
+      const total = transports.reduce((sum, event) => sum + (+planEventEnd(event) - +planEventStart(event)) / 60_000, 0);
+      if (total > 150) warnings.push(`第 ${dayNumber} 天市内/周边通勤累计 ${Math.round(total)} 分钟，超过 150 分钟，与轻松节奏不符，建议就近调整或考虑在远郊住一晚。(SCHEDULE_LONG_COMMUTE)`);
+    }
   }
   return warnings;
 }

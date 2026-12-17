@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import fixture from "./fixtures/staged-fifth-report.json";
 import { normalizePlanChineseCopy, normalizePlanOutput, planContentSchema, planPendingItemSchema, type PlanEvent, type PlanPendingItem } from "../lib/plan";
 import { planValidationStatus, planWarningLevel } from "../lib/plan-review-level";
-import { planScheduleWarnings } from "../lib/plan-schedule-review";
+import { isScheduleReviewWarning, planScheduleWarnings } from "../lib/plan-schedule-review";
 import { normalizeStagedGuidance } from "../lib/plan-staged-guidance";
 import { mergeStagedPending } from "../lib/plan-staged-pending";
 import { finalizeStagedPlan } from "../lib/plan-generation-merge";
@@ -59,6 +59,24 @@ describe("fifth report final code-only replay", () => {
   it.each([["17:00", false], ["16:59", true]] as const)("uses strict >90 minutes at %s", (arrival, warned) => {
     const warnings = planScheduleWarnings([event("a", "local_transport", "16:00", arrival), event("b", "return_transport", "18:30", "22:00")]);
     expect(warnings.some(w => w.includes("SCHEDULE_EARLY_ARRIVAL"))).toBe(warned);
+  });
+
+  it("warns when relaxed-pace local transport exceeds a one-way or daily limit", () => {
+    const single = [event("ride", "local_transport", "08:00", "09:31")];
+    expect(planScheduleWarnings(single, { pace: "relaxed" }).join("\n")).toContain("单程市内/周边通勤 91 分钟");
+    const daily = [event("ride-a", "local_transport", "08:00", "09:20"), event("ride-b", "local_transport", "10:00", "11:11")];
+    expect(planScheduleWarnings(daily, { pace: "relaxed" }).join("\n")).toContain("通勤累计 151 分钟");
+    expect(planScheduleWarnings(single, { pace: "balanced" }).some(w => w.includes("SCHEDULE_LONG_COMMUTE"))).toBe(false);
+    expect(isScheduleReviewWarning("长途通勤与轻松节奏不符。(SCHEDULE_LONG_COMMUTE)")).toBe(true);
+  });
+
+  it("recognizes a matching station preparation before the return train", () => {
+    const warnings = planScheduleWarnings([
+      event("station-prep", "preparation", "14:00", "14:30", { title: "长沙南站取行李", locationName: "长沙南站" }),
+      event("return", "return_transport", "18:30", "22:00", { locationName: "长沙南站" }),
+    ]);
+    expect(warnings).toContainEqual(expect.stringContaining("14:00 到达长沙南站"));
+    expect(warnings.some(w => w.includes("SCHEDULE_EARLY_ARRIVAL"))).toBe(true);
   });
 
   it("handles a flight after midnight and terminal aliases with actual timestamps", () => {

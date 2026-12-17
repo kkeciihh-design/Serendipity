@@ -8,7 +8,7 @@
 .map-frame-arrival { display: inline-flex; align-items: center; gap: var(--space-1); padding: var(--space-1) var(--space-3); border: 1px solid var(--stage-line); border-radius: var(--radius-full); background: var(--glass-dark-bg); backdrop-filter: var(--glass-dark-filter); box-shadow: var(--elev-3); color: var(--stage-fg); font-size: var(--fs-caption); }
 .serendipity-map-pin { display: grid; place-items: center; box-sizing: border-box; padding-inline: var(--space-1); border: 2px solid var(--bg-surface); border-radius: var(--radius-full); background: var(--accent); color: var(--accent-fg); font: var(--fw-semibold) var(--fs-small)/1 var(--ff-sans); font-variant-numeric: tabular-nums; box-shadow: var(--elev-1); transition: scale var(--dur-fast) var(--ease-standard), box-shadow var(--dur-fast) var(--ease-standard); }
 .serendipity-map-pin-source-resolved { background: var(--warning-solid); }
-.serendipity-map-pin-ai-suggested { border: 2px dashed var(--accent); background: var(--bg-surface); color: var(--accent); }
+.serendipity-map-pin-ai-suggested { border: 2px dashed var(--accent); background: var(--bg-surface); color: var(--accent); opacity: .78; }
 .serendipity-map-pin-unconfirmed { border: 2px dashed var(--fg-tertiary); background: var(--bg-surface); color: var(--fg-secondary); }
 .serendipity-map-pin-area { border-radius: var(--radius-md); }
 .serendipity-map-pin-amap { width: max-content; min-width: var(--control-h-sm); height: var(--control-h-sm); }
