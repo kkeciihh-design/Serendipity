@@ -25,7 +25,9 @@ if ((host === "127.0.0.1" || host === "::1") && !env.SERENDIPITY_PUBLIC_ORIGIN &
   env.SERENDIPITY_LOCAL_PORT = port;
 }
 const server = spawn(process.execPath, [
-  path.resolve("node_modules/next/dist/bin/next"), mode, "--hostname", host, "--port", port,
+  path.resolve("node_modules/next/dist/bin/next"), mode,
+  ...(mode === "dev" ? ["--webpack"] : []),
+  "--hostname", host, "--port", port,
 ], { env, stdio: "inherit", windowsHide: true });
 for (const signal of ["SIGINT", "SIGTERM"]) {
   process.on(signal, () => server.kill(signal));

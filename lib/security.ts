@@ -6,26 +6,30 @@ import { getDataDirectory } from "./data-directory";
 const SECURITY_KEY_SIZE = 64;
 
 type PrismaGlobal = typeof globalThis & {
-  serendipitySecurityKey?: Buffer;
+  serendipitySecurityKeys?: Map<string, Buffer>;
 };
 
 const prismaGlobal = globalThis as PrismaGlobal;
 
 function readSecurityKey() {
-  if (prismaGlobal.serendipitySecurityKey) {
-    return prismaGlobal.serendipitySecurityKey;
+  const dataDirectory = getDataDirectory();
+  const keyPath = path.join(dataDirectory, "security.key");
+  const securityKeys =
+    prismaGlobal.serendipitySecurityKeys ??
+    (prismaGlobal.serendipitySecurityKeys = new Map());
+  const cachedKey = securityKeys.get(keyPath);
+  if (cachedKey) {
+    return cachedKey;
   }
 
-  const dataDirectory = getDataDirectory();
   fs.mkdirSync(dataDirectory, { recursive: true });
-  const keyPath = path.join(dataDirectory, "security.key");
 
   if (fs.existsSync(keyPath)) {
     const existingKey = fs.readFileSync(keyPath);
     if (existingKey.length !== SECURITY_KEY_SIZE) {
       throw new Error("本机安全材料长度不正确。");
     }
-    prismaGlobal.serendipitySecurityKey = existingKey;
+    securityKeys.set(keyPath, existingKey);
     return existingKey;
   }
 
@@ -38,7 +42,7 @@ function readSecurityKey() {
     // remains the primary access boundary.
   }
 
-  prismaGlobal.serendipitySecurityKey = newKey;
+  securityKeys.set(keyPath, newKey);
   return newKey;
 }
 
@@ -118,6 +122,14 @@ function sign(value: string) {
     .digest("base64url");
 }
 
+function verifySignature(value: string, signature: string) {
+  const expected = Buffer.from(sign(value), "utf8");
+  const actual = Buffer.from(signature, "utf8");
+  return (
+    actual.length === expected.length && crypto.timingSafeEqual(actual, expected)
+  );
+}
+
 export function createSessionToken(expiresInMilliseconds: number) {
   const payload = {
     scope: "settings",
@@ -135,7 +147,7 @@ export function verifySessionToken(token: string | null | undefined) {
   }
 
   const [encoded, signature] = token.split(".");
-  if (!encoded || !signature || sign(encoded) !== signature) {
+  if (!encoded || !signature || !verifySignature(encoded, signature)) {
     return false;
   }
 
@@ -172,7 +184,7 @@ export function verifySignedPayload<T extends Record<string, unknown>>(
   }
 
   const [encoded, signature] = token.split(".");
-  if (!encoded || !signature || sign(encoded) !== signature) {
+  if (!encoded || !signature || !verifySignature(encoded, signature)) {
     return null;
   }
 
