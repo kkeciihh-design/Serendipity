@@ -25,6 +25,7 @@ import { PlanTimeline } from "./plan-timeline";
 import { QuickReplanBar } from "./quick-replan-bar";
 import type { MapLinkTarget } from "./plan-map";
 import { TripBottomNav } from "./trip-bottom-nav";
+import { tripExportFormats } from "./trip-export-nav";
 import { useAdvisories } from "./advisory-panel";
 import { PlanCompanion } from "./plan-companion";
 import type { Place } from "@/lib/places";
@@ -54,7 +55,7 @@ const PlanBudget = dynamic(() => import("./plan-budget").then(module => module.P
 const PlanMap = dynamic(() => import("./plan-map").then(module => module.PlanMap), { loading: panelLoading("地图") });
 const ChecklistPanel = dynamic(() => import("./checklist-panel").then(module => module.ChecklistPanel), { loading: panelLoading("出发前清单") });
 const viewTabs = [
-  ["timeline", "杂志行程"], ["map", "等高线轨迹"], ["budget", "预算与装备"], ["checklist", "行前准备"],
+  ["timeline", "每日行程"], ["map", "路线地图"], ["budget", "预算估算"], ["checklist", "行前准备"],
 ] as const;
 const noEvents: PlanEvent[] = [];
 
@@ -99,6 +100,8 @@ export function PlanOverview({
   selectedVersionNumber,
   requestState,
   onOpenRequirements,
+  onViewChange,
+  refinementSuppressed = false,
   onPlanGenerated,
   onRequestChange,
   onTripChange,
@@ -114,6 +117,8 @@ export function PlanOverview({
   selectedVersionNumber: number | null;
   requestState: PlanRequestState;
   onOpenRequirements?: () => void;
+  onViewChange?: (view: PlanView) => void;
+  refinementSuppressed?: boolean;
   onPlanGenerated?: () => void;
   onRequestChange?: (request: TripRequestClient) => void;
   onTripChange?: (trip: PlanningTrip) => void;
@@ -138,6 +143,7 @@ export function PlanOverview({
   const displayPlan = previewPlan ?? selectedPlan;
   const days = useMemo(() => displayPlan ? buildPlanOverviewDays(displayPlan.events, displayPlan.requestSnapshot) : [], [displayPlan]);
   const { view: activeTab, dayNumber: selectedDayNumber, eventId: selectedEventId, setView: setActiveTab, setDay: setSelectedDayNumber, selectEvent, clearEvent } = usePlanLocation(days, displayPlan?.events ?? noEvents, initialSearch);
+  useEffect(() => { onViewChange?.(activeTab); }, [activeTab, onViewChange]);
   const history = planHistory ?? plans;
   const currentVersionNumber = Math.max(currentPlan?.versionNumber ?? 0, ...savedVersionHistory.map(plan => plan.versionNumber)) || null;
   const versionHistory = [...new Map(
@@ -521,7 +527,7 @@ export function PlanOverview({
               </div>
               <div className={styles.toolbar}>
                 <button type="button" onClick={() => void generatePlan()} disabled={!canGenerate} className={styles.toolbarButton}><Sparkles aria-hidden="true" className="size-4" />{isGenerating ? "正在生成…" : "重新生成"}</button>
-                <details name="trip-plan-actions" data-toolbar-menu className={styles.versionMenu}><summary>导出 <ChevronDown aria-hidden="true" className="size-4" /></summary><div className={styles.versionOptions}><a href={`/trips/${tripId}/mobile`}>HTML 一页版<span>适合网页与离线阅读</span></a><a href={`/trips/${tripId}/image`}>PNG 旅行长图<span>保存为图片</span></a><a href={`/trips/${tripId}/pdf`}>PDF 旅行手册<span>适合打印与分享</span></a><a href={`/trips/${tripId}/text`}>Markdown 文本<span>纯文字与路线摘要</span></a></div></details>
+                <details name="trip-plan-actions" data-toolbar-menu className={styles.versionMenu}><summary>导出 <ChevronDown aria-hidden="true" className="size-4" /></summary><div className={styles.versionOptions}>{tripExportFormats.map(([format, label, , description]) => <a key={format} href={`/trips/${tripId}/${format}`}>{label}<span>{description}</span></a>)}</div></details>
                 {displayPlan.isCurrent && <Link href={`/trips/${tripId}/execute`} className={styles.primaryAction}>开始旅行</Link>}
               </div>
             </div>
@@ -544,7 +550,7 @@ export function PlanOverview({
                 className={styles.viewTabs}
               >
                 {viewTabs.map(([view, label], index) => <button key={view} type="button" role="tab"
-                  id={`plan-tab-${view}`} aria-label={view === "timeline" ? "每日行程" : view === "map" ? "地图路线" : view === "budget" ? "预算估算" : undefined} aria-controls={`plan-panel-${view}`} aria-selected={activeTab === view}
+                  id={`plan-tab-${view}`} aria-label={label} aria-controls={`plan-panel-${view}`} aria-selected={activeTab === view}
                   tabIndex={activeTab === view ? 0 : -1}
                   onClick={() => setActiveTab(view)} onKeyDown={event => {
                     if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
@@ -566,7 +572,7 @@ export function PlanOverview({
                 </div>
                 {activeTab === "timeline" && <PlanCompanion plan={displayPlan} day={selectedDay} selectedEventId={selectedEventId} highlightedEventId={hoveredEventId} onEventHover={setHoveredEventId} advisories={advisoryData} onEventSelect={handleCompanionSelect} onMap={() => setActiveTab("map")} onBudget={() => setActiveTab("budget")} onAdvisories={openAdvisories} />}
               </div> : null}
-              {displayPlan.isCurrent ? <QuickReplanBar tripId={tripId} plan={displayPlan} requestState={requestState} onSaved={handlePlanSaved} /> : null}
+              {displayPlan.isCurrent ? <div hidden={refinementSuppressed}><QuickReplanBar tripId={tripId} plan={displayPlan} requestState={requestState} onSaved={handlePlanSaved} /></div> : null}
             </div>
             <div id="plan-panel-budget" className="plan-budget-panel" hidden={activeTab !== "budget"} role="tabpanel" aria-labelledby="plan-tab-budget" tabIndex={0}>
               {hasOpenedBudget || activeTab === "budget" ? (

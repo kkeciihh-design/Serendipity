@@ -300,7 +300,7 @@ export function TripRequestWorkspace({
         placeholder="说说想去哪里、想怎么玩……"
         className="field-control mt-2 w-full resize-y"
       />
-      <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
+      <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-7">
         <label className="min-w-0 text-label text-ink-secondary">
           目的地
           <input className="field-control mt-1 w-full min-w-0" value={snapshot.destination ?? ""} onChange={(event) => updateDestination(event.target.value)} maxLength={120} />
@@ -330,11 +330,8 @@ export function TripRequestWorkspace({
             <option value="packed">紧凑</option>
           </select>
         </label>
-      </div>
-
-      <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 text-small text-ink-secondary">
-        <label className="flex items-center gap-2 whitespace-nowrap">预算口径
-          <select aria-label="预算口径" className="field-control" value={budgetScope} onChange={event => {
+        <label className="min-w-0 text-label text-ink-secondary">预算口径
+          <select aria-label="预算口径" className="field-control mt-1" value={budgetScope} onChange={event => {
             editGeneration.current++;
             setScopeEdit(event.target.value === "per_person" ? "per_person" : "total");
             setChoice(null);
@@ -343,6 +340,9 @@ export function TripRequestWorkspace({
             <option value="per_person">人均</option>
           </select>
         </label>
+      </div>
+
+      <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-small text-ink-secondary">
         {amount !== null && <span aria-live="polite">
           {budgetScope === "per_person" ? "每人 " + formatMoney(amount) + " 元，" : ""}
           {budgetScope === "per_person" && !snapshot.travelerCount ? "人数待定" : "全程目标 " + formatMoney(total) + " 元"}

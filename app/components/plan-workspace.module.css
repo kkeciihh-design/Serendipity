@@ -184,7 +184,7 @@
 
 /* Magazine itinerary: lighter rhythm, restrained ocean accents and generous breathing room. */
 .editorialWorkspace { position:relative; z-index:1; color:#0f172a; }
-.editorialWorkspace .viewTabs { gap:4px; padding:4px; border:1px solid rgba(15,23,42,.07); border-radius:999px; background:rgba(255,255,255,.68); backdrop-filter:blur(18px); }
+.editorialWorkspace .viewTabs { width:fit-content; max-width:100%; gap:4px; padding:4px; border:1px solid rgba(15,23,42,.07); border-radius:999px; background:rgba(255,255,255,.68); backdrop-filter:blur(18px); }
 .editorialWorkspace .viewTabs > button { padding-inline:16px; border-radius:999px; color:#475569; font-size:13px; }
 .editorialWorkspace .viewTabs > button[aria-selected="true"] { background:#eaf7fb; color:#0369a1; box-shadow:0 0 0 1px rgba(14,165,233,.12) inset; }
 .editorialWorkspace .workspaceSidebar { margin-block:0 16px; border:0; }

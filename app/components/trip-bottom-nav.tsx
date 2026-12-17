@@ -11,7 +11,7 @@ export function TripBottomNav({ tripId, active, onSelect }: { tripId: string; ac
       return onSelect ? <button key={view} type="button" className={style} aria-current={active === view ? "page" : undefined} onClick={() => onSelect(view)}>{content}</button>
         : <Link key={view} className={style} href={`/trips/${tripId}?view=${view}#plan-views`}>{content}</Link>;
     })}
-      <Link className="relative flex min-h-(--bottom-nav-h) flex-col items-center justify-center gap-0.5 text-caption font-medium text-ink-tertiary transition-colors active:bg-pressed" href={`/trips/${tripId}/text`}><Download aria-hidden="true" className="size-5" />导出</Link>
+      <Link className="relative flex min-h-(--bottom-nav-h) flex-col items-center justify-center gap-0.5 text-caption font-medium text-ink-tertiary transition-colors active:bg-pressed" href={`/trips/${tripId}/mobile`}><Download aria-hidden="true" className="size-5" />导出</Link>
     </div>
   </nav>;
 }

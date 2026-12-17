@@ -1,6 +1,7 @@
 import { tripPageMetadata } from "@/lib/trip-page-metadata";
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }) { return tripPageMetadata((await params).id, ""); }
 import Link from "next/link";
+import { Ellipsis } from "lucide-react";
 import { notFound } from "next/navigation";
 import { requirePageAppAccess } from "@/lib/page-access";
 import { TripEditor } from "@/app/components/trip-editor";
@@ -79,7 +80,12 @@ export default async function TripDetailPage({
               </div>
               <div className="flex shrink-0 items-center gap-1.5 sm:gap-2.5">
                 <Link href="/" className="relative inline-flex h-(--control-h-sm) items-center whitespace-nowrap px-2 text-small text-stage-fg-secondary hover:text-stage-fg before:absolute before:-inset-1.5">返回首页</Link>
-                <TripDeleteButton tripId={trip.id} tripTitle={displayTitle} className={`${editorStyles.detailDeleteAction} relative inline-flex h-(--control-h-sm) items-center gap-1.5 whitespace-nowrap rounded-full px-2 text-small text-stage-fg-tertiary hover:bg-stage-fill hover:text-stage-fg before:absolute before:-inset-1.5`} />
+                <details className={editorStyles.moreMenu}>
+                  <summary aria-label="更多旅行操作"><Ellipsis aria-hidden="true" size={20} /><span className="sr-only">更多</span></summary>
+                  <div className={editorStyles.moreOptions}>
+                    <TripDeleteButton tripId={trip.id} tripTitle={displayTitle} className={editorStyles.detailDeleteAction} />
+                  </div>
+                </details>
               </div>
             </nav>
           }

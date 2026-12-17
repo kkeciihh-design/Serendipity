@@ -3129,11 +3129,11 @@
   
   
   
-  background:#fff;
+  background-color:#fff;
   
   
   
-  padding:5px;
+  padding:5px calc(var(--space-3) * 2 + 1rem) 5px 8px;
   
   
   

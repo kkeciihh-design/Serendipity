@@ -22,6 +22,7 @@ import { tripDisplayTitle } from "@/lib/trip-title";
 import { getTripHardTimeConstraints } from "@/lib/trip-hard-constraints";
 import type { GalleryPhoto } from "@/lib/destination-gallery";
 import type { PlanVersionSummaryClient } from "@/lib/plan-history";
+import { readPlanLocation, type PlanView } from "@/lib/plan-view-state";
 import styles from "./trip-editor.module.css";
 import { TopoMapCanvas } from "./topo-map-canvas";
 import {
@@ -84,6 +85,8 @@ export function TripEditor({
   const router = useRouter();
   // Entry URLs and incomplete AI runs must never open the detailed editor.
   const [requirementsOpen, setRequirementsOpen] = useState(false);
+  const [activeView, setActiveView] = useState<PlanView>(() => readPlanLocation(new URLSearchParams(initialSearch), [], []).view);
+  const [quoteExpanded, setQuoteExpanded] = useState(false);
   const [isEditingTitle, setIsEditingTitle] = useState(false);
   const requirementsToggleRef = useRef<HTMLButtonElement>(null);
   const [planningNoticeDismissed, setPlanningNoticeDismissed] = useState(false);
@@ -231,7 +234,7 @@ export function TripEditor({
 
   return (
     <>
-      <header className={`${styles.compactHeader} ${styles.editorialHeader}`} data-testid="compact-trip-header" data-surface="stage">
+      <header className={`${styles.compactHeader} ${styles.editorialHeader}`} data-testid="compact-trip-header" data-surface="stage" data-compact={activeView !== "timeline"}>
         {coverPhoto ? (
           <div className={styles.compactCoverMedia} aria-hidden="true">
             <Image fill preload sizes="100vw" src={coverPhoto.src} alt="" className="object-cover" style={{ objectPosition: coverPhoto.position }} />
@@ -248,7 +251,10 @@ export function TripEditor({
                 {displayTitle}<PencilLine aria-hidden="true" className="size-4 shrink-0 text-stage-fg-tertiary group-hover:text-stage-fg" />
               </button>
             </h1>
-            {originalQuote && originalQuote !== displayTitle ? <blockquote className={styles.compactQuote} title={originalQuote} aria-label="出发灵感" data-testid="trip-original-quote">“{originalQuote}”</blockquote> : null}
+            {originalQuote && originalQuote !== displayTitle ? <div className={styles.quoteArea}>
+              <blockquote id="trip-original-quote" className={styles.compactQuote} data-expanded={quoteExpanded} title={originalQuote} aria-label="出发灵感" data-testid="trip-original-quote">“{originalQuote}”</blockquote>
+              {originalQuote.length > 64 ? <button type="button" className={styles.quoteToggle} aria-expanded={quoteExpanded} aria-controls="trip-original-quote" onClick={() => setQuoteExpanded(value => !value)}>{quoteExpanded ? "收起原话" : "展开原话"}</button> : null}
+            </div> : null}
 
             <span aria-label="行程概要" className={styles.compactTags}>
               <span><MapPin aria-hidden="true" size={14} className="shrink-0" />{summarySnapshot?.destination ?? "目的地待补充"}</span>
@@ -341,6 +347,8 @@ export function TripEditor({
         planHistory={planHistory}
         selectedVersionNumber={selectedVersionNumber}
         requestState={requestState}
+        onViewChange={setActiveView}
+        refinementSuppressed={requirementsOpen || isEditingTitle}
         onRequestChange={handleRequestChange}
         onTripChange={handleTripChange}
         onOpenRequirements={openRequirements}
