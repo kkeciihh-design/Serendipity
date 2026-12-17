@@ -46,13 +46,13 @@ type SearchConfigurationSnapshot = {
 
 type AiPresetId = "deepseek" | "kimi" | "qwen" | "siliconflow" | "openai" | "anthropic" | "custom";
 const aiPresets = [
-  { id: "deepseek", label: "DeepSeek", note: "DeepSeek Flash", provider: "openai-chat-completions", baseUrl: "https://api.deepseek.com", model: "deepseek-flash" },
-  { id: "kimi", label: "Kimi", note: "月之暗面 · K3.1 Pro", provider: "openai-chat-completions", baseUrl: "https://api.moonshot.ai/v1", model: "kimi-k3.1-pro" },
-  { id: "qwen", label: "通义千问", note: "Qwen 4 Max", provider: "openai-chat-completions", baseUrl: "https://dashscope.aliyuncs.com/compatible-mode/v1", model: "qwen4-max" },
-  { id: "siliconflow", label: "硅基流动", note: "DeepSeek V4.1 Flash", provider: "openai-chat-completions", baseUrl: "https://api.siliconflow.cn/v1", model: "deepseek-ai/DeepSeek-V4.1-Flash" },
-  { id: "openai", label: "OpenAI", note: "GPT-6.2 Sol", provider: "openai-responses", baseUrl: "https://api.openai.com/v1", model: "gpt-6.2-sol" },
-  { id: "anthropic", label: "Anthropic", note: "Claude Sonnet 5.5", provider: "anthropic-messages", baseUrl: "https://api.anthropic.com", model: "claude-sonnet-5-5" },
-  { id: "custom", label: "自定义 / 本地模型", note: "本地 OpenAI 兼容示例", provider: "openai-chat-completions", baseUrl: "http://127.0.0.1:1234/v1", model: "local-model" },
+  { id: "deepseek", label: "DeepSeek", note: "DeepSeek Chat", provider: "openai-chat-completions", baseUrl: "https://api.deepseek.com", model: "deepseek-chat" },
+  { id: "kimi", label: "Kimi", note: "月之暗面 · 国内站", provider: "openai-chat-completions", baseUrl: "https://api.moonshot.cn/v1", model: "moonshot-v1-auto" },
+  { id: "qwen", label: "通义千问", note: "阿里云百炼 · Qwen Plus", provider: "openai-chat-completions", baseUrl: "https://dashscope.aliyuncs.com/compatible-mode/v1", model: "qwen-plus" },
+  { id: "siliconflow", label: "硅基流动", note: "硅基流动 · DeepSeek V3", provider: "openai-chat-completions", baseUrl: "https://api.siliconflow.cn/v1", model: "deepseek-ai/DeepSeek-V3" },
+  { id: "openai", label: "OpenAI", note: "OpenAI · GPT-4.1 mini", provider: "openai-responses", baseUrl: "https://api.openai.com/v1", model: "gpt-4.1-mini" },
+  { id: "anthropic", label: "Anthropic", note: "Claude Sonnet 4.5", provider: "anthropic-messages", baseUrl: "https://api.anthropic.com", model: "claude-sonnet-4-5" },
+  { id: "custom", label: "自定义 / 本地模型", note: "自定义或本地兼容服务", provider: "openai-chat-completions", baseUrl: "http://127.0.0.1:1234/v1", model: "local-model" },
 ] as const satisfies ReadonlyArray<{
   id: AiPresetId;
   label: string;
@@ -649,7 +649,7 @@ export function SettingsWorkspace({
           {selectedAiPreset === "custom"
             ? "已填入本机 OpenAI 兼容服务示例；如使用其他模型，请修改服务地址和模型名。"
             : selectedAiPreset
-              ? "服务地址、连接方式和推荐模型已填好。通常只需粘贴 API Key，再点测试连接。"
+              ? "服务地址、连接方式和推荐模型已填好。通常只需粘贴 API Key，再点测试连接。如需换其他型号，填完 API Key 后可点右侧「获取模型列表」直接挑选。"
               : "选择一个服务商，自动填写连接信息；也可以选自定义或本地模型。"}
         </p>
 

@@ -27,27 +27,33 @@ test("settings visit panels lazily and preserve unsaved map keys across categori
   expect(mapReads).toBe(1);
 });
 
-test("AI provider presets fill connection details and keep protocol choices advanced", async ({ page }) => {
+test("AI provider presets fill their supported connection details and keep protocol choices advanced", async ({ page }) => {
   await page.goto("/settings");
   const ai = page.locator("#model-settings");
   const advanced = ai.locator(".settings-connection-advanced");
-
-  await ai.getByTestId("ai-preset-deepseek").click();
-  await expect(ai.getByLabel("服务地址", { exact: true })).toHaveValue("https://api.deepseek.com");
-  await expect(ai.getByLabel("模型", { exact: true })).toHaveValue("deepseek-flash");
-  await expect(advanced).not.toHaveAttribute("open", "");
-  await expect(ai.getByLabel("连接方式", { exact: true })).toBeHidden();
-
-  await ai.getByTestId("ai-preset-anthropic").click();
-  await expect(ai.getByLabel("服务地址", { exact: true })).toHaveValue("https://api.anthropic.com");
-  await expect(ai.getByLabel("模型", { exact: true })).toHaveValue("claude-sonnet-5-5");
-  await expect(ai.getByLabel("连接方式", { exact: true })).toBeHidden();
-
-  await ai.getByTestId("ai-preset-custom").click();
-  await expect(advanced).toHaveAttribute("open", "");
-  await expect(ai.getByLabel("服务地址", { exact: true })).toHaveValue("http://127.0.0.1:1234/v1");
-  await expect(ai.getByLabel("模型", { exact: true })).toHaveValue("local-model");
-  await expect(ai.getByLabel("连接方式", { exact: true })).toHaveValue("openai-chat-completions");
+  for (const preset of [
+    { id: "deepseek", url: "https://api.deepseek.com", model: "deepseek-chat", provider: "openai-chat-completions", note: "DeepSeek Chat" },
+    { id: "kimi", url: "https://api.moonshot.cn/v1", model: "moonshot-v1-auto", provider: "openai-chat-completions", note: "月之暗面 · 国内站" },
+    { id: "qwen", url: "https://dashscope.aliyuncs.com/compatible-mode/v1", model: "qwen-plus", provider: "openai-chat-completions", note: "阿里云百炼 · Qwen Plus" },
+    { id: "siliconflow", url: "https://api.siliconflow.cn/v1", model: "deepseek-ai/DeepSeek-V3", provider: "openai-chat-completions", note: "硅基流动 · DeepSeek V3" },
+    { id: "openai", url: "https://api.openai.com/v1", model: "gpt-4.1-mini", provider: "openai-responses", note: "OpenAI · GPT-4.1 mini" },
+    { id: "anthropic", url: "https://api.anthropic.com", model: "claude-sonnet-4-5", provider: "anthropic-messages", note: "Claude Sonnet 4.5" },
+    { id: "custom", url: "http://127.0.0.1:1234/v1", model: "local-model", provider: "openai-chat-completions", note: "自定义或本地兼容服务" },
+  ]) {
+    const button = ai.getByTestId(`ai-preset-${preset.id}`);
+    await button.click();
+    await expect(button).toHaveAttribute("aria-pressed", "true");
+    await expect(button.locator(".settings-provider-note")).toHaveText(preset.note);
+    await expect(ai.getByLabel("服务地址", { exact: true })).toHaveValue(preset.url);
+    await expect(ai.getByLabel("模型", { exact: true })).toHaveValue(preset.model);
+    await expect(ai.locator("#ai-provider")).toHaveValue(preset.provider);
+    if (preset.id === "custom") {
+      await expect(advanced).toHaveAttribute("open", "");
+    } else {
+      await expect(advanced).not.toHaveAttribute("open", "");
+      await expect(ai.getByLabel("连接方式", { exact: true })).toBeHidden();
+    }
+  }
 });
 
 test("settings section fragments activate their category and focus the requested section", async ({ page }) => {
@@ -208,6 +214,7 @@ test("phase5 settings keeps the provider presets polished and the runtime date a
     await ai.getByTestId("ai-preset-deepseek").click();
     await expect(ai.locator(".settings-connection-advanced")).not.toHaveAttribute("open", "");
     await expect(ai.getByText("通常只需粘贴 API Key，再点测试连接。", { exact: false })).toBeVisible();
+    await expect(ai.getByText("如需换其他型号，填完 API Key 后可点右侧「获取模型列表」直接挑选。", { exact: false })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await page.screenshot({ path: testInfo.outputPath(`settings-ai-${viewport.width}.png`), animations: "disabled", fullPage: true });
 
@@ -220,11 +227,19 @@ test("phase5 settings keeps the provider presets polished and the runtime date a
       appearance: getComputedStyle(element).appearance,
       webkitAppearance: getComputedStyle(element).webkitAppearance,
       image: getComputedStyle(element).backgroundImage,
+      position: getComputedStyle(element).backgroundPosition,
+      paddingTop: getComputedStyle(element).paddingTop,
+      paddingBottom: getComputedStyle(element).paddingBottom,
     }));
     expect(selectStyle.appearance).toBe("none");
     expect(selectStyle.webkitAppearance).toBe("none");
     expect(selectStyle.image).toContain("url(");
     if (viewport.width === 390) {
+      expect(selectStyle.paddingTop).toBe("1px");
+      expect(selectStyle.paddingBottom).toBe("0px");
+      expect(selectStyle.position).toContain("calc(100% -");
+      expect(selectStyle.position).toContain("calc(50% + 1px)");
+      await date.screenshot({ path: testInfo.outputPath("settings-log-date-mobile.png") });
       const tablist = page.getByRole("tablist", { name: "设置分类", exact: true });
       await expect(tablist).toHaveCSS("display", "flex");
       await expect(page.getByRole("link", { name: "已存旅程", exact: true })).toBeVisible();

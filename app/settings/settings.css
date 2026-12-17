@@ -186,6 +186,7 @@ a.settings-links:hover, .settings-links a:hover { color: var(--accent-hover); }
 
 @media (width < 48rem) {
   .settings-input { font-size: var(--fs-input-touch); }
+  [data-review="runtime-logs"] select.settings-input { padding-block: 1px 0; background-position: calc(100% - var(--space-3)) calc(50% + 1px); }
   .settings-layout { display: block; margin-top: var(--space-4); }
   .settings-sidebar { position: static; margin-bottom: var(--space-5); }
   .settings-sidebar [role="tablist"] { display: flex; max-width: 100%; gap: var(--space-2); overflow-x: auto; overflow-y: hidden; padding: 2px var(--space-1) var(--space-2); overscroll-behavior-x: contain; scroll-snap-type: x proximity; scrollbar-width: none; }
