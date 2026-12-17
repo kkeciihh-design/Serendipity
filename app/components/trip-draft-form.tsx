@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
 import { businessFetch } from "@/lib/business-fetch";
+import type { PlanningProgress } from "@/lib/planning-progress";
 import { AUTO_PLANNING_STAGES, AutoPlanningError, autoPlanningRecoveryUrl, createTripWithPlan, type AutoPlanningStage } from "@/lib/trip-auto-planning";
 import styles from "./trip-draft-form.module.css";
 import homeStyles from "./home-redesign.module.css";
@@ -19,6 +20,10 @@ export function TripDraftForm({ ref, featuredPrompt = exampleRequest }: { ref?: 
   const [isSaving, setIsSaving] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [planningStage, setPlanningStage] = useState<AutoPlanningStage>("saving");
+  const [planningElapsedSeconds, setPlanningElapsedSeconds] = useState(0);
+  const [progressTripId, setProgressTripId] = useState<string | null>(null);
+  const [backendProgress, setBackendProgress] = useState<PlanningProgress | null>(null);
+  const [understoodSummary, setUnderstoodSummary] = useState<string | null>(null);
   const [savedTripId, setSavedTripId] = useState<string | null>(null);
   const [imagePreview, setImagePreview] = useState<string | null>(null);
   const [imageNotice, setImageNotice] = useState("");
@@ -31,9 +36,37 @@ export function TripDraftForm({ ref, featuredPrompt = exampleRequest }: { ref?: 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const isSavingRef = useRef(false);
   const isComposingRef = useRef(false);
+  const planningStartedAtRef = useRef<number | null>(null);
   const characterCount = Array.from(requestText).length;
   const isOverLength = characterCount > MAX_DRAFT_LENGTH;
   const stageIndex = AUTO_PLANNING_STAGES.findIndex((stage) => stage.id === planningStage);
+
+  useEffect(() => {
+    if (!isSaving) return;
+    const updateElapsed = () => setPlanningElapsedSeconds(Math.floor((Date.now() - (planningStartedAtRef.current ?? Date.now())) / 1000));
+    updateElapsed();
+    const timer = window.setInterval(updateElapsed, 1000);
+    return () => window.clearInterval(timer);
+  }, [isSaving]);
+
+  useEffect(() => {
+    if (!isSaving || planningStage !== "planning" || !progressTripId) return;
+    const controller = new AbortController();
+    let active = true;
+    const poll = async () => {
+      try {
+        const response = await businessFetch(`/api/trips/${encodeURIComponent(progressTripId)}/plans/progress`, {
+          cache: "no-store", signal: AbortSignal.any([controller.signal, AbortSignal.timeout(5000)]),
+        });
+        if (!response.ok) return;
+        const payload = await response.json() as { progress?: PlanningProgress | null };
+        if (active && !controller.signal.aborted) setBackendProgress(payload.progress ?? null);
+      } catch { /* A missed progress read does not interrupt planning. */ }
+    };
+    void poll();
+    const timer = window.setInterval(() => void poll(), 2000);
+    return () => { active = false; window.clearInterval(timer); controller.abort(); };
+  }, [isSaving, planningStage, progressTripId]);
 
   useEffect(() => {
     const input = textareaRef.current;
@@ -87,8 +120,19 @@ export function TripDraftForm({ ref, featuredPrompt = exampleRequest }: { ref?: 
     if (!requestText.trim()) { setErrorMessage("先写一句想去哪儿，再开始规划。"); textareaRef.current?.focus(); return; }
     if (isOverLength) { setErrorMessage(`写得有点长：现在 ${characterCount} 字，最多 ${MAX_DRAFT_LENGTH} 字。删减一些再开始规划，已写的内容不会丢。`); textareaRef.current?.focus(); return; }
     isSavingRef.current = true; setIsSaving(true); setErrorMessage(null);
+    planningStartedAtRef.current = Date.now(); setPlanningElapsedSeconds(0); setProgressTripId(null); setBackendProgress(null); setUnderstoodSummary(null);
     try {
-      const tripId = await createTripWithPlan({ originalRequest: requestText, fetcher: businessFetch, onStage: setPlanningStage, existingTripId: savedOriginalRef.current === requestText ? savedTripId ?? undefined : undefined });
+      const tripId = await createTripWithPlan({ originalRequest: requestText, fetcher: businessFetch, onStage: stage => { setPlanningStage(stage); if (stage === "planning") setBackendProgress(null); },
+        onTripId: setProgressTripId,
+        onRequest: request => {
+          const snapshot = request.extractedRequest ?? request.confirmedRequest;
+          if (!snapshot) return;
+          const days = snapshot.startDate && snapshot.endDate
+            ? Math.max(1, Math.round((Date.parse(`${snapshot.endDate}T00:00:00Z`) - Date.parse(`${snapshot.startDate}T00:00:00Z`)) / 86_400_000) + 1)
+            : null;
+          setUnderstoodSummary([snapshot.destination, days ? `${days} 天` : null].filter(Boolean).join(" · ") || null);
+        },
+        existingTripId: savedOriginalRef.current === requestText ? savedTripId ?? undefined : undefined });
       router.push(`/trips/${tripId}`);
     } catch (error) {
       if (error instanceof AutoPlanningError && error.tripId) {
@@ -135,7 +179,7 @@ export function TripDraftForm({ ref, featuredPrompt = exampleRequest }: { ref?: 
         </div>
         <button type="submit" disabled={isSaving} aria-busy={isSaving} className={`${styles.saveButton} ${homeStyles.developButton} app-primary-cta`} data-testid="create-trip-submit">{isSaving ? <><LoaderCircle aria-hidden="true" size={16} className={homeStyles.sweepIcon}/>正在显影…</> : <>显影旅程 <ArrowRight aria-hidden="true" size={17}/></>}</button>
       </div>
-      {isSaving ? <div id="trip-planning-progress" className={`${styles.planningProgress} ${homeStyles.developing}`} role="status" aria-live="polite" data-testid="trip-planning-progress" data-stage={planningStage}><div><span className={homeStyles.developingSweep}/><strong>{AUTO_PLANNING_STAGES[stageIndex].label}</strong><span>{stageIndex + 1} / {AUTO_PLANNING_STAGES.length}</span></div><div className={styles.progressTrack} aria-hidden="true">{AUTO_PLANNING_STAGES.map((stage, index) => <span key={stage.id} data-active={index <= stageIndex}/>)}</div><p>正在把风景、节奏与每日路线整理成一趟旅程。</p></div> : null}
+      {isSaving ? <div id="trip-planning-progress" className={`${styles.planningProgress} ${homeStyles.developing}`} role="status" aria-live="polite" data-testid="trip-planning-progress" data-stage={planningStage}><div><span className={homeStyles.developingSweep}/><strong>{planningStage === "planning" ? backendProgress?.label ?? AUTO_PLANNING_STAGES[stageIndex].label : AUTO_PLANNING_STAGES[stageIndex].label}</strong><span>{stageIndex + 1} / {AUTO_PLANNING_STAGES.length}</span></div><div className={styles.progressTrack} aria-hidden="true">{AUTO_PLANNING_STAGES.map((stage, index) => <span key={stage.id} data-active={index <= stageIndex}/>)}</div>{understoodSummary ? <p>已理解：{understoodSummary}</p> : planningStage === "planning" && backendProgress?.destination ? <p>目的地：{backendProgress.destination}{backendProgress.totalDays ? ` · ${backendProgress.totalDays} 天` : ""}</p> : <p>正在把风景、节奏与每日路线整理成一趟旅程。</p>}<p>已用时 {Math.floor(planningElapsedSeconds / 60)}:{String(planningElapsedSeconds % 60).padStart(2, "0")}</p></div> : null}
       {errorMessage ? <div id="trip-request-feedback" role="alert" data-testid="trip-request-feedback" className={styles.feedback}><p>{errorMessage}{savedTripId ? <> <Link href={`/trips/${savedTripId}`}>打开刚保存的行程</Link></> : null}</p><button type="button" aria-label="关闭" onClick={() => setErrorMessage(null)}><X aria-hidden="true" size={16}/></button></div> : null}
     </form>
     {showLink && <form onSubmit={addLink} className={homeStyles.linkForm}><label htmlFor="trip-reference-url">参考链接</label><input id="trip-reference-url" type="url" value={linkDraft} onChange={(event) => setLinkDraft(event.target.value)} placeholder="https://…"/><button type="submit">加入描述</button><button type="button" aria-label="取消添加链接" onClick={() => setShowLink(false)}><X size={15}/></button></form>}

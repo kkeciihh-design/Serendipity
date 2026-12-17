@@ -1,5 +1,6 @@
 "use client";
 import { businessFetch } from "@/lib/business-fetch";
+import type { PlanningProgress } from "@/lib/planning-progress";
 import { AUTO_PLANNING_STAGES, createTripWithPlan, findExpectedPlan, generatePlanWithRetry, readPlanningState, type AutoPlanningStage, type PlanningExpectation, type PlanningTrip } from "@/lib/trip-auto-planning";
 import { newPlanningTraceId } from "@/lib/planning-trace";
 import type { TripRequestClient } from "./trip-request-workspace";
@@ -157,6 +158,8 @@ export function PlanOverview({
   const [hasOpenedChecklist, setHasOpenedChecklist] = useState(false);
   const [isGenerating, setIsGenerating] = useState(false);
   const [planningStage, setPlanningStage] = useState<AutoPlanningStage>("planning");
+  const [planningProgress, setPlanningProgress] = useState<PlanningProgress | null>(null);
+  const [understoodSummary, setUnderstoodSummary] = useState<string | null>(null);
   const stageLabel = AUTO_PLANNING_STAGES.find(stage => stage.id === planningStage)!.label;
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   // The initial redirect notice and subsequent attempts share one feedback slot.
@@ -255,6 +258,25 @@ export function PlanOverview({
     return () => window.clearInterval(timer);
   }, [isGenerating]);
 
+  useEffect(() => {
+    if (!isGenerating || planningStage !== "planning") return;
+    const controller = new AbortController();
+    let active = true;
+    const poll = async () => {
+      try {
+        const response = await businessFetch(`/api/trips/${encodeURIComponent(tripId)}/plans/progress`, {
+          cache: "no-store", signal: AbortSignal.any([controller.signal, AbortSignal.timeout(5000)]),
+        });
+        if (!response.ok) return;
+        const payload = await response.json() as { progress?: PlanningProgress | null };
+        if (active && !controller.signal.aborted) setPlanningProgress(payload.progress ?? null);
+      } catch { /* Progress is advisory and never changes the generation request. */ }
+    };
+    void poll();
+    const timer = window.setInterval(() => void poll(), 2000);
+    return () => { active = false; window.clearInterval(timer); controller.abort(); };
+  }, [isGenerating, planningStage, tripId]);
+
   const invalidateOperation = useCallback(() => {
     operationRef.current++;
     abortControllerRef.current?.abort();
@@ -303,6 +325,8 @@ export function PlanOverview({
     abortControllerRef.current = controller;
     setIsGenerating(true);
     setElapsedSeconds(0);
+    setPlanningProgress(null);
+    setUnderstoodSummary(null);
     setFeedback(null);
     setPlanningStage(requestState.confirmed ? "planning" : "saving");
     try {
@@ -317,6 +341,13 @@ export function PlanOverview({
           onRequest: request => {
             if (!isActive()) return;
             expectation.expectedRequestRevision = request.requestRevision;
+            const snapshot = request.extractedRequest ?? request.confirmedRequest;
+            if (snapshot) {
+              const days = snapshot.startDate && snapshot.endDate
+                ? Math.max(1, Math.round((Date.parse(`${snapshot.endDate}T00:00:00Z`) - Date.parse(`${snapshot.startDate}T00:00:00Z`)) / 86_400_000) + 1)
+                : null;
+              setUnderstoodSummary([snapshot.destination, days ? `${days} 天` : null].filter(Boolean).join(" · ") || null);
+            }
             onRequestChange?.(request);
           },
           onPlan: plan => { if (isActive()) handlePlanSaved(plan, true); },
@@ -533,7 +564,7 @@ export function PlanOverview({
             </div>
 
             {isGenerating ? <div role="status" data-testid="plan-planning-progress" data-stage={planningStage} className="mt-2 flex items-center gap-3 rounded-lg bg-sunken px-3 py-2 text-small text-ink-secondary">
-              <LoaderCircle aria-hidden="true" className="size-4 animate-spin motion-reduce:animate-none" />{stageLabel} {elapsedSeconds} 秒
+              <LoaderCircle aria-hidden="true" className="size-4 animate-spin motion-reduce:animate-none" /><span>{planningProgress?.label ?? stageLabel}</span>{understoodSummary ? <span>已理解：{understoodSummary}</span> : planningProgress?.destination ? <span>· {planningProgress.destination}</span> : null}<span>已用时 {Math.floor(elapsedSeconds / 60)}:{String(elapsedSeconds % 60).padStart(2, "0")} · {elapsedSeconds} 秒</span>
               <button type="button" onClick={cancelGeneration} className="ml-auto inline-flex h-(--control-h-sm) items-center rounded-md px-3 text-small font-medium text-ink-secondary hover:bg-hover hover:text-ink">停止等待</button>
             </div> : null}
 
@@ -603,7 +634,7 @@ export function PlanOverview({
           <h2>{isGenerating ? "正在显影你的旅程" : feedback?.persistent ? "已停止等待，向往已为你留好" : hasPlanningInterrupted ? "显影暂时中断，向往已为你留好" : "你的旅行想法，已妥善收藏"}</h2>
           <p className={styles.emptySummary}>{hasPlanningInterrupted ? originalRequest : "还没有生成行程。确认需求后，点下面的按钮开始。"}</p>
           {feedback && !isGenerating ? <p role={feedback.tone === "error" ? "alert" : "status"} className={feedback.tone === "error" ? styles.emptyError : styles.emptyStatus}>{feedback.message}</p> : null}
-          <button type="button" onClick={() => void generatePlan()} disabled={!canGenerate} className={styles.recoveryPrimary}>{isGenerating ? <><LoaderCircle aria-hidden="true" className="size-4 animate-spin motion-reduce:animate-none" /><span role="status" data-testid="plan-planning-progress" data-stage={planningStage}>{stageLabel} {elapsedSeconds} 秒</span></> : hasPlanningInterrupted ? "重新显影 →" : "显影旅程"}</button>
+          <button type="button" onClick={() => void generatePlan()} disabled={!canGenerate} className={styles.recoveryPrimary}>{isGenerating ? <><LoaderCircle aria-hidden="true" className="size-4 animate-spin motion-reduce:animate-none" /><span role="status" data-testid="plan-planning-progress" data-stage={planningStage}>{planningProgress?.label ?? stageLabel}{understoodSummary ? ` · 已理解：${understoodSummary}` : ""} 已用时 {Math.floor(elapsedSeconds / 60)}:{String(elapsedSeconds % 60).padStart(2, "0")} · {elapsedSeconds} 秒</span></> : hasPlanningInterrupted ? "重新显影 →" : "显影旅程"}</button>
           {isGenerating ? <button type="button" onClick={cancelGeneration} className={styles.recoverySecondary}>停止等待</button> : null}
           <button type="button" onClick={openRequirements} className={styles.recoverySecondary}>返回修改向往</button>
         </div>

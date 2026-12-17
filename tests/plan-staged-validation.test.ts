@@ -293,7 +293,7 @@ describe("sanitized validation diagnostics and accurate phase accounting", () =>
     const completion: PlanCompletion = async call => {
       calls.push(call.stage!);
       if (call.stage?.startsWith("plan.day.1")) return category === "auth" ? { ok: false, category, message: "PRIVATE_FAILURE" } : { ok: true, content: '{"events":[]}' };
-      if (call.stage === "plan.day.2.generate") return new Promise(() => {});
+      if (call.stage === "plan.day.2.generate" || call.stage === "plan.day.3.generate") return new Promise(() => {});
       return f.completion(call);
     };
     await expect(generateStagedPlan({ ...f.input, completion })).rejects.toMatchObject({ category });
@@ -305,7 +305,9 @@ describe("sanitized validation diagnostics and accurate phase accounting", () =>
       expect(sibling[0].validationIssues).toBeUndefined();
       expect(rows.some(row => row.dayNumber === 2 && row.category === "invalid_output")).toBe(false);
     });
-    expect(calls).not.toContain("plan.day.3.generate");
+    expect(calls).toContain("plan.day.3.generate");
     expect(calls.filter(stage => stage.startsWith("plan.day.2"))).toEqual(["plan.day.2.generate"]);
+    expect(calls.filter(stage => stage.startsWith("plan.day.3"))).toEqual(["plan.day.3.generate"]);
+    expect((await logs()).rows.filter(row => [2, 3].includes(row.dayNumber ?? 0) && row.category === "aborted")).toHaveLength(2);
   });
 });

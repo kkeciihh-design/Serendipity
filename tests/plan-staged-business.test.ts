@@ -309,6 +309,7 @@ describe("real adapter with mocked fetch has a single staged lifecycle owner", (
           controller.enqueue(new TextEncoder().encode(`data: ${JSON.stringify({ type: "response.output_text.delta", delta: "PRIVATE_PARTIAL_MODEL_BODY" })}\n\n`));
         } }), { headers: { "content-type": "text/event-stream", "x-request-id": "sibling-stream" } });
       }
+      if (day === 3) return new Promise(() => {});
       if (day === 1) {
         await sibling; await delay();
         return failure === "auth" ? new Response("{}", { status: 401 }) : response('{"events":[]}');
@@ -332,7 +333,8 @@ describe("real adapter with mocked fetch has a single staged lifecycle owner", (
     const { rows, text } = await logs();
     expect(rows.filter(row => row.dayNumber === 2 && row.category === "aborted")).toHaveLength(1);
     expect(rows.filter(row => row.dayNumber === 2 && row.terminationReason === null)).toHaveLength(1);
-    expect(requestedDays).not.toContain(3);
+    expect(requestedDays).toContain(3);
+    expect(rows.filter(row => row.dayNumber === 3 && row.category === "aborted" && row.abortSource === "sibling_failure")).toHaveLength(1);
     expect(text).not.toContain("PRIVATE_");
   });
   it.each(["skeleton", "day"])("keeps one lifecycle per %s JSON repair call through the real adapter", async target => {

@@ -7,6 +7,7 @@ import { planFixture, requestFixture } from "./helpers/plan-fixtures";
 import { validatePlan } from "../lib/plan";
 import type { PlanVersionRecord } from "../lib/plan-service";
 import type { AICompletionResult } from "../lib/ai-adapter";
+import type { PlanCompletion } from "../lib/plan-generation-contract";
 import type { ReplanGoal } from "../lib/replan-goal";
 import { projectAdvisories, projectContingencies, weatherTarget } from "../lib/advisory-rules";
 import { unknownWeatherRecord } from "../lib/weather";
@@ -93,6 +94,16 @@ describe("M5 real preview/apply with synthetic model and weather", () => {
     const p = await fixture(), call = vi.fn(completion(replacement()));
     await expect(service.previewReplan(input(p, "改室内"), { ...deps(), completion: call })).rejects.toMatchObject({ clarificationRequired: true });
     expect(call).not.toHaveBeenCalled(); await unchanged(p);
+  });
+  it("uses the extended preview budget and sends a compact target-day prompt", async () => {
+    const p = await fixture();
+    const call = vi.fn<PlanCompletion>(async () => ({ ok: true, content: JSON.stringify(replacement()) }));
+    await service.previewReplan(input(p, "第二天改室内"), { ...deps(), completion: call });
+    expect(call).toHaveBeenCalledTimes(1);
+    expect(call.mock.calls[0][0].timeoutMs).toBe(180_000);
+    expect(call.mock.calls[0][0].userPrompt).toContain('"targetDayNumber":2');
+    expect(call.mock.calls[0][0].userPrompt).not.toContain("suggestedDurationSeconds");
+    expect(call.mock.calls[0][0].userPrompt).not.toContain('"generation":');
   });
   it("rejects a label-only venue or removal disguised as a fulfilled goal", async () => {
     const p = await fixture();

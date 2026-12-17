@@ -75,7 +75,7 @@ function candidateIssue(candidate: ReplanCandidateView | undefined, props: Quick
   return null;
 }
 
-type Feedback = { tone: "error" | "success"; text: string };
+type Feedback = { tone: "error" | "success" | "neutral"; text: string };
 
 function replanScope(props: QuickReplanBarProps) {
   return JSON.stringify([props.tripId, props.plan.id, props.plan.versionNumber, props.plan.editRevision ?? 0, props.plan.isCurrent,
@@ -105,10 +105,13 @@ function QuickReplanBarContent(props: QuickReplanBarProps & {
   const [expanded, setExpanded] = useState(false);
   const [pending, setPending] = useState<ReplanCandidateView | null>(null);
   const [checked, setChecked] = useState<string[]>([]);
+  const [previewElapsedSeconds, setPreviewElapsedSeconds] = useState(0);
   const dock = useRef<HTMLElement>(null);
   const active = useRef<AbortController | null>(null);
   const mounted = useRef(false);
   const stateRead = useRef<AbortController | null>(null);
+  const previewStartedAt = useRef<number | null>(null);
+  const userCancelled = useRef(false);
   const input = useRef<HTMLInputElement | null>(null);
   const expandButton = useRef<HTMLButtonElement | null>(null);
   const inputId = useId();
@@ -119,6 +122,14 @@ function QuickReplanBarContent(props: QuickReplanBarProps & {
   const ready = plan.isCurrent && requestState.confirmed && !requestState.hasUnsavedEdits;
   const unavailable = disabled || !ready || busy !== null;
   const reportReadError = useEffectEvent((text: string) => setFeedback({ tone: "error", text }));
+
+  useEffect(() => {
+    if (busy !== "preview" || previewStartedAt.current === null) return;
+    const update = () => setPreviewElapsedSeconds(Math.floor((Date.now() - previewStartedAt.current!) / 1000));
+    update();
+    const interval = window.setInterval(update, 1000);
+    return () => window.clearInterval(interval);
+  }, [busy]);
 
   useLayoutEffect(() => {
     const element = dock.current;
@@ -189,6 +200,8 @@ function QuickReplanBarContent(props: QuickReplanBarProps & {
     if (action === "apply" && (!confirmations.length || confirmations.some(id => !checked.includes(id)))) return;
     const controller = new AbortController();
     active.current = controller;
+    userCancelled.current = false;
+    if (action === "preview") { previewStartedAt.current = Date.now(); setPreviewElapsedSeconds(0); }
     setBusy(action);
     setFeedback(null);
     let timedOut = false;
@@ -222,7 +235,7 @@ function QuickReplanBarContent(props: QuickReplanBarProps & {
         expectedPlanVersion: plan.versionNumber,
         expectedEditRevision: plan.editRevision ?? 0,
         expectedRequestRevision: requestState.requestRevision,
-      }, 110_000);
+      }, action === "preview" ? 245_000 : 110_000);
       if (!stillActive()) return;
       const candidate = initial.candidate;
       const issue = candidateIssue(candidate, props, action === "undo" ? "undo" : "replan");
@@ -273,7 +286,7 @@ function QuickReplanBarContent(props: QuickReplanBarProps & {
       throw new Error("未能确认调整已保存，请刷新当前行程核对。");
     } catch (error) {
       if (!mounted.current || active.current !== controller) return;
-      setFeedback({ tone: "error", text: timedOut
+      setFeedback(userCancelled.current ? { tone: "neutral", text: "已取消本次微调，当前行程没有改变。" } : { tone: "error", text: timedOut
         ? applying ? "保存等待超时，结果尚未确认，请刷新当前行程核对后再试。" : "生成调整方案超时，请稍后再试。"
         : error instanceof TypeError ? applying ? "网络连接中断，请刷新当前行程核对是否保存。" : "网络连接失败，请稍后再试。"
         : error instanceof Error ? error.message : "没能完成调整，请稍后再试。" });
@@ -305,7 +318,9 @@ function QuickReplanBarContent(props: QuickReplanBarProps & {
         {busy ? <LoaderCircle size={16} aria-hidden="true" className={styles.spinner} /> : <Sparkles size={16} aria-hidden="true" />}
         {busy === "undo" ? "正在撤销…" : busy ? "正在微调…" : "微调行程"}
       </button>
+      {busy === "preview" ? <button type="button" className={styles.preset} onClick={() => { userCancelled.current = true; active.current?.abort(); }}>取消</button> : null}
     </form>
+    {busy === "preview" ? <p className={styles.feedback} role="status" aria-live="polite">AI 正在调整方案… 已用时 {Math.floor(previewElapsedSeconds / 60)}:{String(previewElapsedSeconds % 60).padStart(2, "0")}</p> : null}
     <div id={presetsId} className={styles.footer} hidden={!expanded}>
       <div className={styles.presets} aria-label="常用调整">
         {presets.map((preset) => <button type="button" key={preset.label} disabled={unavailable}

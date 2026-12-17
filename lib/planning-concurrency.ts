@@ -1,6 +1,6 @@
 import { createAIRequestScope } from "./ai-transport";
 
-export const PLAN_DAY_CONCURRENCY = 2;
+export const PLAN_DAY_CONCURRENCY = 3;
 
 class SiblingPlanningAbort extends Error {
   readonly code = "sibling_failure";
@@ -9,7 +9,7 @@ class SiblingPlanningAbort extends Error {
 
 /** A worker retains its slot through recovery. A fatal failure cancels siblings and stops dispatch. */
 export async function runPlanningQueue<T, R>(items: readonly T[], action: (item: T, signal: AbortSignal) => Promise<R>,
-  options: { signal?: AbortSignal; deadlineAt: number }): Promise<R[]> {
+  options: { signal?: AbortSignal; deadlineAt: number; onItemComplete?: (item: T, result: R) => void }): Promise<R[]> {
   const stop = new AbortController();
   const parent = options.signal ? AbortSignal.any([options.signal, stop.signal]) : stop.signal;
   const scope = createAIRequestScope(Math.max(0, options.deadlineAt - Date.now()), parent, undefined, "route_total");
@@ -21,7 +21,11 @@ export async function runPlanningQueue<T, R>(items: readonly T[], action: (item:
       scope.signal.throwIfAborted();
       if (Date.now() >= options.deadlineAt) throw new DOMException("规划总预算已耗尽。", "TimeoutError");
       const index = cursor++;
-      try { results[index] = await scope.run(() => action(items[index], scope.signal)); }
+      try {
+        const result = await scope.run(() => action(items[index], scope.signal));
+        results[index] = result;
+        options.onItemComplete?.(items[index], result);
+      }
       catch (error) { if (!stop.signal.aborted) { failure = error; stop.abort(new SiblingPlanningAbort()); } throw error; }
     }
   }

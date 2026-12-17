@@ -184,6 +184,27 @@ test("微调与撤销各只应用一次，新版本重挂载后仍保留成功�
   expect((await db.trip.findUniqueOrThrow({ where: { id: original.tripId } })).currentPlanVersionId).toBe(savedPlan.id);
 });
 
+test("slow preview shows elapsed time and can be cancelled", async ({ page, request }) => {
+  const original = await seed(request);
+  let release!: () => void;
+  const waiting = new Promise<void>(resolve => { release = resolve; });
+  const calls = await mockReplan(page, original.tripId, async body => {
+    if (body.action === "preview") { await waiting; return { json: { candidate: candidate(original, adjustedPlan(original)) } }; }
+    return { json: { cancelled: true } };
+  });
+  await open(page, original.tripId);
+  await input(page).fill("节奏松一点");
+  await submit(page).click();
+  await expect(bar(page).getByText(/AI 正在调整方案… 已用时 \d+:\d{2}/)).toBeVisible();
+  await page.waitForTimeout(1100);
+  await expect(bar(page).getByText(/AI 正在调整方案… 已用时 0:0[1-9]/)).toBeVisible();
+  await bar(page).getByRole("button", { name: "取消", exact: true }).click();
+  release();
+  await expect(bar(page).getByRole("status").filter({ hasText: "已取消本次微调" })).toBeVisible();
+  expect(calls.posts.map(body => body.action)).toEqual(["preview"]);
+  expect(await db.planVersion.count({ where: { tripId: original.tripId } })).toBe(1);
+});
+
 function indoorCandidate(base: PlanVersionRecord) {
   const next = adjustedPlan(base);
   const ids = [activityId, "d2-activity"];

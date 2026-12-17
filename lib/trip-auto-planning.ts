@@ -255,6 +255,7 @@ export async function createTripWithPlan(input: {
   originalRequest: string;
   fetcher: PlanningFetch;
   onStage?: (stage: AutoPlanningStage) => void;
+  onTripId?: (tripId: string) => void;
   onRequest?: (request: TripRequestRecord) => void;
   onPlan?: (plan: PlanVersionRecord) => void;
   now?: Date;
@@ -270,6 +271,7 @@ export async function createTripWithPlan(input: {
     input.onStage?.(next);
   };
   const traceId = input.traceId ?? newPlanningTraceId();
+  if (tripId) input.onTripId?.(tripId);
   let actor: PlanningActor = input.actor ?? (input.traceId ? "system" : "user");
   const api = <T>(url: string, method: string, body?: unknown) => {
     const request = planningRequest<T>({ fetcher: input.fetcher, tripId, stage, traceId, actor, signal: input.signal }, url, method, body);
@@ -292,6 +294,7 @@ export async function createTripWithPlan(input: {
     } else {
       const result = await api<{ trip: { id: string; request: { requestRevision: number } } }>("/api/trips", "POST", { originalRequest: input.originalRequest });
       tripId = result.trip.id;
+      input.onTripId?.(tripId);
       revision = result.trip.request.requestRevision;
     }
 

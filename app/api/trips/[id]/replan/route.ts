@@ -7,7 +7,7 @@ import { ReplanGoalError } from "@/lib/replan-goal";
 import { applyReplan, cancelReplan, getReplanState, previewReplan, previewUndo } from "@/lib/replan-service";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-export const maxDuration = 120;
+export const maxDuration = 270;
 type Context = { params: Promise<{ id: string }> };
 const json = (payload: unknown, status = 200) => Response.json(payload, { status, headers: { "Cache-Control": "no-store" } });
 function failure(error: unknown) {

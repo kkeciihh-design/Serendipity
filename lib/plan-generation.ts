@@ -21,6 +21,7 @@ import type { RequestSnapshot } from "./trip-request";
 import { getPlanGenerationTimeoutMs, PLANNING_COMPLETION_TIMEOUT_MS } from "./planning-timeouts";
 import { createAIRequestScope } from "./ai-transport";
 import { generateStagedPlan } from "./plan-generation-staged";
+import { clearPlanningProgress, writePlanningProgress } from "./planning-progress";
 import { PlanningStageError } from "./plan-generation-contract";
 import { getTripHardTimeConstraints } from "./trip-hard-constraints";
 import { normalizeGeneratedQuality } from "./planning-quality";
@@ -227,7 +228,10 @@ async function generate(input: GenerationInput) {
   }
 
   activeGenerations.set(input.tripId, true);
+  clearPlanningProgress(input.tripId);
   const operationId = input.operationId ?? newAIDiagnostics().operationId;
+  let progressTotalDays = 0;
+  let progressDestination: string | undefined;
   try {
     input.abortSignal?.throwIfAborted();
     const capture = await getPlanGenerationContext(
@@ -239,6 +243,9 @@ async function generate(input: GenerationInput) {
         "页面上的计划版本已过期，请刷新后基于当前计划重新生成。",
       );
     }
+    const dates = tripDates(capture.requestSnapshot);
+    progressTotalDays = dates.length;
+    progressDestination = capture.requestSnapshot.destination ?? undefined;
     const configuration = await storedAIConfiguration();
     if (!configuration) {
       throw new PlanGenerationError(
@@ -248,17 +255,16 @@ async function generate(input: GenerationInput) {
     }
 
     updateOperation({ provider: configuration.provider, model: configuration.model }, configuration.apiKey);
-    const dates = tripDates(capture.requestSnapshot);
     const timeoutMs = getPlanGenerationTimeoutMs(dates.length);
     const deadlineAt = Date.now() + timeoutMs;
     const scope = createAIRequestScope(timeoutMs, input.abortSignal, undefined, "route_total");
     try {
-      return await scope.run(async () => {
+      const saved = await scope.run(async () => {
         const scopedInput = { ...input, abortSignal: scope.signal };
         if (engine === "legacy") return generateLegacyPlan(capture, configuration, scopedInput, operationId);
         let generated: Awaited<ReturnType<typeof generateStagedPlan>>;
         try {
-          generated = await generateStagedPlan({ requestSnapshot: capture.requestSnapshot,
+          generated = await generateStagedPlan({ tripId: input.tripId, requestSnapshot: capture.requestSnapshot,
             originalRequest: capture.originalRequest, targetVersion: (capture.expectedPlanVersion ?? 0) + 1,
             requestRevision: capture.expectedRequestRevision, modelConfiguration: configuration,
             completion: input.completion, signal: scope.signal, traceContext: { operationId, deadlineAt },
@@ -271,9 +277,20 @@ async function generate(input: GenerationInput) {
         }
         scope.signal.throwIfAborted();
         if (Date.now() >= deadlineAt) throw new DOMException("规划总预算已耗尽。", "TimeoutError");
-        return savePlanVersion({ capture, plan: generated.plan, validationResults: generated.validation, abortSignal: scope.signal });
+        const saved = await savePlanVersion({ capture, plan: generated.plan, validationResults: generated.validation, abortSignal: scope.signal });
+        const totalDays = dates.length;
+        writePlanningProgress(input.tripId, { phase: "completed", label: "行程规划完成。", completedDays: totalDays, totalDays,
+          ...(capture.requestSnapshot.destination ? { destination: capture.requestSnapshot.destination } : {}) });
+        return saved;
       });
+      if (engine === "legacy") writePlanningProgress(input.tripId, { phase: "completed", label: "行程规划完成。", completedDays: dates.length, totalDays: dates.length,
+        ...(capture.requestSnapshot.destination ? { destination: capture.requestSnapshot.destination } : {}) });
+      return saved;
     } finally { scope.dispose(); }
+  } catch (error) {
+    writePlanningProgress(input.tripId, { phase: "failed", label: "规划暂时中断，可以重试。", completedDays: 0, totalDays: progressTotalDays,
+      ...(progressDestination ? { destination: progressDestination } : {}) });
+    throw error;
   } finally {
     activeGenerations.delete(input.tripId);
   }

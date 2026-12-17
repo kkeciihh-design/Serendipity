@@ -109,7 +109,7 @@ describe("staged generation and bounded recovery", () => {
     expect(recovered).toHaveBeenCalledTimes(2);
   });
 
-  it.each([2, 3])("runs %i days with at most two active calls and deterministic merge despite reversed completion", async days => {
+  it.each([2, 3])("runs %i days with up to three active calls and deterministic merge despite reversed completion", async days => {
     const f = fixture(days); const calls: string[] = [], ended: string[] = []; let active = 0, peak = 0;
     const completion: PlanCompletion = async call => {
       calls.push(call.stage!); peak = Math.max(peak, ++active);
@@ -119,7 +119,7 @@ describe("staged generation and bounded recovery", () => {
       return { ...result, diagnostics: { ...newAIDiagnostics(call.stage), elapsedMs: day ? day * 111 : 99, lastTextMs: day ? day * 100 : 90 } };
     };
     const result = await generateStagedPlan({ ...f.input, completion });
-    expect(calls).toHaveLength(days + 1); expect(peak).toBe(2);
+    expect(calls).toHaveLength(days + 1); expect(peak).toBe(Math.min(3, days));
     expect(ended.indexOf("plan.day.2.generate")).toBeLessThan(ended.indexOf("plan.day.1.generate"));
     expect(result.plan.events.map(e => e.dayNumber)).toEqual([...result.plan.events.map(e => e.dayNumber)].sort());
     expect(result.plan.events.filter(e => e.type === "activity").map(e => e.id)).toEqual(Array.from({ length: days }, (_, i) => `v3.r7.d0${i + 1}.e02`));
@@ -151,7 +151,7 @@ describe("staged generation and bounded recovery", () => {
       } finally { active--; }
     };
     const result = await generateStagedPlan({ ...f.input, completion });
-    expect(result.validation.errors).toEqual([]); expect(peak).toBeLessThanOrEqual(2);
+    expect(result.validation.errors).toEqual([]); expect(peak).toBeLessThanOrEqual(3);
     expect(calls).toHaveLength(5);
     expect(calls.filter(s => s.startsWith("plan.day.1"))).toHaveLength(1);
     expect(calls.filter(s => s.startsWith("plan.day.3"))).toHaveLength(1);
@@ -212,21 +212,21 @@ describe("staged generation and bounded recovery", () => {
     expect(calls.filter(s => s.startsWith("plan.day.2"))).toHaveLength(2);
   });
 
-  it("stops dispatch and cancels sibling calls on authentication failure", async () => {
-    const f = fixture(); const calls: string[] = []; let sibling: AbortSignal | undefined;
+  it("cancels both other active days after authentication failure in a three-day batch", async () => {
+    const f = fixture(3); const calls: string[] = []; const siblings: AbortSignal[] = [];
     const completion: PlanCompletion = async call => {
       calls.push(call.stage!);
       if (call.stage === "plan.day.1.generate") return { ok: false, category: "auth", message: "invalid key" };
-      if (call.stage === "plan.day.2.generate") { sibling = call.signal; return new Promise(() => {}); }
+      if (["plan.day.2.generate", "plan.day.3.generate"].includes(call.stage!)) { siblings.push(call.signal!); return new Promise(() => {}); }
       return f.completion(call);
     };
     await expect(generateStagedPlan({ ...f.input, completion })).rejects.toMatchObject({ category: "auth" });
-    expect(calls).not.toContain("plan.day.3.generate"); expect(sibling?.aborted).toBe(true);
+    expect(calls).toContain("plan.day.3.generate"); expect(siblings).toHaveLength(2); expect(siblings.every(signal => signal.aborted)).toBe(true);
     expect(calls.some(s => s.endsWith("retry"))).toBe(false);
   });
 
-  it("cancels hung injected calls promptly without dispatching day three", async () => {
-    const f = fixture(); const controller = new AbortController(); const calls: string[] = [];
+  it("cancels three hung injected calls promptly without dispatching day four", async () => {
+    const f = fixture(4); const controller = new AbortController(); const calls: string[] = [];
     const completion: PlanCompletion = async call => {
       calls.push(call.stage!);
       if (call.stage?.startsWith("plan.day")) return new Promise(() => {});
@@ -234,15 +234,15 @@ describe("staged generation and bounded recovery", () => {
     };
     const promise = generateStagedPlan({ ...f.input, completion, signal: controller.signal });
     const rejection = expect(promise).rejects.toMatchObject({ name: "AbortError" });
-    await vi.waitFor(() => expect(calls).toContain("plan.day.2.generate"));
+    await vi.waitFor(() => expect(calls).toContain("plan.day.3.generate"));
     controller.abort(); await rejection;
-    expect(calls).not.toContain("plan.day.3.generate");
+    expect(calls).not.toContain("plan.day.4.generate");
     // Queue cancellation may settle before the workers finish their log writes.
     // Keep the isolated directory alive until both terminal records are flushed.
     await vi.waitFor(async () => {
       const text = (await Promise.all((await fs.readdir(path.join(directory, "logs")))
         .map(file => fs.readFile(path.join(directory, "logs", file), "utf8")))).join("");
-      expect(text.trim().split("\n").map(line => JSON.parse(line)).filter(row => row.terminationReason === "aborted")).toHaveLength(2);
+      expect(text.trim().split("\n").map(line => JSON.parse(line)).filter(row => row.terminationReason === "aborted")).toHaveLength(3);
     });
   });
 
@@ -251,7 +251,7 @@ describe("staged generation and bounded recovery", () => {
     const pending = runPlanningQueue([1, 2, 3], async () => { started++; return new Promise(() => {}); }, { deadlineAt: Date.now() + 100 });
     const rejected = expect(pending).rejects.toMatchObject({ name: "TimeoutError" });
     await vi.advanceTimersByTimeAsync(100); await rejected;
-    expect(started).toBe(2); expect(vi.getTimerCount()).toBe(0);
+    expect(started).toBe(3); expect(vi.getTimerCount()).toBe(0);
   });
 
   it("expires before skeleton dispatch with no model calls", async () => {
