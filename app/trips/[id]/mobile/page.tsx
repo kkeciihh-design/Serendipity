@@ -24,7 +24,7 @@ export default async function MobilePage({ params }: { params: Promise<{ id: str
 
   return (
     <main className="bg-canvas">
-      <EditorialCover photo={photo} nav={<TripWorkshopNav tripId={id} />} kicker={displayTitle} title="手机一页版" note="存成一个网页文件，没网也能在手机上按天翻看。" />
+      <EditorialCover photo={photo} nav={<TripWorkshopNav tripId={id} />} kicker={displayTitle} title="手机一页版" />
       <div className="page-container py-6 sm:py-8">
         <TripExportNav tripId={id} current="mobile" />
         <MobileExportPanel tripId={id} />

@@ -220,6 +220,7 @@ test("确认删除只删除当前旅行", async ({ page }) => {
     .getByRole("link", { name: "打开行程" })
     .click();
 
+  await page.getByLabel("更多旅行操作", { exact: true }).click();
   await page.getByTestId("trip-detail-delete").click();
   await expect(page.getByRole("alertdialog")).toBeVisible();
 
@@ -249,6 +250,7 @@ test("详情页顶栏的删除键可删除已生成行程的旅行", async ({ pa
   await page.goto(`/trips/${trip.id}`);
   const displayTitle = "泉州 · 三日人文漫游";
   await expect(page.getByRole("heading", { level: 1, name: `修改旅行标题：${displayTitle}`, exact: true })).toBeVisible();
+  await page.getByLabel("更多旅行操作", { exact: true }).click();
   await page.getByRole("button", { name: `删除这趟旅行：${displayTitle}`, exact: true }).click();
   const dialog = page.getByRole("alertdialog");
   await expect(dialog).toContainText(displayTitle);

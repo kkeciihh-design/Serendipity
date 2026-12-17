@@ -1,5 +1,5 @@
 import { tripPageMetadata } from "@/lib/trip-page-metadata";
-export async function generateMetadata({ params }: { params: Promise<{ id: string }> }) { return tripPageMetadata((await params).id, "文字导出"); }
+export async function generateMetadata({ params }: { params: Promise<{ id: string }> }) { return tripPageMetadata((await params).id, "文字与 Markdown"); }
 import { notFound } from "next/navigation";
 import { requirePageAppAccess } from "@/lib/page-access";
 import { getTrip } from "@/lib/trips";
@@ -24,7 +24,7 @@ export default async function TextPage({ params }: { params: Promise<{ id: strin
 
   return (
     <main className="bg-canvas">
-      <EditorialCover photo={photo} nav={<TripWorkshopNav tripId={id} />} kicker={displayTitle} title="文字导出" note="复制到备忘录，或直接发给同行的人。" />
+      <EditorialCover photo={photo} nav={<TripWorkshopNav tripId={id} />} kicker={displayTitle} title="文字与 Markdown" />
       <div className="page-container py-6 sm:py-8">
         <TripExportNav tripId={id} current="text" />
         <TextExportPanel tripId={id} />

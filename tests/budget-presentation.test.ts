@@ -49,4 +49,5 @@ it("keeps a confirmed zero in Other and a partial event without hiding its known
   const categories = travelBudgetCategories(calculateBudgetSummary(plan.costs, plan.requestSnapshot));
   expect(categories.find((c) => c.category === "other")?.amount.amountText).toBe("0 元");
   expect(presentEventCost({ knownItemCount: 1, unknownItemCount: 1, minTotalCents: 0, maxTotalCents: 0 })).toBe("已知小计 0 元；另 1 项未计入（金额待确认）");
+  expect(presentEventCost({ knownItemCount: 0, unknownItemCount: 1, minTotalCents: null, maxTotalCents: null })).toBe("金额待确认");
 });

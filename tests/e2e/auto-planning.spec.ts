@@ -138,12 +138,12 @@ test("one click persists the confirmed revision and complete plan, with compact 
   await page.screenshot({ path: path.join(evidence, "trip-detail-desktop.png"), fullPage: true });
   const exportMenu = page.locator("details[data-toolbar-menu]").filter({ has: page.locator("summary").filter({ hasText: /^导出/ }) });
   await exportMenu.locator("summary").click();
-  const exportLink = exportMenu.getByRole("link", { name: /^Markdown 文本/ });
+  const exportLink = exportMenu.getByRole("link", { name: /^文字与 Markdown/ });
   await expect(exportLink).toHaveAttribute("href", `/trips/${id}/text`);
   await exportLink.click();
   await expect(page).toHaveURL(new RegExp(`/trips/${id}/text$`));
   const formats = page.getByRole("navigation", { name: "导出格式", exact: true });
-  for (const [name, suffix] of [["文字导出", "text"], ["手机一页版", "mobile"], ["旅行长图", "image"], ["PDF 旅行手册", "pdf"]]) {
+  for (const [name, suffix] of [["文字与 Markdown", "text"], ["手机离线一页版", "mobile"], ["旅行长图", "image"], ["PDF 旅行手册", "pdf"]]) {
     await expect(formats.getByRole("link", { name, exact: true })).toHaveAttribute("href", `/trips/${id}/${suffix}`);
     await expect(formats.getByRole("link", { name, exact: true })).toBeVisible();
   }

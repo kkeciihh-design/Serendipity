@@ -2,6 +2,12 @@
 // network, system clock or time-zone-dependent Date getters in this module.
 export const REDLINE_ALGORITHM = "redline-15.1";
 export function formatCountdown(seconds: number) {
+  if (seconds >= 86_400) {
+    const wholeHours = Math.floor(seconds / 3600);
+    const days = Math.floor(wholeHours / 24);
+    const hours = wholeHours % 24;
+    return `${days} 天 ${hours} 小时`;
+  }
   if (seconds >= 3600) return `${Math.floor(seconds / 3600)} 小时 ${Math.floor(seconds % 3600 / 60)} 分`;
   return `${Math.ceil(seconds / 60)} 分钟`;
 }

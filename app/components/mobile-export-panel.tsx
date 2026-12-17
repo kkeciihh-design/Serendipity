@@ -3,6 +3,7 @@ import { exportDraftMatches, describeExportOptions } from "@/lib/export-client-s
 import { readJson, useExportRequest } from "./use-export-request";
 import { businessFetch } from "@/lib/business-fetch";
 import { ExportSettings } from "./export-settings";
+import { ExportPreviewPlaceholder } from "./export-preview-placeholder";
 import { useEffect, useId, useRef, useState } from "react";
 import type { ExportFileSummary } from "@/lib/export-snapshot";
 import { formatRedlineTime } from "@/lib/redlines";
@@ -85,7 +86,7 @@ export function MobileExportPanel({ tripId }: { tripId: string }) {
         {(changed || outdated) && <div role="status" className="mt-3 rounded-lg border border-warning-line bg-warning-bg p-3 text-small text-warning">{changed && <p>设置改过了，下面还是旧文件。点「生成手机一页版」更新。</p>}{outdated && <p>{outdated}</p>}{plan?.requirementUpToDate === false ? <a className="inline-flex min-h-11 items-center text-label text-accent" href={`/trips/${tripId}`}>返回行程</a> : <button disabled={busy || !plan} onClick={generate} className="inline-flex min-h-11 items-center gap-1 text-label text-accent underline-offset-4 hover:underline disabled:cursor-not-allowed disabled:text-ink-disabled disabled:no-underline">重新生成</button>}</div>}
         <a className="btn-secondary mt-4" href={url} target="_blank" rel="noreferrer">在新标签页打开</a>
         {previewError ? <div role="alert" className="mt-4 rounded-lg bg-danger-bg p-4 text-danger">{previewError}<button onClick={() => setPreviewRetry(value => value + 1)} className="btn-secondary mt-3">重新加载</button></div> : htmlPreview?.url === url ? <div className="mt-4 min-w-0 rounded-xl border border-line bg-sunken p-1"><iframe key={selected.id} title="手机一页版预览" srcDoc={htmlPreview.html} sandbox="" referrerPolicy="no-referrer" className="block h-[65dvh] min-h-80 w-full rounded-lg border-0 bg-surface" /></div> : <p role="status" className="py-12 text-center text-ink-secondary">正在加载预览…</p>}
-      </> : plan ? <div className="my-16 px-5 text-center leading-8 text-ink-secondary">选好日期和隐私设置，点「生成手机一页版」，预览会出现在这里。</div> : null}
+      </> : plan ? <ExportPreviewPlaceholder kind="mobile" /> : null}
       <p className="mt-4 text-small text-ink-tertiary">下载后可发送到手机，用浏览器离线查看。</p>
     </section>
     {data && data.files.length > 0 && <section aria-labelledby={`${id}-history`} className="rounded-xl bg-surface p-5 shadow-elev-1 sm:p-6 lg:col-start-1 lg:row-start-2"><h2 id={`${id}-history`} className="text-title text-ink">最近生成</h2><ul className="mt-3 space-y-1">{data.files.slice(0, 3).map(renderHistoryFile)}</ul></section>}

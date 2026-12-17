@@ -31,6 +31,7 @@ for (const days of [2, 4]) test(`T22/T26: ${days}-day actual download opens offl
   await page.setViewportSize({ width: 390, height: 844 }); await page.goto(`/trips/${trip.id}/mobile`);
   const settings = page.getByRole("region", { name: "导出设置", exact: true });
   await expect(settings.getByText("外出断网也能随身翻看，手机离线 HTML 首选。", { exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "预览", exact: true }).getByText("成品预览", { exact: true })).toBeVisible();
   await expect(settings.getByRole("combobox")).toHaveCount(1);
   await expect(settings.getByRole("checkbox")).toHaveCount(1);
   await expect(settings.getByRole("checkbox", { name: "隐藏住址与座位号" })).toBeChecked();

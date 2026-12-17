@@ -3,6 +3,7 @@ import { exportDraftMatches, describeExportOptions } from "@/lib/export-client-s
 import { readJson, useExportRequest } from "./use-export-request";
 import { businessFetch } from "@/lib/business-fetch";
 import { ExportSettings } from "./export-settings";
+import { ExportPreviewPlaceholder } from "./export-preview-placeholder";
 import { useEffect, useId, useRef, useState } from "react";
 import { Check, RotateCw } from "lucide-react";
 import { formatMoment } from "@/lib/trip-format";
@@ -86,7 +87,7 @@ export function PdfPanel({ tripId }: { tripId: string }) {
         <div className="my-4 flex flex-wrap gap-3"><a href={`${endpoint}/${file.id}`} target="_blank" rel="noreferrer" className="btn-secondary disabled:cursor-not-allowed">在新标签页打开</a><a href={`${endpoint}/${file.id}?download=1`} download={file.filename} className="app-primary-cta inline-flex h-10 items-center justify-center gap-2 px-4 text-label">下载 PDF</a></div>
         <p className="mb-4 text-small text-ink-tertiary">A4 竖版，可直接打印。</p>
         {pdfSupported === false || compactPreview ? <div className="rounded-xl border border-line-hairline bg-sunken p-5 text-body text-ink-secondary"><p className="font-semibold text-ink">PDF 已准备好</p><p className="mt-2">{compactPreview ? "屏幕较窄，在新标签页打开或下载可查看完整 PDF。" : "当前环境无法显示内嵌 PDF，请在新标签页打开或下载查看。"}</p><p className="mt-2">共 {file.pdf?.pages ?? "—"} 页 · {((file.pdf?.bytes ?? 0) / 1024 / 1024).toFixed(1)} MB</p></div> : previewError ? <div role="alert" className="rounded-lg bg-danger-bg p-4 text-danger">{previewError}<button onClick={() => setRetry(value => value + 1)} className="btn-secondary mt-3">重新加载</button></div> : previewUrl ? <><div className="min-w-0 rounded-xl border border-line bg-sunken p-1"><object title="PDF 旅行手册预览" aria-label="PDF 旅行手册预览" data={previewUrl + "#view=FitH"} type="application/pdf" onError={() => setPdfSupported(false)} className="block h-[70dvh] min-h-96 w-full rounded-lg border-0 bg-surface"><p className="p-5 text-body text-ink-secondary">内嵌预览不可用，请使用上方的「在新标签页打开」或「下载 PDF」。</p></object></div><button className="mt-2 min-h-11 text-small text-accent hover:underline" onClick={() => setPdfSupported(false)}>预览空白？切换为文件卡片</button></> : <p role="status" className="py-12 text-center text-ink-secondary">正在加载预览…</p>}
-      </> : plan ? <p className="my-20 text-center leading-8 text-ink-secondary">选好日期和隐私设置，点「生成 PDF」，预览会出现在这里。</p> : null}
+      </> : plan ? <ExportPreviewPlaceholder kind="pdf" /> : null}
     </section>
     {!!data?.files.length && <section aria-labelledby={`${id}-history`} className="rounded-xl bg-surface p-5 shadow-elev-1 sm:p-6 lg:col-start-1 lg:row-start-2">
       <h2 id={`${id}-history`} className="text-title text-ink">最近生成</h2>

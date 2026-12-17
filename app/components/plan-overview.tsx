@@ -527,7 +527,7 @@ export function PlanOverview({
               </div>
               <div className={styles.toolbar}>
                 <button type="button" onClick={() => void generatePlan()} disabled={!canGenerate} className={styles.toolbarButton}><Sparkles aria-hidden="true" className="size-4" />{isGenerating ? "正在生成…" : "重新生成"}</button>
-                <details name="trip-plan-actions" data-toolbar-menu className={styles.versionMenu}><summary>导出 <ChevronDown aria-hidden="true" className="size-4" /></summary><div className={styles.versionOptions}>{tripExportFormats.map(([format, label, , description]) => <a key={format} href={`/trips/${tripId}/${format}`}>{label}<span>{description}</span></a>)}</div></details>
+                <details name="trip-plan-actions" data-toolbar-menu className={styles.versionMenu}><summary>导出 <ChevronDown aria-hidden="true" className="size-4" /></summary><div className={styles.versionOptions}>{tripExportFormats.map(([format, label, Icon, description]) => <a key={format} href={`/trips/${tripId}/${format}`}><span className="inline-flex items-center gap-2"><Icon aria-hidden="true" className="size-4 shrink-0" />{label}</span><span>{description}</span></a>)}</div></details>
                 {displayPlan.isCurrent && <Link href={`/trips/${tripId}/execute`} className={styles.primaryAction}>开始旅行</Link>}
               </div>
             </div>

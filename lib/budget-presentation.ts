@@ -24,6 +24,7 @@ export function presentBudgetAmount(amount: AmountSummary) {
 /** Compact timeline notation shares the same completeness rules as totals. */
 export function presentEventCost(amount: AmountSummary) {
   const presentation = presentBudgetAmount(amount);
+  if (presentation.state === "unknown") return "金额待确认";
   if (presentation.state !== "complete") return presentation.text;
   if (amount.minTotalCents === 0 && amount.maxTotalCents === 0) return "免费";
   return `¥${presentation.amountText.replace(/ 元$/, "")}`;

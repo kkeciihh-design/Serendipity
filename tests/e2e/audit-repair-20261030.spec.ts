@@ -71,6 +71,8 @@ test("单一删除入口在标题编辑开关前后保持原生模态、默认�
     await expect(page.getByTestId("trip-editor-delete")).toHaveCount(0);
     const trigger = page.getByTestId("trip-detail-delete");
     await expect(trigger).toHaveCount(1);
+    const more = page.getByLabel("更多旅行操作", { exact: true });
+    if (!(await more.evaluate(node => node.parentElement!.hasAttribute("open")))) await more.click();
     await trigger.click();
     const dialog = page.getByRole("alertdialog");
     await expect(dialog).toBeInViewport();
@@ -225,9 +227,10 @@ for (const width of [320, 390]) test(`${width}px 设置分类两列切换且不�
   await expect(header.getByRole("link", { name: "执行当前计划", exact: true })).toHaveCount(0);
   await expect(header.getByRole("link", { name: "导出随身资料", exact: true })).toHaveCount(0);
   await expect(header.getByRole("link", { name: "返回首页", exact: true })).toBeVisible();
-  await expect(page.getByTestId("trip-detail-delete")).toBeVisible();
+  await expect(page.getByTestId("trip-detail-delete")).toBeHidden();
+  await expect(page.getByLabel("更多旅行操作", { exact: true })).toBeVisible();
   await expect(header.getByRole("button", { name: "修改需求", exact: true })).toBeVisible();
-  const navigationControls = await header.getByRole("navigation", { name: "旅行导航", exact: true }).locator("a, button").evaluateAll(controls => controls.map(control => {
+  const navigationControls = await header.getByRole("navigation", { name: "旅行导航", exact: true }).locator("a, summary").evaluateAll(controls => controls.map(control => {
     const box = control.getBoundingClientRect();
     return { left: box.left, right: box.right, top: box.top, bottom: box.bottom, width: box.width, height: box.height };
   }));

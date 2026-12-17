@@ -2,7 +2,7 @@ import type { Page } from "@playwright/test";
 import type { PlanView } from "../../lib/plan-view-state";
 
 const viewLabels = {
-  timeline: "每日行程", map: "地图路线", budget: "预算估算", checklist: "行前准备",
+  timeline: "每日行程", map: "路线地图", budget: "预算估算", checklist: "行前准备",
 } satisfies Record<PlanView, string>;
 const mobileViewLabels: Record<PlanView, string> = { timeline: "行程", map: "地图", budget: "预算", checklist: "准备" };
 

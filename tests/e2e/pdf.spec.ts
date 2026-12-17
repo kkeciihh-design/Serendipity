@@ -117,7 +117,7 @@ test("unsupported PDF viewers show file details and working open/download action
   expect((await download).suggestedFilename()).toBe(file.filename);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.screenshot({ path: path.join(output, "pdf-unsupported-390.png"), fullPage: true });
-  for (const [route, label] of [["mobile", "手机一页版"], ["image", "旅行长图"], ["text", "文字导出"], ["pdf", "PDF 旅行手册"]]) {
+  for (const [route, label] of [["mobile", "手机离线一页版"], ["image", "旅行长图"], ["text", "文字与 Markdown"], ["pdf", "PDF 旅行手册"]]) {
     await page.getByRole("navigation", { name: "导出格式" }).getByRole("link", { name: label, exact: true }).click();
     await expect(page).toHaveURL(new RegExp("/trips/" + trip.id + "/" + route + "$"));
     const settings = page.getByRole("region", { name: "导出设置", exact: true });
@@ -137,4 +137,18 @@ test("unsupported PDF viewers show file details and working open/download action
     }
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   }
+});
+
+test("fresh export pages show a distinct product sketch before the first file exists", async ({ page, request }) => {
+  const trip = await seed(request);
+  await page.setViewportSize({ width: 390, height: 844 });
+  for (const [route, title] of [["mobile", "手机离线一页版"], ["pdf", "PDF 旅行手册"], ["image", "旅行长图"], ["text", "旅行文字"]]) {
+    await page.goto(`/trips/${trip.id}/${route}`);
+    const settings = page.getByRole("region", { name: "导出设置", exact: true });
+    await expect(settings).toHaveAttribute("aria-busy", "false");
+    const preview = page.getByRole("region", { name: "预览", exact: true });
+    await expect(preview.getByText("成品预览", { exact: true })).toBeVisible();
+    await expect(preview.getByRole("heading", { name: title, exact: true })).toBeVisible();
+  }
+  expect(await db.exportFile.count({ where: { tripId: trip.id } })).toBe(0);
 });

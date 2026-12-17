@@ -101,7 +101,7 @@ export function ExecutionPanel({ tripId }: { tripId: string }) {
             <p className="text-small text-ink-secondary">{summary.status === "active" ? current ? `旅行进行中 · 第 ${current.dayNumber} 天` : "旅行进行中" : summary.status === "ended" ? "旅行结束了" : "还没出发"}</p>
             <div className="flex items-center gap-3">
               <p data-testid="execution-clock" className="text-title tabular-nums text-ink">{now === null ? "正在对时…" : formatMoment(new Date(now).toISOString()).slice(-5)}</p>
-              <button type="button" aria-label="刷新" title="刷新" className="btn-ghost" disabled={busy} onClick={() => void refresh()}><RefreshCw className="size-4" aria-hidden="true" /></button>
+              <button type="button" aria-label="刷新" title="刷新" className="btn-ghost inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg px-3 text-small" disabled={busy} onClick={() => void refresh()}><RefreshCw className="size-4" aria-hidden="true" />刷新</button>
             </div>
           </div>
           <div className="flex items-center gap-3">
@@ -143,7 +143,7 @@ export function ExecutionPanel({ tripId }: { tripId: string }) {
             <h2 className="flex items-baseline gap-2 text-title text-ink"><ArrowRight className="size-4" aria-hidden="true" />接下来</h2>
             <h3 className="mt-2 break-words text-body font-medium text-ink">{next.title}</h3>
             <p className="mt-1 text-small text-ink-secondary">{next.startTime} · {next.locationName}</p>
-            {route ? <p className="mt-3 flex flex-wrap items-center gap-2 text-small"><span>{routeModeLabels[route.mode]} · {route.durationSeconds === null ? "时间待定" : `约 ${Math.ceil(route.durationSeconds / 60)} 分钟`}</span>{route.status === "verified" && <span>按原计划时间查的</span>}<span className={chip + (route.status === "verified" ? " bg-success-bg text-success" : " bg-info-bg text-info")}>{route.status === "verified" ? <><BadgeCheck className="size-3.5" aria-hidden="true" />已核对</> : <><Info className="size-3.5" aria-hidden="true" />估算</>}</span></p> : <p className="mt-3 text-small">这两站之间还没有路线，打开地图看看怎么走。</p>}
+            {route ? <p className="mt-3 flex flex-wrap items-center gap-2 text-small"><span>{routeModeLabels[route.mode]} · {route.durationSeconds === null ? "时间待定" : `约 ${Math.ceil(route.durationSeconds / 60)} 分钟`}</span>{route.status === "verified" && <span>按原计划时间查的</span>}<span className={chip + (route.status === "verified" ? " bg-success-bg text-success" : " bg-info-bg text-info")}>{route.status === "verified" ? <><BadgeCheck className="size-3.5" aria-hidden="true" />已核对</> : <><Info className="size-3.5" aria-hidden="true" />估算</>}</span></p> : next?.type === "departure_transport" || next?.type === "return_transport" ? <p className="mt-3 text-small">这是跨城交通段，请按车次或航班时间提前前往站点。</p> : <p className="mt-3 text-small">这两站之间还没有路线，打开地图看看怎么走。</p>}
             {route && <p className="mt-1 text-caption text-ink-tertiary">按 {route.departureTime} 从上一站出发查的，没有按你现在的位置重查。</p>}
             <Link className={btnText + " mt-3"} href={`/trips/${tripId}?view=map#plan-views`}>看地图和路线</Link>
           </section>}
@@ -151,11 +151,17 @@ export function ExecutionPanel({ tripId }: { tripId: string }) {
             <h2 className="text-title text-ink">我在哪</h2>
             <p className="mt-2 break-words text-small">{location?.source === "manual" ? `${location.label}（手动填的）` : location?.source === "geolocation" ? `已定位，误差约 ${Math.round(location.accuracy)} 米` : summary.estimatedLocation ? `按计划应该在${summary.estimatedLocation}附近` : "还不知道你在哪，可以手动填，也可以定位。"}</p>
             {location && <p className="mt-2 text-caption text-ink-tertiary">{formatMoment(location.recordedAt)} 记录{now !== null && now - Date.parse(location.recordedAt) > 300_000 ? "已经是 5 分钟前的位置了。" : ""}</p>}
-            <div className="mt-3 grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto]">
-              <label className="block min-w-0 text-label text-ink">手动填位置<input value={manual} onChange={(event) => setManual(event.target.value)} maxLength={120} placeholder="例如：车站进站口或酒店大堂" className="field-control mt-2" /></label>
-              <button type="button" className="btn-secondary self-end sm:h-(--input-h)" disabled={busy || needsRead || !manual.trim()} onClick={() => void save({ action: "manual_location", label: manual.trim() })}>保存</button>
+            <div className="mt-3">
+              <button type="button" className="app-primary-cta inline-flex min-h-(--control-h-lg) w-full items-center justify-center gap-2 px-5 text-label" aria-busy={locating} disabled={busy || needsRead || locating} onClick={() => void locate()}>{locating ? <LoaderCircle className="size-4 animate-spin motion-reduce:animate-none" aria-hidden="true" /> : <LocateFixed className="size-4" aria-hidden="true" />}用当前定位</button>
             </div>
-            <div className="mt-3 flex flex-wrap items-center gap-2"><button type="button" className="btn-secondary" aria-busy={locating} disabled={busy || needsRead || locating} onClick={() => void locate()}>{locating ? <LoaderCircle className="size-4 animate-spin motion-reduce:animate-none" aria-hidden="true" /> : <LocateFixed className="size-4" aria-hidden="true" />}用当前定位</button>{location && <button type="button" className={btnText + " text-danger"} disabled={busy || needsRead} onClick={() => void save({ action: "clear_location" })}>清除记录</button>}</div>
+            <div className="mt-2 flex flex-wrap items-center gap-2">{location && <button type="button" className={btnText + " text-danger"} disabled={busy || needsRead} onClick={() => void save({ action: "clear_location" })}>清除记录</button>}</div>
+            <details className="group mt-2">
+              <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-2 text-small font-medium text-accent [&::-webkit-details-marker]:hidden">手动输入位置<ChevronDown aria-hidden="true" className="size-4 transition-transform group-open:rotate-180" /></summary>
+              <div className="mt-2 grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto]">
+                <label className="block min-w-0 text-label text-ink">手动填位置<input value={manual} onChange={(event) => setManual(event.target.value)} maxLength={120} placeholder="例如：车站进站口或酒店大堂" className="field-control mt-2" /></label>
+                <button type="button" className="btn-secondary self-end sm:h-(--input-h)" disabled={busy || needsRead || !manual.trim()} onClick={() => void save({ action: "manual_location", label: manual.trim() })}>保存</button>
+              </div>
+            </details>
             {geoMessage && <p role="status" className="mt-3 text-small text-ink-secondary">{geoMessage}</p>}
             <p className="mt-3 text-caption text-ink-tertiary">只记最近一次位置，不记录轨迹。</p>
           </section>

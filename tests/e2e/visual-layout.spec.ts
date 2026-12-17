@@ -44,7 +44,7 @@ test("390px trip navigation keeps every action on one line without overlap or pa
     await page.evaluate(() => document.fonts.ready);
     const navigation = page.getByRole("navigation", { name: "旅行导航", exact: true });
     await expect(navigation.getByText("Serendipity", { exact: true })).toBeHidden();
-    const actions = [navigation.getByRole("link", { name: "← 已存旅程", exact: true }), navigation.getByRole("link", { name: "返回首页", exact: true }), navigation.getByTestId("trip-detail-delete")];
+    const actions = [navigation.getByRole("link", { name: "← 已存旅程", exact: true }), navigation.getByRole("link", { name: "返回首页", exact: true }), navigation.getByLabel("更多旅行操作", { exact: true })];
     const boxes = [];
     for (const action of actions) {
       await expect(action).toBeVisible();
@@ -74,6 +74,9 @@ test("390px trip navigation keeps every action on one line without overlap or pa
         expect(sharedWidth <= 0 || sharedHeight <= 0).toBeTruthy();
       }
     }
+    await expect(navigation.getByTestId("trip-detail-delete")).toBeHidden();
+    await navigation.getByLabel("更多旅行操作", { exact: true }).click();
+    await expect(navigation.getByTestId("trip-detail-delete")).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   } finally { await request.delete(`/api/trips/${trip.id}`); }
 });

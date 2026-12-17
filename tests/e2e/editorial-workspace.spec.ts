@@ -57,7 +57,7 @@ test("the sticky companion draws daily pins and routes on its basemap and select
   const firstDate = page.locator('[data-review="plan-days"] button[aria-pressed="true"] time');
   await expect(firstDate).toHaveText(/^\d{1,2}月\d{1,2}日 周[日一二三四五六]$/);
   await expect(page.locator('[data-review="plan-day-content"] > div > time').first()).toHaveText(await firstDate.innerText());
-  await expect(page).toHaveTitle("杭州 · 两日轻松漫游 · Serendipity");
+  await expect(page).toHaveTitle("杭州 · 两日轻松漫游 · 迹遇 · TraceMe");
   const companion = page.getByRole("complementary", { name: "当天概览", exact: true });
   const map = await expectCompanionBasemap(companion);
   await expect(map.locator('.serendipity-map-pin[title="柳浪闻莺"]')).toBeVisible();
@@ -67,7 +67,7 @@ test("the sticky companion draws daily pins and routes on its basemap and select
   await expect(map.locator(".serendipity-map-route-arrow").first()).toBeVisible();
   const tabs = page.getByRole("tablist", { name: "计划视图" });
   await expect(tabs.getByRole("tab")).toHaveCount(4);
-  for (const name of ["每日行程", "地图路线", "预算估算", "行前准备"]) {
+  for (const name of ["每日行程", "路线地图", "预算估算", "行前准备"]) {
     await expect(tabs.getByRole("tab", { name, exact: true })).toBeVisible();
   }
   await expect(companion).toHaveCSS("position", "sticky");
@@ -103,6 +103,7 @@ test("tablet and mobile retain both companion and chapters without horizontal pa
   const timeline = page.getByRole("list", { name: "当天的行程" });
   for (const width of [768, 390, 320]) {
     await page.setViewportSize({ width, height: 960 });
+    if (width === 390) await expect(page.getByRole("navigation", { name: "行程视图", exact: true }).getByRole("link", { name: "导出", exact: true })).toHaveAttribute("href", `/trips/${tripId}/mobile`);
     await expect(companion).toBeVisible();
     await expect(companion).toHaveCSS("position", "static");
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);

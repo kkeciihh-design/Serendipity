@@ -20,17 +20,17 @@ beforeEach(() => {
 
 describe("trip page title prefixes", () => {
   it("uses the detail title without a leading separator", async () => {
-    expect(await tripPageMetadata("trip", "")).toEqual({ title: { absolute: "杭州湖畔散步 · Serendipity" } });
+    expect(await tripPageMetadata("trip", "")).toEqual({ title: { absolute: "杭州湖畔散步 · 迹遇 · TraceMe" } });
     expect(stores.access).toHaveBeenCalledOnce();
     expect(stores.trip).toHaveBeenCalledWith("trip");
     expect(stores.request).toHaveBeenCalledWith("trip");
   });
 
-  it.each(["旅行执行", "手机一页版", "文字版", "PDF 旅行手册"])("preserves the %s subpage prefix", async (prefix) => {
-    expect(await tripPageMetadata("trip", prefix)).toEqual({ title: { absolute: `${prefix} · 杭州湖畔散步 · Serendipity` } });
+  it.each(["旅行执行", "手机一页版", "文字与 Markdown", "PDF 旅行手册"])("preserves the %s subpage prefix", async (prefix) => {
+    expect(await tripPageMetadata("trip", prefix)).toEqual({ title: { absolute: `${prefix} · 杭州湖畔散步 · 迹遇 · TraceMe` } });
   });
 
-  it.each([["", "Serendipity"], ["旅行执行", "旅行执行 · Serendipity"]])("formats a missing trip with prefix %s", async (prefix, title) => {
+  it.each([["", "迹遇 · TraceMe"], ["旅途中", "旅途中 · 迹遇 · TraceMe"]])("formats a missing trip with prefix %s", async (prefix, title) => {
     stores.trip.mockResolvedValue(null);
     expect(await tripPageMetadata("missing", prefix)).toEqual({ title: { absolute: title } });
     expect(stores.request).not.toHaveBeenCalled();

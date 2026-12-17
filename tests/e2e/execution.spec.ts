@@ -34,6 +34,7 @@ test("T20: denied geolocation, manual arrival/completion, refresh/reopen and mob
   const trip = await seed(request, true); await fs.mkdir(evidence, { recursive: true });
   await page.setViewportSize({ width: 390, height: 844 }); await context.grantPermissions([]);
   await open(page, trip.id); await expect(page.getByText("还没出发", { exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "接下来", exact: true })).toContainText("这是跨城交通段，请按车次或航班时间提前前往站点。");
   await page.getByRole("button", { name: "用当前定位", exact: true }).click();
   await expect(page.getByText(/没能定位，可能没开权限/)).toBeVisible({ timeout: 15000 });
   await page.getByRole("button", { name: "开始旅行", exact: true }).click();
@@ -68,6 +69,7 @@ test("optional browser location stores only the last point, never advances progr
   const trip = await seed(request); await context.grantPermissions(["geolocation"]); await context.setGeolocation({ latitude: 28.1, longitude: 113.1, accuracy: 30 });
   await open(page, trip.id); await page.getByRole("button", { name: "用当前定位", exact: true }).click();
   await expect(page.getByText(/位置已记下/)).toBeVisible(); await expect(page.getByText("还没出发", { exact: true })).toBeVisible();
+  await page.getByText("手动输入位置", { exact: true }).click();
   await page.getByLabel("手动填位置", { exact: true }).fill("公共地标出口"); await page.getByRole("button", { name: "保存" }).click();
   await expect(page.getByRole("region", { name: "我在哪" })).toContainText("公共地标出口（手动填的）");
   expect((await db.executionState.findUniqueOrThrow({ where: { tripId: trip.id } })).payload).not.toContain("113.1");

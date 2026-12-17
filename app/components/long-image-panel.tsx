@@ -3,6 +3,7 @@ import { exportDraftMatches, describeExportOptions } from "@/lib/export-client-s
 import { readJson, useExportRequest } from "./use-export-request";
 import { businessFetch } from "@/lib/business-fetch";
 import { ExportSettings } from "./export-settings";
+import { ExportPreviewPlaceholder } from "./export-preview-placeholder";
 import { LongImageGallery } from "./long-image-gallery";
 import { useId, useRef, useState } from "react";
 import { Check, RotateCw } from "lucide-react";
@@ -59,7 +60,7 @@ export function LongImagePanel({ tripId }: { tripId: string }) {
         <p className="mt-2 text-small text-ink-tertiary">{describeExportOptions(file)}</p>
         {(changed || outdated) && <div role="status" className="mt-3 rounded-lg border border-warning-line bg-warning-bg p-3 text-small text-warning">{changed && <p>设置改过了，下面还是旧的图。点「生成长图」更新。</p>}{outdated && <p>{outdated}</p>}{plan?.requirementUpToDate === false ? <a className="inline-flex min-h-11 items-center text-label text-accent" href={`/trips/${tripId}`}>返回行程</a> : <button disabled={busy || !plan} onClick={generate} className="inline-flex min-h-11 items-center gap-1 text-label text-accent underline-offset-4 hover:underline disabled:cursor-not-allowed disabled:text-ink-disabled disabled:no-underline">重新生成</button>}</div>}
         <LongImageGallery key={file.id} endpoint={endpoint} file={file} />
-      </> : plan ? <p className="my-20 text-center leading-8 text-ink-secondary">选好日期和内容，点「生成长图」，预览会出现在这里。</p> : null}
+      </> : plan ? <ExportPreviewPlaceholder kind="image" /> : null}
     </section>
     {!!data?.files.length && <section aria-labelledby={`${id}-history`} className="rounded-xl bg-surface p-5 shadow-elev-1 sm:p-6 lg:col-start-1 lg:row-start-2">
       <h2 id={`${id}-history`} className="text-title text-ink">最近生成</h2>

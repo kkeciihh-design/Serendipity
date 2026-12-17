@@ -24,7 +24,7 @@ export default async function LongImagePage({ params }: { params: Promise<{ id: 
 
   return (
     <main className="bg-canvas">
-      <EditorialCover photo={photo} nav={<TripWorkshopNav tripId={id} />} kicker={displayTitle} title="旅行长图" note="把每天的安排存成几张竖图，存进相册随时翻。" />
+      <EditorialCover photo={photo} nav={<TripWorkshopNav tripId={id} />} kicker={displayTitle} title="旅行长图" />
       <div className="page-container py-6 sm:py-8">
         <TripExportNav tripId={id} current="image" />
         <LongImagePanel tripId={id} />

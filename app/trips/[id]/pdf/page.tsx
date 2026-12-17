@@ -24,7 +24,7 @@ export default async function PdfPage({ params }: { params: Promise<{ id: string
 
   return (
     <main className="bg-canvas">
-      <EditorialCover photo={photo} nav={<TripWorkshopNav tripId={id} />} kicker={displayTitle} title="PDF 旅行手册" note="按天排好地图和安排，适合打印或存档。" />
+      <EditorialCover photo={photo} nav={<TripWorkshopNav tripId={id} />} kicker={displayTitle} title="PDF 旅行手册" />
       <div className="page-container py-6 sm:py-8">
         <TripExportNav tripId={id} current="pdf" />
         <PdfPanel tripId={id} />

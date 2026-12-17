@@ -331,7 +331,7 @@ test("shows a generated basic plan and keeps costs visibly unverified", async ({
   await expect(budget.getByRole("heading", { name: "已知小计", exact: true })).toBeVisible();
   await expect(budget.getByText("120 元", { exact: true }).first()).toBeVisible();
   await expect(budget.getByText("另 4 项未计入（金额待确认）", { exact: true })).toBeVisible();
-  await expect(budget.getByText("金额不完整，暂无法判断是否超预算", { exact: true })).toBeVisible();
+  await expect(budget.getByText("预算待核对", { exact: true })).toBeVisible();
   await expect(budget.getByTestId("budget-category-bar")).toBeVisible();
   await expect(budget.getByTestId("budget-cost-list").getByText("待确认", { exact: true }).first()).toBeVisible();
   await selectPlanView(page, "timeline");
@@ -916,8 +916,8 @@ test("budget tab shows totals from the plan snapshot and persists confirmed amou
       "已知人均643 元", "人数2 人", "房间按 1 间房估算", "晚数1 晚", "总预算1500 元", "已付暂无已付记录",
     ]);
     await expect(budgetSummary.getByText("另 9 项未计入（金额待确认）", { exact: true })).toBeVisible();
-    await expect(budgetSummary.getByText("金额不完整，暂无法判断是否超预算", { exact: true })).toBeVisible();
-    await expect(page.getByText("9 笔待确认", { exact: true })).toBeVisible();
+    await expect(budgetSummary.getByText("预算待核对", { exact: true })).toBeVisible();
+    await expect(budgetSummary.getByText("9 笔待确认", { exact: true })).toHaveCount(0);
 
     await page.getByRole("button", { name: /可选城市展览/ }).click();
     await page

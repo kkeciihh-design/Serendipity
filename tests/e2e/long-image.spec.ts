@@ -141,7 +141,7 @@ for (const days of [2, 4]) test(`${days} day images: thumbnail grid, lightbox, e
           await expect(downloadGroup.getByRole("status")).toHaveText(`已取消，已发起 1 / ${file.parts.length} 张下载`);
           await expect(downloadGroup.getByRole("button", { name: /^下载全部/ })).toBeEnabled();
         } else {
-          await page.getByRole("navigation", { name: "导出格式", exact: true }).getByRole("link", { name: "文字导出", exact: true }).click();
+          await page.getByRole("navigation", { name: "导出格式", exact: true }).getByRole("link", { name: "文字与 Markdown", exact: true }).click();
           await expect(page).toHaveURL(`/trips/${trip.id}/text`);
           await expect.poll(() => page.evaluate(() => sessionStorage.getItem("long-image-download-aborted"))).toBe("yes");
         }
