@@ -4,7 +4,7 @@ import { PrismaClient } from "@prisma/client";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { isolatedDatabase } from "./helpers/test-database";
 import { requestFixture, planFixture } from "./helpers/plan-fixtures";
-import { stagedFixture } from "./helpers/staged-plan-fixtures";
+import { compactEvent, stagedFixture } from "./helpers/staged-plan-fixtures";
 import type { PlanCompletion } from "../lib/plan-generation-contract";
 import { getDatabasePath } from "../lib/data-directory";
 import { readInstanceState } from "../scripts/restore-core.mjs";
@@ -38,6 +38,42 @@ function response(text: string) {
 }
 
 describe("staged engine isolated SQLite acceptance", () => {
+  it.each([2, 5, 10])("受控回放 %i 天，写入并重开相同版本", async days => {
+    const travelerCount = days === 2 ? 1 : days === 5 ? 4 : 2;
+    const snapshot = requestFixture(days, { travelerCount, budgetAmountCents: days === 5 ? 800000 : null,
+      budgetScope: days === 5 ? "total" : null, accommodation: days === 5 ? "两间房，住四晚" : "一间房" });
+    const { id } = await trips.createTrip({ originalRequest: "长沙合成回放 " + days + " 天，" + travelerCount + " 人" });
+    const draft = await requests.saveRequestDraft(id, { expectedRequestRevision: 1, request: snapshot });
+    const request = await requests.confirmRequest(id, { expectedRequestRevision: draft.requestRevision });
+    const sample = stagedFixture(snapshot);
+    if (days === 10) {
+      const night = { ...compactEvent("night", "local_transport", "22:30", "01:30"), dayNumber: 5, endsNextDay: true };
+      sample.skeleton.transportAnchors.push(night);
+      sample.skeleton.stays.push({ ...sample.skeleton.stays[0], key: "second-hotel", locationName: "第二段合成住宿" });
+      for (const day of sample.skeleton.days.slice(5)) if (day.stay) day.stay.key = "second-hotel";
+      delete sample.skeleton.days[4].stay;
+      Object.assign(sample.skeleton.days[4], { overnightTransportKey: night.key });
+    }
+    const stages: string[] = [];
+    const start = performance.now();
+    const saved = await generation.generatePlanVersion({ tripId: id, expectedPlanVersion: null, expectedRequestRevision: request.requestRevision,
+      completion: async input => { stages.push(input.stage ?? ""); return sample.completion(input); } });
+    const reopened = await plans.getPlanVersion(id, 1);
+    expect(reopened.id).toBe(saved.id);
+    expect(reopened.validationResults.errors).toEqual([]);
+    expect(reopened.requestSnapshot).toMatchObject({ travelerCount, budgetAmountCents: snapshot.budgetAmountCents });
+    expect(reopened.events.filter(event => event.type === "activity")).toHaveLength(days);
+    if (days === 5) {
+      const stays = reopened.costs.filter(cost => cost.category === "accommodation");
+      expect(stays.reduce((sum, cost) => sum + (cost.nightCount ?? 0), 0)).toBe(4);
+      expect(stays.every(cost => cost.roomCount === 2)).toBe(true);
+    }
+    if (days === 10) expect(reopened.events.find(event => event.type === "local_transport" && event.dayNumber === 5)).toMatchObject({
+      startTime: "22:30", endTime: "01:30", endDate: reopened.events.find(event => event.dayNumber === 6)?.date,
+    });
+    console.log("synthetic", JSON.stringify({ days, stages, version: reopened.versionNumber, elapsedMs: performance.now() - start }));
+  });
+
   it("keeps arrival advice consistent with lunch before the frozen hotel in staged generation", async () => {
     const f = await fixture(2);
     const anchor = f.skeleton.transportAnchors[0];

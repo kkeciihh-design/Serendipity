@@ -76,12 +76,14 @@ export function parseRequestDateFacts(text: string, today: string): RequestTimeF
   let previousExplicit: string | null = null;
   let firstTravelDate: string | null = null;
   for (const clause of requestClauses(text)) {
-    const matches = [...clause.matchAll(/(?<!\d)(?:(?:(\d{4})年)?(\d{1,2})月(\d{1,2})日?|(?:(\d{4})-)?(\d{1,2})-(\d{1,2}))(?!\d)|(?:(下下|下|本|这)周|星期|周)([一二三四五六日天])|明天|明日|后天/g)];
+    const dated = clause.replace(/(\d{1,2}月\d{1,2}日?\s*(?:到|至|[-—~～])\s*)(\d{1,2})日(?!游)/g,
+      (_, prefix: string, day: string) => prefix + prefix.split("月")[0] + "月" + day + "日");
+    const matches = [...dated.matchAll(/(?<!\d)(?:(?:(\d{4})年)?(\d{1,2})月(\d{1,2})日?|(?:(\d{4})-)?(\d{1,2})-(\d{1,2})(?!\s*(?:天|日游|晚|夜)))(?!\d)|(?:(下下|下|本|这)周|星期|周)([一二三四五六日天])|明天|明日|后天/g)];
     for (const [index, match] of matches.entries()) {
       let value: string;
       const roleFromClause = dateRole(clause);
       let role = roleFromClause ?? (facts.some((item) => item.role !== "booking") ? "trip_end" : "trip_start");
-      if (matches.length >= 2 && /到|至|[-—~～]/.test(clause.slice(matches[0].index! + matches[0][0].length, matches[1].index))) {
+      if (matches.length >= 2 && /到|至|[-—~～]/.test(dated.slice(matches[0].index! + matches[0][0].length, matches[1].index))) {
         role = roleFromClause === "booking" ? "booking" : index === 0 ? "trip_start" : "trip_end";
       }
       if (match[2] || match[5]) {
@@ -90,7 +92,6 @@ export function parseRequestDateFacts(text: string, today: string): RequestTimeF
         const day = (match[3] ?? match[6]).padStart(2, "0");
         const selectedYear = Number(year ?? (previousExplicit ?? today).slice(0, 4));
         value = `${selectedYear}-${month}-${day}`;
-        if (!calendarDate(value)) throw new Error(`原话中的日期“${match[0]}”不是有效的日历日期，请核对。`);
         if (!year && (previousExplicit ? month < previousExplicit.slice(5, 7) : value < today)) value = `${selectedYear + 1}-${month}-${day}`;
         if (!calendarDate(value)) throw new Error(`原话中的日期“${match[0]}”不是有效的日历日期，请核对。`);
         if (role !== "booking") previousExplicit = value;

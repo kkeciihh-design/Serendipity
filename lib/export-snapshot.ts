@@ -53,6 +53,6 @@ export type ExportFileSummary = {
   pdfContent?: PdfContentOptions; pdf?: PdfMetadata;
   imageContent?: ImageContentOptions; parts?: ImagePart[];
   format: ExportFormat;
-  id: string; planVersion: number; editRevision?: number; requestRevision: number; checklistRevision: number; executionRevision: number;
+  id: string; planVersion: number; editRevision?: number; requestRevision: number; checklistRevision: number; executionRevision: number; advisoryRevision?: number;
   requirementUpToDate: boolean; generatedAt: string; options: MobileExportOptions; filename: string; sha256: string;
 };

@@ -112,6 +112,31 @@ describe("阶段28：旅行备份、恢复屏障和持久换代", () => {
     expect(await exports.createExport(p.tripId, { expectedPlanVersion: p.versionNumber, format: "plain-text", options: {} })).toHaveProperty("id");
   // This integration case creates/restores two databases and exports after reopening.
   }, 30_000);
+  it("恢复同一趟旅行的历史、时间编辑、已付、清单与执行，清理旧导出后可重建", async () => {
+    const initial = await fixture();
+    const { tripId } = initial;
+    const second = await edit(tripId, 1, "保留旅行记录");
+    const paid = await plans.savePlanCostEdit({ tripId, expectedPlanVersion: second.versionNumber, expectedEditRevision: second.editRevision,
+      edit: { costId: "cost-d1-activity", unit: "per_person", unitAmountCents: 9000, unitAmountMaxCents: null, quantity: null, paymentStatus: "paid" } });
+    const version = paid.versionNumber;
+    const list = await checklist.getChecklist(tripId, version);
+    await checklist.saveChecklist(tripId, { expectedPlanVersion: version, expectedRevision: list.revision, expectedBasis: list.basis, change: { action: "complete", id: "essential:phone", completed: true } });
+    await execution.saveExecution(tripId, { expectedPlanVersion: version, expectedRevision: 0, change: { action: "start", eventId: "d1-activity" } });
+    const options = { expectedPlanVersion: version, expectedEditRevision: paid.editRevision, format: "plain-text", options: {} };
+    const old = await exports.createExport(tripId, options);
+    const original = snapshot();
+    await restore(original);
+    expect(backupHash(snapshot())).toBe(backupHash(original));
+    expect(await db.exportFile.count({ where: { tripId } })).toBe(0);
+    expect((await plans.getPlanVersion(tripId, 1)).id).toBe(initial.id);
+    const reopened = await plans.getPlanVersion(tripId, version);
+    expect(reopened.events.find(e => e.id === "d2-activity")?.note).toBe("保留旅行记录");
+    expect(reopened.costs.find(c => c.id === "cost-d1-activity")).toMatchObject({ paymentStatus: "paid", unitAmountCents: 9000 });
+    expect((await checklist.getChecklist(tripId, version)).items.find(i => i.id === "essential:phone")?.completed).toBe(true);
+    expect((await execution.getExecution(tripId)).execution.revision).toBe(1);
+    expect((await exports.createExport(tripId, options)).id).not.toBe(old.id);
+  }, 30000);
+
   it("T32: an in-flight V5/R5 generation cannot commit after restoring V4 and editing back to V5/R5", async () => {
     let p = await fixture();
     await db.tripRequest.update({ where: { tripId: p.tripId }, data: { requestRevision: 5, confirmedRevision: 5 } });

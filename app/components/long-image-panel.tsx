@@ -1,5 +1,5 @@
 "use client";
-import { exportDraftMatches, appendExportFile, describeExportOptions, isExportOutdated } from "@/lib/export-client-state";
+import { exportDraftMatches, appendExportFile, describeExportOptions, exportChangeReason, type ExportPlanState } from "@/lib/export-client-state";
 import { readJson, useExportRequest } from "./use-export-request";
 import { businessFetch } from "@/lib/business-fetch";
 import { ExportSettings } from "./export-settings";
@@ -10,7 +10,7 @@ import { formatMoment } from "@/lib/trip-format";
 import type { ExportFileSummary } from "@/lib/export-snapshot";
 import { formatRedlineTime } from "@/lib/redlines";
 
-type Panel = { plan: { versionNumber: number; editRevision: number; requestRevision: number; dates: string[] } | null; files: ExportFileSummary[] };
+type Panel = { plan: ExportPlanState & { requestRevision: number; dates: string[] } | null; files: ExportFileSummary[] };
 export function LongImagePanel({ tripId }: { tripId: string }) {
   const id = useId();
   const endpoint = `/api/trips/${tripId}/exports`;
@@ -38,16 +38,16 @@ export function LongImagePanel({ tripId }: { tripId: string }) {
     await run("generate", 75_000, async (controller) => {
       const response = await businessFetch(endpoint, { method: "POST", headers: { "Content-Type": "application/json" }, signal: controller.signal,
         body: JSON.stringify({ expectedPlanVersion: versionNumber, expectedEditRevision: editRevision, format: "long-image", options: { dates: date === "all" ? null : [date], includePrivateAddress, includeSeats, publicLandmark }, imageContent: { includeMap, includePhotos } }) });
-      const body = await readJson<{ file: ExportFileSummary }>(response, "没能生成，请重试。");
+      const body = await readJson<{ file: ExportFileSummary; plan?: Panel["plan"] }>(response, "没能生成，请重试。");
       if (controller.signal.aborted) return;
-      setFile(body.file); setData((old) => old ? { ...old, files: appendExportFile(old.files, body.file) } : old);
+      setFile(body.file); setData((old) => old ? { ...old, plan: body.plan === undefined ? old.plan : body.plan, files: appendExportFile(old.files, body.file) } : old);
       setGeneratedMessage(`已生成 ${body.file.parts?.length ?? 0} 张图`);
       preview.current?.scrollIntoView({ block: "start" });
     });
   }
   const plan = data && data.plan;
   const changed = file && !exportDraftMatches(file, { date, includePrivateAddress, includeSeats, publicLandmark, imageContent: { includeMap, includePhotos } });
-  const outdated = file && isExportOutdated(file, plan);
+  const outdated = file && exportChangeReason(file, plan);
   const loading = !data && !error;
   function renderHistoryFile(f: ExportFileSummary) {
     return <li key={f.id}><button disabled={busy} aria-pressed={f.id === file?.id} onClick={() => { setFile(f); setGeneratedMessage(""); if (window.matchMedia("(width < 64rem)").matches) preview.current?.scrollIntoView({ block: "start" }); }} className="flex min-h-11 w-full items-center justify-between gap-3 rounded-lg px-3 py-2 text-left hover:bg-hover active:bg-pressed aria-pressed:bg-selected aria-pressed:text-accent disabled:cursor-not-allowed disabled:text-ink-disabled">
@@ -67,7 +67,7 @@ export function LongImagePanel({ tripId }: { tripId: string }) {
       <h2 id={`${id}-preview`} className="font-serif text-h3">预览</h2>
       {loading ? <div aria-hidden="true" className="mt-4 aspect-[3/4] rounded-lg bg-sunken" /> : data && !data.plan ? <div className="my-20 text-center"><p className="text-body text-ink-secondary">这趟旅行还没有可导出的行程，先回到行程页生成一版。</p><a href={`/trips/${tripId}`} className="btn-secondary mt-4">回到行程</a></div> : file ? <><p className="mt-3 text-sm leading-7 text-ink-secondary">共 {file.parts?.length} 张<br />{formatRedlineTime(file.generatedAt)} 生成</p>
         <p className="mt-2 text-small text-ink-tertiary">{describeExportOptions(file)}</p>
-        {(changed || outdated) && <div role="status" className="mt-3 rounded-lg border border-warning-line bg-warning-bg p-3 text-small text-warning">{changed && <p>设置改过了，下面还是旧的图。点「生成长图」更新。</p>}{outdated && <p>行程在这之后改过，这份可能不是最新的。</p>}<button disabled={busy || !plan} onClick={generate} className="inline-flex min-h-11 items-center gap-1 text-label text-accent underline-offset-4 hover:underline disabled:cursor-not-allowed disabled:text-ink-disabled disabled:no-underline">重新生成</button></div>}
+        {(changed || outdated) && <div role="status" className="mt-3 rounded-lg border border-warning-line bg-warning-bg p-3 text-small text-warning">{changed && <p>设置改过了，下面还是旧的图。点「生成长图」更新。</p>}{outdated && <p>{outdated}</p>}{plan?.requirementUpToDate === false ? <a className="inline-flex min-h-11 items-center text-label text-accent" href={`/trips/${tripId}`}>返回行程</a> : <button disabled={busy || !plan} onClick={generate} className="inline-flex min-h-11 items-center gap-1 text-label text-accent underline-offset-4 hover:underline disabled:cursor-not-allowed disabled:text-ink-disabled disabled:no-underline">重新生成</button>}</div>}
         <LongImageGallery key={file.id} endpoint={endpoint} file={file} />
       </> : plan ? <p className="my-20 text-center leading-8 text-ink-secondary">选好日期和内容，点「生成长图」，预览会出现在这里。</p> : null}
     </section>

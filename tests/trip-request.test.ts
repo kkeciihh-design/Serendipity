@@ -13,7 +13,7 @@ import {
   validateRequestSnapshot,
 } from "../lib/trip-request";
 
-const fixedNow = new Date(2026, 9, 29);
+const fixedNow = new Date("2026-10-29T04:00:00Z");
 
 describe("trip request parsing", () => {
   it("resolves a weekend across a month boundary with a fixed clock", () => {

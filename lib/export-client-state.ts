@@ -50,6 +50,28 @@ export function describeExportOptions(file: ExportFileSummary) {
   return details.join("，");
 }
 
-export function isExportOutdated(file: ExportFileSummary, plan: { versionNumber: number; editRevision: number } | null | undefined) {
-  return !file.requirementUpToDate || plan?.versionNumber !== file.planVersion || plan?.editRevision !== (file.editRevision ?? 0);
+export type ExportPlanState = {
+  versionNumber: number; editRevision: number; requestRevision?: number; requirementUpToDate?: boolean;
+  checklistRevision?: number; executionRevision?: number; advisoryRevision?: number;
+};
+
+export function exportChangeReason(file: ExportFileSummary, plan: ExportPlanState | null | undefined) {
+  if (!plan) return "当前计划不可用，请核对这份历史文件。";
+  if (plan.requirementUpToDate === false) return "旅行需求已修改，请先更新行程，再生成随身文件。";
+  const changes: string[] = [];
+  if (!file.requirementUpToDate || (plan.requestRevision !== undefined && plan.requestRevision !== file.requestRevision)) changes.push("需求");
+  if (file.planVersion !== plan.versionNumber) changes.push("计划版本");
+  if ((file.editRevision ?? 0) !== plan.editRevision) changes.push("行程编辑");
+  let unknown = plan.requirementUpToDate !== undefined && file.editRevision === undefined;
+  for (const [key, label] of [["checklistRevision", "出发前清单"], ["executionRevision", "行程进度"], ["advisoryRevision", "出行提醒"]] as const) {
+    if (plan[key] === undefined) continue;
+    if (file[key] === undefined) unknown = true;
+    else if (file[key] !== plan[key]) changes.push(label);
+  }
+  if (changes.length) return changes.join("、") + "已更新，请重新生成随身文件。";
+  return unknown ? "这份历史文件缺少版本信息，请重新生成并核对。" : "";
+}
+
+export function isExportOutdated(file: ExportFileSummary, plan: ExportPlanState | null | undefined) {
+  return !!exportChangeReason(file, plan);
 }

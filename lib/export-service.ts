@@ -71,20 +71,27 @@ const summarySelect = { id: true, format: true, planVersion: true, requestRevisi
   requirementUpToDate: true, generatedAt: true, options: true, filename: true, sha256: true } as const;
 type SummaryRow = Prisma.ExportFileGetPayload<{ select: typeof summarySelect }>;
 function summary(row: SummaryRow): ExportFileSummary {
-  const { imageContent, parts, pdfContent, pdf, editRevision = 0, mapCapability, ...options } = JSON.parse(row.options);
+  const { imageContent, parts, pdfContent, pdf, editRevision, advisoryRevision, mapCapability, ...options } = JSON.parse(row.options);
   return { ...row, format: exportFormatSchema.parse(row.format), generatedAt: row.generatedAt.toISOString(), options: mobileExportOptionsSchema.parse(options),
-    editRevision, ...(mapCapability ? { mapCapability } : {}),
+    editRevision, advisoryRevision, ...(mapCapability ? { mapCapability } : {}),
     ...(row.format === "long-image" ? { imageContent: imageContentSchema.parse(imageContent), parts: parts as ImagePart[] } : {}),
     ...(row.format === "pdf" ? { pdfContent: pdfContentSchema.parse(pdfContent), pdf } : {}) };
 }
 export const getExportPanel = businessOperation(async function getExportPanel(tripId: string, kind: "mobile-html" | "text" | "long-image" | "pdf" = "mobile-html") {
   const prisma = await getPrismaClient();
   return businessTransaction(prisma, async (tx) => {
-    const trip = await tx.trip.findUnique({ where: { id: tripId }, include: { currentPlanVersion: { include: planEditInclude } } });
+    const trip = await tx.trip.findUnique({ where: { id: tripId }, include: {
+      currentPlanVersion: { include: planEditInclude },
+      request: { select: { requestRevision: true, confirmedRevision: true } },
+      checklist: { select: { revision: true } }, execution: { select: { revision: true } },
+    } });
     if (!trip) throw new ExportError("没有找到这趟旅行。", 404);
     const plan = trip.currentPlanVersion && serializePlan({ ...trip.currentPlanVersion, trip: { currentPlanVersionId: trip.currentPlanVersionId } });
+    const advisory = await tx.advisoryState.findUnique({ where: { tripId }, select: { revision: true } });
     const files = await tx.exportFile.findMany({ where: { tripId, format: kind === "text" ? { in: ["plain-text", "markdown"] } : kind }, select: summarySelect, orderBy: [{ generatedAt: "desc" }, { id: "desc" }], take: 20 });
     return { plan: plan ? { versionNumber: plan.versionNumber, editRevision: plan.editRevision ?? 0, requestRevision: plan.requestRevision,
+      requirementUpToDate: plan.requirementUpToDate && trip.request?.requestRevision === plan.requestRevision && trip.request.confirmedRevision === plan.requestRevision,
+      checklistRevision: trip.checklist?.revision ?? 0, executionRevision: trip.execution?.revision ?? 0, advisoryRevision: advisory?.revision ?? 0,
       dates: projectExportDays(plan).allDates } : null, files: files.map(summary) };
   });
 });
@@ -104,7 +111,7 @@ export const createExport = businessOperation(async function createExport(tripId
       const { base64, schemaVersion, ...pdf } = manifest; void schemaVersion;
       const filename = `Serendipity-${snapshot.plan.requestSnapshot.startDate ?? "trip"}-V${snapshot.plan.versionNumber}-${snapshot.id.slice(0, 8)}.pdf`;
       // Prepare the large payload before acquiring SQLite's write transaction.
-      const options = JSON.stringify({ ...input.options, editRevision: snapshot.plan.editRevision ?? 0, mapCapability: snapshot.mapCapability, pdfContent, pdf });
+      const options = JSON.stringify({ ...input.options, editRevision: snapshot.plan.editRevision ?? 0, advisoryRevision: snapshot.advisories?.revision ?? 0, mapCapability: snapshot.mapCapability, pdfContent, pdf });
       const serializedSnapshot = JSON.stringify(snapshot);
       const html = JSON.stringify(manifest);
       const sha256 = createHash("sha256").update(Buffer.from(base64, "base64")).digest("hex");
@@ -133,7 +140,7 @@ export const createExport = businessOperation(async function createExport(tripId
         if (signal?.aborted) throw new ExportError("导出已取消。", 409);
         const row = await tx.exportFile.create({ data: { id: snapshot.id, tripId, format: "long-image", planVersion: snapshot.plan.versionNumber,
           requestRevision: snapshot.plan.requestRevision, checklistRevision: snapshot.checklist.revision, executionRevision: snapshot.execution.revision,
-          requirementUpToDate: snapshot.requirementUpToDate, generatedAt: new Date(snapshot.generatedAt), options: JSON.stringify({ ...input.options, editRevision: snapshot.plan.editRevision ?? 0, mapCapability: snapshot.mapCapability, imageContent, parts }),
+          requirementUpToDate: snapshot.requirementUpToDate, generatedAt: new Date(snapshot.generatedAt), options: JSON.stringify({ ...input.options, editRevision: snapshot.plan.editRevision ?? 0, advisoryRevision: snapshot.advisories?.revision ?? 0, mapCapability: snapshot.mapCapability, imageContent, parts }),
           snapshot: JSON.stringify(snapshot), filename: `${prefix}.png`, html, sha256: createHash("sha256").update(html).digest("hex") }, select: summarySelect });
         if (signal?.aborted) throw new ExportError("导出已取消。", 409);
         return summary(row);
@@ -151,7 +158,7 @@ export const createExport = businessOperation(async function createExport(tripId
       const filename = `Serendipity-${snapshot.plan.requestSnapshot.startDate ?? "trip"}-V${snapshot.plan.versionNumber}-${snapshot.id.slice(0, 8)}.${extension}`;
       const row = await tx.exportFile.create({ data: { id: snapshot.id, tripId, format: input.format, planVersion: snapshot.plan.versionNumber,
         requestRevision: snapshot.plan.requestRevision, checklistRevision: snapshot.checklist.revision, executionRevision: snapshot.execution.revision,
-        requirementUpToDate: snapshot.requirementUpToDate, generatedAt: new Date(snapshot.generatedAt), options: JSON.stringify({ ...input.options, editRevision: snapshot.plan.editRevision ?? 0, mapCapability: snapshot.mapCapability }),
+        requirementUpToDate: snapshot.requirementUpToDate, generatedAt: new Date(snapshot.generatedAt), options: JSON.stringify({ ...input.options, editRevision: snapshot.plan.editRevision ?? 0, advisoryRevision: snapshot.advisories?.revision ?? 0, mapCapability: snapshot.mapCapability }),
         snapshot: JSON.stringify(snapshot), filename, html, sha256: createHash("sha256").update(html).digest("hex") }, select: summarySelect });
       if (signal?.aborted) throw new ExportError("导出已取消，请重新读取记录。", 409);
       return summary(row);

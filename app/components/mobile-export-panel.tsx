@@ -1,5 +1,5 @@
 "use client";
-import { exportDraftMatches, appendExportFile, describeExportOptions, isExportOutdated } from "@/lib/export-client-state";
+import { exportDraftMatches, appendExportFile, describeExportOptions, exportChangeReason, type ExportPlanState } from "@/lib/export-client-state";
 import { readJson, useExportRequest } from "./use-export-request";
 import { businessFetch } from "@/lib/business-fetch";
 import { ExportSettings } from "./export-settings";
@@ -8,7 +8,7 @@ import type { ExportFileSummary } from "@/lib/export-snapshot";
 import { formatRedlineTime } from "@/lib/redlines";
 import { formatMoment } from "@/lib/trip-format";
 import { Check, RotateCw } from "lucide-react";
-type PanelData = { plan: { versionNumber: number; editRevision: number; requestRevision: number; dates: string[] } | null; files: ExportFileSummary[] };
+type PanelData = { plan: ExportPlanState & { requestRevision: number; dates: string[] } | null; files: ExportFileSummary[] };
 const mobileFormatLabel = "手机一页版";
 
 export function MobileExportPanel({ tripId }: { tripId: string }) {
@@ -42,9 +42,9 @@ export function MobileExportPanel({ tripId }: { tripId: string }) {
     await run("generate", 30_000, async (controller) => {
       const r = await businessFetch(`/api/trips/${tripId}/exports`, { method: "POST", headers: { "Content-Type": "application/json" }, signal: controller.signal,
         body: JSON.stringify({ expectedPlanVersion: versionNumber, expectedEditRevision: editRevision, options: { dates: date === "all" ? null : [date], includeMap, includePrivateAddress, includeSeats, publicLandmark } }) });
-      const body = await readJson<{ file: ExportFileSummary }>(r, "没能生成，请重试。");
+      const body = await readJson<{ file: ExportFileSummary; plan?: PanelData["plan"] }>(r, "没能生成，请重试。");
       if (controller.signal.aborted) return;
-      setSelected(body.file); setData((old) => old ? { ...old, files: appendExportFile(old.files, body.file) } : old);
+      setSelected(body.file); setData((old) => old ? { ...old, plan: body.plan === undefined ? old.plan : body.plan, files: appendExportFile(old.files, body.file) } : old);
       setGeneratedMessage(`已生成 ${mobileFormatLabel}`);
       if (window.matchMedia("(width < 64rem)").matches) previewRef.current?.scrollIntoView({ block: "start" });
     });
@@ -72,7 +72,7 @@ export function MobileExportPanel({ tripId }: { tripId: string }) {
   }, [url, previewRetry]);
   const plan = data && data.plan;
   const changed = selected && !exportDraftMatches(selected, { date, includeMap, includePrivateAddress, includeSeats, publicLandmark });
-  const outdated = selected && data && isExportOutdated(selected, plan);
+  const outdated = selected && data && exportChangeReason(selected, plan);
   const loading = !data && !error;
   const reading = pending === "read" || loading;
   function renderHistoryFile(historyFile: ExportFileSummary) {
@@ -94,7 +94,7 @@ export function MobileExportPanel({ tripId }: { tripId: string }) {
       <div className="flex flex-wrap items-center justify-between gap-3"><h2 id={`${id}-preview`} className="font-serif text-h3">预览</h2>{selected && <a className="app-primary-cta inline-flex h-10 items-center justify-center gap-2 px-4 text-label" href={`${url}?download=1`} download={selected.filename}>下载文件</a>}</div>
       {loading ? <div aria-hidden="true" className="mt-4 aspect-[3/4] rounded-lg bg-sunken" /> : data && !data.plan ? <div className="my-16 px-5 text-center leading-8 text-ink-secondary"><p>这趟旅行还没有可导出的行程，先回到行程页生成一版。</p><a href={`/trips/${tripId}`} className="btn-secondary mt-4">回到行程</a></div> : selected ? <>
         <p className="mt-3 text-sm leading-6 text-ink-secondary">{formatRedlineTime(selected.generatedAt)} 生成；{describeExportOptions(selected)}</p>
-        {(changed || outdated) && <div role="status" className="mt-3 rounded-lg border border-warning-line bg-warning-bg p-3 text-small text-warning">{changed && <p>设置改过了，下面还是旧文件。点「生成手机一页版」更新。</p>}{outdated && <p>行程在这之后改过，这份可能不是最新的。</p>}<button disabled={busy || !plan} onClick={generate} className="inline-flex min-h-11 items-center gap-1 text-label text-accent underline-offset-4 hover:underline disabled:cursor-not-allowed disabled:text-ink-disabled disabled:no-underline">重新生成</button></div>}
+        {(changed || outdated) && <div role="status" className="mt-3 rounded-lg border border-warning-line bg-warning-bg p-3 text-small text-warning">{changed && <p>设置改过了，下面还是旧文件。点「生成手机一页版」更新。</p>}{outdated && <p>{outdated}</p>}{plan?.requirementUpToDate === false ? <a className="inline-flex min-h-11 items-center text-label text-accent" href={`/trips/${tripId}`}>返回行程</a> : <button disabled={busy || !plan} onClick={generate} className="inline-flex min-h-11 items-center gap-1 text-label text-accent underline-offset-4 hover:underline disabled:cursor-not-allowed disabled:text-ink-disabled disabled:no-underline">重新生成</button>}</div>}
         <a className="btn-secondary mt-4" href={url} target="_blank" rel="noreferrer">在新标签页打开</a>
         {previewError ? <div role="alert" className="mt-4 rounded-lg bg-danger-bg p-4 text-danger">{previewError}<button onClick={() => setPreviewRetry(value => value + 1)} className="btn-secondary mt-3">重新加载</button></div> : htmlPreview?.url === url ? <div className="mt-4 min-w-0 rounded-xl border border-line bg-sunken p-1"><iframe key={selected.id} title="手机一页版预览" srcDoc={htmlPreview.html} sandbox="" referrerPolicy="no-referrer" className="block h-[65dvh] min-h-80 w-full rounded-lg border-0 bg-surface" /></div> : <p role="status" className="py-12 text-center text-ink-secondary">正在加载预览…</p>}
       </> : plan ? <div className="my-16 px-5 text-center leading-8 text-ink-secondary">选好日期和隐私设置，点「生成手机一页版」，预览会出现在这里。</div> : null}

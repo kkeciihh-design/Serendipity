@@ -173,3 +173,31 @@ test("export read errors handle HTML and network failures with a working refresh
   await expect(alert).toHaveCount(0);
   await expect(page.locator('[data-review="mobile-export-generate"]')).toBeEnabled();
 });
+
+for (const width of [1440, 390]) test("清单变化后保留历史下载和隐私默认值 " + width, async ({ page, request }) => {
+  const { id } = await seed(request);
+  const root = "/api/trips/" + id;
+  const file = await request.post(root + "/exports", { data: { format: "mobile-html", expectedPlanVersion: 1, options: {} } });
+  expect(file.status()).toBe(201);
+  const checklist = await (await request.get(root + "/checklist?planVersion=1")).json();
+  const view = checklist.checklist ?? checklist;
+  const changed = await request.post(root + "/checklist", { data: { expectedPlanVersion: 1, expectedRevision: view.revision, expectedBasis: view.basis,
+    change: { action: "complete", id: view.items[0].id, completed: true } } });
+  expect(changed.ok()).toBe(true);
+  await page.setViewportSize({ width, height: 900 });
+  await page.goto("/trips/" + id + "/mobile");
+  const warning = page.getByRole("status").filter({ hasText: "清单已更新" });
+  await expect(warning).toBeVisible();
+  await expect(page.locator('[data-review="mobile-export-privacy"]')).toBeChecked();
+  const date = page.locator('[data-review="mobile-export-date"]');
+  await expect(date).toHaveValue("all");
+  const regenerate = warning.getByRole("button", { name: "重新生成" });
+  await regenerate.focus();
+  await expect(regenerate).toBeFocused();
+  await expect(page.getByRole("link", { name: "下载文件" })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.screenshot({ path: path.join(verificationEvidenceDirectory("reliability"), "history-" + width + ".png") });
+  await regenerate.click();
+  await expect(warning).toHaveCount(0);
+  expect((await (await request.get(root + "/exports")).json()).files).toHaveLength(2);
+});

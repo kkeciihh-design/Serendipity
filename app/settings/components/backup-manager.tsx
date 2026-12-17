@@ -74,7 +74,7 @@ export function BackupManager({ csrfToken }: { csrfToken: string }) {
   return <section id="data-management" aria-labelledby="backup-heading" className="dashboard-card settings-backup">
     <div className="settings-card-head"><h3 id="backup-heading">旅行备份</h3></div>
     <p className="settings-help">保存旅行需求、计划历史、票据必要信息、费用、来源、清单和执行进度。升级或换电脑后，可用同一份文件恢复。</p>
-    <p className="settings-help">备份包含旅行资料，请妥善保管；服务密钥、会话、票据原图与画廊照片不在旅行 JSON 中。恢复后可重新导出旅途资料。</p>
+    <p className="settings-help">备份包含旅行资料，请妥善保管；服务密钥、会话、票据原图与画廊照片不在旅行 JSON 中。恢复文件最大为 64 MiB。</p>
     <div className="settings-actions">
       <button type="button" className="app-primary-cta settings-btn" disabled={!!busy || !!state?.activeRestoreId} onClick={download}><Download aria-hidden="true" />下载旅行备份</button>
       <label className="settings-btn settings-file-btn" data-variant="secondary"><FileJson aria-hidden="true" />从备份恢复
@@ -84,6 +84,7 @@ export function BackupManager({ csrfToken }: { csrfToken: string }) {
     {filename && <p className="settings-help break-all">已选择：{filename}</p>}
     {preview && <div className="settings-restore-preview">
       <h4>用这份备份替换现在的旅行？</h4>
+      <p>恢复会清除应用里的旧导出记录和生成文件。已下载到设备的文件不受影响，恢复后可重新导出。</p>
       <p>备份包含 <strong>{preview.incoming.trips} 趟旅行</strong>、{preview.incoming.plans} 个计划版本、{preview.incoming.events} 条历史事件。创建于 {new Date(preview.incoming.createdAt).toLocaleString("zh-CN", { dateStyle: "medium", timeStyle: "short" })}。</p>
       {!!preview.incoming.titles.length && <p className="break-words">{preview.incoming.titles.join("、")}{preview.incoming.trips > 20 ? "等" : ""}</p>}
       <p>当前 {preview.current.trips} 趟旅行及其全部历史将被备份中的内容替换，不会合并。{preview.incoming.trips === 0 ? "这是一份空备份，恢复后旅行列表将为空。" : ""}</p>

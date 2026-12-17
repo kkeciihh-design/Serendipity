@@ -1,5 +1,5 @@
 "use client";
-import { exportDraftMatches, appendExportFile, describeExportOptions, isExportOutdated } from "@/lib/export-client-state";
+import { exportDraftMatches, appendExportFile, describeExportOptions, exportChangeReason, type ExportPlanState } from "@/lib/export-client-state";
 import { readJson, useExportRequest } from "./use-export-request";
 import { businessFetch } from "@/lib/business-fetch";
 import { ExportSettings } from "./export-settings";
@@ -9,7 +9,7 @@ import { formatRedlineTime } from "@/lib/redlines";
 import { formatMoment } from "@/lib/trip-format";
 import { Check, RotateCw } from "lucide-react";
 
-type PanelData = { plan: { versionNumber: number; editRevision: number; requestRevision: number; dates: string[] } | null; files: ExportFileSummary[] };
+type PanelData = { plan: ExportPlanState & { requestRevision: number; dates: string[] } | null; files: ExportFileSummary[] };
 export function TextExportPanel({ tripId }: { tripId: string }) {
   const id = useId();
   const [data, setData] = useState<PanelData | null>(null);
@@ -60,9 +60,9 @@ export function TextExportPanel({ tripId }: { tripId: string }) {
     await run("generate", 30_000, async (controller) => {
       const response = await businessFetch(endpoint, { method: "POST", headers: { "Content-Type": "application/json" }, signal: controller.signal,
         body: JSON.stringify({ expectedPlanVersion: versionNumber, expectedEditRevision: editRevision, format, options: { dates: date === "all" ? null : [date], includePrivateAddress, includeSeats, publicLandmark } }) });
-      const body = await readJson<{ file: ExportFileSummary }>(response, "没能生成，请重试。");
+      const body = await readJson<{ file: ExportFileSummary; plan?: PanelData["plan"] }>(response, "没能生成，请重试。");
       if (controller.signal.aborted) return;
-      setData((old) => old ? { ...old, files: appendExportFile(old.files, body.file) } : old);
+      setData((old) => old ? { ...old, plan: body.plan === undefined ? old.plan : body.plan, files: appendExportFile(old.files, body.file) } : old);
       await loadFile(body.file, controller.signal);
       if (controller.signal.aborted) return;
       setGeneratedMessage(`已生成 ${exportFormatLabels[body.file.format]}`);
@@ -88,7 +88,7 @@ export function TextExportPanel({ tripId }: { tripId: string }) {
   const file = preview?.file;
   const plan = data && data.plan;
   const changed = file && !exportDraftMatches(file, { date, includePrivateAddress, includeSeats, publicLandmark, format });
-  const outdated = file && data && isExportOutdated(file, plan);
+  const outdated = file && data && exportChangeReason(file, plan);
   const loading = !data && !error;
   const reading = pending === "read" || loading;
   const previewLoading = !preview && reading;
@@ -112,7 +112,7 @@ export function TextExportPanel({ tripId }: { tripId: string }) {
       {previewLoading ? <div aria-hidden="true" className="mt-4 aspect-[3/4] rounded-lg bg-sunken" /> : data && !data.plan ? <div className="my-20 text-center leading-8 text-ink-secondary"><p>这趟旅行还没有可导出的行程，先回到行程页生成一版。</p><a href={`/trips/${tripId}`} className="btn-secondary mt-4">回到行程</a></div> : preview && file ? <>
         <p className="mt-3 text-sm leading-6 text-ink-secondary">{exportFormatLabels[file.format]}，{formatRedlineTime(file.generatedAt)} 生成</p>
         <p className="mt-1 text-sm text-ink-secondary">{describeExportOptions(file)}</p>
-        {(changed || outdated) && <div role="status" className="mt-3 rounded-lg border border-warning-line bg-warning-bg p-3 text-small text-warning">{changed && <p>设置改过了，下面还是旧的文字。点「重新生成」更新。</p>}{outdated && <p>行程在这之后改过，这份文字可能不是最新的。</p>}<button disabled={busy || copying || !plan} onClick={generate} className="inline-flex min-h-11 items-center gap-1 text-label text-accent underline-offset-4 hover:underline disabled:cursor-not-allowed disabled:text-ink-disabled disabled:no-underline">重新生成</button></div>}
+        {(changed || outdated) && <div role="status" className="mt-3 rounded-lg border border-warning-line bg-warning-bg p-3 text-small text-warning">{changed && <p>设置改过了，下面还是旧的文字。点「重新生成」更新。</p>}{outdated && <p>{outdated}</p>}{plan?.requirementUpToDate === false ? <a className="inline-flex min-h-11 items-center text-label text-accent" href={`/trips/${tripId}`}>返回行程</a> : <button disabled={busy || copying || !plan} onClick={generate} className="inline-flex min-h-11 items-center gap-1 text-label text-accent underline-offset-4 hover:underline disabled:cursor-not-allowed disabled:text-ink-disabled disabled:no-underline">重新生成</button>}</div>}
         <div className="mt-4 flex flex-wrap gap-2"><button disabled={busy || copying} onClick={copy} className="btn-secondary disabled:cursor-not-allowed">{copying ? "正在复制…" : "复制全文"}</button><button onClick={selectAll} className="btn-secondary disabled:cursor-not-allowed">全选文字</button><a href={`${endpoint}/${file.id}?download=1`} download={file.filename} className="app-primary-cta inline-flex h-10 items-center justify-center gap-2 px-4 text-label">下载文件</a></div>
         <p role="status" aria-live="polite" className="mt-3 min-h-6 text-sm leading-6 text-accent">{copyStatus}</p>
         <textarea ref={textarea} aria-label="行程文字" readOnly spellCheck={false} value={preview.text} className="mt-3 h-[70dvh] min-h-[480px] w-full resize-y rounded-xl border border-line bg-surface p-4 text-base leading-8 text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--focus-color)" />

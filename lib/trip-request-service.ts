@@ -1,3 +1,4 @@
+import { extractionPending, isFieldReview, pendingEdits, reconcileExtraction } from "./request-reconciliation";
 import { businessOperation, businessTransaction } from "./business-guard";
 import { preserveExplicitTransportTimes } from "./trip-hard-constraints";
 import { deriveRequestContingencies } from "./activity-conditions";
@@ -10,6 +11,7 @@ import {
 } from "./prompt-defaults";
 import {
   REQUEST_FIELD_KEYS,
+  applyCalendarEdits,
   normalizeRequestSnapshot,
   remainingQuestions,
   requestSnapshotChanged,
@@ -38,6 +40,8 @@ export const saveRequestDraftSchema = z.object({
   expectedRequestRevision: z.number().int().min(1),
   originalRequest: originalRequestText.optional(),
   request: requestSnapshotSchema.optional(),
+  prepareExtraction: z.boolean().optional(),
+  reviewedFields: z.array(z.string().max(80)).max(10).optional(),
 });
 
 export const confirmRequestSchema = z.object({
@@ -50,6 +54,7 @@ export type TripRequestRecord = {
   originalRequest: string;
   requestRevision: number;
   extractedRequest: RequestSnapshot | null;
+  pendingDraft?: RequestSnapshot | null;
   fieldSources: Record<string, string> | null;
   defaultAssumptions: DefaultAssumption[] | null;
   pendingQuestions: RequestQuestion[] | null;
@@ -204,20 +209,23 @@ function serializeRecord(record: {
 }): TripRequestRecord {
   const extracted = parseSnapshotJson(record.extractedRequest);
   const confirmed = parseSnapshotJson(record.confirmedRequest);
+  const pendingQuestions = parseQuestions(record.pendingQuestions);
+  const pending = pendingQuestions?.some(item => item.id === extractionPending.id);
 
   return {
     id: record.id,
     tripId: record.tripId,
     originalRequest: record.originalRequest,
     requestRevision: record.requestRevision,
-    extractedRequest: extracted,
+    extractedRequest: pending ? null : extracted,
+    ...(pending ? { pendingDraft: extracted } : {}),
     fieldSources: extracted
       ? (Object.fromEntries(
           REQUEST_FIELD_KEYS.map((key) => [key, extracted.fieldSources[key]]),
         ) as Record<string, string>)
       : null,
     defaultAssumptions: parseAssumptions(record.defaultAssumptions),
-    pendingQuestions: parseQuestions(record.pendingQuestions),
+    pendingQuestions,
     confirmedRequest: confirmed,
     confirmedRevision: record.confirmedRevision,
     confirmedAt: record.confirmedAt?.toISOString() ?? null,
@@ -277,10 +285,34 @@ export const saveRequestDraft = businessOperation(async function saveRequestDraf
       (!parsed.request.budgetPolicy || !["keep_separate", "sync_target"].includes(parsed.request.budgetPolicy.coordination ?? ""))) {
     throw new TripRequestValidationError("修改预算目标后，请明确选择同步上限或保留独立上限。");
   }
+  if (parsed.request && currentSnapshot) {
+    const prior = readBudgetPolicy(currentSnapshot).hardLimit;
+    const proposed = readBudgetPolicy(parsed.request);
+    const explicitLimit = proposed.coordination === "keep_separate" && proposed.hardLimit?.source.kind === "user_confirmed";
+    if (prior && !explicitLimit && (prior.amountCents !== proposed.hardLimit?.amountCents || prior.scope !== proposed.hardLimit.scope) &&
+        (!proposed.target || proposed.coordination !== "sync_target" || proposed.target.amountCents !== proposed.hardLimit?.amountCents ||
+         proposed.target.scope !== proposed.hardLimit.scope || proposed.hardLimit.source.kind !== "user_confirmed")) {
+      throw new TripRequestValidationError("原有预算上限不可直接清除，请选择保留或同步上限。");
+    }
+  }
+  const originalChanged = parsed.originalRequest !== undefined && parsed.originalRequest !== request.originalRequest;
+  const currentQuestions = parseQuestions(request.pendingQuestions) ?? [];
+  const pending = currentQuestions.some(item => item.id === extractionPending.id);
+  const prepare = originalChanged || pending || (parsed.prepareExtraction && !currentSnapshot);
+  const unresolved = currentQuestions.filter(item => isFieldReview(item) && !parsed.reviewedFields?.includes(item.id));
+  const reviewed = unresolved.length < currentQuestions.filter(isFieldReview).length;
   let nextSnapshot = parsed.request
     ? normalizeRequestSnapshot(parsed.request)
     : currentSnapshot;
-  if (nextSnapshot && parsed.request) nextSnapshot = deriveRequestContingencies(nextSnapshot, `${parsed.originalRequest ?? request.originalRequest}；${nextSnapshot.constraints.join("；")}`);
+  if (prepare) nextSnapshot = pendingEdits(nextSnapshot, currentSnapshot, pending);
+  if (!prepare && nextSnapshot && parsed.request) nextSnapshot = deriveRequestContingencies(nextSnapshot, `${parsed.originalRequest ?? request.originalRequest}；${nextSnapshot.constraints.join("；")}`);
+  if (!prepare && nextSnapshot && parsed.request) {
+    if (currentSnapshot?.timeFacts && (nextSnapshot.startDate !== currentSnapshot.startDate || nextSnapshot.endDate !== currentSnapshot.endDate)) {
+      const retained = currentSnapshot.timeFacts.filter(fact => !(nextSnapshot?.timeFacts ?? []).some(item => item.id === fact.id));
+      nextSnapshot.timeFacts = [...(nextSnapshot.timeFacts ?? []), ...retained];
+    }
+    nextSnapshot = applyCalendarEdits(nextSnapshot, nextSnapshot, currentSnapshot);
+  }
   if (nextSnapshot?.factDiagnostics) {
     const sources = nextSnapshot.fieldSources;
     nextSnapshot.factDiagnostics = nextSnapshot.factDiagnostics.filter((diagnostic) => {
@@ -292,19 +324,9 @@ export const saveRequestDraft = businessOperation(async function saveRequestDraf
     nextSnapshot = preserveExplicitTransportTimes(nextSnapshot, nextSnapshot.constraints.join("；"));
     nextSnapshot.fieldSources.constraints = "user_confirmed";
   }
-  const originalChanged =
-    parsed.originalRequest !== undefined &&
-    parsed.originalRequest !== request.originalRequest;
   const snapshotChanged = requestSnapshotChanged(nextSnapshot, currentSnapshot);
-
-  if (!originalChanged && !snapshotChanged) {
-    return serializeRecord(request);
-  }
-  if (!nextSnapshot && originalChanged) {
-    // A new original request invalidates the previous extraction draft.
-  } else if (!nextSnapshot) {
-    throw new TripRequestValidationError("请先让 AI 理解需求，再保存摘要。");
-  }
+  if (!originalChanged && !snapshotChanged && !reviewed && (!prepare || pending)) return serializeRecord(request);
+  if (!nextSnapshot && !prepare) throw new TripRequestValidationError("请先让 AI 理解需求，再保存摘要。");
 
   const validationErrors = nextSnapshot
     ? validateRequestSnapshot(nextSnapshot, new Date(), "draft")
@@ -313,10 +335,11 @@ export const saveRequestDraft = businessOperation(async function saveRequestDraf
     throw new TripRequestValidationError(validationErrors[0]);
   }
 
-  const currentQuestions = parseQuestions(request.pendingQuestions) ?? [];
-  const nextQuestions = nextSnapshot
-    ? remainingQuestions(currentQuestions, nextSnapshot)
-    : null;
+  // A first blank submission has no stale extraction or manual inputs to protect.
+  // Leave it unextracted so a subsequent complete manual draft is validated normally.
+  const nextQuestions = prepare && (originalChanged || pending || nextSnapshot) ? [extractionPending] : nextSnapshot
+    ? [...unresolved, ...remainingQuestions(currentQuestions.filter(item => !isFieldReview(item)), nextSnapshot)]
+    : [];
   const currentAssumptions = parseAssumptions(request.defaultAssumptions) ?? [];
   const retainedAssumptions = nextSnapshot
     ? currentAssumptions.filter(
@@ -347,23 +370,11 @@ export const saveRequestDraft = businessOperation(async function saveRequestDraf
         requestRevision: parsed.expectedRequestRevision,
       },
       data: {
-        ...(originalChanged
-          ? {
-              originalRequest: parsed.originalRequest,
-              extractedRequest: null,
-              fieldSources: null,
-              defaultAssumptions: null,
-              pendingQuestions: null,
-            }
-          : {}),
-        ...(snapshotChanged && nextSnapshot
-          ? {
-              extractedRequest: serializeSnapshot(nextSnapshot),
-              fieldSources: JSON.stringify(nextSnapshot.fieldSources),
-              defaultAssumptions: JSON.stringify(nextAssumptions ?? []),
-              pendingQuestions: JSON.stringify(nextQuestions ?? []),
-            }
-          : {}),
+        ...(originalChanged ? { originalRequest: parsed.originalRequest } : {}),
+        extractedRequest: serializeSnapshot(nextSnapshot),
+        fieldSources: nextSnapshot ? JSON.stringify(nextSnapshot.fieldSources) : null,
+        defaultAssumptions: prepare ? null : JSON.stringify(nextAssumptions),
+        pendingQuestions: JSON.stringify(nextQuestions),
         requestRevision: { increment: 1 },
         confirmedRequest: null,
         confirmedRevision: null,
@@ -404,7 +415,12 @@ export const saveExtractionResult = businessOperation(async function saveExtract
 }) {
   const prisma = await getPrismaClient();
   input.signal?.throwIfAborted();
-  const snapshot = normalizeRequestSnapshot(input.snapshot);
+  const current = await getTripRequestRecord(input.tripId);
+  if (current.requestRevision !== input.expectedRequestRevision || current.originalRequest !== input.expectedOriginalRequest) {
+    throw new TripRequestConflictError("提取期间需求已修改，本次结果已失效，不会覆盖你的新输入。");
+  }
+  const { snapshot: merged, reviews } = reconcileExtraction(normalizeRequestSnapshot(input.snapshot), current.pendingDraft ?? current.extractedRequest);
+  const snapshot = applyCalendarEdits(merged, merged);
   const validationErrors = validateRequestSnapshot(snapshot, new Date(), "draft");
   if (validationErrors.length > 0) {
     throw new TripRequestValidationError(validationErrors[0]);
@@ -422,8 +438,8 @@ export const saveExtractionResult = businessOperation(async function saveExtract
       data: {
         extractedRequest: serializeSnapshot(snapshot),
         fieldSources: JSON.stringify(snapshot.fieldSources),
-        defaultAssumptions: JSON.stringify(input.assumptions),
-        pendingQuestions: JSON.stringify(questions),
+        defaultAssumptions: JSON.stringify(input.assumptions.filter(item => snapshot.fieldSources[item.field] !== "user_confirmed")),
+        pendingQuestions: JSON.stringify([...reviews, ...questions]),
         requestRevision: { increment: 1 },
         confirmedRequest: null,
         confirmedRevision: null,
@@ -462,6 +478,8 @@ export const confirmRequest = businessOperation(async function confirmRequest(tr
     );
   }
 
+  const question = parseQuestions(request.pendingQuestions)?.find(item => item.id === extractionPending.id || isFieldReview(item));
+  if (question) throw new TripRequestValidationError(question.question);
   const snapshot = parseSnapshotJson(request.extractedRequest);
   if (!snapshot) {
     throw new TripRequestValidationError("请先保存可确认的需求摘要。");

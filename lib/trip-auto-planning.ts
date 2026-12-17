@@ -1,9 +1,11 @@
+import { isFieldReview } from "./request-reconciliation";
 import { newPlanningTraceId, planningHeaders, type PlanningActor } from "./planning-trace";
 import {
   explicitTripDays,
   normalizeRequestSnapshot,
   requestToday,
   resolveRelativeDates,
+  applyCalendarEdits,
   validateRequestSnapshot,
   type RequestSnapshot,
 } from "./trip-request";
@@ -57,10 +59,10 @@ export function completeAutoPlanningRequest(
   extracted: RequestSnapshot,
   now = new Date(),
 ): RequestSnapshot {
-  const snapshot = resolveRelativeDates(originalRequest, normalizeRequestSnapshot({
+  const snapshot = applyCalendarEdits(resolveRelativeDates(originalRequest, normalizeRequestSnapshot({
     ...extracted,
     fieldSources: { ...extracted.fieldSources },
-  }), now);
+  }), now), extracted);
   if (snapshot.factDiagnostics?.some((item) => item.code === "ambiguous_date")) return snapshot;
   const nights = originalRequest.match(/(\d{1,2}|[一二两三四五六七八九十]{1,3})\s*(?:晚|夜)/)?.[1];
   const statedDays = explicitTripDays(originalRequest) ?? (nights ? chineseNumber(nights) + 1 : null);
@@ -302,6 +304,8 @@ export async function createTripWithPlan(input: {
       throw new AutoPlanningError("旅行想法已保存，但 AI 没有返回可用的需求。请在这里补充或重新理解原话。", tripId, true);
     }
 
+    const conflict = record.pendingQuestions?.find(isFieldReview);
+    if (conflict) throw new AutoPlanningError(conflict.question, tripId, true);
     changeStage("preparing");
     const request = completeAutoPlanningRequest(input.originalRequest, record.extractedRequest, input.now);
     if (request.fieldSources.travelerCount === "default_assumption" && request.factDiagnostics?.some((item) => item.code === "group_count_assumption")) {

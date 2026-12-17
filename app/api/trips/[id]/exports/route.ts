@@ -26,7 +26,12 @@ export const POST = businessRoute(async function POST(request: Request, context:
   try {
     const body = await request.text();
     if (body.length > 2000) throw new ExportError("导出选项过长。");
-    return json({ file: await createExport((await context.params).id, JSON.parse(body), request.signal) }, 201);
+    const { id } = await context.params;
+    const file = await createExport(id, JSON.parse(body), request.signal);
+    // Rendering may have taken seconds. Recheck after commit without reopening the saved file.
+    const kind = file.format === "plain-text" || file.format === "markdown" ? "text" : file.format;
+    const { plan } = await getExportPanel(id, kind);
+    return json({ file, plan }, 201);
   } catch (error) {
     if (error instanceof RestoreGuardError) throw error; return failure(error); }
 });
