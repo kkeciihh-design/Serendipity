@@ -6,9 +6,11 @@ import { planDayOutputSchema } from "./plan-generation-contract";
 import { dayEventAllowance, MAX_DAY_EVENTS, skeletonOutputSchema, type PlanDayBoundary, type PlanningSkeletonV1 } from "./plan-skeleton";
 
 const practicalGuide = `保留起止时刻、跨日信息、具体地点和新地点 WGS84 建议坐标。单节点 note 约80–120字，只写可执行干货：具体站点/换乘、入口与游览顺序、用餐、回酒店方式或一条雨天备选，按节点挑选相关要点。anchorNotes 也遵守此限制；已有说明足够时不重复补写。禁止输出“冻结节点”“冻结锚点”“骨架节点”“coreAnchors”等系统内部术语。不要逐节点复读“以当天公告为准、未核验预约要求”或“该段不是返程城际交通，费用仅为市内接驳估算”等免责声明，通用复核事项统一放入去重后的 pendingItems。价格是估算，不得声称已核验/付款/确认。寺庙、博物馆优先日间，夜场需依据。中午抵达先寄存并在14:30前午餐。高铁返程倒推接驳，建议到站后预留45–75分钟安检候车，避免提前3小时干等；已确认车票时刻不能改。返程跨18:00–20:00必须安排发车前简餐或途中外带晚餐，并写明餐费。exposure/effort 如实填写，未知为null。`;
+const executionGuide = `内容必须便于实际出门执行。餐饮、茶馆、咖啡馆、景点和核心体验优先写具体、现实存在且口碑稳妥的店名或场所名，避免“周边餐饮区”“本地菜馆”“茶馆片区”“附近小吃店”等占位说法；可在 note 给同片区一个备选。住宿写具体街巷/片区，并给1–2家参考风格酒店名。所有店名与住宿均为 AI 建议候选，不得声称已核验、已预约或已付款；把营业时间、价格及预约要求统一写入去重的 pendingItems，提示出发前核对。
+每条 local_transport 的 note 写具体地铁线路与站点、常见公交方向、步行距离，或打车大致时间和费用区间；未知时如实标注估算与待核对，不要只写“坐公交前往”。pace=relaxed 时，建议单程市内/周边通勤不超过60分钟、单日累计不超过150分钟。远郊单程超过1.5小时，优先安排当晚住在该片区，否则改为更近的安静替代点。退房或取行李后前往高铁站/机场，建议到站候车45–75分钟，避免在站边长时间空等。`;
 const costGuide = `费用整数分；amount.kind=unit 表示单价，total 表示整组合计，区间保留 minCents/maxCents，免费为0，未知均为null。数量、币种、版本与兼容金额由代码计算。每人价按确认人数，按房晚价按 ceil(人数/2) 房计算。普通单事件省略 coverage；只有同一笔真实消费才用相同 coverage.key 或 segmentKey，共享 eventKeys 用当日 key 或 dN.key。全局住宿与交通覆盖由代码生成，日内费用不能再次覆盖全局锚点。不同方向、不同时间的接驳必须独立。空费用数组仅用于确实由别的费用覆盖的事件。不得输出长ID、日期、dayNumber（骨架交通除外）、coordinateSystem、suggestedDurationSeconds、costDraftCents、costStatus、quantity、用户确认或地点选择字段。`;
 function requestContext(snapshot: RequestSnapshot, originalRequest: string) {
-  return `已确认需求及字段来源是规划依据：${JSON.stringify(snapshot)}\n确认前原话仅为背景：${originalRequest}\n硬时刻及事实关联：${JSON.stringify(getTripHardTimeConstraints(snapshot))}\n${practicalGuide}\n${costGuide}`;
+  return `已确认需求及字段来源是规划依据：${JSON.stringify(snapshot)}\n确认前原话仅为背景：${originalRequest}\n硬时刻及事实关联：${JSON.stringify(getTripHardTimeConstraints(snapshot))}\n${practicalGuide}\n${executionGuide}\n${costGuide}`;
 }
 
 export function planningSkeletonPrompt(snapshot: RequestSnapshot, originalRequest: string) {

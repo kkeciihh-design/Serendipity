@@ -65,6 +65,13 @@ test("real local photographs and trip reasons remain usable at three widths; a r
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByRole("heading", { name: "湖南博物院", level: 2, exact: true })).toBeVisible();
   await expect(dialog.getByText(/博物馆/).first()).toBeVisible();
+  const candidateSearch = dialog.locator('form[data-review="candidate-search-form"]');
+  await expect(candidateSearch).toBeVisible();
+  const amapFallback = candidateSearch.getByRole("link", { name: /在高德地图网页版搜索/ });
+  await expect(amapFallback).toHaveAttribute("target", "_blank");
+  await expect(amapFallback).toHaveAttribute("rel", "noopener noreferrer");
+  await expect(candidateSearch.getByText("搜店不是必经步骤，你可以直接在时间轴编辑名称与备注。", { exact: true })).toBeVisible();
+  await expect(candidateSearch.getByRole("link", { name: "去设置地图服务（免费高德地图 Key）", exact: true })).toHaveAttribute("href", "/settings#sources");
   const photo = dialog.getByRole("img", { name: "长沙湖南博物院的照片", exact: true }).first();
   await expect(photo).toBeVisible();
   await expect.poll(() => photo.evaluate(image => new URL((image as HTMLImageElement).src).pathname)).toBe("/attractions/hunan-museum.webp");

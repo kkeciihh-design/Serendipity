@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { ChevronDown } from "lucide-react";
 import type { CandidateSearchContext } from "@/lib/candidate-source";
+import Link from "next/link";
 
 export function CandidateSearchForm({ context, disabled, searching, onSearch }: {
   context: CandidateSearchContext; disabled: boolean; searching: boolean;
@@ -10,6 +11,7 @@ export function CandidateSearchForm({ context, disabled, searching, onSearch }: 
 }) {
   const [city, setCity] = useState(context.city);
   const [keywords, setKeywords] = useState(context.keywords);
+  const amapUrl = `https://www.amap.com/search?query=${encodeURIComponent(`${city.trim()} ${keywords.trim()}`.trim())}`;
   return <form data-review="candidate-search-form" aria-label="搜索来源候选" className="space-y-3 rounded-lg border border-line bg-surface p-4" onSubmit={(event) => {
     event.preventDefault(); if (!disabled && city.trim() && keywords.trim()) onSearch({ city: city.trim(), keywords: keywords.trim() });
   }}>
@@ -26,5 +28,10 @@ export function CandidateSearchForm({ context, disabled, searching, onSearch }: 
     </div>
     {context.ambiguous ? <p className="text-sm text-danger">本项所属区域有歧义，请先在行程中明确所属段或地点。</p> : null}
     <button type="submit" disabled={disabled || context.ambiguous || !city.trim() || !keywords.trim()} className="btn-secondary min-h-11">{searching ? "正在搜索来源候选…" : "搜索来源候选"}</button>
+    <div className="space-y-1 rounded-lg bg-sunken p-3 text-sm text-ink-secondary">
+      <p>免费地图目录覆盖有限，可能暂未收录小店或连接较慢。也可以<a href={amapUrl} target="_blank" rel="noopener noreferrer" className="font-medium text-accent underline">在高德地图网页版搜索「{keywords.trim() || "该地点"}」</a>查看地图信息。</p>
+      <p>搜店不是必经步骤，你可以直接在时间轴编辑名称与备注。</p>
+      <Link href="/settings#sources" className="inline-flex min-h-9 items-center text-accent underline">去设置地图服务（免费高德地图 Key）</Link>
+    </div>
   </form>;
 }

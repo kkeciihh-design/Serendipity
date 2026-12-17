@@ -8,6 +8,8 @@ import { placeCandidateSchema, type PlaceCandidate } from "./places";
 
 const USER_AGENT = "Serendipity/0.1 (personal local travel planner; https://github.com/kkeciihh-design/Serendipity)";
 const CACHE_TTL = 24 * 60 * 60 * 1000;
+export const NOMINATIM_TIMEOUT_MS = 8_000;
+export const OSM_SEARCH_FALLBACK_MESSAGE = "免费地图目录覆盖有限，可能暂未收录小店或连接较慢、超时。可以使用下方高德地图链接搜索，或到设置配置免费高德地图 Key。";
 const state = globalThis as typeof globalThis & { serendipityOsmQueue?: Promise<unknown>; serendipityOsmLastRequest?: number };
 
 export function osmSearchQuery(city: string, keywords: string) {
@@ -95,9 +97,12 @@ export async function searchOsmPlaces(city: string, keywords: string, signal?: A
     let response: Response;
     try {
       response = await fetch(url, { headers: { "User-Agent": USER_AGENT, Accept: "application/json" },
-        redirect: "error", cache: "no-store", signal: AbortSignal.any([AbortSignal.timeout(12_000), ...(signal ? [signal] : [])]),
+        redirect: "error", cache: "no-store", signal: AbortSignal.any([AbortSignal.timeout(NOMINATIM_TIMEOUT_MS), ...(signal ? [signal] : [])]),
       });
-    } catch { throw new MapServiceError("免费地点服务连接失败或超时，请稍后重试；文字行程仍可使用。"); }
+    } catch {
+      if (signal?.aborted) throw new MapServiceError("地点查询已取消。");
+      throw new MapServiceError(OSM_SEARCH_FALLBACK_MESSAGE);
+    }
     if (!response.ok || !response.body) throw new MapServiceError(response.status === 429
       ? "免费地点服务请求较多，请稍后重试。" : "免费地点服务暂时不可用，请稍后重试。");
     const reader = response.body.getReader();
@@ -117,6 +122,9 @@ export async function searchOsmPlaces(city: string, keywords: string, signal?: A
     catch { throw new MapServiceError("免费地点服务返回格式异常。"); }
     const places = rankOsmPlaces(parseOsmPlaces(payload), city, keywords);
     if (signal?.aborted) throw new MapServiceError("地点查询已取消。");
+    // Empty results stay a normal empty candidate list. The search form keeps
+    // the direct AMap link and edit-in-timeline guidance visible in this state.
+    if (!places.length) return places;
     try {
       await fs.mkdir(directory, { recursive: true });
       // Cap this application-owned cache; filenames are hashes, never input paths.
