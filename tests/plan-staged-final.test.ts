@@ -77,6 +77,11 @@ describe("fifth report final code-only replay", () => {
     ]);
     expect(warnings).toContainEqual(expect.stringContaining("14:00 到达长沙南站"));
     expect(warnings.some(w => w.includes("SCHEDULE_EARLY_ARRIVAL"))).toBe(true);
+    const unrelated = planScheduleWarnings([
+      event("hotel-prep", "preparation", "14:00", "14:30", { title: "酒店整理行李", locationName: "" }),
+      event("return", "return_transport", "18:30", "22:00", { locationName: "长沙南站" }),
+    ]);
+    expect(unrelated.some(w => w.includes("SCHEDULE_EARLY_ARRIVAL"))).toBe(false);
   });
 
   it("handles a flight after midnight and terminal aliases with actual timestamps", () => {

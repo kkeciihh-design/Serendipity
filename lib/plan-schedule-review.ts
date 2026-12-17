@@ -33,8 +33,11 @@ export function planScheduleWarnings(events: PlanEvent[], options?: { pace?: "re
     }).sort((a, b) => +planEventEnd(a) - +planEventEnd(b)).at(-1);
     const preceding = sorted.filter(event => !event.ticketTimingPending && event.id !== departure.id && +planEventEnd(event) <= +planEventStart(departure))
       .sort((a, b) => +planEventEnd(a) - +planEventEnd(b)).at(-1);
-    const preparationAtStation = preceding?.type === "preparation" && [preceding.locationName ?? "", preceding.title]
-      .some(name => stationName(name).includes(target) || target.includes(stationName(name)));
+    const preparationAtStation = Boolean(target) && preceding?.type === "preparation" && [preceding.locationName ?? "", preceding.title]
+      .some(name => {
+        const normalized = stationName(name);
+        return Boolean(normalized) && (normalized.includes(target) || target.includes(normalized));
+      });
     if (preparationAtStation) arrival = preceding;
     if (!arrival) continue;
     // If the itinerary leaves the terminal again, the earlier visit is not the
