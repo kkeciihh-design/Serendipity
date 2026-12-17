@@ -15,11 +15,11 @@ export function ItineraryArrangementCard({ event, kind }: { event: PlanEvent; ki
       /动线|路线|步行|沿|依次|先.*再|入口|出口|街巷|游览|参观/.test(sentence) ? "游览动线" : "实用贴士";
     groups.set(label, [...(groups.get(label) ?? []), sentence]);
   }
-  return <section aria-label="当前行程安排档案卡" className="overflow-hidden rounded-2xl border border-line/80 bg-surface shadow-sm">
+  return <section aria-label="当前行程安排" className="overflow-hidden rounded-2xl border border-line/80 bg-surface shadow-sm">
     <div className="border-b border-line/60 bg-accent-soft/40 px-5 py-4">
-      <p className="text-xs font-semibold tracking-wide text-accent">当前行程安排档案</p>
+      <p className="text-xs font-semibold tracking-wide text-accent">行程备注</p>
       <h3 className="mt-2 text-lg font-semibold text-ink">{event.title}</h3>
-      <p className="mt-1 text-xs leading-5 text-ink-secondary">来自本版行程，开放、预约与实际{meal ? "门店" : "票价"}信息请在出发前核对。</p>
+      <p className="mt-1 text-xs leading-5 text-ink-secondary">这版行程里的安排。开放时间、预约与{meal ? "营业及菜单" : "票价"}，出发前再确认。</p>
     </div>
     <dl className="grid gap-4 p-5 text-sm sm:grid-cols-2">
       <div><dt className="flex items-center gap-1.5 text-xs text-ink-secondary"><Clock3 size={14} aria-hidden="true" />安排时段</dt><dd className="mt-1 font-medium">{event.date} · {event.startTime}–{event.endDate && event.endDate !== event.date ? `${event.endDate} ` : ""}{event.endTime}</dd></div>

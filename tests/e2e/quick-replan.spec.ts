@@ -57,6 +57,19 @@ async function seed(request: APIRequestContext) {
   return currentPlan(request, trip.id);
 }
 
+test("390px 微调提示完整可见且提交按钮保留拇指操作宽度", async ({ page, request }) => {
+  const plan = await seed(request);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`/trips/${plan.tripId}`);
+  const field = input(page), button = submit(page), dock = bar(page);
+  await expect(field).toHaveAttribute("placeholder", "说一句微调想法…");
+  const [fieldBounds, buttonBounds, dockBounds] = await Promise.all([field.boundingBox(), button.boundingBox(), dock.boundingBox()]);
+  expect(fieldBounds).not.toBeNull(); expect(buttonBounds).not.toBeNull(); expect(dockBounds).not.toBeNull();
+  expect(buttonBounds!.width).toBeGreaterThanOrEqual(44);
+  expect(buttonBounds!.x).toBeGreaterThan(fieldBounds!.x);
+  expect(dockBounds!.x + dockBounds!.width).toBeLessThanOrEqual(390);
+});
+
 function adjustedPlan(base: PlanVersionRecord): PlanVersionRecord {
   const events = base.events.map((event) => event.id === activityId
     ? { ...event, title: adjustedTitle, locationName: adjustedTitle } : event);

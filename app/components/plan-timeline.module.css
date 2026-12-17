@@ -122,7 +122,7 @@
 .editorFold > summary::-webkit-details-marker { display: none; }
 .editorFold > summary > svg { color: var(--fg-tertiary); transition: transform var(--dur-fast) var(--ease-standard); }
 .editorFold[open] > summary > svg { transform: rotate(90deg); }
-.drawerPanel { animation: drawerIn var(--dur-slow) var(--ease-enter); }
+.drawerPanel { padding-bottom: env(safe-area-inset-bottom); animation: drawerIn var(--dur-slow) var(--ease-enter); }
 @keyframes drawerIn { from { transform: translateX(100%); } }
 .skeleton { animation: skeletonIn var(--dur-base) var(--ease-standard) var(--delay-loading) both; }
 @keyframes skeletonIn { from { opacity: 0; } }

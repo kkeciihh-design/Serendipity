@@ -35,16 +35,16 @@ export function PreparationAdvisories({ advisories, checklistItems }: { advisori
   const weather = current.filter((item) => item.category === "weather").slice(0, 2);
   const actions = current.filter((item) => item.category !== "weather" && item.severity !== "info").slice(0, 3);
 
-  return <section data-review="preparation-advisories" aria-label="天气与行前提示" className="mx-5 mt-4 rounded-lg bg-sunken p-4 md:mx-6">
+  return <section data-review="preparation-advisories" aria-label="天气与行前提示" className="mx-5 mt-4 rounded-lg border border-line-hairline bg-surface p-4 shadow-elev-0 md:mx-6">
     <h4 className="flex items-center gap-2 text-title text-ink"><CloudSun aria-hidden="true" className="size-4 text-ink-secondary" />天气与行前提示</h4>
     <div className="mt-3 grid gap-4 md:grid-cols-2">
-      {[{ title: "天气简要", items: weather, empty: "暂无可用天气提示。" }, { title: "关键行动", items: actions, empty: "暂无待处理提醒。" }].map((group) => <div key={group.title} className="min-w-0">
+      {[{ title: "天气简要", items: weather, empty: "临近出发前将自动同步目的地天气。" }, { title: "关键行动", items: actions, empty: "暂无待处理提醒。" }].map((group) => <div key={group.title} className="min-w-0">
         <h5 className="text-label font-medium text-ink-secondary">{group.title}</h5>
         {group.items.length ? <ul className="mt-2 space-y-3">{group.items.map((item) => <li key={item.id} className="min-w-0">
           <p className="break-words text-small font-medium text-ink">{item.category === "weather" ? item.reason.split("。")[0] || item.title : item.title}</p>
           <p className="text-caption text-ink-tertiary">{formatDayDate(item.date)} · {item.targetName}</p>
           <p className="mt-1 break-words text-small text-ink-secondary">{item.recommendation}</p>
-        </li>)}</ul> : <p className="mt-2 text-small text-ink-tertiary">{group.empty}</p>}
+        </li>)}</ul> : <p className="mt-2 rounded-lg bg-sunken px-3 py-2 text-small text-ink-tertiary">{group.empty}</p>}
       </div>)}
     </div>
   </section>;

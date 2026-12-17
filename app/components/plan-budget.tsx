@@ -6,6 +6,7 @@ import {
   ChevronUp,
   CircleAlert,
   CircleHelp,
+  PencilLine,
   RotateCcw,
   Save,
   TriangleAlert,
@@ -335,15 +336,16 @@ export function PlanBudget({
                     : "bg-success-bg text-success"
             }`}>
               {presentation.comparison.tone === "success" ? <BadgeCheck aria-hidden="true" className="size-4 shrink-0" /> : presentation.comparison.tone === "neutral" ? <CircleHelp aria-hidden="true" className="size-4 shrink-0" /> : <CircleAlert aria-hidden="true" className="size-4 shrink-0" />}
-              {presentation.comparison.label}
+              {presentation.comparison.status === "unknown_amounts" ? "预算待核对" : presentation.comparison.label}
             </span>
           </div>
           {plan.costs.length === 0 ? <p className="mt-2 text-title text-ink-secondary">还没有费用</p> : <p className="mt-2 flex flex-wrap items-baseline gap-x-2 text-h1 font-semibold text-ink tabular-nums">
             <span>{presentation.total.amountText}</span>
             {summary.totalMinCents !== summary.totalMaxCents ? <span className="whitespace-nowrap text-body font-medium text-ink-secondary">（区间）</span> : null}
           </p>}
-          {presentation.total.detail ? <p className="mt-2 text-small text-ink-secondary">{presentation.total.detail}</p> : null}
-          {presentation.comparison.tone === "neutral" ? <p className="mt-2 text-small text-ink-secondary">{presentation.comparison.description}</p> : null}
+          {presentation.total.state === "unknown" ? <p className="mt-2 text-small text-ink-secondary">共 {summary.unknownItemCount} 项需要核对</p>
+            : presentation.total.detail ? <p className="mt-2 text-small text-ink-secondary">{presentation.total.detail}</p> : null}
+          {presentation.comparison.tone === "neutral" && presentation.comparison.status !== "unknown_amounts" ? <p className="mt-2 text-small text-ink-secondary">{presentation.comparison.description}</p> : null}
           <dl className="mt-4 grid grid-cols-2 gap-x-6 gap-y-2 text-small sm:grid-cols-4">
             <div><dt className="text-caption text-ink-tertiary">{presentation.total.state === "partial" ? "已知人均" : "人均"}</dt><dd className="text-body text-ink tabular-nums">{presentation.perPerson.amountText}</dd></div>
             <div><dt className="text-caption text-ink-tertiary">人数</dt><dd className="text-body text-ink tabular-nums">{summary.factors.travelerCount} 人</dd></div>
@@ -353,7 +355,7 @@ export function PlanBudget({
             <div className="col-span-2"><dt className="text-caption text-ink-tertiary">已付</dt><dd className="text-body text-ink tabular-nums">{paid.state === "empty" ? "暂无已付记录" : paid.text}</dd></div>
           </dl>
           {plan.costs.length > 0 && chartCategories.length > 0 ? <div className={styles.budgetBar} aria-hidden="true" data-testid="budget-category-bar">{chartCategories.map((category) => <span key={category.category} className="budget-category-swatch" data-category={category.category} style={{ flex: category.maxTotalCents }} />)}</div> : null}
-          {summary.pendingItemCount > 0 ? <span className={`mt-3 ${pendingBadge}`}>{summary.pendingItemCount} 笔待确认</span> : null}
+          {summary.pendingItemCount > 0 && summary.unknownItemCount === 0 ? <span className={`mt-3 ${pendingBadge}`}>{summary.pendingItemCount} 笔待确认</span> : null}
         </section>
 
         {plan.costs.length > 0 ? <section aria-labelledby="plan-budget-categories-title" className="rounded-xl border border-line bg-surface p-6">
@@ -401,14 +403,14 @@ export function PlanBudget({
                       return (
                         <li key={cost.id} className="min-w-0 has-[[aria-expanded=true]]:rounded-lg has-[[aria-expanded=true]]:bg-selected">
                           <button type="button" onClick={() => { setSelectedCostId(selectedCostId === cost.id ? null : cost.id); setFeedback(null); setErrors({}); }} aria-expanded={selectedCostId === cost.id} className="grid w-full min-w-0 grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-4 gap-y-1 rounded-lg px-3 py-3 text-left transition-colors duration-(--dur-fast) ease-(--ease-standard) hover:bg-hover active:bg-pressed aria-expanded:bg-transparent focus-visible:shadow-ring-focus">
-                            <span className="break-words text-body font-medium text-ink">{linkedEvent?.title ?? "原安排费用"}</span>
+                            <span className="group flex min-w-0 items-center gap-2 break-words text-body font-medium text-ink"><span className="min-w-0">{linkedEvent?.title ?? "原安排费用"}</span><PencilLine aria-hidden="true" className="size-3.5 shrink-0 text-ink-tertiary transition-colors group-hover:text-accent" /><span className="sr-only">点按编辑费用</span></span>
                             <span className="text-body font-semibold text-ink tabular-nums text-right">{formatMoneyRange(line.minCents, line.maxCents)}</span>
                             <span className="text-small text-ink-tertiary tabular-nums">{cost.unit !== "one_time" ? <>
                               {cost.unitAmountCents === null ? <span className={pendingBadge}>没填金额</span> : <>{formatMoneyRange(cost.unitAmountCents, cost.unitAmountMaxCents)}/{cost.unit === "per_person" ? "人" : cost.unit === "per_room_per_night" ? "间·晚" : cost.unit === "per_night" ? "晚" : "张"}</>}
                               {" × "}{costItemQuantityDescription(cost, summary.factors)}
                             </> : null}</span>
                             <span className="flex flex-wrap justify-end gap-2">
-                              {cost.certainty !== "estimated" ? <span className={pendingBadge}>{costCertaintyLabels[cost.certainty]}</span> : null}
+                              {cost.certainty !== "estimated" ? <span className={pendingBadge}>{costCertaintyLabels[cost.certainty]}</span> : cost.certainty === "estimated" ? <span className="rounded-full bg-sunken px-2.5 py-1 text-caption text-ink-secondary">参考估算</span> : null}
                               {cost.paymentStatus !== "not_paid" ? <span className={pendingBadge}>{costPaymentLabels[cost.paymentStatus]}</span> : null}
                             </span>
                             {cost.note ? <span title={cost.note} className={`col-span-2 mt-1 line-clamp-1 text-caption ${cost.eventRemoved ? "text-warning" : "text-ink-secondary"}`}>{cost.note}</span> : null}

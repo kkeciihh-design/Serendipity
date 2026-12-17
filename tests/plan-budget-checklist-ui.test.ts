@@ -93,7 +93,7 @@ describe("budget and preparation UI simplification", () => {
     const html = renderToStaticMarkup(createElement(ChecklistPanel, { tripId: plan.tripId, plan, onEvent() {} }));
     expect(html).toContain('data-review="preparation-advisories"');
     expect(html).toContain('aria-label="天气与行前提示"');
-    expect(html).toContain("暂无可用天气提示。");
+    expect(html).toContain("临近出发前将自动同步目的地天气。");
     expect(html).toContain("暂无待处理提醒。");
     expect(html).toContain("data-review-loading");
     expect(html.indexOf("preparation-advisories")).toBeLessThan(html.indexOf("data-review-loading"));

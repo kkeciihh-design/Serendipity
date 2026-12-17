@@ -58,6 +58,8 @@ test("real local photographs and trip reasons remain usable at three widths; a r
   await fs.mkdir(evidence, { recursive: true });
   await fs.writeFile(path.join(evidence, "demo-seed.json"), JSON.stringify(trip.data, null, 2));
   await timeline(page, trip.id);
+  const refinementDock = page.locator('[data-review="refinement-dock"]');
+  await expect(refinementDock).toBeVisible();
   await page.getByRole("button", { name: /景点详情.*湖南博物院/ }).click();
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByRole("heading", { name: "湖南博物院", level: 2, exact: true })).toBeVisible();
@@ -66,9 +68,20 @@ test("real local photographs and trip reasons remain usable at three widths; a r
   await expect(photo).toBeVisible();
   await expect.poll(() => photo.evaluate(image => new URL((image as HTMLImageElement).src).pathname)).toBe("/attractions/hunan-museum.webp");
   await expect.poll(() => photo.evaluate((image) => (image as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+  await expect(dialog).toBeVisible();
+  await expect(refinementDock).toBeHidden();
+  await dialog.getByRole("button", { name: "关闭景点详情", exact: true }).click();
+  await expect(refinementDock).toBeVisible();
+  await page.getByRole("button", { name: /景点详情.*湖南博物院/ }).click();
   for (const width of [390, 768, 1440]) {
-    await page.setViewportSize({ width, height: 960 });
+    const height = width === 390 ? 844 : 900;
+    await page.setViewportSize({ width, height });
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    if (width === 390) {
+      const drawer = await dialog.locator(":scope > div").boundingBox();
+      expect(drawer).not.toBeNull();
+      expect(drawer!.y + drawer!.height).toBeGreaterThanOrEqual(height);
+    }
     await page.screenshot({ path: path.join(evidence, `attraction-${width}.png`), fullPage: false });
   }
   await dialog.locator("summary").filter({ hasText: "查看门票来源" }).click();

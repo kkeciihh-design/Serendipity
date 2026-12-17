@@ -118,7 +118,8 @@
   .expand { padding-inline: 8px; }
   .expand span { display: none; }
   .input { min-height: var(--touch-min); font-size: 16px; }
-  .submit { min-height: var(--touch-min); padding-inline: var(--space-3); }
+  .submit { min-width: 44px; min-height: var(--touch-min); padding-inline: 10px; font-size: 0; }
+  .submit svg { flex: none; }
   .preset, .undo { min-height: var(--touch-min); }
 }
 @media (width < 40rem) { .bar { bottom: calc(var(--bottom-nav-h) + 12px + env(safe-area-inset-bottom)); max-height: calc(100dvh - var(--bottom-nav-h) - 36px - env(safe-area-inset-bottom)); } .footer { max-height: 140px; overflow-y: auto; } }

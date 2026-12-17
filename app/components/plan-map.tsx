@@ -169,7 +169,7 @@ export function PlanMap({ tripId, plan, onSaved, selectedDayNumber, onDayChange,
     <div className="grid gap-(--space-8)">
     <div className="grid min-w-0 items-start gap-(--space-6) lg:grid-cols-[minmax(0,1fr)_var(--w-aside)]">
     <div className="min-w-0 lg:sticky lg:top-(--space-6) lg:flex lg:h-[min(calc(100dvh-2*var(--space-6)),var(--map-h-lg))] lg:flex-col">
-    <MapCanvas fill className="lg:min-h-0 lg:flex-1" markers={markers} routes={mapRoutes} focusEventId={selectedEventId} onEventSelect={selectEvent} empty={<p className="grid justify-items-center gap-(--space-2) px-(--space-6) text-center text-small text-ink-secondary"><MapPin aria-hidden className="size-(--icon-lg) text-ink-disabled" />这天还没有要去的地方。</p>} />
+    <MapCanvas fill className="min-h-80 [&>div]:min-h-80 lg:min-h-0 lg:flex-1 lg:[&>div]:min-h-0" markers={markers} routes={mapRoutes} focusEventId={selectedEventId} onEventSelect={selectEvent} empty={<p className="grid justify-items-center gap-(--space-2) px-(--space-6) text-center text-small text-ink-secondary"><MapPin aria-hidden className="size-(--icon-lg) text-ink-disabled" />这天还没有要去的地方。</p>} />
     <div className="mt-(--space-2) flex flex-wrap items-center gap-x-(--space-4) gap-y-(--space-1) text-caption text-ink-tertiary">
       <ul aria-label="图例" className="flex flex-wrap gap-x-(--space-4) gap-y-(--space-1)">
         <li className="inline-flex items-center gap-(--space-1)"><span aria-hidden="true" className="size-2 rounded-full bg-accent" />已确认</li>

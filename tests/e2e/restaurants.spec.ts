@@ -139,7 +139,7 @@ test("missing images, wrong branches and empty cities never borrow another venue
   const dialog = page.getByRole("dialog"); await expect(dialog.getByText("暂无可用图片", { exact: true })).toHaveCount(0);
   await page.screenshot({ path: path.join(evidence, "restaurant-missing-photo.png") }); await page.keyboard.press("Escape"); await expect(dialog).not.toBeVisible();
   const wrongBranch = await seed(request, { branch: "火宫殿东塘店" }); await openMeal(page, wrongBranch.id, "火宫殿东塘店");
-  await expect(page.getByRole("dialog").getByRole("region", { name: "当前行程安排档案卡", exact: true })).toContainText("火宫殿东塘店");
+  await expect(page.getByRole("dialog").getByRole("region", { name: "当前行程安排", exact: true })).toContainText("火宫殿东塘店");
   await expect(page.getByRole("dialog").getByRole("img")).toHaveCount(0);
   const other = await seed(request, { city: "杭州" }); const result = await request.get(`${endpoint(other.id)}?eventId=d1-lunch`); expect((await result.json()).recommendations).toMatchObject({ current: null, candidates: [] });
 });

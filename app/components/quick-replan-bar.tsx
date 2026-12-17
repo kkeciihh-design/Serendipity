@@ -296,7 +296,7 @@ function QuickReplanBarContent(props: QuickReplanBarProps & {
         <input ref={input} id={inputId} type="text" value={reason} maxLength={600} disabled={unavailable}
           onFocus={() => setExpanded(true)}
           onChange={(event) => setReason(event.target.value)}
-          placeholder="跟 AI 说一句，给旅程一点微调…"
+          placeholder="说一句微调想法…"
           aria-describedby={feedback || hint ? feedbackId : undefined} className={styles.input} />
       </div>
       <button ref={expandButton} type="button" className={styles.expand} aria-label="快捷微调" aria-expanded={expanded} aria-controls={presetsId} onClick={() => setExpanded(value => !value)}><ChevronUp size={15} aria-hidden="true" /><span>快捷微调</span></button>
