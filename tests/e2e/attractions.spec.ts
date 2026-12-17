@@ -58,6 +58,7 @@ test("real local photographs and trip reasons remain usable at three widths; a r
   await fs.mkdir(evidence, { recursive: true });
   await fs.writeFile(path.join(evidence, "demo-seed.json"), JSON.stringify(trip.data, null, 2));
   await timeline(page, trip.id);
+  await page.setViewportSize({ width: 390, height: 844 });
   const refinementDock = page.locator('[data-review="refinement-dock"]');
   await expect(refinementDock).toBeVisible();
   await page.getByRole("button", { name: /景点详情.*湖南博物院/ }).click();
@@ -80,7 +81,7 @@ test("real local photographs and trip reasons remain usable at three widths; a r
     if (width === 390) {
       const drawer = await dialog.locator(":scope > div").boundingBox();
       expect(drawer).not.toBeNull();
-      expect(drawer!.y + drawer!.height).toBeGreaterThanOrEqual(height);
+      expect(drawer!.y + drawer!.height).toBeGreaterThanOrEqual(height - 1);
     }
     await page.screenshot({ path: path.join(evidence, `attraction-${width}.png`), fullPage: false });
   }

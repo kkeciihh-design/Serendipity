@@ -557,11 +557,11 @@ import { planUploadPackage } from "./export-review-core.mjs";
 function packageOverviewFixture() {
   const keys = [
     ["home-photo", "home-sketch", "studio-dialog", "sample-dialog"],
-    ["trips-list", "trip-detail", "settings", "runtime"],
-    ["plan-budget", "plan-transport", "plan-accommodation", "plan-replan"],
-    ["settings", "settings-sources", "settings-gallery", "settings-data"],
-    ["plan-map", "plan-checklist", "plan-advisories", "trip-desktop-viewport"],
-    ["home-mobile", "trip-mobile", "settings-mobile", "sample-mobile"],
+    ["trips-list", "trip-detail", "trip-execution", "export-mobile", "export-pdf"],
+    ["export-image", "export-text", "plan-budget", "plan-transport", "plan-accommodation"],
+    ["plan-replan", "settings", "settings-sources", "settings-gallery", "settings-data"],
+    ["plan-map", "plan-checklist", "plan-advisories", "mobile-export-options", "trip-desktop-viewport"],
+    ["home-mobile", "trip-mobile", "settings-mobile", "sample-mobile", "settings"],
   ];
   return keys.map((items, group) => ({
     keys: items,

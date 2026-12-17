@@ -216,6 +216,12 @@ export async function visitReviewTimeline(page, visit = async () => {}) {
 }
 
 export const planReviewViews = ["budget", "map", "checklist"];
+export const portablePageCaptures = [
+  { route: "mobile", key: "export-mobile", title: "手机离线一页版" },
+  { route: "pdf", key: "export-pdf", title: "PDF 旅行手册" },
+  { route: "image", key: "export-image", title: "旅行长图" },
+  { route: "text", key: "export-text", title: "文字与 Markdown" },
+];
 export const settingsReviewViews = ["ai-service", "sources", "gallery", "data-management", "runtime-logs"];
 
 export async function reviewRuntimeLogs(page) {

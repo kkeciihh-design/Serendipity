@@ -12,7 +12,7 @@ import sharp from "sharp";
 import { readConfig } from "./desktop-runtime.mjs";
 import { SOURCE_LIMIT_BYTES, UPLOAD_SOURCE_LIMIT_BYTES, REVIEW_RESOURCE_LIMITS, assertReviewImage, assertUploadFileLimit, collectSources, createRunDirectory, packReadingBatches, packReviewLogText, packSourceVolumes, planReviewBoard, planReviewSegments, planUploadPackage, selectTrip, shanghaiClock } from "./export-review-core.mjs";
 
-import { review, reviewStep, prepareReviewDecorations, openReviewStudio, openReviewSample, openReviewSavedTrips, openReviewCandidates, observeReviewRuntimeLogs, prepareReviewRuntimeLogs, reviewMobileExportOptions, reviewPreparationAdvisories, reviewRuntimeLogs, visitReviewSample, visitReviewTimeline, selectReviewTab, planReviewViews, checkReviewUI, openReviewRefinementPreview } from "./export-review-ui.mjs";
+import { review, reviewStep, prepareReviewDecorations, openReviewStudio, openReviewSample, openReviewSavedTrips, openReviewCandidates, observeReviewRuntimeLogs, prepareReviewRuntimeLogs, reviewMobileExportOptions, reviewPreparationAdvisories, reviewRuntimeLogs, visitReviewSample, visitReviewTimeline, selectReviewTab, planReviewViews, portablePageCaptures, checkReviewUI, openReviewRefinementPreview } from "./export-review-ui.mjs";
 
 const root = path.resolve(import.meta.dirname, "..");
 const execute = promisify(execFile);
@@ -30,8 +30,8 @@ const boards = [
   },
   {
     filename: "05-全站总览-2-核心内页全长.jpg",
-    keys: ["trips-list", "trip-detail", "settings", "runtime"],
-    labels: ["已存旅程 /trips 全长", "旅行详情 · 全部日期静态展开", "设置 · AI 与偏好", "运行状态 /runtime 全长"],
+    keys: ["trips-list", "trip-detail", "trip-execution", "export-mobile", "export-pdf", "export-image", "export-text", "settings", "runtime"],
+    labels: ["已存旅程 /trips 全长", "旅行详情 · 全部日期静态展开", "执行模式 /execute", ...portablePageCaptures.map((item) => item.title), "设置 · AI 与偏好", "运行状态 /runtime 全长"],
   },
   {
     filename: "06-全站总览-3-详情子面板全长.jpg",
@@ -499,6 +499,17 @@ async function captureScreenshots(browser, baseURL, selection, temporary, log, d
     await open(`${detail}/mobile`);
     const mobileExportOptions = await reviewMobileExportOptions(page);
     await capture(page, "mobile-export-options", temporary, captures, log, { expected: mobileExportOptions });
+    for (const { route, key } of portablePageCaptures) {
+      await open(`${detail}/${route}`);
+      const settings = page.getByRole("region", { name: "导出设置", exact: true });
+      await settings.waitFor({ state: "visible", timeout: 30_000 });
+      await settings.locator('[aria-busy="false"],:scope[aria-busy="false"]').first().waitFor({ state: "attached", timeout: 30_000 });
+      await page.getByRole("region", { name: "预览", exact: true }).getByText("成品预览", { exact: true }).waitFor({ state: "visible", timeout: 30_000 });
+      await capture(page, key, temporary, captures, log, { expected: page.locator("main") });
+    }
+    await open(`${detail}/execute`);
+    await page.locator('[data-testid="execution-clock"]').waitFor({ state: "visible", timeout: 20_000 });
+    await capture(page, "trip-execution", temporary, captures, log, { expected: page.locator("main") });
     await open(detail);
     await captureViewport(page, "trip-desktop-viewport", temporary, captures, log);
     const desktopPreview = await openReviewRefinementPreview(page, selection.plan);

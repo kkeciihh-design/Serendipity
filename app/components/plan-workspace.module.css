@@ -158,18 +158,19 @@
   .mobileViewHeading { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); margin-bottom: var(--space-2); }
   .mobileViewHeading h3 { font-size: var(--fs-title); font-weight: var(--fw-semibold); color: var(--fg-primary); }
   .planViews { margin-top: var(--space-1); }
-  .overviewToolbar { flex-direction: column; align-items: stretch; }
-  .toolbar { position: relative; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); }
-  .toolbar > .primaryAction { grid-column: 1 / -1; grid-row: 1; height: var(--control-h-lg); justify-content: center; }
-  .toolbar > .toolbarButton { justify-content: center; padding-inline: var(--space-2); }
-  .overviewToolbar .versionMenu > summary { width: 100%; justify-content: center; padding-inline: var(--space-2); }
+  .overviewToolbar { flex-direction: column; align-items: stretch; gap: 6px; }
+  .versionTools { min-height: 36px; }
+  .toolbar { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, .8fr) minmax(0, 1fr); gap: 6px; }
+  .toolbar > .primaryAction { grid-column: auto; grid-row: auto; min-width: 0; height: 36px; justify-content: center; gap: 4px; padding-inline: 8px; font-size: 12px; }
+  .toolbar > .toolbarButton { min-width: 0; height: 36px; justify-content: center; gap: 4px; padding-inline: 8px; font-size: 12px; }
+  .overviewToolbar .versionMenu > summary { min-height: 36px; justify-content: center; padding-inline: 10px; }
   .overviewToolbar .versionMenu { position: static; }
   .overviewToolbar .versionOptions { inset-inline: 0; top: calc(100% + var(--space-2)); min-width: 0; max-width: 100%; }
   .viewTabs { display: none; }
   .dayHeading h2 { font-size: var(--fs-title); }
-  .chapters { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); overflow: visible; scroll-snap-type: none; }
-  .chapter { min-width: 0; max-width: none; padding-inline: var(--space-3); }
-  .chapter strong { display: -webkit-box; overflow: hidden; white-space: normal; -webkit-box-orient: vertical; -webkit-line-clamp: 2; text-overflow: clip; }
+  .chapters { display: flex; gap: 8px; overflow-x: auto; padding: 4px 2px 8px; scroll-snap-type: x proximity; mask-image: linear-gradient(90deg, #000 calc(100% - 16px), transparent); }
+  .chapter { flex: none; min-width: 132px; max-width: 160px; padding: 8px 10px; scroll-snap-align: start; }
+  .chapter strong { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 }
 
 @media (width >= 64rem) { .companionLayout { grid-template-columns: minmax(0, 1fr) var(--w-aside); gap: var(--space-8); } .companion { position: sticky; top: var(--space-6); max-height: calc(100dvh - 2 * var(--space-6)); min-width: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; }
@@ -205,7 +206,7 @@
 .editorialWorkspace .toolbarButton, .editorialWorkspace .versionMenu > summary { border-radius: 999px; font-size: 12px; }
 .editorialWorkspace .primaryAction { font-size: 13px; }
 .editorialWorkspace .planTools { position: relative; z-index: 4; }
-.editorialWorkspace:has(dialog:modal) [data-review="refinement-dock"] { visibility: hidden; pointer-events: none; }
+.editorialWorkspace:has(dialog[open][data-review="attraction-candidates-dialog"], dialog[open][data-review="restaurant-candidates-dialog"]) [data-review="refinement-dock"] { display: none; }
 @media (width >= 72rem) {
   .editorialWorkspace .planViews { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: start; gap: 12px 20px; }
   .editorialWorkspace .workspaceSidebar { grid-column: 1; grid-row: 1; margin: 0; }

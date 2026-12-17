@@ -134,6 +134,10 @@ test("Phase 8 杭州三日隔离样例覆盖桌面/手机旅行、执行和四�
   await page.goto(`/trips/${tripId}?view=timeline`);
   await ready(page);
   await expect(page.locator('[data-testid="compact-trip-header"]')).toHaveAttribute("data-compact", "false");
+  const mobileFirstEvent = page.locator('[data-review="plan-day-content"] #timeline-event-trigger-departure');
+  await expect(mobileFirstEvent).toBeVisible();
+  const eventBox = await mobileFirstEvent.boundingBox();
+  expect(eventBox!.y).toBeLessThan(844);
   await page.screenshot({ path: screenshotPath("mobile-trip-timeline"), fullPage: true });
   const mobileNav = page.getByRole("navigation", { name: "行程视图", exact: true });
   for (const [label, view] of [["地图", "map"], ["预算", "budget"], ["准备", "checklist"]]) {
@@ -157,6 +161,10 @@ test("Phase 8 杭州三日隔离样例覆盖桌面/手机旅行、执行和四�
   await expect(page.getByRole("button", { name: "刷新", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "用当前定位", exact: true })).toBeVisible();
   await page.screenshot({ path: screenshotPath("mobile-execution"), fullPage: true });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`/trips/${tripId}/execute`);
+  await expect(page.getByRole("button", { name: "刷新", exact: true })).toBeVisible();
+  await page.screenshot({ path: screenshotPath("desktop-execution"), fullPage: true });
 
   // Keep the synthetic trip in this isolated database for the subsequent review exporter.
   expect(await db.trip.findUnique({ where: { id: tripId } })).not.toBeNull();

@@ -8,7 +8,7 @@ import sharp from "sharp";
 import { capture, captureSegments, captureViewport, preserveCaptures, preserveRuntimeLogs, mapRuntimeLogSummaries, planOverviewBoards, buildBoard } from "./export-for-review.mjs";
 import { REVIEW_RESOURCE_LIMITS, shanghaiClock } from "./export-review-core.mjs";
 import { observeReviewRuntimeLogs, prepareReviewRuntimeLogs } from "./export-review-ui.mjs";
-import { review, prepareReviewDecorations, clickReviewControl, selectReviewTab, openReviewStudio, openReviewSample, openReviewSavedTrips, reviewSampleFooter, visitReviewSample, visitReviewTimeline, openReviewCandidates, planReviewViews, reviewMobileExportOptions, reviewPreparationAdvisories, settingsReviewViews, reviewRuntimeLogs } from "./export-review-ui.mjs";
+import { review, prepareReviewDecorations, clickReviewControl, selectReviewTab, openReviewStudio, openReviewSample, openReviewSavedTrips, reviewSampleFooter, visitReviewSample, visitReviewTimeline, openReviewCandidates, planReviewViews, portablePageCaptures, reviewMobileExportOptions, reviewPreparationAdvisories, settingsReviewViews, reviewRuntimeLogs } from "./export-review-ui.mjs";
 
 let browser;
 before(async () => {
@@ -261,6 +261,12 @@ test("旅行详情日期逐日访问且保持当前日期状态", async () => {
 
 test("计划强校验只保留预算、地图和出发前清单", () => {
   assert.deepEqual(planReviewViews, ["budget", "map", "checklist"]);
+});
+
+test("完整审阅截图清单明确覆盖执行模式和四种随身导出页", () => {
+  assert.deepEqual(portablePageCaptures.map(({ route, key }) => [route, key]), [
+    ["mobile", "export-mobile"], ["pdf", "export-pdf"], ["image", "export-image"], ["text", "export-text"],
+  ]);
 });
 
 test("行前准备收录合并后的天气提示卡片，包括无提醒空态", async () => {
