@@ -2,12 +2,25 @@ import { formatPlanDate, planEventEnd, planEventStart, type PlanEvent } from "./
 
 const stationName = (name: string) => name.normalize("NFKC").replace(/\s|火车|高铁|铁路/g, "")
   .replace(/(?:t\d+|第?[一二三四\d]+号?)?航站楼|t\d+/gi, "").replace(/(?:方向|站)$/, "");
-export const isScheduleReviewWarning = (message: string) => /\(SCHEDULE_(?:DAY_GAP|EARLY_ARRIVAL|LONG_COMMUTE)\)$/.test(message);
+export const isScheduleReviewWarning = (message: string) => /\(SCHEDULE_(?:DAY_GAP|EARLY_ARRIVAL|LONG_COMMUTE|MISSING_LUNCH)\)$/.test(message);
 
 /** Read timestamps only; this check neither fills gaps nor moves any node. */
 export function planScheduleWarnings(events: PlanEvent[], options?: { pace?: "relaxed" | "balanced" | "packed" | null }): string[] {
   const sorted = [...events].sort((a, b) => +planEventStart(a) - +planEventStart(b));
   const warnings: string[] = [];
+  const dayEvents = new Map<string, PlanEvent[]>();
+  for (const event of sorted.filter(item => !item.ticketTimingPending && item.type !== "accommodation")) {
+    const day = dayEvents.get(event.date) ?? [];
+    day.push(event);
+    dayEvents.set(event.date, day);
+  }
+  for (const [date, day] of dayEvents) {
+    const lunchStart = Date.parse(`${date}T11:00:00+08:00`);
+    const lunchEnd = Date.parse(`${date}T14:30:00+08:00`);
+    const fullDay = day.some(event => event.startTime < "11:30") && day.some(event => +planEventEnd(event) > lunchEnd);
+    const lunch = day.some(event => event.type === "meal" && +planEventStart(event) <= lunchEnd && +planEventEnd(event) > lunchStart);
+    if (fullDay && !lunch) warnings.push(`第 ${day[0].dayNumber} 天 11:00–14:30 未安排午餐，请核对用餐衔接。(SCHEDULE_MISSING_LUNCH)`);
+  }
   let previous: PlanEvent | undefined;
   for (const event of sorted) {
     // Unknown ticket placeholders do not establish either end of a real gap.

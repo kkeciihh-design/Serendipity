@@ -144,8 +144,8 @@ describe("generated timing and narrative costs", () => {
     plan.events.find((event) => event.id === "departure")!.endTime = "12:30";
     plan.events.find((event) => event.id === "d1-lunch")!.startTime = "15:30";
     expect(validateArrivalLunch(plan.events).length).toBe(1);
-    expect(normalized.events.find(event => event.id === "d1-activity")?.note).toContain("内部日间规划边界");
-    expect(normalized.events.find(event => event.id === "d1-activity")?.note).toContain("实际开放时间尚未核实");
+    expect(normalized.events.find(event => event.id === "d1-activity")?.note).toContain("建议在 18:00 前结束游览");
+    expect(normalized.events.find(event => event.id === "d1-activity")?.note).toContain("实际开放时间请以场馆当日公告为准");
     expect(normalizeGeneratedQuality(plan, request).events.find((event) => event.id === "departure")?.note).toMatch(/如需寄存.*核实/);
   });
   it("retains two nightly ranges and a stated arrival taxi without duplicating a dedicated transfer", () => {

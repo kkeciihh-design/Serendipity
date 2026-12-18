@@ -242,6 +242,8 @@ function requestedWeekendMonth(text: string, today: string) {
 }
 
 export function explicitTripDays(text: string) {
+  // Leave and make-up work describe work arrangements, not the trip duration.
+  text = text.replace(/(?:请|休)\s*[一二两三四五六七八九十\d]+\s*天\s*假|(?:请假|调休|倒休|补班|补休)\s*[一二两三四五六七八九十\d]+\s*天(?:假)?/g, "");
   if (/[\d一二两三四五六七八九十]\s*(?:到|至|[-–—~～])\s*[\d一二两三四五六七八九十]\s*(?:天|日游)/.test(text)) return null;
   const counts = [...text.matchAll(/(?<![\d一二两三四五六七八九十])(\d{1,3}|[一二两三四五六七八九十]{1,3})\s*(?:天|日游)/g)]
     .filter((match) => !/第\s*$/.test(text.slice(0, match.index)))
@@ -265,7 +267,7 @@ export function resolveRelativeDates(
     return { ...snapshot, startDate: null, endDate: null, factVersion: 1, timeFacts, factDiagnostics: diagnostics, fieldSources: { ...snapshot.fieldSources, startDate: "unspecified", endDate: "unspecified" } };
   }
   const dates = timeFacts.filter((fact) => fact.role === "trip_start" || fact.role === "trip_end");
-  const days = explicitTripDays(text);
+  const days = explicitTripDays(text) ?? (/下周五/.test(text) && /连着周末|加周末/.test(text) ? 3 : null);
   const withFacts = (result: RequestSnapshot): RequestSnapshot => {
     if (/[\d一二两三四五六七八九十]\s*(?:到|至|[-–—~～])\s*[\d一二两三四五六七八九十]{1,2}\s*(?:天|日游)/.test(text) && !dates.some(item => item.role === "trip_end") && snapshot.fieldSources.endDate !== "user_confirmed") {
       diagnostics.push({ field: "endDate", code: "ambiguous_date", message: "旅行天数是范围，请核对返程日期。", quote: originalRequest.slice(0, 500) });

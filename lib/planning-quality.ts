@@ -11,6 +11,9 @@ function visitPlanningEnd(event: PlanEvent, snapshot: RequestSnapshot) {
   if (event.type !== "activity") return null;
   const name = `${event.title} ${event.locationName ?? ""}`;
   if (/夜场|夜游专场|夜间开放/.test(`${name} ${event.note ?? ""}`)) return null;
+  const nearbyLeisure = /茶馆|喝茶|慢喝|咖啡|小吃|散步|漫步|闲逛|夜市/.test(name) &&
+    /周边|附近|一带|山门外|门口/.test(name) && !/参观|游览|参拜|入寺|进寺/.test(event.title);
+  if (nearbyLeisure) return null;
   if (/开元寺/.test(name) && /泉州/.test(snapshot.destination ?? "")) return visitPlanningPolicy.quanzhouKaiyuanEnd;
   return /寺(?:庙)?|博物馆|博物院|古迹|纪念馆|故居|遗址/.test(name) ? visitPlanningPolicy.defaultEnd : null;
 }
@@ -30,7 +33,7 @@ export function normalizeGeneratedQuality(plan: PlanContent, snapshot: RequestSn
     let endTime = event.endTime;
     if (closing && event.startTime < closing && endTime > closing && (!event.endDate || event.endDate === event.date)) {
       endTime = closing;
-      note += ` 按内部日间规划边界，建议在${closing}前结束参观；实际开放时间尚未核实，请以场馆当日公告为准。`;
+      note += ` 建议在 ${closing} 前结束游览；实际开放时间请以场馆当日公告为准。`;
     }
     if (event.type === "departure_transport" && event.endTime >= "11:00" && event.endTime <= "14:00" && !hasArrivalLuggageAdvice(event, plan.events)) {
       note += " 如需寄存行李，请先核实可用服务、位置和时间，再按当日行程安排。";
@@ -43,7 +46,7 @@ export function validateVisitHours(events: PlanEvent[], snapshot: RequestSnapsho
   return events.flatMap((event) => {
     const closing = visitPlanningEnd(event, snapshot);
     return closing && (event.startTime >= closing || event.endTime > closing || event.endDate && event.endDate !== event.date)
-      ? [`${event.title} 超出内部日间规划边界${closing}，请提前安排；实际开放时间尚未核实，夜场需另行核实开放依据。`] : [];
+      ? [`${event.title} 安排偏晚（建议不晚于 ${closing}），请提前调整；实际开放时间请以场馆当日公告为准。`] : [];
   });
 }
 

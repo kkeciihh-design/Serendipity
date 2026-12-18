@@ -1,6 +1,7 @@
 const INTERNAL_DATABASE_ID = /\s*[（(]\s*OSM\s+\d+\s*[）)]/gi;
 const INTERNAL_COORDINATE_CALIBRATION = /；+[^。；]*?(?:基准校准|区域参考点|仍为待核实建议标点)[^。]*/g;
 const SOFTWARE_OPERATION_COPY: readonly [RegExp, string][] = [
+  [/按内部日间规划边界[，,]\s*建议在/g, "建议在"],
   [/[，,；;]?\s*本节点不冒充已购票(?=[。！？!?；;\n]|$)/g, ""],
   [/在官方入口核对本次要求及本人预约结果，再到出发前清单确认。/g, "建议提前在官方渠道核对预约要求与本人预约结果。"],
   [/向酒店核对能否提前进房，再通过住宿推荐或活动编辑调整到店安排。/g, "建议提前联系酒店确认入住与寄存时段。"],
