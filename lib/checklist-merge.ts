@@ -1,5 +1,6 @@
 import { catalogEntryForEvent } from "./attractions";
-import { nextPlanDate, sortPlanEvents, type PlanEvent } from "./plan";
+import { sortPlanEvents, type PlanEvent } from "./plan";
+import { groupContinuousStays } from "./continuous-stays";
 import type { PlanVersionRecord } from "./plan-service";
 import { ChecklistError, type ChecklistAction, type ChecklistItem } from "./checklist";
 
@@ -24,6 +25,7 @@ export function deriveChecklist(plan: PlanVersionRecord, facts: ReservationFact[
       completedAt: null, deleted: false, orphaned: false, changeNote: null, ...input });
   }
   const events = sortPlanEvents(plan.events);
+  const stays = new Map(groupContinuousStays(events).flatMap(stay => stay.events.map(event => [event.id, stay] as const)));
   for (const event of events) {
     const base = { eventId: event.id, eventIds: [event.id], date: event.date,
       sourceKey: JSON.stringify([event.type, event.date, normalize(event.locationName || event.title), event.startTime]),
@@ -40,11 +42,12 @@ export function deriveChecklist(plan: PlanVersionRecord, facts: ReservationFact[
     }
     if (event.type === "accommodation") {
       const stay = event.accommodationSelection;
-      const siblings = stay ? events.filter((e) => e.accommodationSelection?.stayId === stay.stayId) : [event];
+      const group = stays.get(event.id)!;
+      const siblings = group.events;
       if (siblings[0].id !== event.id) continue;
-      add({ ...base, id: `accommodation:${stay?.stayId ?? event.id}`, eventIds: siblings.map((e) => e.id), group: "accommodation", source: "event",
+      add({ ...base, id: `accommodation:${group.id}`, eventIds: siblings.map((e) => e.id), group: "accommodation", source: "event",
         title: `确认住宿：${(event.locationName || event.title).slice(0, 100)}`, sourceLabel: stay?.kind === "hotel" ? "来自已选择的酒店地点；不表示已订房" : "来自住宿区域；具体酒店待确认",
-        note: `${stay?.checkIn ?? event.date} 入住 → ${stay?.checkOut ?? nextPlanDate(event.date)} 离店${stay ? ` · ${stay.roomCount}房${stay.nightCount}晚` : ""}。核对预订、入住及行李寄存条件。`,
+        note: `${group.checkIn} 入住 → ${group.checkOut} 离店 · ${stay ? `${stay.roomCount}房${group.nightCount}晚` : `共 ${group.nightCount} 晚`}。核对预订、入住及行李寄存条件。`,
         signature: JSON.stringify([base.signature, siblings.map(signature), stay ? [stay.kind, stay.checkIn, stay.checkOut, stay.roomCount, stay.checkInFrom, stay.checkOutBy, stay.luggageStorage, stay.conditionNote] : null]) });
     }
     if (event.type === "activity" || event.type === "meal") {

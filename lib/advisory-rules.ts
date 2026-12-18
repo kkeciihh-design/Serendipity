@@ -7,7 +7,8 @@ import type { ChecklistItem } from "./checklist";
 import { effectiveEvidenceStatus, type EvidenceFactClient } from "./evidence";
 import { catalogEntryForEvent } from "./attractions";
 import { restaurantForEvent } from "./restaurants";
-import { planEventStart, planEventEnd, type PlanEvent } from "./plan";
+import { planEventStart, planEventEnd, sortPlanEvents, type PlanEvent } from "./plan";
+import { groupContinuousStays } from "./continuous-stays";
 import type { PlanVersionRecord } from "./plan-service";
 import { toWgs84 } from "./places";
 import { effectiveWeatherStatus, isRainyWeather, weatherSummary, WEATHER_SOURCE_URL, type WeatherRecord } from "./weather";
@@ -58,8 +59,10 @@ export function projectAdvisories(input: {
 }) {
   const { plan, checklist, facts, previous } = input, now = input.now ?? new Date();
   const items: AdvisoryItem[] = [];
+  const stays = new Map(groupContinuousStays(plan.events).map(stay => [stay.events[0].id, stay]));
+  const ordinaryQueueEvents: PlanEvent[] = [];
   const unknownExposureGroups = new Map<string, { record: WeatherRecord; events: PlanEvent[] }>();
-  const add = (event: PlanEvent, key: string, fields: Pick<AdvisoryItem, "category" | "title" | "reason" | "recommendation"> & Partial<AdvisoryItem>) => {
+  const add = (event: PlanEvent, key: string, fields: Pick<AdvisoryItem, "category" | "title" | "reason" | "recommendation"> & Partial<AdvisoryItem>, relatedBasis?: unknown) => {
     const linked = checklist.find((c) => !c.deleted && !c.orphaned && c.eventIds.includes(event.id) &&
       (fields.category === "reservation" ? c.group === "reservation" : fields.category === "accommodation" ? c.group === "accommodation" : c.group === "transport"));
     const base = { id: `${key}:${event.id}`, date: event.date, eventId: event.id, eventIds: [event.id],
@@ -72,7 +75,7 @@ export function projectAdvisories(input: {
     base.sourceUrl = base.sourceUrl?.trim() || null;
     base.reason = base.reason.slice(0, 500);
     // Re-reading unchanged information does not make the user acknowledge it again.
-    const signature = createHash("sha256").update(JSON.stringify({ ...base, retrievedAt: null, startTime: event.startTime, endTime: event.endTime, placeId: event.placeId ?? null })).digest("hex");
+    const signature = createHash("sha256").update(JSON.stringify({ ...base, retrievedAt: null, startTime: event.startTime, endTime: event.endTime, placeId: event.placeId ?? null, ...(relatedBasis ? { relatedBasis } : {}) })).digest("hex");
     const old = previous.find((p) => p.id === base.id && p.signature === signature);
     items.push(advisoryItemSchema.parse({ ...base, signature, aiExplanation: old?.aiExplanation ?? null,
       acknowledged: old?.acknowledged ?? false, acknowledgedAt: old?.acknowledgedAt ?? null, status: old?.acknowledged ? "known" : "active" }));
@@ -114,18 +117,20 @@ export function projectAdvisories(input: {
           applicableFrom: fact?.applicableFrom ?? null, applicableUntil: fact?.applicableUntil ?? null });
     }
     const stay = event.accommodationSelection;
-    if (event.type === "accommodation" && (!stay || event.date === stay.checkIn)) {
+    const stayGroup = stays.get(event.id);
+    if (event.type === "accommodation" && stayGroup && event.date === stayGroup.checkIn) {
       if (!stay?.checkInFrom || event.startTime < stay.checkInFrom) add(event, "check-in", { category: "accommodation", title: stay?.checkInFrom ? "到店早于入住时间" : "入住时间尚未确认",
         reason: stay?.checkInFrom ? `预计 ${event.startTime} 到店，填写的入住时间为 ${stay.checkInFrom} 起。` : `预计 ${event.startTime} 到店，尚未填写酒店允许入住的时间。`,
-        recommendation: "建议提前联系酒店确认入住与寄存时段。", retrievedAt: stay?.selectedAt ?? null,
+        recommendation: "建议提前联系酒店确认入住与寄存时段。", retrievedAt: stay?.selectedAt ?? null, eventIds: stayGroup.events.map(item => item.id),
         sourceLabel: stay ? "用户填写的住宿条件 · 未在线核验" : "本计划住宿安排" });
       if ((!stay?.checkInFrom || event.startTime < stay.checkInFrom || /寄存|行李/.test(event.note ?? "")) && stay?.luggageStorage !== "available") add(event, "luggage", {
         category: "accommodation", title: stay?.luggageStorage === "unavailable" ? "酒店不可寄存行李" : "到店后的行李寄存待确认",
         reason: stay?.luggageStorage === "unavailable" ? "已填写酒店不提供寄存，且当前安排涉及提前到店或行李。" : "尚不能保证到店即可入住，行李寄存也未确认。",
-        recommendation: "联系酒店确认寄存时段、费用和大件限制，或安排其他寄存点。", retrievedAt: stay?.selectedAt ?? null });
+        recommendation: "联系酒店确认寄存时段、费用和大件限制，或安排其他寄存点。", retrievedAt: stay?.selectedAt ?? null, eventIds: stayGroup.events.map(item => item.id) });
     }
     const restaurant = restaurantForEvent(plan, event);
-    if (restaurant || event.type === "meal" && /排队/.test(event.note ?? "")) {
+    if (!restaurant && event.type === "meal" && /排队/.test(event.note ?? "") && !/无需排队|不用排队|一般不排队|避开排队|不怎么排队/.test(event.note ?? "")) ordinaryQueueEvents.push(event);
+    if (restaurant) {
       const queue = restaurant?.queue;
       const fresh = queue && now.getTime() >= Date.parse(queue.observedAt) && now.getTime() - Date.parse(queue.observedAt) <= 900_000 && Math.abs(planEventStart(event).getTime() - now.getTime()) <= 900_000 && restaurant.sources.some((s) => queue.sourceIds.includes(s.id) && s.kind === "official");
       add(event, "queue", { category: "queue", severity: "info", title: fresh ? "本餐有排队观察记录" : "本餐排队时长未知",
@@ -151,6 +156,17 @@ export function projectAdvisories(input: {
         }
       }
     }
+  }
+  const ordinaryMeals = sortPlanEvents(ordinaryQueueEvents);
+  if (ordinaryMeals.length) {
+    const event = ordinaryMeals[0], summary = ordinaryMeals.length > 1;
+    add(event, "queue", { category: "queue", severity: "info", title: summary ? "多餐排队情况待确认" : "本餐排队时长未知",
+      reason: summary ? `本次 ${ordinaryMeals.length} 餐普通用餐尚无适用于到店时刻的可靠排队信息，已合并提醒。`
+        : `已安排 ${event.startTime} 前往${event.locationName || event.title}，尚无适用于到店时刻的可靠排队信息。`,
+      recommendation: "到店前向门店确认；若影响后续安排，可比较附近的替代用餐选择。", validity: "unknown",
+      sourceLabel: "本餐门店与排队资料",
+      ...(summary ? { id: "queue:ordinary-summary", targetName: `本次 ${ordinaryMeals.length} 餐用餐安排`, eventIds: ordinaryMeals.map(item => item.id) } : {}),
+    }, summary ? ordinaryMeals.map(item => [item.id, item.date, item.startTime, item.endTime, item.placeId ?? null, item.locationName, item.title]) : undefined);
   }
   for (const { record, events } of unknownExposureGroups.values()) add(events[0], "rain-applicability", {
     category: "weather", severity: "info", validity: "unknown", title: "地区有降水预报，活动适用性待确认",
