@@ -8,7 +8,7 @@ test("桌面 1440 与 1280 的灵感切片不遮挡取景框，窄屏降级为�
   const capsuleRail = page.getByRole("group", { name: "轻量旅程灵感" });
   page.on("pageerror", error => browserErrors.push(error.message));
   page.on("console", message => { if (message.type() === "error") browserErrors.push(message.text()); });
-  for (const width of [1440, 1280, 390]) {
+  for (const width of [1440, 1280, 1200, 1150, 1100, 390]) {
     await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
     await page.goto("/?rotation=off&mode=photo");
     await expect(page.locator('[data-review="open-studio"]')).toHaveText("首页风景");
@@ -16,7 +16,7 @@ test("桌面 1440 与 1280 的灵感切片不遮挡取景框，窄屏降级为�
     const submit = page.getByTestId("create-trip-submit");
     await expect(input).toBeVisible();
     await expect(submit).toBeVisible();
-    if (width >= 1200) {
+    if (width >= 1100) {
       const center = await input.boundingBox();
       const slices = page.locator('[aria-label="灵感风景切片"] article');
       await expect(slices).toHaveCount(4);
@@ -24,6 +24,8 @@ test("桌面 1440 与 1280 的灵感切片不遮挡取景框，窄屏降级为�
         const slice = await slices.nth(index).boundingBox();
         expect(slice).not.toBeNull();
         expect(center).not.toBeNull();
+        expect(slice!.x, `slice ${index + 1} is inside the left edge at ${width}px`).toBeGreaterThanOrEqual(0);
+        expect(slice!.x + slice!.width, `slice ${index + 1} is inside the right edge at ${width}px`).toBeLessThanOrEqual(width);
         const overlaps = slice!.x < center!.x + center!.width && slice!.x + slice!.width > center!.x
           && slice!.y < center!.y + center!.height && slice!.y + slice!.height > center!.y;
         expect(overlaps, `slice ${index + 1} overlaps the viewfinder at ${width}px`).toBe(false);
@@ -145,6 +147,32 @@ test("Ctrl+V 贴图调用现有本机车票识别，用户确认文字后再显�
   await expect(input).toHaveValue(/从上海，到杭州/);
   await expect(page.getByText(/座位号、姓名和票价不会加入旅行描述/)).toBeVisible();
   expect(tripCreateRequests).toBe(0);
+});
+
+test("取消首页等待会保留原话并暂时禁用示范和风景入口", async ({ page }) => {
+  let releaseRequest!: () => void;
+  const requestGate = new Promise<void>(resolve => { releaseRequest = resolve; });
+  await page.route("**/api/trips/*/request/extract", async route => {
+    await requestGate;
+    try { await route.continue(); } catch { /* The browser may already have aborted the request. */ }
+  });
+  const original = "下周末想去泉州慢慢走三天，保留这句原话。";
+  try {
+    await page.goto("/");
+    const input = page.getByTestId("trip-request-input");
+    await input.fill(original);
+    await page.getByTestId("create-trip-submit").click();
+    await expect(page.getByTestId("trip-planning-progress")).toHaveAttribute("data-stage", "understanding");
+    await expect(page.locator('[data-review="open-sample"]').first()).toBeDisabled();
+    await expect(page.locator('[aria-label="灵感风景切片"] button').first()).toBeDisabled();
+    await page.getByTestId("trip-planning-progress").getByRole("button", { name: "停止等待" }).click();
+    await expect(page.getByTestId("trip-request-feedback")).toContainText("已停止等待");
+    await expect(input).toHaveValue(original);
+    await expect(page.getByTestId("create-trip-submit")).toBeEnabled();
+  } finally {
+    releaseRequest();
+    await page.unroute("**/api/trips/*/request/extract");
+  }
 });
 
 test("参考链接明确告知未抓取网页正文并加入原始想法", async ({ page }) => {

@@ -3803,6 +3803,13 @@
 }
 
 .pasteHint { white-space: nowrap; }
+.slice button:disabled,.sampleLinks button:disabled { cursor: wait; opacity: .48; }
+@media (min-width: 1100px) and (max-width: 1279px) {
+  .home .sliceLayer { inset-inline: 12px; }
+  .home .slice { width: min(205px,calc((100vw - 44px) / 2)); }
+  .home .slice:nth-child(4) { right: 10px; bottom: 8%; max-width: calc(100vw - 24px); }
+  .home .slice:nth-child(2) { right: 10px; }
+}
 @media (width < 40rem), (hover: none) {
   .pasteHint { display: none; }
 }

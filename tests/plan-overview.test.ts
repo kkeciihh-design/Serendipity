@@ -3,6 +3,7 @@ import {
   buildPlanOverviewDays,
   formatBudgetTarget,
   formatPlanEventTimeRange,
+  planningEmptySummary,
   planRequiresUpdate,
   planStatusLabel,
 } from "../lib/plan-overview";
@@ -42,6 +43,12 @@ function event(
 }
 
 describe("plan overview formatting", () => {
+  it("keeps the original request or a natural wait message visible while planning", () => {
+    expect(planningEmptySummary({ isGenerating: true, originalRequest: "去泉州玩三天", hasPlanningInterrupted: false })).toBe("去泉州玩三天");
+    expect(planningEmptySummary({ isGenerating: true, originalRequest: "", hasPlanningInterrupted: false })).toBe("正在整理你的旅行节奏、路线与实用建议，请稍候片刻。");
+    expect(planningEmptySummary({ isGenerating: false, originalRequest: "旧想法", hasPlanningInterrupted: true })).toBe("旧想法");
+    expect(planningEmptySummary({ isGenerating: false, originalRequest: "新想法", hasPlanningInterrupted: false })).toBe("还没有生成行程。确认需求后，点下面的按钮开始。");
+  });
   it("builds four ordered days and wraps long destination names without losing data", () => {
     const longDestination =
       "内蒙古自治区呼伦贝尔市额尔古纳国家湿地公园周边小镇";

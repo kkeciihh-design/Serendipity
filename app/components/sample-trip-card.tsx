@@ -9,7 +9,7 @@ const SampleTripDialog = dynamic(() => import("./sample-trip-dialog").then(modul
 
 export type { SampleTrip } from "@/lib/home-samples";
 
-export function SampleTripCard({ trip, mode = "photo", onStartPlanning }: { trip: SampleTrip; mode?: "photo" | "sketch"; onStartPlanning: () => void }) {
+export function SampleTripCard({ trip, mode = "photo", onStartPlanning, disabled = false }: { trip: SampleTrip; mode?: "photo" | "sketch"; onStartPlanning: () => void; disabled?: boolean }) {
   const [open, setOpen] = useState(false);
   const startPlanningAfterClose = useRef(false);
   const dayCount = Number.parseInt(trip.duration, 10);
@@ -26,7 +26,7 @@ export function SampleTripCard({ trip, mode = "photo", onStartPlanning }: { trip
 
   return (
     <>
-      <button type="button" data-review="open-sample" className={styles.sampleTextLink} aria-label={`查看完整规划：${trip.title}`} aria-haspopup="dialog" onClick={() => setOpen(true)}>
+      <button type="button" data-review="open-sample" disabled={disabled} className={styles.sampleTextLink} aria-label={`查看完整规划：${trip.title}`} aria-haspopup="dialog" onClick={() => setOpen(true)}>
         {label}
       </button>
       {open ? <SampleTripDialog trip={trip} mode={mode} onClose={() => setOpen(false)} onStartPlanning={() => { startPlanningAfterClose.current = true; setOpen(false); }} /> : null}

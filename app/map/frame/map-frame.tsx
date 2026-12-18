@@ -148,6 +148,8 @@ export function MapFrame() {
       if (controller.signal.aborted || !container.current) return;
       if (config.provider === "osm") {
         slowMessage = "当前免费国际底图加载较慢或不可用，行程示意图仍可查看。建议在偏好设置配置免费高德地图 Key。";
+        window.clearTimeout(timer);
+        timer = window.setTimeout(() => send("error", slowMessage), 6000);
         const L = await import("leaflet");
         if (controller.signal.aborted || !container.current) return;
         const map = L.map(container.current, { zoomControl: true, scrollWheelZoom: false }).setView([35, 105], 4);
@@ -177,7 +179,7 @@ export function MapFrame() {
           loaded = 0; failed = 0; failedBatch = false; pendingTiles.clear();
           send("loading", "正在加载地图…");
           window.clearTimeout(timer);
-          timer = window.setTimeout(() => send("error", slowMessage), 18000);
+          timer = window.setTimeout(() => send("error", slowMessage), 6000);
         });
         tiles.on("tileloadstart", (event: L.TileEvent) => { pendingTiles.add(event.tile); });
         tiles.on("tileload", (event: L.TileEvent) => { pendingTiles.delete(event.tile); loaded++; });

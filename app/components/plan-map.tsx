@@ -180,6 +180,7 @@ export function PlanMap({ tripId, plan, onSaved, selectedDayNumber, onDayChange,
       <Link href="/settings#map-settings" className="btn-ghost ml-auto">地图服务设置</Link>
     </div>
     {dayPlaces.length === 0 && <p className="mt-(--space-1) text-small text-ink-secondary">这天的地点还没确认，先按建议位置画出路线。</p>}
+    {mapRoutes.some(route => route.illustrative) && <p className="mt-(--space-1) text-caption text-ink-tertiary">动线示意（路线待查），连线不代表步行或已查询交通方式。</p>}
     </div>
     <div className="grid min-w-0 gap-(--space-4)">
     {editing ? <section ref={editor} aria-labelledby="place-editor-title" className={`${panel} grid gap-(--space-4) p-(--space-5)`}>
@@ -215,7 +216,7 @@ export function PlanMap({ tripId, plan, onSaved, selectedDayNumber, onDayChange,
             {route ? <p className="text-small text-ink-secondary">原来的起点不对，这段路的耗时和到达时间不再作数。{!plan.isCurrent ? "费用按当时的记录保留。" : "没确认的路费要重新核对，已确认或已付的不变。"}</p> : null}
             <button type="button" className="btn-ghost justify-self-start" onClick={() => onEventSelect(from.event.id, "timeline", from.event.dayNumber)}>去补到站后的接驳</button>
           </article>;
-          const mode = routeModes[key] ?? route?.mode ?? "walking";
+          const mode: RouteMode | "" = routeModes[key] ?? route?.mode ?? "";
           const date = from.event.date;
           const sameDayConnection = (!from.event.endDate || from.event.endDate === date) && to.event.date === date;
           const departureTime = routeDepartures[key] ?? (route?.manualReference?.requiresReconfirmation ? from.event.endTime : route?.departureTime) ?? from.event.endTime;
@@ -233,12 +234,14 @@ export function PlanMap({ tripId, plan, onSaved, selectedDayNumber, onDayChange,
           const externalLink = fromPlace && toPlace ? buildAmapTransitLink(fromPlace, toPlace) : null;
           return <article key={key} className="grid gap-(--space-3) py-(--space-4)">
             <h5 className="text-small font-medium text-ink">{from.visitLabel}{from.event.title} → {to.visitLabel}{to.event.title}</h5>
-            <form className="grid grid-cols-[minmax(0,1fr)_7rem] items-end gap-(--space-2)" onSubmit={(event) => { event.preventDefault(); void queryRoute(from.event.id, to.event.id, mode, departureTime); }}>
-              <label className="grid gap-(--space-1) text-caption text-ink-tertiary">交通方式<select data-review="route-mode" value={mode} disabled={busyRoute || !plan.isCurrent} className={fieldMd} onChange={(event) => { setRouteModes((current) => ({ ...current, [key]: event.target.value as RouteMode })); setRouteFeedback((current) => ({ ...current, [key]: "" })); }}>
+            {!route && <p data-testid="route-illustrative-label" className="text-caption text-ink-tertiary">动线示意（路线待查）。</p>}
+            <form className="grid grid-cols-[minmax(0,1fr)_7rem] items-end gap-(--space-2)" onSubmit={(event) => { event.preventDefault(); if (mode) void queryRoute(from.event.id, to.event.id, mode, departureTime); }}>
+              <label className="grid gap-(--space-1) text-caption text-ink-tertiary">交通方式<select required data-review="route-mode" value={mode} disabled={busyRoute || !plan.isCurrent} className={fieldMd} onChange={(event) => { setRouteModes((current) => ({ ...current, [key]: event.target.value as RouteMode })); setRouteFeedback((current) => ({ ...current, [key]: "" })); }}>
+                <option value="">路线待查 · 请选择交通方式</option>
                 {(Object.keys(routeModeLabels) as RouteMode[]).map((item) => <option key={item} value={item}>{routeModeLabels[item]}</option>)}
               </select></label>
               <label className="grid gap-(--space-1) text-caption text-ink-tertiary">出发时间<input required type="time" value={departureTime} min={from.event.endTime} disabled={busyRoute || !plan.isCurrent} className={`${fieldMd} tabular-nums`} onChange={(event) => { setRouteDepartures((current) => ({ ...current, [key]: event.target.value })); setRouteFeedback((current) => ({ ...current, [key]: "" })); }} /></label>
-              {mode !== "public_transit" && placesReady && <button type="submit" aria-busy={busyRoute} disabled={busyRoute || !plan.isCurrent || !sameDayConnection} className="btn-secondary col-span-2 justify-self-end">{busyRoute ? <><Loader2 aria-hidden="true" className="size-(--icon-sm) animate-spin motion-reduce:animate-none" />正在查路线…</> : "查路线"}</button>}
+              {Boolean(mode) && mode !== "public_transit" && placesReady && <button type="submit" aria-busy={busyRoute} disabled={busyRoute || !plan.isCurrent || !sameDayConnection} className="btn-secondary col-span-2 justify-self-end">{busyRoute ? <><Loader2 aria-hidden="true" className="size-(--icon-sm) animate-spin motion-reduce:animate-none" />正在查路线…</> : "查路线"}</button>}
             </form>
             {hint && <p role="status" className={`flex items-start gap-(--space-1) text-caption ${toneClass[hint.tone]}`}><hint.Icon aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />{hint.text}{hint.action}</p>}
             {mode === "public_transit" ? <div className="grid gap-(--space-2) rounded-lg bg-sunken p-(--space-3) text-small text-ink-secondary">

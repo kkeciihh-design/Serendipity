@@ -64,7 +64,7 @@ export function RouteDiagram({ markers, routes, focusEventId, highlightedEventId
   const pointByEvent = new Map(markers.flatMap((marker, index) => marker.events.map((event) => [event.id, positions[index]] as const)));
   const city = [...new Set(markers.map((marker) => marker.city).filter((value) => value !== "行程示意"))].join(" · ");
   return <figure className={`${styles.diagram} ${className}`} data-testid="daily-route-diagram">
-    <figcaption className={styles.caption}>{city ? `${city}路线示意` : "路线示意"}（不按比例）</figcaption>
+    <figcaption className={styles.caption}>{city ? `${city}路线示意` : "路线示意"}（不按比例）{routes.some(route => route.illustrative) ? " · 动线示意（路线待查）" : ""}</figcaption>
     <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" className={styles.lines}>
       {routes.map((route) => {
         const from = pointByEvent.get(route.fromEventId); const to = pointByEvent.get(route.toEventId);

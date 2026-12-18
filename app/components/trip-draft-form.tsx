@@ -13,7 +13,7 @@ const MAX_DRAFT_LENGTH = 3000;
 const exampleRequest = `想在 12 月去杭州慢住三天，从上海出发。两个人同行，喜欢湖边散步、江南园林和本地茶馆，希望每天留些空白，不要赶景点。`;
 export type TripDraftFormHandle = { fillInspiration: (text: string) => void };
 
-export function TripDraftForm({ ref, featuredPrompt = exampleRequest }: { ref?: Ref<TripDraftFormHandle>; featuredPrompt?: string }) {
+export function TripDraftForm({ ref, featuredPrompt = exampleRequest, onSavingChange }: { ref?: Ref<TripDraftFormHandle>; featuredPrompt?: string; onSavingChange?: (saving: boolean) => void }) {
   const router = useRouter();
   const [requestText, setRequestText] = useState("");
   const [previousDraft, setPreviousDraft] = useState<string | null>(null);
@@ -31,10 +31,12 @@ export function TripDraftForm({ ref, featuredPrompt = exampleRequest }: { ref?: 
   const [linkDraft, setLinkDraft] = useState("");
   const [showLink, setShowLink] = useState(false);
   const savedOriginalRef = useRef<string | null>(null);
+  const savedTripIdRef = useRef<string | null>(null);
   const formRef = useRef<HTMLFormElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const isSavingRef = useRef(false);
+  const saveControllerRef = useRef<AbortController | null>(null);
   const isComposingRef = useRef(false);
   const planningStartedAtRef = useRef<number | null>(null);
   const characterCount = Array.from(requestText).length;
@@ -119,11 +121,14 @@ export function TripDraftForm({ ref, featuredPrompt = exampleRequest }: { ref?: 
     if (isSavingRef.current) return;
     if (!requestText.trim()) { setErrorMessage("先写一句想去哪儿，再开始规划。"); textareaRef.current?.focus(); return; }
     if (isOverLength) { setErrorMessage(`写得有点长：现在 ${characterCount} 字，最多 ${MAX_DRAFT_LENGTH} 字。删减一些再开始规划，已写的内容不会丢。`); textareaRef.current?.focus(); return; }
-    isSavingRef.current = true; setIsSaving(true); setErrorMessage(null);
+    isSavingRef.current = true; setIsSaving(true); onSavingChange?.(true); setErrorMessage(null);
+    const controller = new AbortController();
+    saveControllerRef.current = controller;
     planningStartedAtRef.current = Date.now(); setPlanningElapsedSeconds(0); setProgressTripId(null); setBackendProgress(null); setUnderstoodSummary(null);
     try {
       const tripId = await createTripWithPlan({ originalRequest: requestText, fetcher: businessFetch, onStage: stage => { setPlanningStage(stage); if (stage === "planning") setBackendProgress(null); },
-        onTripId: setProgressTripId,
+        signal: controller.signal,
+        onTripId: tripId => { setProgressTripId(tripId); setSavedTripId(tripId); savedTripIdRef.current = tripId; savedOriginalRef.current = requestText; },
         onRequest: request => {
           const snapshot = request.extractedRequest ?? request.confirmedRequest;
           if (!snapshot) return;
@@ -132,15 +137,18 @@ export function TripDraftForm({ ref, featuredPrompt = exampleRequest }: { ref?: 
             : null;
           setUnderstoodSummary([snapshot.destination, days ? `${days} 天` : null].filter(Boolean).join(" · ") || null);
         },
-        existingTripId: savedOriginalRef.current === requestText ? savedTripId ?? undefined : undefined });
+        existingTripId: savedOriginalRef.current === requestText ? savedTripIdRef.current ?? savedTripId ?? undefined : undefined });
+      if (controller.signal.aborted) throw new DOMException("The request was aborted.", "AbortError");
       router.push(`/trips/${tripId}`);
     } catch (error) {
-      if (error instanceof AutoPlanningError && error.tripId) {
+      if (controller.signal.aborted) setErrorMessage("已停止等待，旅行想法仍保留在这里；可以继续等待或稍后重试。");
+      else if (error instanceof AutoPlanningError && error.tripId) {
         setSavedTripId(error.tripId); savedOriginalRef.current = requestText;
+        savedTripIdRef.current = error.tripId;
         if (error.recoverInWorkspace) { router.push(autoPlanningRecoveryUrl(error.tripId, error.message)); return; }
       }
-      setErrorMessage(error instanceof Error ? error.message : "没能开始规划，你写的内容还在。稍后再试一次。");
-      isSavingRef.current = false; setIsSaving(false); textareaRef.current?.focus();
+      else setErrorMessage(error instanceof Error ? error.message : "没能开始规划，你写的内容还在。稍后再试一次。");
+      isSavingRef.current = false; setIsSaving(false); onSavingChange?.(false); saveControllerRef.current = null; textareaRef.current?.focus();
     }
   };
   const handleKeyDown = (event: React.KeyboardEvent<HTMLTextAreaElement>) => {
@@ -179,7 +187,7 @@ export function TripDraftForm({ ref, featuredPrompt = exampleRequest }: { ref?: 
         </div>
         <button type="submit" disabled={isSaving} aria-busy={isSaving} className={`${styles.saveButton} ${homeStyles.developButton} app-primary-cta`} data-testid="create-trip-submit">{isSaving ? <><LoaderCircle aria-hidden="true" size={16} className={homeStyles.sweepIcon}/>正在显影…</> : <>显影旅程 <ArrowRight aria-hidden="true" size={17}/></>}</button>
       </div>
-      {isSaving ? <div id="trip-planning-progress" className={`${styles.planningProgress} ${homeStyles.developing}`} role="status" aria-live="polite" data-testid="trip-planning-progress" data-stage={planningStage}><div><span className={homeStyles.developingSweep}/><strong>{planningStage === "planning" ? backendProgress?.label ?? AUTO_PLANNING_STAGES[stageIndex].label : AUTO_PLANNING_STAGES[stageIndex].label}</strong><span>{stageIndex + 1} / {AUTO_PLANNING_STAGES.length}</span></div><div className={styles.progressTrack} aria-hidden="true">{AUTO_PLANNING_STAGES.map((stage, index) => <span key={stage.id} data-active={index <= stageIndex}/>)}</div>{understoodSummary ? <p>已理解：{understoodSummary}</p> : planningStage === "planning" && backendProgress?.destination ? <p>目的地：{backendProgress.destination}{backendProgress.totalDays ? ` · ${backendProgress.totalDays} 天` : ""}</p> : <p>正在把风景、节奏与每日路线整理成一趟旅程。</p>}<p>已用时 {Math.floor(planningElapsedSeconds / 60)}:{String(planningElapsedSeconds % 60).padStart(2, "0")}</p></div> : null}
+      {isSaving ? <div id="trip-planning-progress" className={`${styles.planningProgress} ${homeStyles.developing}`} role="status" aria-live="polite" data-testid="trip-planning-progress" data-stage={planningStage}><div><span className={homeStyles.developingSweep}/><strong>{planningStage === "planning" ? backendProgress?.label ?? AUTO_PLANNING_STAGES[stageIndex].label : AUTO_PLANNING_STAGES[stageIndex].label}</strong><span>{stageIndex + 1} / {AUTO_PLANNING_STAGES.length}</span></div><div className={styles.progressTrack} aria-hidden="true">{AUTO_PLANNING_STAGES.map((stage, index) => <span key={stage.id} data-active={index <= stageIndex}/>)}</div>{understoodSummary ? <p>已理解：{understoodSummary}</p> : planningStage === "planning" && backendProgress?.destination ? <p>目的地：{backendProgress.destination}{backendProgress.totalDays ? ` · ${backendProgress.totalDays} 天` : ""}</p> : <p>正在把风景、节奏与每日路线整理成一趟旅程。</p>}<p>已用时 {Math.floor(planningElapsedSeconds / 60)}:{String(planningElapsedSeconds % 60).padStart(2, "0")}</p><button type="button" className={styles.cancelWaiting} onClick={() => saveControllerRef.current?.abort()}>停止等待</button></div> : null}
       {errorMessage ? <div id="trip-request-feedback" role="alert" data-testid="trip-request-feedback" className={styles.feedback}><p>{errorMessage}{savedTripId ? <> <Link href={`/trips/${savedTripId}`}>打开刚保存的行程</Link></> : null}</p><button type="button" aria-label="关闭" onClick={() => setErrorMessage(null)}><X aria-hidden="true" size={16}/></button></div> : null}
     </form>
     {showLink && <form onSubmit={addLink} className={homeStyles.linkForm}><label htmlFor="trip-reference-url">参考链接</label><input id="trip-reference-url" type="url" value={linkDraft} onChange={(event) => setLinkDraft(event.target.value)} placeholder="https://…"/><button type="submit">加入描述</button><button type="button" aria-label="取消添加链接" onClick={() => setShowLink(false)}><X size={15}/></button></form>}

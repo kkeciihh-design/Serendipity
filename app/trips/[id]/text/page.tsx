@@ -5,6 +5,7 @@ import { requirePageAppAccess } from "@/lib/page-access";
 import { getTrip } from "@/lib/trips";
 import { getTripRequestRecord } from "@/lib/trip-request-service";
 import { tripDisplayTitle } from "@/lib/trip-title";
+import { resolveDestination } from "@/lib/destination-inference";
 import { coverPhotoForDestination } from "@/lib/cover-destination";
 import { EditorialCover } from "@/app/components/editorial-cover";
 import { TripExportNav, TripWorkshopNav } from "@/app/components/trip-export-nav";
@@ -19,7 +20,8 @@ export default async function TextPage({ params }: { params: Promise<{ id: strin
   if (!trip) notFound();
   const request = await getTripRequestRecord(id);
   const snapshot = request.confirmedRequest ?? request.extractedRequest;
-  const displayTitle = tripDisplayTitle({ title: trip.title, originalRequest: request.originalRequest, snapshot });
+  const destination = resolveDestination(snapshot?.destination, request.originalRequest, "");
+  const displayTitle = tripDisplayTitle({ title: trip.title, originalRequest: request.originalRequest, snapshot, destination });
   const photo = coverPhotoForDestination(snapshot?.destination, request.originalRequest);
 
   return (
@@ -27,7 +29,7 @@ export default async function TextPage({ params }: { params: Promise<{ id: strin
       <EditorialCover photo={photo} nav={<TripWorkshopNav tripId={id} />} kicker={displayTitle} title="文字与 Markdown" />
       <div className="page-container py-6 sm:py-8">
         <TripExportNav tripId={id} current="text" />
-        <TextExportPanel tripId={id} />
+        <TextExportPanel tripId={id} destination={destination} tripTitle={displayTitle} />
       </div>
     </main>
   );

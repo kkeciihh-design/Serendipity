@@ -233,3 +233,18 @@ test("unavailable public transit retains ordered illustrative links without clai
   await expect(page.locator("article").filter({ hasText: "③早餐 → ④Example Museum" }).getByText("暂无可用路线", { exact: false })).toBeVisible();
   expect(await prisma.planVersion.count({ where: { tripId: trip.id } })).toBe(2);
 });
+
+test("unqueried map links are labelled pending and do not default to walking", async ({ page, request }) => {
+  const trip = await seed(request, true);
+  await controlledMap(page, trip.id);
+  await page.goto(`/trips/${trip.id}`);
+  await selectPlanView(page, "map");
+  const routeCard = page.locator("article").filter({ hasText: "③早餐 → ④Example Museum" });
+  await expect(routeCard.getByTestId("route-illustrative-label")).toHaveText("动线示意（路线待查）。");
+  const mode = routeCard.locator('[data-review="route-mode"]');
+  await expect(mode).toHaveValue("");
+  await mode.selectOption("driving");
+  await expect(mode).toHaveValue("driving");
+  await expect(routeCard.getByTestId("route-illustrative-label")).toBeVisible();
+  expect(await prisma.planVersion.count({ where: { tripId: trip.id } })).toBe(1);
+});

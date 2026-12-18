@@ -19,6 +19,7 @@ import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRe
 import type { PlanCostItem } from "@/lib/budget";
 import {
   buildPlanOverviewDays,
+  planningEmptySummary,
   planRequiresUpdate,
   planStatusLabel,
 } from "@/lib/plan-overview";
@@ -632,7 +633,7 @@ export function PlanOverview({
         <div className={styles.emptyPlan} data-testid="planning-recovery-card" aria-busy={isGenerating}>
           <div className={styles.emptyIcon}><Sparkles size={24} aria-hidden="true" /></div>
           <h2>{isGenerating ? "正在显影你的旅程" : feedback?.persistent ? "已停止等待，向往已为你留好" : hasPlanningInterrupted ? "显影暂时中断，向往已为你留好" : "你的旅行想法，已妥善收藏"}</h2>
-          <p className={styles.emptySummary}>{hasPlanningInterrupted ? originalRequest : "还没有生成行程。确认需求后，点下面的按钮开始。"}</p>
+          <p className={styles.emptySummary}>{planningEmptySummary({ isGenerating, originalRequest, hasPlanningInterrupted })}</p>
           {feedback && !isGenerating ? <p role={feedback.tone === "error" ? "alert" : "status"} className={feedback.tone === "error" ? styles.emptyError : styles.emptyStatus}>{feedback.message}</p> : null}
           <button type="button" onClick={() => void generatePlan()} disabled={!canGenerate} className={styles.recoveryPrimary}>{isGenerating ? <><LoaderCircle aria-hidden="true" className="size-4 animate-spin motion-reduce:animate-none" /><span role="status" data-testid="plan-planning-progress" data-stage={planningStage}>{planningProgress?.label ?? stageLabel}{understoodSummary ? ` · 已理解：${understoodSummary}` : ""} 已用时 {Math.floor(elapsedSeconds / 60)}:{String(elapsedSeconds % 60).padStart(2, "0")} · {elapsedSeconds} 秒</span></> : hasPlanningInterrupted ? "重新显影 →" : "显影旅程"}</button>
           {isGenerating ? <button type="button" onClick={cancelGeneration} className={styles.recoverySecondary}>停止等待</button> : null}

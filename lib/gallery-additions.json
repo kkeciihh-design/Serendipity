@@ -19,7 +19,7 @@
     "prompt": "想去新疆 · 博尔塔拉的赛里木湖旅行 3 天，喜欢自然风光、当地文化和清晨摄影。请帮我规划舒缓的每日路线、交通与住宿，留足休息时间，并提醒天气和景区开放安排。",
     "photo": {
       "src": "/images/gallery/sayram-lake.webp",
-      "alt": "赛里木湖 · Sunset upon the Lake Sayram 实景摄影",
+      "alt": "赛里木湖湖水与远山实景",
       "author": "Y Chen",
       "source": "https://commons.wikimedia.org/wiki/File:Sunset_upon_the_Lake_Sayram.png",
       "license": "CC BY-SA 4.0",
@@ -48,7 +48,7 @@
     "prompt": "想去云南 · 大理的沙溪古镇旅行 3 天，喜欢自然风光、当地文化和清晨摄影。请帮我规划舒缓的每日路线、交通与住宿，留足休息时间，并提醒天气和景区开放安排。",
     "photo": {
       "src": "/images/gallery/shaxi.webp",
-      "alt": "沙溪古镇 · 沙溪玉津桥 实景摄影",
+      "alt": "沙溪古镇玉津桥与黑潓江实景",
       "author": "Rod Waddington",
       "source": "https://commons.wikimedia.org/wiki/File:%E6%B2%99%E6%BA%AA%E7%8E%89%E6%B4%A5%E6%A1%A5.jpg",
       "license": "CC BY-SA 2.0",
@@ -77,7 +77,7 @@
     "prompt": "想去甘肃 · 敦煌的敦煌月牙泉旅行 3 天，喜欢自然风光、当地文化和清晨摄影。请帮我规划舒缓的每日路线、交通与住宿，留足休息时间，并提醒天气和景区开放安排。",
     "photo": {
       "src": "/images/gallery/dunhuang.webp",
-      "alt": "敦煌月牙泉 · Crescent Lake from the Singing Sand Dunes (20230918101214) 实景摄影",
+      "alt": "敦煌月牙泉与鸣沙山实景",
       "author": "N509FZ",
       "source": "https://commons.wikimedia.org/wiki/File:Crescent_Lake_from_the_Singing_Sand_Dunes_(20230918101214).jpg",
       "license": "CC BY-SA 4.0",
@@ -108,7 +108,7 @@
     "photoKind": "commons",
     "photo": {
       "src": "/images/gallery/changbai-lake.webp",
-      "alt": "长白山天池 · Tianchi Lake of Changbai 20130714 实景摄影",
+      "alt": "长白山天池与环绕群峰实景",
       "author": "颐园新居",
       "source": "https://commons.wikimedia.org/wiki/File:Tianchi_Lake_of_Changbai_20130714.jpeg",
       "license": "CC BY-SA 3.0",
@@ -138,7 +138,7 @@
     "photoKind": "commons",
     "photo": {
       "src": "/images/gallery/humble-garden.webp",
-      "alt": "拙政园 · Humble Administrator's Garden Suzhou November 2017 001 实景摄影",
+      "alt": "苏州拙政园亭台池水与园林实景",
       "author": "King of Hearts",
       "source": "https://commons.wikimedia.org/wiki/File:Humble_Administrator%27s_Garden_Suzhou_November_2017_001.jpg",
       "license": "CC BY-SA 4.0",
@@ -168,7 +168,7 @@
     "photoKind": "commons",
     "photo": {
       "src": "/images/gallery/mingsha-dunes.webp",
-      "alt": "敦煌沙山 · 山河实景摄影",
+      "alt": "敦煌鸣沙山与月牙泉实景",
       "author": "xiquinhosilva",
       "source": "https://commons.wikimedia.org/wiki/File:Dunhuang_(54531617402).jpg",
       "license": "CC BY 2.0",
@@ -198,7 +198,7 @@
     "photoKind": "commons",
     "photo": {
       "src": "/images/gallery/huashan.webp",
-      "alt": "华山 · Chinese Chess Pavilion In Mount Hua 实景摄影",
+      "alt": "华山下棋亭与峭壁实景",
       "author": "Liuboyoupeter",
       "source": "https://commons.wikimedia.org/wiki/File:Chinese_Chess_Pavilion_In_Mount_Hua.jpg",
       "license": "CC BY-SA 4.0",
@@ -228,7 +228,7 @@
     "photoKind": "commons",
     "photo": {
       "src": "/images/gallery/huangshan.webp",
-      "alt": "黄山 · Anhui Huangshan 实景摄影",
+      "alt": "黄山奇峰与云海实景",
       "author": "Miaulian",
       "source": "https://commons.wikimedia.org/wiki/File:Anhui_Huangshan.jpg",
       "license": "CC BY-SA 3.0",
@@ -258,7 +258,7 @@
     "photoKind": "commons",
     "photo": {
       "src": "/images/gallery/sanqingshan.webp",
-      "alt": "三清山 · 山河实景摄影",
+      "alt": "三清山奇峰与云海实景",
       "author": "xiquinhosilva",
       "source": "https://commons.wikimedia.org/wiki/File:19253-SanQingShan_(46297080292).jpg",
       "license": "CC BY 2.0",
@@ -288,7 +288,7 @@
     "photoKind": "commons",
     "photo": {
       "src": "/images/gallery/taishan.webp",
-      "alt": "泰山 · 山河实景摄影",
+      "alt": "泰山群峰与山间云海实景",
       "author": "xiquinhosilva",
       "source": "https://commons.wikimedia.org/wiki/File:50304-Taishan_(49055660366).jpg",
       "license": "CC BY 2.0",

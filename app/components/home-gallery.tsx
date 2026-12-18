@@ -34,6 +34,7 @@ export function HomeGallery() {
   const [preference, setPreference] = useState(defaultPreference);
   const [places, setPlaces] = useState<readonly GalleryDestination[]>(destinationGallery);
   const [studioOpen, setStudioOpen] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
   const [hoveredPlace, setHoveredPlace] = useState<string | null>(null);
   const interacted = useRef(false);
   const formRef = useRef<TripDraftFormHandle>(null);
@@ -108,17 +109,17 @@ export function HomeGallery() {
           <p className={styles.eyebrow}><i aria-hidden="true"/> TRACE YOUR NEXT JOURNEY</p>
           <h1 id="home-title" className={styles.headline}><span>从一句向往出发，</span><span>显影一趟笃定的旅程。</span></h1>
           <p className={`${styles.lede} home-cover-description`}>山海、街巷与自在的节奏，都可以从一句话开始。</p>
-          <TripDraftForm ref={formRef} featuredPrompt={destination.prompt}/>
+          <TripDraftForm ref={formRef} featuredPrompt={destination.prompt} onSavingChange={setIsSaving}/>
           <div id="featured-samples" className={styles.sampleLinks} aria-label="示范旅程">
             <span className={styles.sampleLinksLead}>或先翻看示范旅程：</span>
             {sampleTrips.map((trip, index) => <span className={styles.sampleLinkItem} key={trip.destination}>
               {index > 0 && <span className={styles.sampleLinkSeparator} aria-hidden="true">·</span>}
-              <SampleTripCard trip={trip} mode={mode} onStartPlanning={() => formRef.current?.fillInspiration(trip.planningRequest)}/>
+              <SampleTripCard trip={trip} mode={mode} onStartPlanning={() => formRef.current?.fillInspiration(trip.planningRequest)} disabled={isSaving}/>
             </span>)}
           </div>
           <div className={styles.sliceLayer} aria-label="灵感风景切片">
             {featuredPlaces.map((place, index) => <article key={place.id} className={styles.slice} onPointerEnter={() => setHoveredPlace(place.id)} onPointerLeave={() => setHoveredPlace(null)}>
-              <button type="button" onClick={() => formRef.current?.fillInspiration(place.prompt)} data-destination={place.id} aria-label={`把${place.name}的灵感带入取景框`}>
+              <button type="button" disabled={isSaving} onClick={() => formRef.current?.fillInspiration(place.prompt)} data-destination={place.id} aria-label={`把${place.name}的灵感带入取景框`}>
                 {mode === "photo" ? (
                   <div data-testid={index === 0 ? "hero-landscape" : undefined} data-aesthetic={mode} data-destination={place.id}>
                     <Image src={place.photo.src} alt={index === 0 ? place.photo.alt : ""} width={index === 0 ? 1920 : 480} height={index === 0 ? 1100 : 250} sizes={index === 0 ? "100vw" : "(max-width: 1100px) 150px, 246px"} preload={index === 0} unoptimized={place.custom || place.photo.src.startsWith("/api/gallery/")} onError={event => { event.currentTarget.dataset.failed = ""; }}/>

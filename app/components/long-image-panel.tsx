@@ -12,7 +12,7 @@ import type { ExportFileSummary } from "@/lib/export-snapshot";
 import { formatRedlineTime } from "@/lib/redlines";
 import { useExportPanelState, type ExportPanelData } from "./use-export-panel-state";
 
-export function LongImagePanel({ tripId }: { tripId: string }) {
+export function LongImagePanel({ tripId, destination, tripTitle }: { tripId: string; destination?: string | null; tripTitle?: string | null }) {
   const id = useId();
   const endpoint = `/api/trips/${tripId}/exports`;
   const { pending, busy, error, run, cancel } = useExportRequest();
@@ -60,7 +60,7 @@ export function LongImagePanel({ tripId }: { tripId: string }) {
         <p className="mt-2 text-small text-ink-tertiary">{describeExportOptions(file)}</p>
         {(changed || outdated) && <div role="status" className="mt-3 rounded-lg border border-warning-line bg-warning-bg p-3 text-small text-warning">{changed && <p>设置改过了，下面还是旧的图。点「生成长图」更新。</p>}{outdated && <p>{outdated}</p>}{plan?.requirementUpToDate === false ? <a className="inline-flex min-h-11 items-center text-label text-accent" href={`/trips/${tripId}`}>返回行程</a> : <button disabled={busy || !plan} onClick={generate} className="inline-flex min-h-11 items-center gap-1 text-label text-accent underline-offset-4 hover:underline disabled:cursor-not-allowed disabled:text-ink-disabled disabled:no-underline">重新生成</button>}</div>}
         <LongImageGallery key={file.id} endpoint={endpoint} file={file} />
-      </> : plan ? <ExportPreviewPlaceholder kind="image" /> : null}
+      </> : plan ? <ExportPreviewPlaceholder kind="image" destination={destination} tripTitle={tripTitle} /> : null}
     </section>
     {!!data?.files.length && <section aria-labelledby={`${id}-history`} className="rounded-xl bg-surface p-5 shadow-elev-1 sm:p-6 lg:col-start-1 lg:row-start-2">
       <h2 id={`${id}-history`} className="text-title text-ink">最近生成</h2>

@@ -11,7 +11,7 @@ import { formatMoment } from "@/lib/trip-format";
 import { Check, RotateCw } from "lucide-react";
 import { useExportPanelState, type ExportPanelData } from "./use-export-panel-state";
 
-export function TextExportPanel({ tripId }: { tripId: string }) {
+export function TextExportPanel({ tripId, destination, tripTitle }: { tripId: string; destination?: string | null; tripTitle?: string | null }) {
   const id = useId();
   const [date, setDate] = useState("all"), [hidePrivate, setHidePrivate] = useState(true);
   const [format, setFormat] = useState<TextExportFormat>("plain-text");
@@ -127,7 +127,7 @@ export function TextExportPanel({ tripId }: { tripId: string }) {
         <div className="mt-4 flex flex-wrap gap-2"><button disabled={busy || copying} onClick={copy} className="btn-secondary disabled:cursor-not-allowed">{copying ? "正在复制…" : "复制全文"}</button><button onClick={selectAll} className="btn-secondary disabled:cursor-not-allowed">全选文字</button><a href={`${endpoint}/${file.id}?download=1`} download={file.filename} className="app-primary-cta inline-flex h-10 items-center justify-center gap-2 px-4 text-label">下载文件</a></div>
         <p role="status" aria-live="polite" className="mt-3 min-h-6 text-sm leading-6 text-accent">{copyStatus}</p>
         <textarea ref={textarea} aria-label="行程文字" readOnly spellCheck={false} value={preview.text} className="mt-3 h-[70dvh] min-h-[480px] w-full resize-y rounded-xl border border-line bg-surface p-4 text-base leading-8 text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--focus-color)" />
-      </> : plan ? <ExportPreviewPlaceholder kind="text" /> : null}
+      </> : plan ? <ExportPreviewPlaceholder kind="text" destination={destination} tripTitle={tripTitle} /> : null}
     </section>
     {!!data?.files.length && <section aria-labelledby={`${id}-history`} aria-busy={pending === "file"} className="rounded-xl bg-surface p-5 shadow-elev-1 sm:p-6 lg:col-start-1 lg:row-start-2"><h2 id={`${id}-history`} className="text-title text-ink">最近生成</h2><ul className="mt-3 space-y-1">{data.files.slice(0, 3).map(renderHistoryFile)}</ul></section>}
   </div>;

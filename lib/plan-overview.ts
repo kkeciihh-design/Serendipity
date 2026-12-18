@@ -16,6 +16,11 @@ export const planPaceLabels = {
   packed: "紧凑",
 } as const;
 
+export function planningEmptySummary(input: { isGenerating: boolean; originalRequest: string; hasPlanningInterrupted: boolean }) {
+  if (input.isGenerating) return input.originalRequest || "正在整理你的旅行节奏、路线与实用建议，请稍候片刻。";
+  return input.hasPlanningInterrupted ? input.originalRequest : "还没有生成行程。确认需求后，点下面的按钮开始。";
+}
+
 export function formatMoneyAmount(cents: number | null) {
   return cents === null ? "待确认" : `${Math.round(cents / 100)} 元`;
 }
